@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Layering: `engine` → `sdk` → `mods` → data. Files under `src/mods/**` import only `@openascii/sdk` (and their own files); never `src/engine/**`, `src/render/**`, `three`.
-- Simulation code (`src/engine/**`, `src/mods/core/**` except nothing) has no `three` and no DOM imports; only `src/render/**`, `src/app/**` and `src/engine/save/idb.ts`, `src/engine/mods/store.ts` touch browser APIs.
+- Simulation code (`src/engine/**`, `src/mods/core/**`) has no `three` and no DOM imports; only `src/render/**`, `src/app/**` and `src/engine/save/idb.ts`, `src/engine/mods/store.ts` touch browser APIs.
 - Content ids are `namespace:name`; tags are `#namespace:name`; namespace matches `[a-z0-9_]+`. Mechanics reference tags, never concrete ids.
 - No balance numbers in systems: every tunable lives in a zod config schema with defaults (`api.config.define`).
 - Defaults from the spec: grid 80×30, 5 lanes, tick 60 Hz, 6 character slots, mod zip cap 50 MB.
