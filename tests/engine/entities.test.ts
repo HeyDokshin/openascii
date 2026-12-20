@@ -128,4 +128,21 @@ describe('EntityStore', () => {
     const e = s.create(); pos.add(e);
     expect(s.query('pos')).toBe(s.defineQuery('pos').ids);
   });
+
+  it('onDestroy listeners hear destroy and every entity ended by restore; unsubscribe works', () => {
+    const { s } = setup();
+    const a = s.create();
+    const snap = s.snapshot();
+    const b = s.create();
+    const heard: number[] = [];
+    const off = s.onDestroy((e) => heard.push(e));
+    s.destroy(a);
+    s.destroy(a);
+    expect(heard).toEqual([a]);
+    s.restore(snap);
+    expect(heard).toEqual([a, b]);
+    off();
+    s.destroy(a);
+    expect(heard).toEqual([a, b]);
+  });
 });

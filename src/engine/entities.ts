@@ -105,6 +105,7 @@ export class EntityStore {
   private readonly aliveSet = new Set<number>();
   private readonly pools = new Map<string, Pool<object>>();
   private readonly queries = new Map<string, QueryImpl>();
+  private destroyListeners: readonly ((e: number) => void)[] = [];
 
   create(): number {
     const e = this.nextId++;
@@ -115,6 +116,23 @@ export class EntityStore {
   destroy(e: number): void {
     if (!this.aliveSet.delete(e)) return;
     for (const pool of this.pools.values()) pool.remove(e);
+    this.notifyDestroyed(e);
+  }
+
+  /**
+   * Called after an entity is destroyed, and by `restore()` for every entity alive
+   * before it (restore ends the old world; ids may then be reused). Returns an unsubscribe.
+   */
+  onDestroy(fn: (e: number) => void): () => void {
+    this.destroyListeners = [...this.destroyListeners, fn];
+    return () => {
+      this.destroyListeners = this.destroyListeners.filter((f) => f !== fn);
+    };
+  }
+
+  private notifyDestroyed(e: number): void {
+    const list = this.destroyListeners;
+    for (let i = 0; i < list.length; i++) list[i]!(e);
   }
 
   alive(e: number): boolean {
@@ -164,8 +182,10 @@ export class EntityStore {
 
   restore(s: unknown): void {
     const snap = s as EntitySnapshot;
+    const ended = [...this.aliveSet];
     this.nextId = snap.next;
     this.aliveSet.clear();
+    for (const e of ended) this.notifyDestroyed(e);
     for (const e of snap.alive) this.aliveSet.add(e);
     for (const [name, pool] of this.pools) {
       pool.clear();

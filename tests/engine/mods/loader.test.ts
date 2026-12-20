@@ -1,0 +1,152 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createModHost, z, type Id, type ModApi, type ModEntry, type ModManifest } from '../../../src/sdk/index';
+import { Simulation } from '../../../src/engine/sim';
+import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
+import { newAccount } from '../../../src/engine/save/schema';
+import { loadMods, unloadMod, type LoadedMod } from '../../../src/engine/mods/loader';
+
+function manifest(id: string, extra: Partial<ModManifest> = {}): ModManifest {
+  return { id, name: id, version: '1.0.0', sdk: '^0.1.0', ...extra };
+}
+function mod(id: string, entry?: ModEntry, extra: Partial<ModManifest> = {}, builtIn = false): LoadedMod {
+  return { manifest: manifest(id, extra), data: {}, entry, builtIn };
+}
+function setup() {
+  const sim = new Simulation({ seed: 1 });
+  const account = newAccount();
+  const host = createModHost(account, new InputMap(DEFAULT_BINDINGS));
+  host.log = () => {};
+  return { sim, account, host };
+}
+const onCore: Partial<ModManifest> = { dependencies: { core: '*' } };
+const enemies = (api: ModApi) => api.registries.define('enemies', z.object({ hp: z.number() }));
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('loadMods', () => {
+  it('loads in resolved order and defines the stats and effects registries', () => {
+    const { sim, host, account } = setup();
+    const calls: string[] = [];
+    const r = loadMods(
+      sim,
+      host,
+      [
+        mod('zed', () => calls.push('zed'), { dependencies: { core: '*' } }),
+        mod('core', (api) => (enemies(api), calls.push('core')), {}, true),
+      ],
+      account,
+    );
+    expect(r).toEqual({ loaded: ['core', 'zed'], failed: [] });
+    expect(calls).toEqual(['core', 'zed']);
+    expect(sim.registries.has('stats')).toBe(true);
+    expect(sim.registries.has('effects')).toBe(true);
+  });
+
+  it('a mod calling registries.add("enemies","goblin") creates modid:goblin', () => {
+    const { sim, host, account } = setup();
+    loadMods(sim, host, [mod('core', enemies, {}, true), mod('modid', (api) => api.registries.add('enemies', 'goblin', { hp: 2 }))], account);
+    expect(sim.registries.get('enemies').get('modid:goblin' as Id)).toEqual({ hp: 2 });
+  });
+
+  it('entry that throws is listed in failed; its systems, listeners, entries, screens and menu entries are gone; later mods load', () => {
+    const { sim, host, account } = setup();
+    const ticked: string[] = [];
+    const heard: string[] = [];
+    const r = loadMods(
+      sim,
+      host,
+      [
+        mod('core', (api) => {
+          enemies(api);
+          api.registries.add('enemies', 'goblin', { hp: 1 });
+          api.systems.add('tick', 0, () => ticked.push('core'));
+        }, {}, true),
+        mod('bad', (api) => {
+          api.registries.add('enemies', 'ghoul', { hp: 5 });
+          api.registries.tag('enemies', '#core:hostile' as never, ['bad:ghoul' as Id]);
+          api.effects.register('curse', () => {});
+          api.systems.add('tick', 0, () => ticked.push('bad'));
+          api.events.on('ping', () => heard.push('bad'));
+          api.ui.screen('menu', { update() {}, draw() {} });
+          api.ui.menuEntry({ label: 'Bad', screen: 'bad:menu' as Id, order: 1 });
+          api.config.define(z.object({ x: z.number().default(1) }));
+          throw new Error('boom');
+        }, onCore),
+        mod('later', (api) => {
+          api.registries.add('enemies', 'imp', { hp: 2 });
+          api.events.on('ping', () => heard.push('later'));
+        }, onCore),
+      ],
+      account,
+    );
+    expect(r.loaded).toEqual(['core', 'later']);
+    expect(r.failed).toEqual([{ id: 'bad', reason: expect.stringContaining('boom') }]);
+    const reg = sim.registries.get('enemies');
+    expect(reg.ids()).toEqual(['core:goblin', 'later:imp']);
+    expect(reg.resolve('#core:hostile' as never)).toEqual([]);
+    expect(sim.registries.get('effects').ids()).toEqual([]);
+    expect(host.screens.has('bad:menu' as Id)).toBe(false);
+    expect(host.menuEntries).toEqual([]);
+    expect(host.configSchemas.has('bad')).toBe(false);
+    sim.tick();
+    expect(ticked).toEqual(['core']);
+    sim.events.emit('ping');
+    expect(heard).toEqual(['later']);
+  });
+
+  it('dependants of a mod whose entry threw are skipped with a reason', () => {
+    const { sim, host, account } = setup();
+    const r = loadMods(
+      sim,
+      host,
+      [mod('a', () => { throw new Error('x'); }), mod('b', () => {}, { dependencies: { a: '*' } }), mod('c', () => {})],
+      account,
+    );
+    expect(r.loaded).toEqual(['c']);
+    expect(r.failed.map((f) => f.id)).toEqual(['a', 'b']);
+    expect(r.failed[1]!.reason).toMatch(/\ba\b/);
+  });
+
+  it('resolve rejections are reported; account mod order and disabled list are honoured; built-ins cannot be disabled', () => {
+    const { sim, host, account } = setup();
+    account.mods.order = ['y', 'x'];
+    account.mods.disabled = ['core', 'off'];
+    const calls: string[] = [];
+    const r = loadMods(
+      sim,
+      host,
+      [
+        mod('core', () => calls.push('core'), {}, true),
+        mod('x', () => calls.push('x'), onCore),
+        mod('y', () => calls.push('y'), onCore),
+        mod('off', () => calls.push('off')),
+        mod('future', () => calls.push('future'), { sdk: '^9.0.0' }),
+      ],
+      account,
+    );
+    expect(calls).toEqual(['core', 'y', 'x']);
+    expect(r.loaded).toEqual(['core', 'y', 'x']);
+    expect(r.failed).toEqual([{ id: 'future', reason: expect.stringContaining('^9.0.0') }]);
+  });
+
+  it('a data-only mod (no entry) loads', () => {
+    const { sim, host, account } = setup();
+    const r = loadMods(sim, host, [{ manifest: manifest('pack'), data: { 'data/enemies.json': [] }, builtIn: false }], account);
+    expect(r).toEqual({ loaded: ['pack'], failed: [] });
+  });
+
+  it('a non-Error throw still produces a readable reason', () => {
+    const { sim, host, account } = setup();
+    const r = loadMods(sim, host, [mod('a', () => { throw 'nope'; })], account);
+    expect(r.failed).toEqual([{ id: 'a', reason: expect.stringContaining('nope') }]);
+  });
+
+  it('unloadMod removes a loaded mod\'s contributions', () => {
+    const { sim, host, account } = setup();
+    const ticked: string[] = [];
+    loadMods(sim, host, [mod('a', (api) => api.systems.add('t', 0, () => ticked.push('a')))], account);
+    unloadMod(sim, host, 'a');
+    sim.tick();
+    expect(ticked).toEqual([]);
+  });
+});

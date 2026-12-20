@@ -1,0 +1,261 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  SDK_VERSION,
+  createModApi,
+  createModHost,
+  z,
+  type Id,
+  type ModHost,
+  type Tag,
+  type Versioned,
+  type World,
+} from '../../../src/sdk/index';
+import { Simulation } from '../../../src/engine/sim';
+import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
+import { newAccount } from '../../../src/engine/save/schema';
+
+function setup() {
+  const sim = new Simulation({ seed: 1 });
+  const account = newAccount();
+  const logs: [string, string, unknown[]][] = [];
+  const host: ModHost = createModHost(account, new InputMap(DEFAULT_BINDINGS));
+  host.log = (id, level, args) => logs.push([id, level, args]);
+  return { sim, account, host, logs, api: (id: string) => createModApi(sim, host, id) };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('createModApi', () => {
+  it('exposes modId and sdkVersion', () => {
+    const { api } = setup();
+    const a = api('core');
+    expect(a.modId).toBe('core');
+    expect(a.sdkVersion).toBe(SDK_VERSION);
+  });
+
+  it('registries.add qualifies unqualified names with the mod id and owns them', () => {
+    const { sim, api } = setup();
+    const a = api('modid');
+    a.registries.define('enemies', z.object({ hp: z.number() }));
+    a.registries.add('enemies', 'goblin', { hp: 3 });
+    expect(a.registries.get('enemies', 'modid:goblin' as Id)).toEqual({ hp: 3 });
+    expect(sim.registries.get('enemies').sourcesOf('modid:goblin' as Id)).toEqual(['modid']);
+    a.registries.add('enemies', 'modid:orc', { hp: 4 });
+    expect(a.registries.get('enemies', 'modid:orc' as Id)).toEqual({ hp: 4 });
+  });
+
+  it('refuses names in another namespace and redefinition of an existing kind', () => {
+    const { api } = setup();
+    const core = api('core');
+    core.registries.define('enemies', z.object({ hp: z.number() }));
+    const other = api('other');
+    expect(() => other.registries.add('enemies', 'core:goblin', { hp: 1 })).toThrow(/namespace/);
+    expect(() => other.registries.define('enemies', z.object({}))).toThrow(/enemies/);
+    expect(() => other.registries.define('core:things', z.object({}))).toThrow(/namespace/);
+    expect(() => other.systems.add('core:sneaky', 0, () => {})).toThrow(/namespace/);
+    expect(() => other.ui.screen('core:menu', { update() {}, draw() {} })).toThrow(/namespace/);
+    expect(() => other.effects.register('core:burn', () => {})).toThrow(/namespace/);
+  });
+
+  it('get/resolve on unknown kinds are empty; tag and resolve work across mods', () => {
+    const { api } = setup();
+    const core = api('core');
+    core.registries.define('enemies', z.object({ hp: z.number() }));
+    core.registries.add('enemies', 'goblin', { hp: 1 });
+    const other = api('other');
+    other.registries.add('enemies', 'imp', { hp: 2 });
+    other.registries.tag('enemies', '#core:hostile' as Tag, ['core:goblin' as Id, 'other:imp' as Id]);
+    expect(core.registries.resolve('enemies', '#core:hostile' as Tag)).toEqual(['core:goblin', 'other:imp']);
+    expect(core.registries.resolve('nope', '#core:hostile' as Tag)).toEqual([]);
+    expect(core.registries.get('nope', 'core:goblin' as Id)).toBeUndefined();
+  });
+
+  it('systems run with one shared World, owned by the mod, under modid:name', () => {
+    const { sim, api } = setup();
+    const seen: World[] = [];
+    const ticks: number[] = [];
+    api('a').systems.add('first', 10, (w) => {
+      seen.push(w);
+      ticks.push(w.tickCount);
+    });
+    api('b').systems.add('second', 5, (w) => seen.push(w));
+    sim.tick();
+    sim.tick();
+    expect(seen.length).toBe(4);
+    expect(new Set(seen).size).toBe(1);
+    expect(ticks).toEqual([0, 1]);
+    const w = seen[0]!;
+    expect(w.entities).toBe(sim.entities);
+    expect(w.grid).toBe(sim.grid);
+    expect(w.rng).toBe(sim.rng);
+    sim.removeOwner('a');
+    sim.tick();
+    expect(seen.length).toBe(5);
+  });
+
+  it('duplicate system names within a mod throw', () => {
+    const { api } = setup();
+    const a = api('a');
+    a.systems.add('s', 0, () => {});
+    expect(() => a.systems.add('s', 1, () => {})).toThrow(/a:s/);
+  });
+
+  it('World.stats is one StatBlock per entity against the stats registry, dropped on destroy', () => {
+    const { sim, api } = setup();
+    const a = api('core');
+    a.registries.add('stats', 'hp', { base: 10 });
+    let world!: World;
+    a.systems.add('grab', 0, (w) => (world = w));
+    sim.tick();
+    const e = sim.entities.create();
+    const s = world.stats(e);
+    expect(world.stats(e)).toBe(s);
+    expect(s.get('core:hp' as Id)).toBe(10);
+    s.add({ stat: 'core:hp' as Id, op: 'flat', value: 5, source: 'x' });
+    expect(world.stats(e).get('core:hp' as Id)).toBe(15);
+    sim.entities.destroy(e);
+    expect(() => world.stats(e)).toThrow(/alive/);
+    const e2 = sim.entities.create();
+    expect(world.stats(e2)).not.toBe(s);
+  });
+
+  it('World.registries is a read-only view; World.events only emits', () => {
+    const { sim, api } = setup();
+    const a = api('core');
+    a.registries.define('things', z.object({ n: z.number() }));
+    a.registries.add('things', 'one', { n: 1 });
+    a.registries.tag('things', '#core:t' as Tag, ['core:one' as Id]);
+    const got: unknown[] = [];
+    a.events.on('ping', (p) => got.push(p));
+    let world!: World;
+    a.systems.add('grab', 0, (w) => (world = w));
+    sim.tick();
+    expect(world.registries.get('things', 'core:one' as Id)).toEqual({ n: 1 });
+    expect(world.registries.resolve('things', '#core:t' as Tag)).toEqual(['core:one']);
+    expect(world.registries.get('nope', 'core:one' as Id)).toBeUndefined();
+    expect(Object.keys(world.registries).sort()).toEqual(['get', 'resolve']);
+    world.events.emit('ping', 7);
+    expect(got).toEqual([7]);
+    expect(Object.keys(world.events)).toEqual(['emit']);
+  });
+
+  it('effects register modid:name into the effects registry', () => {
+    const { sim, api } = setup();
+    const h = vi.fn();
+    api('core').effects.register('burn', h);
+    const eff = sim.registries.get<typeof h>('effects');
+    expect(eff.get('core:burn' as Id)).toBe(h);
+    expect(eff.sourcesOf('core:burn' as Id)).toEqual(['core']);
+  });
+
+  it('events.on is owned by the mod', () => {
+    const { sim, api } = setup();
+    const got: unknown[] = [];
+    api('a').events.on('x', (p) => got.push(p));
+    api('b').events.emit('x', 1);
+    sim.removeOwner('a');
+    api('b').events.emit('x', 2);
+    expect(got).toEqual([1]);
+  });
+
+  it('ui.screen registers modid:name keeping the object; menuEntry keeps order then insertion', () => {
+    const { host, api } = setup();
+    class Title {
+      count = 0;
+      update() { this.count++; }
+      draw() {}
+    }
+    const t = new Title();
+    api('core').ui.screen('title', t);
+    const s = host.screens.get('core:title' as Id)!;
+    expect(s).toBe(t);
+    expect(s.id).toBe('core:title');
+    expect(host.screens.sourcesOf('core:title' as Id)).toEqual(['core']);
+    const a = api('core');
+    a.ui.menuEntry({ label: 'Quit', screen: 'core:quit' as Id, order: 100 });
+    a.ui.menuEntry({ label: 'Play', screen: 'core:play' as Id, order: 0 });
+    api('x').ui.menuEntry({ label: 'Mod A', screen: 'x:a' as Id, order: 50 });
+    api('y').ui.menuEntry({ label: 'Mod B', screen: 'y:b' as Id, order: 50 });
+    expect(host.menuEntries.map((e) => `${e.label}/${e.owner}`)).toEqual(['Play/core', 'Mod A/x', 'Mod B/y', 'Quit/core']);
+  });
+
+  it('config.define applies defaults, reads stored values, stores the schema, returns a stable getter', () => {
+    const { account, host, api } = setup();
+    account.settings.core = { speed: 3 };
+    const schema = z.object({ speed: z.number().default(1), lanes: z.number().default(5) });
+    const get = api('core').config.define(schema);
+    expect(get()).toEqual({ speed: 3, lanes: 5 });
+    expect(get()).toBe(get());
+    expect(host.configSchemas.get('core')).toBe(schema);
+    account.settings.core = { speed: 4 };
+    expect(get()).toEqual({ speed: 4, lanes: 5 });
+  });
+
+  it('config.define falls back to defaults on invalid stored values with a warning; second define throws', () => {
+    const { account, api, logs } = setup();
+    account.settings.core = { speed: 'fast' };
+    const a = api('core');
+    const get = a.config.define(z.object({ speed: z.number().default(1) }));
+    expect(get()).toEqual({ speed: 1 });
+    expect(logs.filter(([id, level]) => id === 'core' && level === 'warn').length).toBe(1);
+    expect(account.settings.core).toEqual({ speed: 'fast' });
+    expect(() => a.config.define(z.object({}))).toThrow(/config/);
+  });
+
+  it('save.define: absent → initial; set writes encoded section; stored section decodes with migration', () => {
+    const { account, api } = setup();
+    const def: Versioned<{ best: number }> = {
+      version: 2,
+      schema: z.object({ best: z.number() }),
+      migrate: { 1: (old: { top: number }) => ({ best: old.top }) },
+    };
+    const s = api('core').save.define(def, () => ({ best: 0 }));
+    expect(s.get()).toEqual({ best: 0 });
+    expect(account.modData.core).toBeUndefined();
+    s.set({ best: 9 });
+    expect(account.modData.core).toEqual({ v: 2, data: { best: 9 } });
+    expect(s.get()).toEqual({ best: 9 });
+
+    account.modData.other = { v: 1, data: { top: 4 } };
+    expect(api('other').save.define(def, () => ({ best: 0 })).get()).toEqual({ best: 4 });
+  });
+
+  it('save.define: undecodable section is kept untouched until the first set; second define throws', () => {
+    const { account, api, logs } = setup();
+    const def: Versioned<{ best: number }> = { version: 1, schema: z.object({ best: z.number() }), migrate: {} };
+    const raw = { v: 5, data: { from: 'future' } };
+    account.modData.core = raw;
+    const a = api('core');
+    const s = a.save.define(def, () => ({ best: 0 }));
+    expect(s.get()).toEqual({ best: 0 });
+    expect(account.modData.core).toBe(raw);
+    expect(logs.some(([id, level]) => id === 'core' && level === 'warn')).toBe(true);
+    s.set({ best: 1 });
+    expect(account.modData.core).toEqual({ v: 1, data: { best: 1 } });
+    expect(() => a.save.define(def, () => ({ best: 0 }))).toThrow(/save/);
+  });
+
+  it('rng(label) is deterministic per mod and label', () => {
+    const { api } = setup();
+    const x = api('a').rng('spawn').next();
+    expect(api('a').rng('spawn').next()).toBe(x);
+    expect(api('b').rng('spawn').next()).not.toBe(x);
+  });
+
+  it('log goes to host.log, or console by default', () => {
+    const { host, api, logs } = setup();
+    api('a').log.info('hello', 1);
+    expect(logs).toEqual([['a', 'info', ['hello', 1]]]);
+    delete host.log;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    api('a').log.warn('careful');
+    expect(warn).toHaveBeenCalledWith('[a]', 'careful');
+  });
+
+  it('api exposes exactly the documented surface', () => {
+    const { api } = setup();
+    expect(Object.keys(api('a')).sort()).toEqual(
+      ['config', 'effects', 'events', 'log', 'modId', 'registries', 'rng', 'save', 'sdkVersion', 'systems', 'ui'].sort(),
+    );
+  });
+});

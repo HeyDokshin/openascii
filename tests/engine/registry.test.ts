@@ -126,6 +126,44 @@ describe('Registry', () => {
     expect(() => r.add(B, { hp: 1 }, 'm')).toThrow();
     expect(() => r.patch(A, { set: { hp: 2 } }, 'm')).toThrow();
     expect(() => r.tag('#core:x' as Tag, [A])).toThrow();
+    expect(() => r.removeSource('m')).toThrow(RegistryError);
+  });
+
+  it('removeSource drops entries added by that source, including from tags, and nothing else', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    r.add(B, { hp: 2 }, 'mod');
+    r.add(C, { hp: 3 }, 'mod');
+    const t = '#core:all' as Tag;
+    r.tag(t, [A, B, C]);
+    expect(r.ids()).toEqual([A, B, C]);
+    expect(r.byTag(t)).toEqual([A, B, C]);
+    r.removeSource('mod');
+    expect(r.has(B)).toBe(false);
+    expect(r.has(C)).toBe(false);
+    expect(r.ids()).toEqual([A]);
+    expect(r.byTag(t)).toEqual([A]);
+    expect(r.sourcesOf(B)).toEqual([]);
+    // re-adding the id later does not resurrect its old tag membership
+    r.add(B, { hp: 5 }, 'other');
+    expect(r.byTag(t)).toEqual([A]);
+  });
+
+  it('removeSource keeps patches that source made onto other sources\' entries (documented limitation)', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    r.patch(A, { set: { hp: 9 } }, 'mod');
+    r.removeSource('mod');
+    expect(r.get(A)!.hp).toBe(9);
+    expect(r.sourcesOf(A)).toEqual(['core', 'mod']);
+  });
+
+  it('removeSource of an unknown source is a no-op', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    const ids = r.ids();
+    r.removeSource('nobody');
+    expect(r.ids()).toBe(ids);
   });
 });
 
@@ -137,5 +175,19 @@ describe('Registries', () => {
     expect(rs.kinds()).toEqual(['enemy']);
     expect(() => rs.define('enemy', schema)).toThrow();
     expect(() => rs.get('nope')).toThrow();
+    expect(rs.has('enemy')).toBe(true);
+    expect(rs.has('nope')).toBe(false);
+  });
+
+  it('removeSource applies to every kind', () => {
+    const rs = new Registries();
+    const e = rs.define('enemy', schema);
+    const w = rs.define('weapon', z.object({ dmg: z.number() }));
+    e.add(A, { hp: 1 }, 'mod');
+    w.add(B, { dmg: 1 }, 'mod');
+    w.add(C, { dmg: 1 }, 'core');
+    rs.removeSource('mod');
+    expect(e.ids()).toEqual([]);
+    expect(w.ids()).toEqual([C]);
   });
 });

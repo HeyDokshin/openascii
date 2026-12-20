@@ -99,6 +99,24 @@ export class Registry<T> {
 
   sourcesOf(id: Id): readonly string[] { return this.sources.get(id) ?? []; }
 
+  /**
+   * Removes every entry that `source` added (and those ids from all tag lists).
+   * Limitation: nothing else is reverted — patches that `source` applied to entries
+   * added by other sources stay, and so do tag memberships it gave to other ids.
+   */
+  removeSource(source: string): void {
+    this.mutable(source);
+    const doomed: Id[] = [];
+    for (const [id, srcs] of this.sources) if (srcs[0] === source) doomed.push(id);
+    if (doomed.length === 0) return;
+    for (const id of doomed) {
+      this.entries.delete(id);
+      this.sources.delete(id);
+    }
+    for (const [tag, ids] of this.tags) this.tags.set(tag, ids.filter((id) => !doomed.includes(id)));
+    this.invalidate();
+  }
+
   freeze(): void { this.frozen = true; }
 
   private mutable(what: string): void {
@@ -141,5 +159,12 @@ export class Registries {
     return r as Registry<T>;
   }
 
+  has(kind: string): boolean { return this.map.has(kind); }
+
   kinds(): string[] { return [...this.map.keys()]; }
+
+  /** `Registry.removeSource` on every kind (same limitation: patches are not reverted). */
+  removeSource(source: string): void {
+    for (const r of this.map.values()) r.removeSource(source);
+  }
 }
