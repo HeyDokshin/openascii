@@ -13,9 +13,9 @@
  * (`DEFAULT_AI`). An `ai` that is not loaded is warned about once and replaced the same way.
  */
 
-import { MOD_FAILED_EVENT, z, type ModFailedEvent, type World } from '@openascii/sdk';
+import { MOD_FAILED_EVENT, TICK_HZ, z, type ModFailedEvent, type World } from '@openascii/sdk';
 import type { Core } from '../core';
-import { DEFAULT_AI } from '../game/defs';
+import { COMBAT_LIMITS, DEFAULT_AI } from '../game/defs';
 import { t } from '../strings';
 import { FIGHTER, type Fighter, type Pos } from './components';
 import type { DelveContext } from './context';
@@ -142,26 +142,51 @@ function aiFailed(c: Core, ctx: DelveContext, w: World, f: Fighter, err: unknown
   w.events.emit(MOD_FAILED_EVENT, event);
 }
 
+/** The last resort against a room that never ends (see `moveLine`): hard limits, not balance. */
+export const STALL = Object.freeze({
+  /**
+   * Seconds of a fight in which no blow lands, the hero does not move and no enemy comes closer; longer than the
+   * slowest attack data may give (`COMBAT_LIMITS.maxInterval`), so a fight that is merely slow is left alone.
+   */
+  seconds: 2 * COMBAT_LIMITS.maxInterval,
+  /** The least pace (columns per second) at which enemies then come at the hero, whatever slows or stops them. */
+  pace: 6,
+});
+
 /**
- * Moves the line toward the hero, nearest first: each enemy that may (`advance`, noticed the hero, not in the middle of
- * an attack, not stunned) walks its speed, slowed by chill, but never closer than its stand-off to the unit in front. An enemy
- * whose left edge is past `reachEdge` (the farthest column the hero can strike from where it may stand in this room)
- * walks in whatever its ai says, until the hero can reach it, so the room always ends.
+ * Moves the line toward the hero, nearest first, and tells whether any enemy came closer: each enemy that may
+ * (`advance`, noticed the hero, not in the middle of an attack, not stunned) walks its speed, slowed by chill, but never
+ * closer than its stand-off to the unit in front. Two rules keep every room finite whatever the data, the settings or
+ * an ai says:
+ *
+ * - An enemy whose left edge is past `reachEdge` (the farthest column the hero can strike from where it may stand in
+ *   this room) and does not come by itself (its ai holds it back, or it has not noticed the hero) walks in until the
+ *   hero can reach it (late enemies enter farther than `aggroRange`, and that setting may be small).
+ * - `stalled` (combat saw `STALL.seconds` of nothing happening): every enemy comes up to the hero at no less than
+ *   `STALL.pace`, whatever its ai, speed or chill.
  */
-export function moveLine(ctx: DelveContext, order: readonly number[], hero: Pos, queueGap: number, reachEdge: number): void {
+export function moveLine(ctx: DelveContext, order: readonly number[], hero: Pos, queueGap: number, reachEdge: number, stalled: boolean): boolean {
   let ahead = hero;
+  let moved = false;
+  const leastStep = stalled ? STALL.pace / TICK_HZ : 0;
   for (let k = 0; k < order.length; k++) {
     const e = order[k]!;
     const p = ctx.pos.get(e)!;
     const f = ctx.fighters.get(e)!;
-    const pulled = !f.advance && leftOf(p) > reachEdge;
-    if ((f.advance || pulled) && f.aggro && f.windup < 0 && f.stunTicks === 0 && f.speed > 0) {
-      const stand = k > 0 ? queueGap : f.advance ? f.standOff : 0;
+    const coming = f.advance && f.aggro;
+    const pulled = !stalled && !coming && leftOf(p) > reachEdge;
+    const goes = stalled || pulled || coming;
+    const step = Math.max(leastStep, f.speed * (1 - f.chill));
+    if (goes && f.windup < 0 && f.stunTicks === 0 && step > 0) {
+      const stand = k > 0 ? queueGap : coming && !stalled ? f.standOff : 0;
       let nearest = leftOf(ahead) + ahead.w + stand + (p.w >> 1);
       if (pulled) nearest = Math.max(nearest, reachEdge + (p.w >> 1));
-      const step = f.speed * (1 - f.chill);
-      if (p.x > nearest) p.x = Math.max(nearest, p.x - step);
+      if (p.x > nearest) {
+        p.x = Math.max(nearest, p.x - step);
+        moved = true;
+      }
     }
     ahead = p;
   }
+  return moved;
 }

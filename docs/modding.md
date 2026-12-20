@@ -209,7 +209,8 @@ event swing
 `warden` and `hexwright`; the enemies `corpse`, `skeleton`, `skeleton_archer`, `bat_swarm`, `cultist`, `rat_pack`,
 `slime`, `ghost`, `brute` and `mimic`; the bosses `gravelord` (12 × 8) and `deep_maw` (14 × 8); the hub's `smith`,
 `alchemist`, `mentor`, `stash_chest` and `portal`; the attachments `sword`, `staff`, `shield`, `bow`, `helm` and
-`aura_elite`; and `arrow`, `bolt`, `door`, `stairs`, `torch`, `shrine` and `chest`. A model meant to work with them
+`aura_elite`; and `arrow`, `bolt`, `hazard_mark` (one column of a hazard's mark on the ground, laid across its
+width), `door`, `stairs`, `torch`, `shrine` and `chest`. A model meant to work with them
 follows the same conventions:
 
 - **Role names** come from one list, so a `palettes` entry recolours any model: `body`, `shade`, `cloth`, `metal`,
@@ -452,8 +453,9 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
 - **`enemies`**: a monster: `name`, `sprite` (and an optional `palette`), `tags`, `life`, `ai`, `attack` (`damage`,
   its damage `type`, `interval` and `windup` in seconds, `range` in columns, and optionally a `projectile` it looses
   (`sprite`, `speed` in columns per second), a `hazard` it calls down on the hero's spot instead (`warn` seconds of
-  telegraph, `width` in columns), and `cast`: effects its blows put on the hero), `speed` (columns per second), `xp`,
-  `armour`, `resist` (damage type's resistance stat → value) and `hitEmitter`. Room packs name enemies by id or tag:
+  telegraph, its `width` in columns marked on the ground with `core:hazard_mark`), and `cast`: effects its blows put on the hero), `speed` (columns per second), `xp`,
+  `armour`, `resist` (damage type id → resistance as a share, e.g. `{ "core:poison": 0.5 }` halves poison; it is set
+  on that type's `ns:resist_name` stat, capped like the hero's) and `hitEmitter`. Room packs name enemies by id or tag:
   core's tags are `#core:enemies`, `#core:undead`, `#core:undead_archers`, `#core:vermin`, `#core:oozes`,
   `#core:bats`, `#core:miners` and `#core:cultists`. Life, damage and xp grow with depth by the dungeon's `scaling`.
 - **`ai`**: a function `(world, entity) => void` run each tick for every enemy whose `ai` names it, added by a script
@@ -461,9 +463,13 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   `gapAhead`, `heroGap`, `queue`, `standOff`, `inLine`); it sets `advance` (step towards the hero) and `strike` (start
   an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`; an enemy whose `ai` is not
   loaded uses core's one for its role, warned once. An `ai` that throws unloads its mod (`host:mod_failed`) and its
-  enemies fall back to core's.
+  enemies fall back to core's. No `ai` can hold a room forever: an enemy standing beyond where the hero can reach
+  from its last spot in the room is walked in whatever its `ai` says and whether or not it has noticed the hero, and a
+  fight in which for 60 seconds no blow lands, the hero does not move and no enemy comes closer draws every enemy of
+  the room to the hero (warned once).
 - **Effects** for `cast`: core adds `core:poison` (`{ dps, seconds }`, damage over time) and `core:chill`
-  (`{ slow, seconds }`, a share off speed and attack pace, at most 0.75).
+  (`{ slow, seconds }`, a share off speed and attack pace, at most 0.75). Attack speed and chill change the time
+  between attacks only; a wind-up always takes its own `windup`, so a blow lands as its animation shows it.
 - **Effects** for skills (a skill applies its effects with the caster as `target`; times in seconds, distances in
   columns): from the caster on its foes, dealing `damage` times the caster's own blow, as damage `type` when given
   (else as the blow's own types), putting `cast` (effects such as `core:stun`, `core:chill`, `core:poison`) on whoever

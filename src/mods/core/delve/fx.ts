@@ -65,15 +65,30 @@ export function playWindup(sprite: SpriteInstance, action: string, ticks: number
   sprite.anim.speed = Math.min(FX.windupSpeed.max, Math.max(FX.windupSpeed.min, speed));
 }
 
-/** Numbers as text, made once per value. */
+/**
+ * Most damage numbers kept as text, plain and critical together. Damage grows with depth without bound, so once this
+ * many values are cached the cache starts over (the numbers of the moment are made again once each).
+ */
+export const NUMBER_TEXTS = 512;
 const numbers = new Map<number, string>();
 const crits = new Map<number, string>();
-function numberText(n: number, crit: boolean): string {
+
+/** `n` as a damage number (`n!` when `crit`), made once per value while it stays cached. */
+export function numberText(n: number, crit: boolean): string {
   const cache = crit ? crits : numbers;
   let s = cache.get(n);
-  if (s === undefined) cache.set(n, (s = crit ? `${n}!` : String(n)));
+  if (s === undefined) {
+    if (numbers.size + crits.size >= NUMBER_TEXTS) {
+      numbers.clear();
+      crits.clear();
+    }
+    cache.set(n, (s = crit ? `${n}!` : String(n)));
+  }
   return s;
 }
+
+/** How many damage numbers are cached as text now. */
+export const cachedNumberTexts = (): number => numbers.size + crits.size;
 
 export interface Fx {
   /** The attacker's blow: a lunge toward `dir`. */

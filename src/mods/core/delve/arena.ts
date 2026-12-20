@@ -7,6 +7,7 @@
 
 import type { EffectSpec, Id, SpriteInstance, SpriteScene } from '@openascii/sdk';
 import { newHitResult, type DamagePart, type HitInput } from '../game/damage';
+import { COMBAT_LIMITS } from '../game/defs';
 
 /** Pool sizes. A spawn past a full pool is dropped (projectile, hazard) or not queued (waiting enemies). */
 export const ARENA_LIMITS = Object.freeze({ projectiles: 32, hazards: 8, waiting: 96, corpses: 24, damageTypes: 16 });
@@ -45,7 +46,9 @@ export interface Hazard {
   team: 0 | 1;
   src: number;
   hit: HitSnapshot;
-  sprite: SpriteInstance | null;
+  /** Its mark on the ground, one model per `markWidth` columns across its width: `marks[0..markCount)`. */
+  marks: (SpriteInstance | null)[];
+  markCount: number;
 }
 
 /** An enemy of the room that has not entered yet. */
@@ -103,6 +106,19 @@ export function copySnapshot(to: HitSnapshot, from: HitSnapshot): void {
   to.cast = from.cast;
 }
 
+/** Most mark models one hazard lays: one per column of the widest hazard data may give. */
+export const HAZARD_MARKS = COMBAT_LIMITS.maxHazardWidth;
+
+/** Takes `h`'s marks off the ground at once (`scene.remove`). */
+export function clearMarks(h: Hazard, scene: SpriteScene): void {
+  for (let i = 0; i < h.markCount; i++) {
+    const m = h.marks[i];
+    if (m !== null && m !== undefined) scene.remove(m);
+    h.marks[i] = null;
+  }
+  h.markCount = 0;
+}
+
 export class Arena {
   readonly projectiles: Projectile[] = [];
   readonly hazards: Hazard[] = [];
@@ -113,6 +129,11 @@ export class Arena {
   readonly corpses: Corpse[] = [];
   /** Live enemies nearest the hero first, rebuilt each tick. */
   readonly order: number[] = [];
+  /** Ticks of the room's fight in which nothing happened, and whether that went on so long that enemies are now drawn in (`STALL`). */
+  stallTicks = 0;
+  stalled = false;
+  /** The hero's column at the end of the last tick of the fight. */
+  heroX = 0;
   /** Scratch: the blow being dealt, and the result of resolving it. */
   readonly blow: HitSnapshot = newSnapshot();
   readonly result = newHitResult();
@@ -120,7 +141,8 @@ export class Arena {
   constructor() {
     for (let i = 0; i < ARENA_LIMITS.projectiles; i++)
       this.projectiles.push({ active: false, x: 0, dir: 1, speed: 0, left: 0, team: 0, src: 0, hit: newSnapshot(), sprite: null });
-    for (let i = 0; i < ARENA_LIMITS.hazards; i++) this.hazards.push({ active: false, x: 0, width: 0, warn: 0, team: 0, src: 0, hit: newSnapshot(), sprite: null });
+    for (let i = 0; i < ARENA_LIMITS.hazards; i++)
+      this.hazards.push({ active: false, x: 0, width: 0, warn: 0, team: 0, src: 0, hit: newSnapshot(), marks: Array<SpriteInstance | null>(HAZARD_MARKS).fill(null), markCount: 0 });
     for (let i = 0; i < ARENA_LIMITS.waiting; i++) this.waiting.push({ def: '' as Id, x: 0 });
     for (let i = 0; i < ARENA_LIMITS.corpses; i++) this.corpses.push({ sprite: null, ticks: 0 });
   }
@@ -138,8 +160,7 @@ export class Arena {
       p.active = false;
     }
     for (const h of this.hazards) {
-      if (h.sprite !== null) scene.remove(h.sprite);
-      h.sprite = null;
+      clearMarks(h, scene);
       h.active = false;
     }
   }
@@ -154,5 +175,7 @@ export class Arena {
     this.waitingCount = 0;
     this.waitingNext = 0;
     this.order.length = 0;
+    this.stallTicks = 0;
+    this.stalled = false;
   }
 }

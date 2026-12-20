@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decode, encode } from '../../src/engine/save/codec';
 import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
 import { DELVE, FIGHTER, POS, UNIT, type DelveState, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
+import { SCENE_ROWS } from '../../src/mods/core/delve/backdrop';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import { MOD_FAILED_EVENT, type Id, type LoadedMod, type ModApi, type World } from '../../src/sdk/index';
@@ -93,11 +94,15 @@ interface Fight extends CoreBoot {
   ofType(type: string): unknown[];
 }
 
-function fight(mod: LoadedMod, opts: { cls?: Id; seed?: number; hero?: HeroSave; immortal?: boolean; extra?: LoadedMod[]; depth?: number } = {}): Fight {
+function fight(
+  mod: LoadedMod,
+  opts: { cls?: Id; seed?: number; hero?: HeroSave; immortal?: boolean; extra?: LoadedMod[]; depth?: number; settings?: Record<string, unknown> } = {},
+): Fight {
   const acc: AccountSave = newAccount();
   createSlot(acc, 0, 'Ada', opts.cls ?? WARDEN);
   acc.slots[0]!.hero = encode(HeroSaveDef, opts.hero ?? newHero());
   const b = bootCore(1, [mod, ...(opts.extra ?? [])], 'core:title' as Id, {}, {}, acc);
+  if (opts.settings !== undefined) b.core.api.settings.set('core', { ...(b.core.api.settings.get('core') as object), ...opts.settings });
   const events: [string, unknown, number][] = [];
   for (const type of ['core:room_entered', 'core:room_cleared', 'core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:floor_done', MOD_FAILED_EVENT])
     b.sim.events.on(type, (p) => events.push([type, structuredClone(p), b.sim.tickCount]), 'tests');
@@ -217,11 +222,18 @@ describe('enemies come at the hero and attack', () => {
     const placed = f.sim.tickCount - 1;
     f.state()!.stopAt = f.pos(f.hero()).x;
     const hz = ctx.arena.hazards.find((h) => h.active)!;
-    expect(hz.sprite).not.toBeNull();
+    // Its own mark lies on the ground across its whole width, one below the floor line the units stand on.
+    const marks = hz.marks.slice(0, hz.markCount);
+    expect(marks.map((m) => m!.model.name)).toEqual(Array(6).fill('hazard_mark'));
+    expect(marks.map((m) => m!.y)).toEqual(Array(6).fill(SCENE_ROWS.floor + 1));
+    expect(marks.map((m) => m!.x)).toEqual([0, 1, 2, 3, 4, 5].map((i) => Math.round(hz.x - 3) + i));
     f.until(() => f.ofType('core:hit').length > 0);
     const [, hit, tick] = f.events.find(([t]) => t === 'core:hit')!;
     expect(tick - placed).toBe(60); // warn: 1 s
     expect(hit).toMatchObject({ src: f.enemies()[0], dst: f.hero(), type: 'core:shadow' });
+    // The strike takes the marks away.
+    expect(hz.markCount).toBe(0);
+    expect(hz.marks.every((m) => m === null)).toBe(true);
   });
 
   it('no more than maxEnemiesOnScreen are in the room at once; the rest enter as others fall', () => {
@@ -244,6 +256,60 @@ describe('enemies come at the hero and attack', () => {
     expect(e.life).toBe(124);
     expect(e.damage).toBeCloseTo(11.6);
     expect(e.xp).toBeCloseTo(3.6);
+  });
+});
+
+describe('no room hangs', () => {
+  /** Steps until the fight room is cleared; fails (with what is left) after `max` ticks. */
+  const clears = (f: Fight, max = 60 * 120): void => {
+    for (let i = 0; i < max && f.ofType('core:room_cleared').length === 0; i++) f.step();
+    const left = f.enemies().map((e) => [Math.round(f.pos(e).x), f.fighter(e).aggro]);
+    expect({ cleared: f.ofType('core:room_cleared').length, killed: f.ofType('core:killed').length, left }).toMatchObject({ cleared: 1, left: [] });
+  };
+
+  it('a pack at the far end of the room larger than maxEnemiesOnScreen is all fought (late ones enter beyond aggroRange)', () => {
+    for (const foe of [grunt({ life: 1 }), archer({ life: 1 })]) {
+      const f = fight(arena([foe], one(1, 12)));
+      clears(f);
+      expect(f.ofType('core:killed')).toHaveLength(12);
+    }
+  });
+
+  it('a small aggroRange and few enemies on screen still clear a room', () => {
+    const f = fight(arena([grunt({ life: 1 }), archer({ life: 1 })], [{ enemies: '#arena:foes', count: [10, 10], at: [0.3, 1] }]), { settings: { aggroRange: 4, maxEnemiesOnScreen: 1 } });
+    clears(f);
+    expect(f.ofType('core:killed')).toHaveLength(10);
+  });
+
+  it('an enemy the hero can never reach is pulled in even when it has not noticed the hero', () => {
+    const f = fight(arena([grunt({ life: 1 })], one(1)), { settings: { aggroRange: 4 } });
+    const e = f.enemies()[0]!;
+    const x = f.pos(e).x;
+    f.until(() => f.pos(e).x < x);
+    expect(f.fighter(e).aggro).toBe(false);
+    expect(gapOf(f.pos(f.hero()), f.pos(e))).toBeGreaterThan(4);
+    clears(f);
+  });
+
+  it('last resort: a room where nothing happens for a while has its enemies come at the hero whatever their ai does', () => {
+    const lazy: LoadedMod = {
+      manifest: { id: 'lazy', name: 'Lazy', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
+      data: {},
+      builtIn: false,
+      entry: (api: ModApi) => {
+        api.registries.add('ai', 'stay', (w: World, e: number) => {
+          const me = w.entities.component<Fighter>(FIGHTER).get(e)!;
+          me.speed = 0;
+          me.advance = false;
+          me.strike = false;
+        });
+      },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const f = fight(arena([grunt({ life: 1, ai: 'lazy:stay' })], one(1)), { extra: [lazy] });
+    clears(f);
+    expect(f.ofType('core:killed')).toHaveLength(1);
+    expect(warn.mock.calls.flat().join('\n')).toMatch(/drawn to the hero/);
   });
 });
 
@@ -456,5 +522,16 @@ describe('mod data is bounded', () => {
     expect(EnemyDefSchema.safeParse({ ...ok, attack: { ...(ok.attack as object), windup: 2, interval: 1 } }).success).toBe(false);
     expect(EnemyDefSchema.safeParse({ ...ok, attack: { ...(ok.attack as object), projectile: { sprite: 'core:arrow', speed: 10 }, hazard: { warn: 1, width: 4 } } }).success).toBe(false);
     expect(EnemyDefSchema.safeParse({ ...ok, life: Infinity }).success).toBe(false);
+  });
+});
+
+describe('pictures of a fight stay bounded', () => {
+  it('damage numbers as text are cached up to NUMBER_TEXTS values, and read the same after the cache is renewed', async () => {
+    const { NUMBER_TEXTS, cachedNumberTexts, numberText } = await import('../../src/mods/core/delve/fx');
+    for (let n = 0; n < NUMBER_TEXTS * 3; n++) {
+      expect(numberText(n, n % 2 === 0)).toBe(n % 2 === 0 ? `${n}!` : String(n));
+      expect(cachedNumberTexts()).toBeLessThanOrEqual(NUMBER_TEXTS);
+    }
+    expect(numberText(7, false)).toBe('7');
   });
 });

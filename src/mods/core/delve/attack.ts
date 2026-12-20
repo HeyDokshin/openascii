@@ -2,7 +2,7 @@
  * The fight, one tick at a time (`core:combat`, after the hero's walk and before the room flow). In this order:
  *
  *  1. Enemies waiting to enter are let in (`admit`); the line is sorted, observed and its `ai`s run (`ai.ts`), then it
- *     moves.
+ *     moves (never so that a room cannot end: see `moveLine` and `STALL`).
  *  2. Cooldowns count down; enemies start attacks (only the first `meleeSlots` of the line up close; ranged ones with
  *     the hero in range); the player's part runs (`skills.ts`: mana, the potion is drunk, a skill key starts a skill's
  *     wind-up, allies start attacks); then the hero, unless it casts, starts one at the nearest enemy within its reach.
@@ -29,10 +29,10 @@ import type { Core } from '../core';
 import { HIT_LIMITS, resolveHit, type DefenceInput } from '../game/damage';
 import { DEFENCE_CAPS, STATS, damageStat, resistStat } from '../game/stats';
 import { addPart, clearSnapshot, type HitSnapshot } from './arena';
-import { gapBetween, moveLine, observeLine, runAis, sortLine } from './ai';
+import { STALL, gapBetween, moveLine, observeLine, runAis, sortLine } from './ai';
 import type { DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
-import { endDelve, heroDied } from './flow';
+import { endDelve, heroDied, warnOnce } from './flow';
 import { createFx, playWindup, type Fx } from './fx';
 import { fireProjectile, placeHazard, stepHazards, stepProjectiles, type Deal } from './projectiles';
 import { admit, queueRoom } from './spawn';
@@ -41,8 +41,6 @@ import { absorb, stepStatus } from './status';
 const POISON = 'core:poison' as Id;
 /** The least reach counted for the hero when pulling far enemies in, so a hero without reach still meets them. */
 const MELEE_REACH = 1;
-/** The model of a caster's hazard sign. */
-const HAZARD_SPRITE = 'core:bolt' as Id;
 /** The emitter of the hero's own wounds. */
 const HERO_EMITTER = 'core:blood' as Id;
 
@@ -128,6 +126,7 @@ export function createCombat(c: Core): Combat {
     defence.block = stats.get(STATS.block);
     defence.armourScale = ctx.config().armourScale;
     const r = resolveHit(hit, defence, ctx.rolls, arena.result);
+    arena.stallTicks = 0;
     const taken = absorb(f, r.amount);
     f.life -= taken;
     f.lastHitBy = src;
@@ -203,7 +202,7 @@ export function createCombat(c: Core): Combat {
     }
     if (a?.hazard !== undefined) {
       const at = ctx.pos.get(target)?.x ?? p.x;
-      placeHazard(c, ctx, e, 1, at, a.hazard.width, Math.round(a.hazard.warn * TICK_HZ), HAZARD_SPRITE, arena.blow);
+      placeHazard(c, ctx, e, 1, at, a.hazard.width, Math.round(a.hazard.warn * TICK_HZ), arena.blow);
       return;
     }
     fx.lunge(sprite, -1);
@@ -266,6 +265,22 @@ export function createCombat(c: Core): Combat {
     }
   };
 
+  /**
+   * The last resort (`STALL`): counts the ticks of a fight in which no blow landed (`deal` resets the count), the hero
+   * did not move and no enemy came closer; past `STALL.seconds` the room's enemies notice the hero and are drawn in
+   * until the room ends.
+   */
+  const watchStall = (s: DelveState, order: readonly number[], heroX: number, closer: boolean): void => {
+    const quiet = order.length > 0 && !closer && heroX === arena.heroX;
+    arena.heroX = heroX;
+    arena.stallTicks = quiet ? arena.stallTicks + 1 : 0;
+    if (arena.stallTicks >= STALL.seconds * TICK_HZ && !arena.stalled) {
+      arena.stalled = true;
+      warnOnce(c, ctx, 'stalled', `a fight in room ${s.floor.rooms[s.room]?.def} went ${STALL.seconds} s without a blow or a step; its enemies are drawn to the hero`);
+    }
+    if (arena.stalled) for (let k = 0; k < order.length; k++) ctx.fighters.get(order[k]!)!.aggro = true;
+  };
+
   const rebuildOrder = (): void => {
     const order = arena.order;
     order.length = 0;
@@ -315,7 +330,8 @@ export function createCombat(c: Core): Combat {
       rebuildOrder(); // an ai may have destroyed something
       // The farthest column the hero can strike from where it may stand in this room (see the walk).
       const stand = Math.min(s.stopAt, s.roomEnd - cfg.doorLead);
-      moveLine(ctx, order, hero, cfg.queueGap, stand - (hero.w >> 1) + hero.w + Math.max(hf.range, MELEE_REACH));
+      const closer = moveLine(ctx, order, hero, cfg.queueGap, stand - (hero.w >> 1) + hero.w + Math.max(hf.range, MELEE_REACH), arena.stalled);
+      watchStall(s, order, hero.x, closer);
       observeLine(ctx, order, hero, cfg.queueGap, cfg.aggroRange, false);
 
       // Attacks start: enemies, then the hero.

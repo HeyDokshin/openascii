@@ -58,7 +58,6 @@ const LOOK_FX = Object.freeze({ dazed: 0x8a857c, heal: LOOK.moss, ward: 0x9ab0e0
 const EMITTER = Object.freeze({ area: 'core:hit_spark' as Id, target: 'core:magic' as Id, summon: 'core:magic' as Id, heal: 'core:mend' as Id, shield: 'core:ward' as Id, daze: 'core:daze' as Id });
 const FADE = 'core:fade' as Id;
 const TINT = 'core:tint' as Id;
-const HAZARD_SPRITE = 'core:bolt' as Id;
 
 type Params<K extends SkillEffectId> = z.output<(typeof SKILL_EFFECT_PARAMS_CLAMPED)[K]>;
 type BlowParams = { damage: number; type?: Id | undefined; cast?: EffectSpec[] | undefined };
@@ -390,7 +389,7 @@ export function createSkillEffects(c: Core, combat: Combat): SkillEffects {
     if (at.projectile !== undefined) fireProjectile(c, ctx, a.e, 0, p.x + (p.w >> 1), 1, at.projectile.sprite, at.projectile.speed, allyBlow);
     else if (at.hazard !== undefined) {
       const tp = ctx.pos.get(target);
-      if (tp !== undefined) placeHazard(c, ctx, a.e, 0, tp.x, at.hazard.width, secs(at.hazard.warn), HAZARD_SPRITE, allyBlow);
+      if (tp !== undefined) placeHazard(c, ctx, a.e, 0, tp.x, at.hazard.width, secs(at.hazard.warn), allyBlow);
     } else if (target !== 0 && ctx.fighters.get(target) !== undefined) {
       fx.lunge(a.sprite, 1);
       combat.deal(a.e, target, allyBlow, 1);

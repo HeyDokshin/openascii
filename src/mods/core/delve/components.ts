@@ -41,6 +41,9 @@ export type FighterRole = 'melee' | 'ranged' | 'caster';
  * A unit that fights. Times are in ticks, distances in columns, speeds in columns per tick. Its attack runs on the
  * simulation's clock: `startAttack` sets `windup` to the attack's wind-up, it counts down one per tick and the blow
  * lands (or the projectile or hazard is loosed) on the tick it reaches 0; `cooldown` counts down to the next start.
+ * Attack speed and chill change only the pace of attacks: `cooldown` is `interval` divided by attack speed and
+ * lengthened by chill, never shorter than the wind-up. The wind-up itself is the attack's own (`windupTicks`) whatever
+ * the attack speed or chill, so the blow always lands as its animation shows it.
  *
  * Each tick, before the `ai` runs, combat writes what it sees: `gapAhead` (columns to the unit in front, the hero
  * included), `heroGap` (columns to the hero), `queue` (place in the line toward the hero, 0 nearest), `standOff` (the
@@ -63,7 +66,7 @@ export interface Fighter {
   damage: number;
   /** Columns from which it attacks (melee: the gap to its target). */
   range: number;
-  /** Ticks from one attack to the next and of the wind-up, at attack speed 1. */
+  /** Ticks from one attack to the next at attack speed 1 and unchilled; ticks of the wind-up, at any attack speed or chill. */
   interval: number;
   windupTicks: number;
   speed: number;

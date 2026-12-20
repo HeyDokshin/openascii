@@ -28,6 +28,7 @@ const GEAR = ['sword', 'staff', 'shield', 'bow', 'helm', 'aura_elite'];
 const PROPS: Record<string, string[]> = {
   arrow: ['idle', 'die'],
   bolt: ['idle', 'die'],
+  hazard_mark: ['idle'],
   spear: ['idle', 'die'],
   door: ['idle', 'open', 'close'],
   stairs: ['idle'],

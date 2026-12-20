@@ -32,6 +32,8 @@ export function queueRoom(c: Core, ctx: DelveContext, s: DelveState): void {
   const arena = ctx.arena;
   arena.waitingCount = 0;
   arena.waitingNext = 0;
+  arena.stallTicks = 0;
+  arena.stalled = false;
   const plan = s.floor.rooms[s.room]!;
   const room = roomDefOf(c, plan);
   const packs = room.packs;
