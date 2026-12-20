@@ -339,6 +339,100 @@ describe('parseSprite — robustness', () => {
   });
 });
 
+describe('parseSprite — review round 1', () => {
+  const idleOf = (src: string) => parseSprite(src, 't.sprite').model!.actions.get('idle')!;
+
+  it('idle and walk loop by default; `once` turns it off; other actions need `loop`', () => {
+    const src = (a: string) => `sprite t\npalette p\n  a main #112233\naction idle ${a}\n--- art\nab\naction walk\n--- art\nab\naction attack\n--- art\nab\naction cast LOOP\n--- art\nab\n`;
+    const m = parseSprite(src(''), 't.sprite');
+    expect(m.problems).toEqual([]);
+    expect([...m.model!.actions.values()].map((a) => [a.name, a.loop])).toEqual([['idle', true], ['walk', true], ['attack', false], ['cast', true]]);
+    expect(idleOf(src('once')).loop).toBe(false);
+    const both = parseSprite(src('loop once'), 't.sprite');
+    expect(both.problems.some((p) => /loop.*once|once.*loop/.test(p.message))).toBe(true);
+  });
+
+  it('trailing spaces past the declared width are not a problem; non-blank ones still are', () => {
+    const ok = parseSprite(MIN().replace('ab\n', 'abcdef \t \n').replace('palette p', 'palette p'), 'a.sprite');
+    expect(ok.problems).toEqual([]);
+    const colour = 'sprite t\npalette p\n  a main #112233\naction idle\n--- art\nabcdef  \n--- colour\naaaaaa   \n';
+    expect(parseSprite(colour, 'c.sprite').problems).toEqual([]);
+    const bad = parseSprite(MIN().replace('ab\n', 'abcdefg\n'), 'a.sprite');
+    expect(bad.problems).toHaveLength(1);
+  });
+
+  it('keywords and block kinds are case-insensitive; `---art` works without a space', () => {
+    const src = 'Sprite t\nSIZE 2 2\nPalette p\n  a main #112233\nAction idle FPS 4 Loop\n---ART\nab\ncd\n---Colour\naa\naa\n--- art\nxy\n';
+    const { model, problems } = parseSprite(src, 'a.sprite');
+    expect(problems).toEqual([]);
+    const idle = model!.actions.get('idle')!;
+    expect([idle.fps, idle.loop, idle.frames.length]).toEqual([4, true, 2]);
+    expect(idle.frames[0]!.codes[0]).toBe(97);
+  });
+
+  it('non-ASCII whitespace in art is blank, reported once per file at the first line', () => {
+    const src = MIN().replace('ab\ncd\n', 'a\u00a0b\n\u3000c\n') + '--- art\nx\u00a0y\n';
+    const { model, problems } = parseSprite(src, 'n.sprite');
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({ line: 6 });
+    expect(problems[0]!.message).toMatch(/6/);
+    const f = model!.actions.get('idle')!.frames[0]!;
+    expect(Array.from(f.codes.subarray(0, 3))).toEqual([97, 0, 98]);
+    expect(f.codes[6]).toBe(0);
+  });
+
+  it('keeps the fatal reason after the problem cap', () => {
+    const junk = Array.from({ length: 150 }, () => 'bogus').join('\n');
+    const { model, problems } = parseSprite(`sprite t\n${junk}\n`, 'f.sprite');
+    expect(model).toBeNull();
+    expect(problems.some((p) => /idle/.test(p.message))).toBe(true);
+    expect(problems.length).toBeLessThanOrEqual(102);
+    const big = parseSprite(`${junk}\nsize 99 99\n`, 'f.sprite');
+    expect(big.problems.some((p) => /size 99 99/.test(p.message))).toBe(true);
+  });
+
+  it('checks a model-level attach against the final size, wherever `size` is typed', () => {
+    const src = (att: string) => `sprite t\n${att}\nsize 8 4\npalette p\n  a main #112233\naction idle\n--- art\nab\n`;
+    const ok = parseSprite(src('attach hand 7 3'), 'a.sprite');
+    expect(ok.problems).toEqual([]);
+    expect(ok.model!.attach.get('hand')).toEqual({ col: 7, row: 3 });
+    const bad = parseSprite(src('attach hand 8 3'), 'a.sprite');
+    expect(bad.problems).toHaveLength(1);
+    expect(bad.problems[0]).toMatchObject({ line: 2 });
+    expect(bad.model!.attach.size).toBe(0);
+  });
+
+  it('a # line inside an art block is art, and the too-tall message says so', () => {
+    const { model, problems } = parseSprite(MIN('# 1\n# 2\n# 3\n'), 'h.sprite');
+    expect(model!.actions.get('idle')!.frames[0]!.codes[2 * 6]).toBe(35);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]!.message).toMatch(/#.*art|art.*#/);
+  });
+
+  it('single-byte mutations of a valid file never throw and still often parse into consistent models', () => {
+    let s = 0x1badf00d;
+    const next = (): number => {
+      s ^= s << 13;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      return (s >>> 0) / 4294967296;
+    };
+    let produced = 0;
+    for (let n = 0; n < 300; n++) {
+      const pos = Math.floor(next() * SKELETON.length);
+      const mutated = SKELETON.slice(0, pos) + String.fromCharCode(Math.floor(next() * 256)) + SKELETON.slice(pos + 1);
+      const { model } = parseSprite(mutated, 'mut.sprite');
+      if (!model) continue;
+      produced++;
+      for (const a of model.actions.values()) for (const f of a.frames) {
+        expect(f.codes.length).toBe(model.w * model.h);
+        expect(f.roles.length).toBe(model.w * model.h);
+      }
+    }
+    expect(produced).toBeGreaterThan(0);
+  });
+});
+
 describe('fallbackModel', () => {
   it('is a 6×4 block of ? with an idle action and one role', () => {
     const m = fallbackModel('lost:thing');

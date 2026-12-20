@@ -11,7 +11,11 @@
  * - Trailing blank lines of a block are dropped; leading and inner ones are blank rows.
  * - `size` must come before the first `action`; `palette` blocks may come anywhere.
  * - Roles come from the first palette; later palettes are matched by letter.
- * - `maxFrames` is per action. Actions are not looping unless they say `loop`.
+ * - `maxFrames` is per action. `idle` and `walk` loop unless they say `once`; every other action plays
+ *   once unless it says `loop`.
+ * - Keywords, option words and block kinds are case-insensitive; `---art` (no space) is accepted.
+ * - Non-ASCII whitespace (no-break space, ideographic space, ...) in art is blank, reported once per file.
+ * - Only non-blank characters past the declared width are a problem; trailing spaces are not.
  */
 
 import {
@@ -33,9 +37,11 @@ export { fallbackModel };
 const MAX_PROBLEMS = 100;
 const DEFAULT_FPS = 8;
 const MAX_FPS = 120;
+/** Actions that loop unless the file says `once`. */
+const LOOPING_ACTIONS: ReadonlySet<string> = new Set(['idle', 'walk']);
 const NEUTRAL_COLOR = 0xc0c0c0;
 const KEYWORDS = new Set(['sprite', 'size', 'anchor', 'nomirror', 'pair', 'attach', 'event', 'palette', 'action']);
-const BLOCK_END = /^(?:---|(?:sprite|size|anchor|nomirror|pair|attach|event|palette|action)(?:[ \t]|$))/;
+const BLOCK_END = /^(?:---|(?:sprite|size|anchor|nomirror|pair|attach|event|palette|action)(?:[ \t]|$))/i;
 const HEX = /^#(?:[0-9a-f]{6}|[0-9a-f]{3})$/i;
 const UINT = /^\d{1,6}$/;
 
@@ -74,7 +80,9 @@ interface Row {
   line: number;
 }
 
-const isBlank = (s: string): boolean => /^[ \t]*$/.test(s);
+const isBlank = (s: string): boolean => /^\s*$/.test(s);
+/** Whitespace that is not a plain space or tab (NBSP, ideographic space, ...). */
+const isOddSpace = (cp: number): boolean => cp === 0xa0 || cp === 0x1680 || (cp >= 0x2000 && cp <= 0x200a) || cp === 0x2028 || cp === 0x2029 || cp === 0x202f || cp === 0x205f || cp === 0x3000;
 
 function parseColor(token: string): number | null {
   if (!HEX.test(token)) return null;
@@ -107,10 +115,14 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
     if (problems.length < MAX_PROBLEMS) problems.push({ file, line, message });
     else if (problems.length === MAX_PROBLEMS) problems.push({ file, line, message: 'too many problems; the rest are not listed' });
   };
+  /** A problem that stops the model: kept even after the cap. */
+  const fatal = (line: number, message: string): null => {
+    problems.push({ file, line, message });
+    return null;
+  };
 
   if (input.length * 3 > SPRITE_LIMITS.maxBytes && new TextEncoder().encode(input).length > SPRITE_LIMITS.maxBytes) {
-    report(0, `file is larger than ${SPRITE_LIMITS.maxBytes} bytes`);
-    return null;
+    return fatal(0, `file is larger than ${SPRITE_LIMITS.maxBytes} bytes`);
   }
   const lines = (input.charCodeAt(0) === 0xfeff ? input.slice(1) : input).split(/\r\n|\r|\n/);
 
@@ -121,6 +133,8 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
   let mirror = true;
   const userPairs: [number, number][] = [];
   const modelAttach = new Map<string, Cell>();
+  const pendingAttach: { name: string; col: number; row: number; line: number }[] = [];
+  let oddSpaceReported = false;
   const palettes: PaletteBuild[] = [];
   const actions = new Map<string, ActionBuild>();
 
@@ -162,7 +176,7 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
     for (let r = 0; r < rows.length; r++) {
       const row = rows[r]!;
       if (r >= h) {
-        report(row.line, `${label} block has ${rows.length} lines but the model is ${h} tall; the extra lines are ignored`);
+        report(row.line, `${label} block has ${rows.length} lines but the model is ${h} tall; the extra lines are ignored (lines starting with # inside a block are picture rows, not comments)`);
         break;
       }
       let tabs = false;
@@ -170,11 +184,18 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
       let wide = false;
       let c = 0;
       for (const ch of row.text) {
-        if (c >= w) {
-          wide = true;
-          break;
-        }
         let cp = ch.codePointAt(0)!;
+        if (isOddSpace(cp)) {
+          if (!oddSpaceReported) {
+            oddSpaceReported = true;
+            report(row.line, `non-ASCII whitespace (e.g. no-break space) in a picture row counts as a blank (first at line ${row.line}); use plain spaces`);
+          }
+          cp = 32;
+        }
+        if (c >= w) {
+          if (cp !== 32 && cp !== 9) wide = true;
+          continue;
+        }
         if (cp === 9) {
           tabs = true;
           cp = 32;
@@ -208,7 +229,12 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
     const tokens = raw.split(/[ \t]+/).filter((t) => t.length > 0);
     if (tokens.length === 0 || tokens[0]!.startsWith('#')) continue;
     // Comments end a directive line; `pair` and palette entries may legitimately contain '#'.
-    const kw = tokens[0]!;
+    let kw = tokens[0]!;
+    if (kw.startsWith('---')) {
+      // `---art` and `--- art` are the same header.
+      if (kw.length > 3) tokens.splice(0, 1, '---', kw.slice(3));
+      kw = '---';
+    } else if (KEYWORDS.has(kw.toLowerCase())) kw = kw.toLowerCase();
 
     if (palette && !KEYWORDS.has(kw) && kw !== '---') {
       const letterCps = Array.from(kw);
@@ -243,8 +269,7 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
         } else if (sw === null || sh === null || args.length !== 2) {
           report(ln, "expected 'size <width> <height>' with whole numbers");
         } else if (sw < 1 || sh < 1 || sw > SPRITE_LIMITS.maxW || sh > SPRITE_LIMITS.maxH) {
-          report(ln, `size ${sw} ${sh} is outside 1..${SPRITE_LIMITS.maxW} x 1..${SPRITE_LIMITS.maxH}`);
-          return null;
+          return fatal(ln, `size ${sw} ${sh} is outside 1..${SPRITE_LIMITS.maxW} x 1..${SPRITE_LIMITS.maxH}`);
         } else {
           w = sw;
           h = sh;
@@ -273,10 +298,12 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
         const row = takeInt(args[2]);
         if (args[0] === undefined || col === null || row === null || args.length !== 3) {
           report(ln, "expected 'attach <name> <column> <row>'");
+        } else if (!action) {
+          pendingAttach.push({ name: args[0], col, row, line: ln }); // bounds are checked once `size` is final
         } else if (col >= w || row >= h) {
           report(ln, `attachment point ${col},${row} is outside the ${w}x${h} model`);
         } else {
-          const target = action ? action.frames[action.frames.length - 1]?.attach : modelAttach;
+          const target = action.frames[action.frames.length - 1]?.attach;
           if (!target) report(ln, "'attach' inside an action must come after a frame");
           else target.set(args[0], { col, row });
         }
@@ -301,9 +328,9 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
         started = true;
         const aname = args[0];
         if (aname === undefined) {
-          report(ln, "expected 'action <name> [fps N] [loop] [hit N]'");
+          report(ln, "expected 'action <name> [fps N] [loop|once] [hit N]'");
         }
-        const build: ActionBuild = { name: aname ?? '?', fps: DEFAULT_FPS, loop: false, hit: 0, hitLine: ln, frames: [], line: ln, discard: aname === undefined };
+        const build: ActionBuild = { name: aname ?? '?', fps: DEFAULT_FPS, loop: aname !== undefined && LOOPING_ACTIONS.has(aname), hit: 0, hitLine: ln, frames: [], line: ln, discard: aname === undefined };
         if (aname !== undefined && actions.has(aname)) {
           report(ln, `duplicate action '${aname}'; ignored`);
           build.discard = true;
@@ -311,10 +338,15 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
           report(ln, `more than ${SPRITE_LIMITS.maxActions} actions; '${aname}' ignored`);
           build.discard = true;
         }
+        let sawLoopWord: string | null = null;
         for (let a = 1; a < args.length; a++) {
-          const opt = args[a]!;
-          if (opt === 'loop') {
-            build.loop = true;
+          const opt = args[a]!.toLowerCase();
+          if (opt === 'loop' || opt === 'once') {
+            if (sawLoopWord !== null && sawLoopWord !== opt) {
+              report(ln, "'loop' and 'once' contradict each other; using the action's default");
+              build.loop = aname !== undefined && LOOPING_ACTIONS.has(aname);
+            } else build.loop = opt === 'loop';
+            sawLoopWord = opt;
           } else if (opt === 'fps' || opt === 'hit') {
             const v = args[a + 1];
             const n = opt === 'fps' ? Number(v) : takeInt(v);
@@ -332,7 +364,8 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
         break;
       }
       case '---': {
-        const kind = args[0] === 'art' ? 'art' : args[0] === 'colour' || args[0] === 'color' ? 'colour' : null;
+        const word = args[0]?.toLowerCase();
+        const kind = word === 'art' ? 'art' : word === 'colour' || word === 'color' ? 'colour' : null;
         blockDiscard = false;
         if (!kind) {
           report(ln, "expected '--- art' or '--- colour'");
@@ -378,8 +411,7 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
     }
   }
   if (!actions.has('idle')) {
-    report(1, "model has no 'idle' action");
-    return null;
+    return fatal(1, "model has no 'idle' action");
   }
 
   const roles: SpriteRole[] = [];
@@ -453,6 +485,11 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
       report(anchor.line, `anchor ${anchor.col},${anchor.row} is outside the ${w}x${h} model; clamped`);
       anchorCell = { col: Math.min(anchor.col, w - 1), row: Math.min(anchor.row, h - 1) };
     } else anchorCell = { col: anchor.col, row: anchor.row };
+  }
+
+  for (const at of pendingAttach) {
+    if (at.col >= w || at.row >= h) report(at.line, `attachment point ${at.col},${at.row} is outside the ${w}x${h} model`);
+    else modelAttach.set(at.name, { col: at.col, row: at.row });
   }
 
   const pairs = new Map<number, number>();
