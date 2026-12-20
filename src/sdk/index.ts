@@ -66,8 +66,9 @@ export const RefSchema = z.custom<Id | Tag>(
 );
 
 /**
- * App-level display preferences, stored under `account.settings.$display` and edited through
- * `api.settings.get/set('$display', …)`. The app reads them at boot (a backend change applies on reload).
+ * App-level display preferences, stored versioned (`DisplaySettingsDef`, `{ v, data }`) under
+ * `account.settings.$display` and edited through `api.settings.get/set('$display', …)`.
+ * The app reads them at boot (a backend change applies on reload).
  */
 export const DisplaySettingsSchema = z.object({
   backend: z.enum(['auto', 'webgpu', 'webgl2']).default('auto'),
@@ -75,23 +76,71 @@ export const DisplaySettingsSchema = z.object({
 });
 export type DisplaySettings = z.infer<typeof DisplaySettingsSchema>;
 
+/** Persisted shape of `account.settings.$display`. */
+export const DisplaySettingsDef: Versioned<DisplaySettings> = { version: 1, schema: DisplaySettingsSchema, migrate: {} };
+
 /** `account.settings` key of the display preferences. */
 export const DISPLAY_SETTINGS = '$display';
 /** `account.settings` key of the saved key bindings (action → key codes). */
 export const INPUT_SETTINGS = '$input';
 
-const SavedBindingsSchema = z.record(z.string(), z.unknown());
-const CodesSchema = z.array(z.string().min(1));
+/** An action's key codes: at least one, so no action can be left without a key. */
+const CodesSchema = z.array(z.string().min(1)).min(1);
 
-/** Applies the key bindings saved under `account.settings.$input` to `host.input`: known actions with a valid code list only. */
-export function applySavedBindings(host: ModHost): void {
-  const saved = SavedBindingsSchema.safeParse(host.account.settings[INPUT_SETTINGS]);
-  if (!saved.success) return;
-  const known = host.input.bindings();
-  for (const [action, raw] of Object.entries(saved.data)) {
-    const codes = CodesSchema.safeParse(raw);
-    if (action in known && codes.success) host.input.rebind(action, codes.data);
+/** Persisted shape of `account.settings.$input`: action → key codes. */
+export const InputSettingsDef: Versioned<Record<string, string[]>> = {
+  version: 1,
+  schema: z.record(z.string(), CodesSchema),
+  migrate: {},
+};
+
+const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+function hostLog(host: ModHost, id: string, level: 'info' | 'warn', args: unknown[]): void {
+  if (host.log) host.log(id, level, args);
+  else if (level === 'warn') console.warn(`[${id}]`, ...args);
+  else console.info(`[${id}]`, ...args);
+}
+
+/** Per account: the stored value of each app setting already warned about, so one bad value warns once. */
+const warnedSettings = new WeakMap<AccountSave, Map<string, unknown>>();
+
+/**
+ * Decodes the app setting stored under `account.settings[key]` with `def`. Absent or unreadable: `undefined`
+ * (an unreadable value warns once and is left as stored, until the player changes that setting).
+ */
+function readAppSetting<T>(host: ModHost, key: string, def: Versioned<T>): T | undefined {
+  const raw = host.account.settings[key];
+  if (raw === undefined) return undefined;
+  try {
+    return decode(def, raw);
+  } catch (err) {
+    let warned = warnedSettings.get(host.account);
+    if (warned === undefined) warnedSettings.set(host.account, (warned = new Map()));
+    if (!warned.has(key) || warned.get(key) !== raw) {
+      warned.set(key, raw);
+      hostLog(host, 'app', 'warn', [`stored ${key} settings cannot be read (${message(err)}); using defaults`]);
+    }
+    return undefined;
   }
+}
+
+/** The display preferences stored in `account`, or the defaults when there are none or they cannot be read. */
+export function storedDisplaySettings(account: AccountSave): DisplaySettings {
+  try {
+    if (account.settings[DISPLAY_SETTINGS] !== undefined) return decode(DisplaySettingsDef, account.settings[DISPLAY_SETTINGS]);
+  } catch {
+    // Unreadable: the defaults apply (the Settings screen warns about it).
+  }
+  return DisplaySettingsSchema.parse({});
+}
+
+/** Applies the key bindings saved under `account.settings.$input` to `host.input` (known actions only). */
+export function applySavedBindings(host: ModHost): void {
+  const saved = readAppSetting(host, INPUT_SETTINGS, InputSettingsDef);
+  if (saved === undefined) return;
+  const known = host.input.bindings();
+  for (const [action, codes] of Object.entries(saved)) if (action in known) host.input.rebind(action, codes);
 }
 
 /** A loaded mod as listed to other mods (`api.mods.loaded()`). */
@@ -126,6 +175,7 @@ export interface World {
   readonly events: WorldEvents;
   readonly grid: GridBuffer;
   readonly tickCount: number;
+  /** Systems read presses with `input.pressedTick` (seen by exactly one tick); `input.pressed` is the screens' per-frame channel. */
   readonly input: InputMap;
   readonly rng: Rng;
   readonly registries: RegistryView;
@@ -205,7 +255,7 @@ export interface ModApi {
     bindings(): Record<string, string[]>;
     /** A copy of the default key bindings. */
     defaultBindings(): Record<string, string[]>;
-    /** Rebinds a known action on the live input map and records it under `account.settings.$input`. Does not save. */
+    /** Rebinds a known action on the live input map and records it under `account.settings.$input`; throws for an unknown action or an empty list. Does not save. */
     rebind(action: string, codes: string[]): void;
   };
   mods: {
@@ -304,15 +354,12 @@ function worldFor(sim: Simulation, host: ModHost): World {
   return world;
 }
 
-/** The schema `api.settings` validates `id` with: the SDK's display schema, or a mod's config schema. */
-function settingsSchema(host: ModHost, id: string): z.ZodType<unknown> {
-  if (id === DISPLAY_SETTINGS) return DisplaySettingsSchema;
+/** The config schema `api.settings` validates mod `id`'s settings with. */
+function configSchema(host: ModHost, id: string): z.ZodType<unknown> {
   const schema = host.configSchemas.get(id);
   if (schema === undefined) throw new Error(`settings: no settings named "${id}"`);
   return schema;
 }
-
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /**
  * The api handed to one mod. Unqualified names are qualified with `modId`; names in
@@ -489,12 +536,14 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
     settings: {
       schemas: () => host.configSchemas,
       get(id) {
-        const schema = settingsSchema(host, id);
+        if (id === DISPLAY_SETTINGS) return readAppSetting(host, id, DisplaySettingsDef) ?? DisplaySettingsSchema.parse({});
+        const schema = configSchema(host, id);
         const r = schema.safeParse(host.account.settings[id] ?? {});
         return r.success ? r.data : schema.parse({});
       },
       set(id, values) {
-        host.account.settings[id] = settingsSchema(host, id).parse(values);
+        if (id === DISPLAY_SETTINGS) host.account.settings[id] = encode(DisplaySettingsDef, DisplaySettingsSchema.parse(values));
+        else host.account.settings[id] = configSchema(host, id).parse(values);
       },
       bindings: () => host.input.bindings(),
       defaultBindings() {
@@ -505,7 +554,8 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       rebind(action, codes) {
         if (!(action in host.input.bindings())) throw new Error(`rebind: unknown action "${action}"`);
         host.input.rebind(action, CodesSchema.parse(codes));
-        host.account.settings[INPUT_SETTINGS] = host.input.bindings();
+        const all = Object.entries(host.input.bindings()).filter(([, c]) => c.length > 0);
+        host.account.settings[INPUT_SETTINGS] = encode(InputSettingsDef, Object.fromEntries(all));
       },
     },
     mods: {

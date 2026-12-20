@@ -19,8 +19,8 @@ export function heroSystem(c: Core): (w: World) => void {
       const h = c.hero.get(e)!;
 
       let dir = 0;
-      if (input.pressed('up')) dir = -1;
-      else if (input.pressed('down')) dir = 1;
+      if (input.pressedTick('up')) dir = -1;
+      else if (input.pressedTick('down')) dir = 1;
       if (dir !== 0) h.laneCd = cfg.laneSwitchTicks;
       else {
         const held = (input.held('down') ? 1 : 0) - (input.held('up') ? 1 : 0);
@@ -33,7 +33,7 @@ export function heroSystem(c: Core): (w: World) => void {
       if (dir !== 0) pos.lane = Math.min(cfg.lanes - 1, Math.max(0, pos.lane + dir));
 
       if (h.dashLeft > 0) h.dashLeft--;
-      if (input.pressed('dash') && h.dashCharges > 0) {
+      if (input.pressedTick('dash') && h.dashCharges > 0) {
         h.dashCharges--;
         h.dashLeft = cfg.dashTicks;
       }

@@ -123,4 +123,40 @@ describe('InputMap', () => {
     b.up!.push('KeyZ');
     expect(m.bindings().up).toEqual(['KeyI']);
   });
+
+  describe('frame and tick channels', () => {
+    it('a press is seen by the frame channel until endFrame and by the tick channel until endTick, independently', () => {
+      const m = new InputMap({ up: ['ArrowUp'] });
+      m.keyDown('ArrowUp');
+      m.keyUp('ArrowUp');
+      expect(m.pressed('up')).toBe(true);
+      expect(m.pressedTick('up')).toBe(true);
+      m.endFrame();
+      expect(m.pressed('up')).toBe(false);
+      expect(m.pressedTick('up')).toBe(true);
+      m.endTick();
+      expect(m.pressedTick('up')).toBe(false);
+    });
+
+    it('endTick leaves the frame channel alone', () => {
+      const m = new InputMap({ up: ['ArrowUp'] });
+      m.keyDown('ArrowUp');
+      m.endTick();
+      expect(m.pressedTick('up')).toBe(false);
+      expect(m.pressed('up')).toBe(true);
+    });
+
+    it('OS key repeat does not re-trigger pressedTick; releaseAll clears both channels', () => {
+      const m = new InputMap({ up: ['ArrowUp'] });
+      m.keyDown('ArrowUp');
+      m.endTick();
+      m.keyDown('ArrowUp');
+      expect(m.pressedTick('up')).toBe(false);
+      m.keyUp('ArrowUp');
+      m.keyDown('ArrowUp');
+      m.releaseAll();
+      expect(m.pressedTick('up')).toBe(false);
+      expect(m.pressed('up')).toBe(false);
+    });
+  });
 });

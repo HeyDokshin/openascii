@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
 import { SLOT_COUNT, createSlot } from '../../src/engine/save/schema';
 import { coreOf, runEntity } from '../../src/mods/core/run/context';
 import { bootCore, type CoreBoot } from './boot';
 
 const TITLE = 'core:title' as Id;
+
+afterEach(() => vi.restoreAllMocks());
 const WANDERER = 'core:wanderer' as Id;
 
 function testMod(id: string, entry: (api: ModApi) => void): LoadedMod {
@@ -76,6 +78,23 @@ describe('title and main menu', () => {
     expect([...rows].sort((x, y) => x - y)).toEqual(rows);
     open(b, 'Extras');
     expect(b.stack.top()).toBe('extra:page');
+  });
+
+  it('an entry naming a screen that does not exist shows a notice and leaves the menu usable', () => {
+    const b = boot([testMod('broken', (api) => {
+      api.ui.menuEntry({ label: 'Broken', screen: 'broken:nowhere' as Id, order: 5 });
+    })]);
+    const notices: string[] = [];
+    b.sim.events.on('host:notice', (p) => notices.push((p as { text: string }).text), 'tests');
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    toMenu(b);
+    open(b, 'Broken');
+    expect(warned).toHaveBeenCalledOnce();
+    expect(b.stack.top()).toBe('core:main_menu');
+    expect(notices.join('\n')).toMatch(/Broken/);
+    expect(notices.join('\n')).toMatch(/broken:nowhere/);
+    open(b, 'Credits');
+    expect(b.stack.top()).toBe('core:credits');
   });
 
   it('Play and Upgrades are disabled until a playable slot is active; Play with no slots at all is allowed', () => {
@@ -398,7 +417,7 @@ describe('settings', () => {
     b.input.keyUp('KeyI');
     const s = coreOf(b.world).api.settings;
     expect(s.bindings().up).toEqual(['KeyI', 'KeyW']);
-    expect((b.account.settings.$input as Record<string, string[]>).up).toEqual(['KeyI', 'KeyW']);
+    expect((b.account.settings.$input as { data: Record<string, string[]> }).data.up).toEqual(['KeyI', 'KeyW']);
     go(b, 'down', 'confirm'); // Down
     b.input.keyDown('KeyI');
     b.frame();
@@ -408,6 +427,44 @@ describe('settings', () => {
     expect(b.saves.length).toBe(2);
   });
 
+  /** Opens Controls and starts capturing a key for the row of `action`. */
+  function capture(b: CoreBoot, action: string): void {
+    section(b, 'Controls');
+    const actions = Object.keys(coreOf(b.world).api.settings.bindings());
+    for (let i = 0; i < actions.indexOf(action); i++) go(b, 'down');
+    go(b, 'confirm');
+    expect(b.screen()).toMatch(/press a key/i);
+  }
+
+  function key(b: CoreBoot, code: string): void {
+    b.input.keyDown(code);
+    b.frame();
+    b.input.keyUp(code);
+  }
+
+  it('Controls: taking the only key of another action gives that action this one\'s previous key', () => {
+    const b = boot();
+    capture(b, 'ability2');
+    key(b, 'KeyJ');
+    const s = coreOf(b.world).api.settings;
+    expect(s.bindings().ability2).toEqual(['KeyJ']);
+    expect(s.bindings().ability1).toEqual(['KeyK']);
+  });
+
+  it('Controls: a rebind that would leave another action without a key is refused with a notice', () => {
+    const b = boot();
+    b.input.rebind('ability2', []); // an action with no key to hand over
+    const notices: string[] = [];
+    b.sim.events.on('host:notice', (p) => notices.push((p as { text: string }).text), 'tests');
+    capture(b, 'ability2');
+    key(b, 'KeyJ');
+    const s = coreOf(b.world).api.settings;
+    expect(s.bindings().ability1).toEqual(['KeyJ']);
+    expect(notices.join('\n')).toMatch(/J is the only key of Ability 1/);
+    for (const [action, codes] of Object.entries(s.bindings())) if (action !== 'ability2') expect(codes.length).toBeGreaterThan(0);
+    expect(b.saves).toHaveLength(0);
+  });
+
   it('Display: renderer preference and reduced motion are stored under $display; the renderer applies on reload', () => {
     const b = boot();
     section(b, 'Display');
@@ -415,9 +472,9 @@ describe('settings', () => {
     expect(text).toMatch(/Renderer\s+auto/);
     expect(text).toMatch(/reload/i);
     go(b, 'right');
-    expect(b.account.settings.$display).toEqual({ backend: 'webgpu', reducedMotion: false });
+    expect(b.account.settings.$display).toEqual({ v: 1, data: { backend: 'webgpu', reducedMotion: false } });
     go(b, 'down', 'confirm');
-    expect(b.account.settings.$display).toEqual({ backend: 'webgpu', reducedMotion: true });
+    expect(b.account.settings.$display).toEqual({ v: 1, data: { backend: 'webgpu', reducedMotion: true } });
   });
 });
 

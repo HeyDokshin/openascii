@@ -5,6 +5,7 @@ import { SaveError, decode } from '../../src/engine/save/codec';
 import { ACCOUNT_KEY, loadAccount, openKV, type KV } from '../../src/engine/save/idb';
 import { AccountSaveDef, createSlot, newAccount } from '../../src/engine/save/schema';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
+import { createModApi, type Id } from '../../src/sdk/index';
 
 const DT = 1 / 60;
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
@@ -80,7 +81,7 @@ describe('createGame', () => {
 
   it('applies saved key bindings at boot', () => {
     const account = newAccount();
-    account.settings.$input = { confirm: ['KeyQ'] };
+    account.settings.$input = { v: 1, data: { confirm: ['KeyQ'] } };
     const { game, input } = boot(null, account);
     input.keyDown('KeyQ');
     game.frame(DT);
@@ -119,6 +120,89 @@ describe('createGame', () => {
     expect(await kv.get(backups[0]!)).toEqual(raw);
     expect(decode(AccountSaveDef, await kv.get(ACCOUNT_KEY))).toEqual(newAccount());
     expect(game.screen()).toBe('core:title');
+  });
+});
+
+/** Boots with a character and starts a run on `core:run`. */
+function bootRun(): ReturnType<typeof boot> & { lane(): number; tap(action: string): void } {
+  const account = newAccount();
+  createSlot(account, 0, 'Ada', 'core:wanderer' as never);
+  const b = boot(null, account);
+  b.press('confirm'); // title → main menu
+  b.press('confirm'); // Play
+  expect(b.game.screen()).toBe('core:run');
+  const world = createModApi(b.game.sim, b.game.host, 'tests').world;
+  const heroes = world.entities.defineQuery('hero');
+  const pos = world.entities.component<{ lane: number }>('pos');
+  return {
+    ...b,
+    lane: () => pos.get(heroes.ids[0]!)!.lane,
+    tap(action) {
+      const code = DEFAULT_BINDINGS[action]![0]!;
+      b.input.keyDown(code);
+      b.input.keyUp(code);
+    },
+  };
+}
+
+describe('input reaches the simulation', () => {
+  it('at 120 Hz a press made before a frame that runs no tick still moves the hero exactly one lane', () => {
+    const r = bootRun();
+    const t0 = r.game.sim.tickCount;
+    // Find a frame that runs a tick: the next 1/120 s frame then runs none.
+    for (let i = 0; i < 4 && r.game.sim.tickCount === t0; i++) r.game.frame(1 / 120);
+    expect(r.game.sim.tickCount).toBeGreaterThan(t0);
+    const lane = r.lane();
+    const dir = lane > 0 ? 'up' : 'down';
+    r.tap(dir);
+    const before = r.game.sim.tickCount;
+    r.game.frame(1 / 120);
+    expect(r.game.sim.tickCount).toBe(before); // the press's frame ran no tick
+    for (let i = 0; i < 6; i++) r.game.frame(1 / 120);
+    expect(r.game.sim.tickCount).toBeGreaterThan(before);
+    expect(r.lane()).toBe(lane + (dir === 'up' ? -1 : 1));
+  });
+
+  it('a single press does not move two lanes when one frame runs two ticks', () => {
+    const r = bootRun();
+    const lane = r.lane();
+    const dir = lane > 0 ? 'up' : 'down';
+    r.tap(dir);
+    const before = r.game.sim.tickCount;
+    r.game.frame(2 / 60 + 1e-6);
+    expect(r.game.sim.tickCount).toBe(before + 2);
+    expect(r.lane()).toBe(lane + (dir === 'up' ? -1 : 1));
+  });
+});
+
+describe('a screen that keeps throwing', () => {
+  const boom = { update() { throw new Error('boom'); }, draw() {} };
+
+  it('does not stop the loop: the error is shown, and after a few failing frames the screen is removed', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { game, press } = boot(null);
+    game.frame(DT);
+    press('confirm');
+    expect(game.screen()).toBe('core:main_menu');
+    game.host.screens.add('tests:boom' as Id, { id: 'tests:boom' as Id, ...boom }, 'tests');
+    game.host.stack!.push('tests:boom' as Id);
+    expect(() => game.frame(DT)).not.toThrow();
+    expect(game.noticeText()).toContain('boom');
+    for (let i = 0; i < 5; i++) game.frame(DT);
+    expect(game.screen()).toBe('core:main_menu');
+    expect(errors).toHaveBeenCalled();
+    press('down');
+    press('confirm');
+    expect(game.screen()).toBe('core:characters');
+  });
+
+  it('when it is the last screen, it is replaced by the main menu', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { game } = boot(null);
+    game.host.screens.add('tests:boom' as Id, { id: 'tests:boom' as Id, ...boom }, 'tests');
+    game.host.stack!.replace('tests:boom' as Id);
+    for (let i = 0; i < 6; i++) game.frame(DT);
+    expect(game.screen()).toBe('core:main_menu');
   });
 });
 

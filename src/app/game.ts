@@ -17,6 +17,9 @@ import { applySavedBindings, box, createModApi, createModHost, type Id, type Mod
 import { ScreenStack, type Screen } from '../ui/screens';
 
 const TITLE = 'core:title' as Id;
+const MAIN_MENU = 'core:main_menu' as Id;
+/** Consecutive failing frames after which the screen on top is removed. */
+const MAX_SCREEN_FAILURES = 3;
 const SAVE_ERROR = 'app:save_error' as Id;
 const NOTICE_SECONDS = 6;
 const NOTICE_FG = 0xffcc33;
@@ -69,6 +72,8 @@ export function saveQueue(kv: KV | null, account: AccountSave, onError: (err: un
   };
   return request;
 }
+
+const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export interface GameOptions {
   input: InputMap;
@@ -134,7 +139,7 @@ export function createGame(opts: GameOptions): Game {
   const notice = (text: string): void => notices.show(text);
   const requestSave = saveQueue(kv, account, (err) => {
     console.error('[app] saving failed:', err);
-    notice(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
+    notice(`Could not save: ${message(err)}`);
   });
   if (kv === null) notice('Storage is unavailable: progress will not be saved.');
 
@@ -186,7 +191,7 @@ export function createGame(opts: GameOptions): Game {
             await saveAccount(kv, account);
           } catch (err) {
             console.error('[app] backing up the unreadable save failed:', err);
-            notice(`Could not back up the save: ${err instanceof Error ? err.message : String(err)}`);
+            notice(`Could not back up the save: ${message(err)}`);
             return;
           }
         }
@@ -199,18 +204,51 @@ export function createGame(opts: GameOptions): Game {
 
   const loop = new FixedLoop(() => {
     if (runActive()) sim.tick();
-    input.endFrame();
+    input.endTick();
   });
+
+  /** The screen that failed on the last frame(s) and how many frames in a row. */
+  let failedTop: string | undefined;
+  let failures = 0;
+  const failed = (top: string | undefined, err: unknown): void => {
+    const text = message(err);
+    if (top !== failedTop || failures === 0) console.error(`[app] screen "${top}" failed:`, err);
+    failures = top === failedTop ? failures + 1 : 1;
+    failedTop = top;
+    notice(`Error in ${top ?? 'the game'}: ${text}`);
+    if (failures < MAX_SCREEN_FAILURES || stack.top() !== top) return;
+    failures = 0;
+    try {
+      if (stack.depth() > 1) stack.pop();
+      else stack.replace(MAIN_MENU);
+    } catch (e) {
+      console.error(`[app] removing the failing screen "${top}" failed:`, e);
+    }
+  };
 
   return {
     sim,
     grid: sim.grid,
     host,
     frame(dt) {
-      stack.update(dt);
-      loop.advance(dt);
+      const top = stack.top();
+      let error: { err: unknown } | null = null;
+      try {
+        stack.update(dt);
+        loop.advance(dt);
+        // Presses made while the run is not being played do not reach it later.
+        if (!runActive()) input.endTick();
+      } catch (err) {
+        error = { err };
+      }
       input.endFrame();
-      stack.draw(sim.grid);
+      try {
+        stack.draw(sim.grid);
+      } catch (err) {
+        error ??= { err };
+      }
+      if (error !== null) failed(top, error.err);
+      else failures = 0;
       notices.draw(sim.grid, dt);
     },
     notice,

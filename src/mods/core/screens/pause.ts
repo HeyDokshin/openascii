@@ -31,7 +31,7 @@ export function pauseKeySystem(c: Core): (w: World) => void {
   return (w) => {
     const run = activeRun(c);
     if (run === undefined || run.levelUpOpen || run.pauseOpen || run.summaryOpen) return;
-    if (!w.input.pressed('pause') || w.tickCount === c.pauseClosedTick) return;
+    if (!w.input.pressedTick('pause') || w.tickCount === c.pauseClosedTick) return;
     c.api.ui.push(PAUSE_SCREEN);
   };
 }

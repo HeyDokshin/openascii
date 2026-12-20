@@ -15,7 +15,7 @@ import { loadAccount, openKV, type KV } from '../engine/save/idb';
 import { newAccount, type AccountSave } from '../engine/save/schema';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { DisplaySettingsSchema, createModApi, createModHost, type Id } from '../sdk/index';
+import { createModApi, storedDisplaySettings, createModHost, type Id } from '../sdk/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
@@ -41,8 +41,7 @@ const params = new URLSearchParams(location.search);
 function backendPref(account: AccountSave | null): BackendPref {
   const v = params.get('backend');
   if (v === 'webgpu' || v === 'webgl2') return v;
-  const stored = DisplaySettingsSchema.safeParse(account?.settings.$display ?? {});
-  return stored.success ? stored.data.backend : 'auto';
+  return account === null ? 'auto' : storedDisplaySettings(account).backend;
 }
 
 /** The storage and the stored account; a store that cannot be opened (or read) means nothing is saved. */
@@ -187,7 +186,7 @@ function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): vo
   };
   const loop = new FixedLoop(() => {
     if (!paused()) sim.tick();
-    input.endFrame();
+    input.endTick();
   });
   return {
     grid: sim.grid,
@@ -199,6 +198,7 @@ function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): vo
     frame(dt) {
       stack.update(dt);
       loop.advance(dt);
+      if (paused()) input.endTick();
       input.endFrame();
       stack.draw(sim.grid);
     },
@@ -295,22 +295,32 @@ async function boot(): Promise<void> {
   window.addEventListener('resize', () => renderer.resize());
   let last: number | null = null;
   let lastNotice = renderer.notice;
+  /** The last frame error logged, so a failure repeated every frame is logged once. */
+  let lastError = '';
   const frame = (now: number): void => {
+    // Scheduled first, so one failing frame never stops the loop.
+    requestAnimationFrame(frame);
     const dt = last === null ? 0 : (now - last) / 1000;
     last = now;
-    if (run) run.frame(dt);
-    else if (game) game.frame(dt);
-    else {
-      stack.update(dt);
-      input.endFrame();
-      stack.draw(grid);
+    try {
+      if (run) run.frame(dt);
+      else if (game) game.frame(dt);
+      else {
+        stack.update(dt);
+        input.endFrame();
+        stack.draw(grid);
+      }
+      if (game && renderer.notice !== lastNotice) {
+        lastNotice = renderer.notice;
+        if (lastNotice) game.notice(lastNotice);
+      }
+      renderer.draw();
+    } catch (err) {
+      const text = err instanceof Error ? err.message : String(err);
+      if (text !== lastError) console.error('[app] frame failed:', err);
+      lastError = text;
+      game?.notice(`Error: ${text}`);
     }
-    if (game && renderer.notice !== lastNotice) {
-      lastNotice = renderer.notice;
-      if (lastNotice) game.notice(lastNotice);
-    }
-    renderer.draw();
-    requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }

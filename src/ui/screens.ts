@@ -51,6 +51,11 @@ export class ScreenStack {
     s.enter?.(this.ctx, params);
   }
 
+  /** How many screens are on the stack. */
+  depth(): number {
+    return this.stack.length;
+  }
+
   top(): Id | undefined {
     return this.stack[this.stack.length - 1]?.id;
   }

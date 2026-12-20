@@ -151,17 +151,31 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
     }
   };
 
-  /** Makes `key` the action's main key; another action holding it gets this action's old main key instead. */
+  /**
+   * Makes `key` the action's main key; another action holding it gets this action's old main key instead
+   * (or just loses `key` when it has others). Never leaves an action without a key: when another action
+   * would be left with none and there is no old key to give it, nothing changes and a notice says why.
+   */
   const rebind = (action: string, key: string): void => {
     const all = settings.bindings();
     const mine = all[action]!;
     const old = mine[0];
     if (old === key) return;
+    const changes: [string, string[]][] = [];
     for (const [other, codesOf] of Object.entries(all)) {
       if (other === action || !codesOf.includes(key)) continue;
-      const swapped = old !== undefined && !codesOf.includes(old) ? codesOf.map((k) => (k === key ? old : k)) : codesOf.filter((k) => k !== key);
-      settings.rebind(other, swapped);
+      const rest = codesOf.filter((k) => k !== key);
+      let next: string[];
+      if (old !== undefined && !codesOf.includes(old)) next = codesOf.map((k) => (k === key ? old : k));
+      else if (rest.length > 0) next = rest;
+      else if (old !== undefined) next = [old];
+      else {
+        c.api.ui.notice(t('settings.would_unbind').replace('{key}', keyName(key)).replace('{action}', humanize(other)));
+        return;
+      }
+      changes.push([other, next]);
     }
+    for (const [other, next] of changes) settings.rebind(other, next);
     settings.rebind(action, [key, ...mine.slice(1).filter((k) => k !== key)]);
     c.api.account.requestSave();
   };

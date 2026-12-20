@@ -1,6 +1,7 @@
 /**
  * `core:main_menu`: every mod's menu entries (`api.ui.menuEntries()`, disabled ones dimmed and skipped)
- * and a side panel with the active character. Confirm opens the highlighted entry's screen, `back`
+ * and a side panel with the active character. Confirm opens the highlighted entry's screen (one that
+ * cannot be opened is reported with a notice and the menu stays), `back`
  * returns to the title. `core:play` is the Play entry's screen: it starts a run for the active
  * character on `core:run`, or opens Characters when there are none yet.
  */
@@ -94,7 +95,14 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
       }
       if (ctx.input.pressed('up')) move(-1);
       if (ctx.input.pressed('down')) move(1);
-      if (ctx.input.pressed('confirm') && selected >= 0) ctx.stack.push(entries[selected]!.screen);
+      if (!ctx.input.pressed('confirm') || selected < 0) return;
+      const entry = entries[selected]!;
+      try {
+        ctx.stack.push(entry.screen);
+      } catch (err) {
+        c.api.log.warn(`menu entry "${entry.label}" (${entry.owner}) could not open "${entry.screen}":`, err);
+        c.api.ui.notice(`Could not open ${entry.label}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     },
     draw(_ctx, g) {
       drawFrame(g, title, hint);

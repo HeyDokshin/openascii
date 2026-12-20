@@ -444,8 +444,9 @@ describe('settings', () => {
     const s = api('m').settings;
     expect(s.get('$display')).toEqual({ backend: 'auto', reducedMotion: false });
     s.set('$display', { backend: 'webgl2', reducedMotion: true });
-    expect(account.settings.$display).toEqual({ backend: 'webgl2', reducedMotion: true });
-    expect(DisplaySettingsSchema.parse(account.settings.$display)).toEqual({ backend: 'webgl2', reducedMotion: true });
+    expect(account.settings.$display).toEqual({ v: 1, data: { backend: 'webgl2', reducedMotion: true } });
+    expect(DisplaySettingsSchema.parse((account.settings.$display as { data: unknown }).data)).toEqual({ backend: 'webgl2', reducedMotion: true });
+    expect(s.get('$display')).toEqual({ backend: 'webgl2', reducedMotion: true });
     expect(() => s.set('$display', { backend: 'metal' })).toThrow();
   });
 
@@ -455,7 +456,7 @@ describe('settings', () => {
     expect(s.bindings().up).toEqual(['ArrowUp', 'KeyW']);
     s.rebind('up', ['KeyI', 'KeyW']);
     expect(host.input.bindings().up).toEqual(['KeyI', 'KeyW']);
-    expect((account.settings.$input as Record<string, string[]>).up).toEqual(['KeyI', 'KeyW']);
+    expect(account.settings.$input).toMatchObject({ v: 1, data: { up: ['KeyI', 'KeyW'] } });
     host.input.keyDown('KeyI');
     expect(host.input.pressed('up')).toBe(true);
     expect(s.defaultBindings().up).toEqual(['ArrowUp', 'KeyW']);
@@ -464,9 +465,17 @@ describe('settings', () => {
     expect(() => s.rebind('nope', ['KeyQ'])).toThrow(/unknown action/);
   });
 
-  it('applySavedBindings applies valid stored bindings for known actions and ignores the rest', () => {
+  it('rebind refuses an empty key list for any action', () => {
+    const { account, host, api } = setup();
+    const s = api('m').settings;
+    for (const action of ['confirm', 'back', 'ability1']) expect(() => s.rebind(action, [])).toThrow();
+    expect(host.input.bindings().confirm).toEqual(['Enter', 'Space']);
+    expect(account.settings.$input).toBeUndefined();
+  });
+
+  it('applySavedBindings applies stored bindings of known actions and ignores unknown ones', () => {
     const { account, host } = setup();
-    account.settings.$input = { up: ['KeyI'], nope: ['KeyQ'], down: 'bad' };
+    account.settings.$input = { v: 1, data: { up: ['KeyI'], nope: ['KeyQ'] } };
     applySavedBindings(host);
     expect(host.input.bindings().up).toEqual(['KeyI']);
     expect(host.input.bindings().down).toEqual(['ArrowDown', 'KeyS']);

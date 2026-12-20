@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { decode, encode, type Versioned } from '../src/engine/save/codec';
 import { AccountSaveDef, newAccount } from '../src/engine/save/schema';
+import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
+import { Simulation } from '../src/engine/sim';
+import { DisplaySettingsDef, InputSettingsDef, applySavedBindings, createModApi, createModHost } from '../src/sdk/index';
 
 describe('migration chain (synthetic def)', () => {
   const def: Versioned<{ name: string; hp: number; tags: string[] }> = {
@@ -35,5 +38,67 @@ describe('AccountSaveDef', () => {
     const enc = encode(AccountSaveDef, a);
     expect(enc.v).toBe(AccountSaveDef.version);
     expect(decode(AccountSaveDef, enc)).toEqual(a);
+  });
+});
+
+describe('app settings in account.settings ($display, $input)', () => {
+  const setup = (settings: Record<string, unknown>) => {
+    const account = newAccount();
+    Object.assign(account.settings, settings);
+    const host = createModHost(account, new InputMap(DEFAULT_BINDINGS));
+    const warnings: unknown[][] = [];
+    host.log = (_id, level, args) => {
+      if (level === 'warn') warnings.push(args);
+    };
+    const api = createModApi(new Simulation({ seed: 1 }), host, 'm');
+    return { account, host, warnings, api };
+  };
+
+  it('DisplaySettingsDef round-trips at version 1', () => {
+    expect(DisplaySettingsDef.version).toBe(1);
+    const x = { backend: 'webgl2' as const, reducedMotion: true };
+    expect(decode(DisplaySettingsDef, encode(DisplaySettingsDef, x))).toEqual(x);
+  });
+
+  it('InputSettingsDef round-trips at version 1', () => {
+    expect(InputSettingsDef.version).toBe(1);
+    const x = { up: ['KeyI'], confirm: ['Enter', 'Space'] };
+    expect(decode(InputSettingsDef, encode(InputSettingsDef, x))).toEqual(x);
+  });
+
+  it('api.settings stores $display as { v, data } and reads it back', () => {
+    const { account, api } = setup({});
+    api.settings.set('$display', { backend: 'webgpu', reducedMotion: false });
+    expect(account.settings.$display).toEqual(encode(DisplaySettingsDef, { backend: 'webgpu', reducedMotion: false }));
+    expect(api.settings.get('$display')).toEqual({ backend: 'webgpu', reducedMotion: false });
+  });
+
+  it('an unreadable $display falls back to defaults with one warning and is left as stored until changed', () => {
+    const bad = { backend: 'webgpu', reducedMotion: true }; // unversioned
+    const { account, api, warnings } = setup({ $display: bad });
+    expect(api.settings.get('$display')).toEqual({ backend: 'auto', reducedMotion: false });
+    expect(api.settings.get('$display')).toEqual({ backend: 'auto', reducedMotion: false });
+    expect(warnings).toHaveLength(1);
+    expect(account.settings.$display).toBe(bad);
+    api.settings.set('$display', { backend: 'webgl2', reducedMotion: false });
+    expect(account.settings.$display).toEqual({ v: 1, data: { backend: 'webgl2', reducedMotion: false } });
+  });
+
+  it('an unreadable $input keeps the default bindings with one warning and is left as stored until a rebind', () => {
+    const bad = { v: 1, data: { up: [] } };
+    const { account, host, api, warnings } = setup({ $input: bad });
+    applySavedBindings(host);
+    expect(host.input.bindings()).toEqual(DEFAULT_BINDINGS);
+    expect(warnings).toHaveLength(1);
+    expect(account.settings.$input).toBe(bad);
+    api.settings.rebind('up', ['KeyI']);
+    expect(decode(InputSettingsDef, account.settings.$input)).toEqual({ ...DEFAULT_BINDINGS, up: ['KeyI'] });
+  });
+
+  it('a $input from a newer version is not applied', () => {
+    const { host, warnings } = setup({ $input: { v: 2, data: { up: ['KeyI'] } } });
+    applySavedBindings(host);
+    expect(host.input.bindings().up).toEqual(['ArrowUp', 'KeyW']);
+    expect(warnings).toHaveLength(1);
   });
 });

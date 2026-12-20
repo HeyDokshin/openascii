@@ -14,13 +14,13 @@ export interface CoreBoot {
   account: AccountSave;
   /** The simulation's shared World, as mods see it. */
   world: World;
-  /** Runs `n` ticks; `input.endFrame()` after each, so a `pressed` edge is seen by exactly one tick. */
+  /** Runs `n` ticks; `input.endTick()` after each, so a `pressedTick` edge is seen by exactly one tick (and `endFrame()`, as a frame per tick). */
   step(n?: number): void;
   /** The app's screen stack (`host.stack`), with core's `core:run` screen at the bottom. */
   stack: ScreenStack;
-  /** One UI frame: `stack.update(1/60)`, one sim tick unless the run is paused, then `input.endFrame()`. */
+  /** One UI frame, like the app: `stack.update(1/60)`, one sim tick unless the run is paused, `input.endTick()`, then `input.endFrame()`. */
   frame(n?: number): void;
-  /** keyDown + keyUp of the first code bound to `action`: the next tick sees `pressed(action)`. */
+  /** keyDown + keyUp of the first code bound to `action`: the next frame sees `pressed(action)`, the next tick `pressedTick(action)`. */
   press(action: string): void;
   /** Draws the stack and returns the grid's rows joined with newlines. */
   screen(): string;
@@ -60,12 +60,14 @@ export function bootCore(seed: number, extraMods: LoadedMod[] = [], base: Id = '
       for (let i = 0; i < n; i++) {
         stack.update(1 / 60);
         if (!paused()) sim.tick();
+        input.endTick();
         input.endFrame();
       }
     },
     step(n = 1) {
       for (let i = 0; i < n; i++) {
         sim.tick();
+        input.endTick();
         input.endFrame();
       }
     },

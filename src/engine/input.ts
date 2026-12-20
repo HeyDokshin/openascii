@@ -1,4 +1,10 @@
-/** Action mapping: DOM-free; fed `KeyboardEvent.code` strings by the app layer. */
+/**
+ * Action mapping: DOM-free; fed `KeyboardEvent.code` strings by the app layer.
+ * A press is reported on two independent edge channels over the same held state: the frame channel
+ * (`pressed`, cleared by `endFrame` once per rendered frame) for screens, and the tick channel
+ * (`pressedTick`, cleared by `endTick` after each simulation tick) for systems. A frame may run zero
+ * or several ticks, so neither channel can stand in for the other.
+ */
 
 export type Action = string;
 
@@ -22,6 +28,7 @@ export class InputMap {
   private readonly heldCodes = new Set<string>();
   private readonly heldCount = new Map<Action, number>();
   private readonly edge = new Set<Action>();
+  private readonly tickEdge = new Set<Action>();
   private text = '';
   private lastKey: string | null = null;
 
@@ -39,7 +46,10 @@ export class InputMap {
     for (let i = 0; i < actions.length; i++) {
       const a = actions[i]!;
       const n = this.heldCount.get(a) ?? 0;
-      if (n === 0) this.edge.add(a);
+      if (n === 0) {
+        this.edge.add(a);
+        this.tickEdge.add(a);
+      }
       this.heldCount.set(a, n + 1);
     }
   }
@@ -58,15 +68,26 @@ export class InputMap {
     return (this.heldCount.get(a) ?? 0) > 0;
   }
 
-  /** True only between the keyDown that started the action and the next `endFrame`. */
+  /** Frame channel, for screens: true only between the keyDown that started the action and the next `endFrame`. */
   pressed(a: Action): boolean {
     return this.edge.has(a);
   }
 
+  /** Tick channel, for simulation systems: true only between the keyDown that started the action and the next `endTick`. */
+  pressedTick(a: Action): boolean {
+    return this.tickEdge.has(a);
+  }
+
+  /** Ends a rendered frame: clears the frame channel, the text typed and the last key. */
   endFrame(): void {
     this.edge.clear();
     this.text = '';
     this.lastKey = null;
+  }
+
+  /** Ends a simulation tick: clears the tick channel. */
+  endTick(): void {
+    this.tickEdge.clear();
   }
 
   /**
@@ -108,6 +129,7 @@ export class InputMap {
     this.heldCodes.clear();
     this.heldCount.clear();
     this.edge.clear();
+    this.tickEdge.clear();
     this.text = '';
     this.lastKey = null;
   }

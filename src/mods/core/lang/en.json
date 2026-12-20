@@ -43,6 +43,7 @@
   "settings.reset": "Reset section to defaults",
   "settings.capture": "press a key…",
   "settings.capture_hint": "Press the new key for this action, or Esc to cancel.",
+  "settings.would_unbind": "{key} is the only key of {action}; give {action} another key first.",
   "settings.hint_sidebar": "↑/↓ section   Enter open   Esc back",
   "settings.hint_rows": "↑/↓ field   ←/→ change   Enter toggle / rebind   Esc sections",
   "credits.title": "Credits",
