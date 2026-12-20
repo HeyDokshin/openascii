@@ -33,7 +33,11 @@ export function decode<T>(def: Versioned<T>, raw: unknown): T {
   for (let v = env.v; v < def.version; v++) {
     const step = def.migrate[v];
     if (!step) throw new SaveError('gap', `no migration from version ${v}`);
-    data = step(data);
+    try {
+      data = step(data);
+    } catch (e) {
+      throw new SaveError('schema', `migration from version ${v} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
   const res = def.schema.safeParse(data);
   if (!res.success) throw new SaveError('schema', res.error.message);

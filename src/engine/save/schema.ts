@@ -57,11 +57,16 @@ export const AccountSaveDef: Versioned<AccountSave> = {
   schema: accountSchema,
   migrate: {
     // v2: content of missing mods is set aside instead of dropped (`parkedNodes`, `parkedUnlocks`).
-    1: (old: { slots?: unknown }) => ({
-      ...old,
-      parkedUnlocks: [],
-      slots: Array.isArray(old.slots) ? old.slots.map((s: unknown) => (typeof s === 'object' && s !== null ? { ...s, parkedNodes: [] } : s)) : old.slots,
-    }),
+    1: (old: unknown) => {
+      // a non-object payload is passed through for schema validation to reject
+      if (typeof old !== 'object' || old === null || Array.isArray(old)) return old;
+      const { slots } = old as { slots?: unknown };
+      return {
+        ...old,
+        parkedUnlocks: [],
+        slots: Array.isArray(slots) ? slots.map((s: unknown) => (typeof s === 'object' && s !== null ? { ...s, parkedNodes: [] } : s)) : slots,
+      };
+    },
   },
 };
 

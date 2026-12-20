@@ -2,7 +2,7 @@
 // add a test that a payload of the previous version decodes to the new shape.
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { decode, encode, type Versioned } from '../src/engine/save/codec';
+import { SaveError, decode, encode, type Versioned } from '../src/engine/save/codec';
 import { AccountSaveDef, SlotExportDef, createSlot, newAccount } from '../src/engine/save/schema';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
@@ -30,6 +30,23 @@ describe('migration chain (synthetic def)', () => {
   it('current version round-trips', () => {
     const x = { name: 'a', hp: 1, tags: ['t'] };
     expect(decode(def, encode(def, x))).toEqual(x);
+  });
+
+  it('a migrate step that throws becomes SaveError(schema) with the original message', () => {
+    const bad: Versioned<{ a: number }> = {
+      version: 2,
+      schema: z.object({ a: z.number() }),
+      migrate: { 1: (o: { x: { y: number } }) => ({ a: o.x.y }) },
+    };
+    let err: unknown;
+    try {
+      decode(bad, { v: 1, data: {} });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(SaveError);
+    expect((err as SaveError).code).toBe('schema');
+    expect((err as SaveError).message).toContain('undefined');
   });
 });
 
@@ -59,6 +76,19 @@ describe('AccountSaveDef v1 → v2 (content of missing mods is set aside)', () =
       parkedUnlocks: [],
       slots: [{ ...slot, parkedNodes: [] }, null, null, null, null, null],
     });
+  });
+});
+
+describe('AccountSaveDef v1 with a non-object payload', () => {
+  it.each([null, 'x', 5, []])('%j is a SaveError(schema), not a TypeError', (data) => {
+    let err: unknown;
+    try {
+      decode(AccountSaveDef, { v: 1, data });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(SaveError);
+    expect((err as SaveError).code).toBe('schema');
   });
 });
 
