@@ -1,5 +1,5 @@
 # A bog slime: a lopsided heap of grey-green ooze with one sunken eye, the bone of its last meal
-# showing through, and the rusted sword of whoever fed it still stuck in its back. It sags and heaves to move,
+# (<=>) showing through, and the rusted sword of whoever fed it still stuck in its back. It sags and heaves to move,
 # and lashes out with a surge of ooze (hit on frame 3). Dying, it spreads into a puddle around the sword.
 sprite slime
 size 6 4
@@ -25,79 +25,79 @@ action idle fps 3
 --- art
    +
  .-|-.
-/o %:)
-(_=,_)
+/o %%)
+(<=>,)
 --- colour
    w
  bbwbb
 be ssb
-bsassb
+baaasb
 --- art
    +
  .-|-.
-/o :%)
-(_,=_)
+/o ,%)
+(,<=>)
 --- colour
    w
  bbwbb
 be ssb
-bssasb
+bsaaab
 --- art
 
    +
  .o|-.
-(%_=,)
+(%<=>)
 --- colour
 
    w
  bewbb
-bssasb
+bsaaab
 attach head 3 1
 
 action walk fps 6
 --- art
    +
  .-|-.
-/o %:)
-(_=,_)
+/o %%)
+(<=>,)
 --- colour
    w
  bbwbb
 be ssb
-bsassb
+baaasb
 event step
 --- art
    +
   .|.
  (o%)
- (_=)
+ (<=>)
 --- colour
    w
   bwb
  besb
- bsab
+ baaab
 --- art
 
    +
  .o|-.
-(%_=,)
+(%<=>)
 --- colour
 
    w
  bewbb
-bssasb
+bsaaab
 attach head 3 1
 event step
 --- art
 
    +
 .-o|-.
-(_=,_)
+(<=>,)
 --- colour
 
    w
 bbewbb
-bsassb
+baaasb
 attach head 3 1
 
 action attack fps 8 hit 3
@@ -105,99 +105,99 @@ action attack fps 8 hit 3
 
    +
  .o|-.
-(%_=,)
+(%<=>)
 --- colour
 
    w
  bewbb
-bssasb
+bsaaab
 attach head 3 1
 --- art
    +
   .|.
  (o%)
- (_=)
+ (<=>)
 --- colour
    w
   bwb
  besb
- bsab
+ baaab
 --- art
   +
  .|-~.
-(o ::~
-(_=_~~
+(o %%~
+(<=>~~
 --- colour
   w
  bwbbb
 be ssb
-bsasbb
+baaabb
 attach head 2 0
 --- art
    +
  .-|-.
-/o %:)
-(_=,_)
+/o %%)
+(<=>,)
 --- colour
    w
  bbwbb
 be ssb
-bsassb
+baaasb
 
 action hurt fps 8
 --- art
 '  +
  .-|-.
-/x %:)
-(_=,_)
+/x %%)
+(<=>,)
 --- colour
 s  w
  bbwbb
 be ssb
-bsassb
+baaasb
 --- art
    +
  .-|-.
-/o %:)
-(_=,_)
+/o %%)
+(<=>,)
 --- colour
    w
  bbwbb
 be ssb
-bsassb
+baaasb
 
 action die fps 5
 --- art
 '  +
  .-|-.
-/x %:)
-(_=,_)
+/x %%)
+(<=>,)
 --- colour
 s  w
  bbwbb
 be ssb
-bsassb
+baaasb
 --- art
 
    +
  .x|-.
-(%_=,)
+(%<=>)
 --- colour
 
    w
  bewbb
-bssasb
+bsaaab
 attach head 3 1
 --- art
 
 
  _x_/
-(%=,_)
+(%<=>)
 --- colour
 
 
  sesw
-bsassb
+baaasb
 attach head 2 2
 --- art
 

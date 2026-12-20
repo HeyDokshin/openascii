@@ -259,6 +259,20 @@ describe('mirroring', () => {
     }
   });
 
+  it('no row of any model, in either facing, spells an emoticon', () => {
+    const EMOTICONS = [':)', '(:', ':>', '<:', ':D'];
+    for (const [name, m] of models) {
+      for (const facing of [m, mirrorModel(m)]) {
+        for (const [a, i, f] of frames(facing)) {
+          for (let r = 0; r < facing.h; r++) {
+            const row = String.fromCodePoint(...Array.from(f.codes.subarray(r * facing.w, (r + 1) * facing.w)).map((c) => c || 32));
+            for (const e of EMOTICONS) expect(row.includes(e), `${name} ${a} ${i + 1} row ${r}: ${row}`).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
   it('a mirrored model swaps the paired characters', () => {
     const left = mirrorModel(model('warden'));
     const row = (m: SpriteModel, r: number): string =>
