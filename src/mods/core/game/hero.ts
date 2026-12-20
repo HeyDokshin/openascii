@@ -1,6 +1,7 @@
 /**
  * The hero kept in a character slot (`SlotSave.hero`, as its own `{ v, data }` envelope): level, progress,
- * gold and materials, skills, equipment and bag, potion and unlocked depths. Pure: no world access.
+ * gold and materials, skills, equipment and bag, potion, unlocked depths, and the checkpoint of a delve in
+ * progress. Pure: no world access.
  */
 
 import { IdSchema, SaveError, decode, z, type Id, type Versioned } from '@openascii/sdk';
@@ -36,6 +37,26 @@ export interface ItemInstance {
   upgrade: number;
 }
 
+/** What a delve has found: gold, materials (id → amount), the number of items, experience. */
+export interface Found {
+  gold: number;
+  materials: Record<Id, number>;
+  items: number;
+  xp: number;
+}
+
+/**
+ * A delve in progress, as of the last stairs room reached (the game saves there). `banked` is what the delve had
+ * found by then; it is already in the hero. A hero loaded with a checkpoint was closed mid-delve: it returns to the
+ * hub keeping what was banked (see `game/checkpoint.ts`).
+ */
+export interface DelveCheckpoint {
+  dungeon: Id;
+  /** The depth whose stairs were reached. */
+  depth: number;
+  banked: Found;
+}
+
 export interface HeroSave {
   level: number;
   /** Experience into the current level. */
@@ -56,6 +77,8 @@ export interface HeroSave {
   potion: { heal: number; charges: number };
   /** Dungeon id → deepest depth reached (a starting depth the portal offers). */
   unlocked: Record<Id, number>;
+  /** The delve in progress at its last checkpoint; null between delves. */
+  checkpoint: DelveCheckpoint | null;
 }
 
 const count = z.number().int().min(0);
@@ -73,6 +96,19 @@ const ItemInstanceSchema: z.ZodType<ItemInstance> = z.object({
   upgrade: count,
 });
 
+const FoundSchema: z.ZodType<Found> = z.object({
+  gold: count,
+  materials: idRecord(count),
+  items: count,
+  xp: z.number().finite().min(0),
+}) as z.ZodType<Found>;
+
+const CheckpointSchema: z.ZodType<DelveCheckpoint> = z.object({
+  dungeon: IdSchema,
+  depth: z.number().int().min(1),
+  banked: FoundSchema,
+});
+
 const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   level: z.number().int().min(1),
   xp: z.number().finite().min(0),
@@ -85,6 +121,7 @@ const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   bag: z.array(ItemInstanceSchema.nullable()),
   potion: z.object({ heal: z.number().gt(0).max(1), charges: count }),
   unlocked: idRecord(z.number().int().min(1)),
+  checkpoint: CheckpointSchema.nullable(),
 }) as z.ZodType<HeroSave>;
 
 /** A hero of level 1 with nothing yet. */
@@ -101,6 +138,7 @@ export function newHero(): HeroSave {
     bag: Array.from({ length: BAG_SIZE }, () => null),
     potion: { heal: POTION_START.heal, charges: POTION_START.charges },
     unlocked: {},
+    checkpoint: null,
   };
 }
 
@@ -109,7 +147,7 @@ const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 1,
+  version: 2,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -118,6 +156,8 @@ export const HeroSaveDef: Versioned<HeroSave> = {
       if (!r.success) return old;
       return { ...newHero(), gold: Math.min(Math.floor(r.data.coins), MIGRATED_GOLD_CAP) };
     },
+    // v2: delves keep a checkpoint; a v1 hero is between delves.
+    1: (old: unknown) => (typeof old === 'object' && old !== null && !Array.isArray(old) ? { ...old, checkpoint: null } : old),
   },
 };
 

@@ -295,8 +295,8 @@ game's own build, not something a Blob-URL module can resolve), so `api` carries
   the content schemas `IdSchema`, `TagSchema`, `RefSchema` and `EffectSpecSchema`; `applyEffects`; the
   widget `box` and `menuLabel`; `createRng`; the versioned-data codec `encode`, `decode` and its error
   `SaveError` (for data kept outside a `save` section, see [Saved data](#saved-data)); the constants `SDK_VERSION`, `TICK_HZ`, `SLOT_COUNT`,
-  `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE`, `MOD_INSTALL_SCREEN`, `MOD_FAILED_EVENT`, `SPRITE_PREVIEW_SCREEN` and
-  `SPRITE_SCENE_DEFAULTS`; the sprite engine's functions on scene instances `play`, `queue`, `attach`, `detach`,
+  `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE`, `MOD_INSTALL_SCREEN`, `MOD_FAILED_EVENT`, `SPRITE_PREVIEW_SCREEN`,
+  `SPRITE_SCENE_DEFAULTS` and `SPEED_LIMITS`; the sprite engine's functions on scene instances `play`, `queue`, `attach`, `detach`,
   `addEffect`, `removeEffect`, `tween`, `startTween`, `currentFrame`, `recolorParam` and `fallbackModel`, its
   tables `BUILTIN_EFFECTS`, `DEFAULT_TWEENS`, `STANDARD_ACTIONS`, `SPRITE_LIMITS`, `TWEEN_SLOT` and
   `EMITTER_LIMITS`, and the schemas `PaletteDefSchema`, `EmitterDefSchema` and `TweenPresetSchema`; the app settings `DisplaySettingsSchema`,
@@ -337,6 +337,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `registries.tag(kind, tag, ids)` | adds ids to a tag |
 | `events.on(type, fn)`, `events.emit(type, payload?)` | listen to and send events (see [core's events](#events)); listeners are owned by the mod |
 | `systems.add(name, order, tick)` | a function `(world) => void` run every simulation tick, in ascending `order` |
+| `time.setSpeed(n)`, `time.speed()` | the game speed, shared by every mod: the app runs `n` ticks per 1/60 s step (a whole number from 0 to `SPEED_LIMITS.max`; 0 runs none). Core sets it during a delve. |
 | `effects.register(name, handler)` | an effect handler `(world, target, params, stacks) => void`, usable from any mod's data as `{ "effect": "<modId>:<name>", "params": … }` |
 | `effects.apply(target, specs, stacks?)` | runs `[{ effect, params }]` on an entity |
 | `sprites.model(id)`, `sprites.palette(model, id?)` | a model (unknown: a `?` block, warned once); its colours by role: the first palette, a palette of the model by name, or a `palettes` entry by id (shared array: do not change it) |
@@ -375,13 +376,17 @@ One `World` per simulation is passed to every system tick and effect handler (an
   computed from the `stats` registry as `(base + Σflat) × (1 + Σadd_pct) × Πmul`, clamped to `min`/`max`.
 - `input`, `rng`, `tickCount`.
 
-**Systems and input.** The simulation runs at 60 ticks per second, and only while something is being
-played; in the menus and the hub no system runs. (The game is being rebuilt as a dungeon crawler: until the
-dungeon arrives, nothing is played, so systems never run in the game; core has none.)
-Systems read key presses with `world.input.pressedTick(action)` (each press is seen by exactly one tick);
-screens read them with `ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks,
-so neither can stand in for the other. `held(action)` tells whether a key of the action is down. The actions are `up`,
-`down`, `left`, `right`, `confirm`, `back`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
+**Systems and input.** The simulation runs in fixed steps of 1/60 s, each running as many ticks as the game
+speed (`api.time`): 0 in the menus and the hub, where no system runs; 1×, 2× or 3× during a delve (the player's
+speed key), 0 again while a screen holds it (a fork, the pause screen). The speed is read before every tick, so a
+system that stops the simulation stops the rest of that frame, and one rendered frame runs at most 15 ticks (a
+longer stall is dropped). Speed never changes what happens, only how fast: the same seed and the same presses at
+the same ticks give the same delve at any speed, so systems must count in ticks, never in frames or real time.
+Systems read key presses with `world.input.pressedTick(action)` (each press is seen by exactly one tick, however
+many a frame runs; a press made while the simulation is stopped is seen by none); screens read them with
+`ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks, so neither can stand in for
+the other. `held(action)` tells whether a key of the action is down. The actions are `up`, `down`, `left`,
+`right`, `confirm`, `back`, `pause`, `speed`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
 `sprite_mirror`, `sprite_effect`, `sprite_step`, `sprite_points`; the player can rebind them.
 
 Code that runs every tick or frame should not allocate: keep queries, arrays and translated text from the
@@ -425,6 +430,11 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   (`door.<kind>` in the language files), at most one rest and one treasure room, a stairs room last (a boss room and then
   stairs on boss floors). A pool with nothing usable gives plain rooms, never an error; the plan lists what it had to
   replace.
+- **`backdrops`**: what a dungeon's rooms are drawn against (a dungeon's `backdrop` names one): the ceiling's
+  glyphs, sparse wall marks and their density, the floor line's glyph and marks, marks on the ground, their
+  colours, and a torch every `torchEvery` columns (`torchPalette` recolours them). Every cell is picked from its
+  world column and row, so the walls scroll with the corridor. Core ships `core:crypt_walls` and
+  `core:mine_walls`; a dungeon whose backdrop is not loaded is drawn plain, warned once.
 - **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
   and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
   a type adds those two stats too.
@@ -432,19 +442,56 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 1): level, experience,
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 2): level, experience,
 gold, materials, skill points and tree ranks, the three skill slots, equipment and bag (items stored as ids
-plus their rolled numbers), the potion, and the deepest depth reached per dungeon. `hero: null` is a character
-not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
+plus their rolled numbers), the potion, the deepest depth reached per dungeon, and `checkpoint`: the delve in
+progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves). `hero: null` is a
+character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
+
+A delve itself is not saved. At every stairs room (`checkpointEvery` of core's settings) what the delve has found
+goes into the hero, the stairs' depth + 1 is unlocked as a starting depth, the checkpoint is recorded and the game
+saves. A hero loaded with a checkpoint was closed mid-delve: the hub ends that delve as `closed` — it keeps what was
+banked, what was found after those stairs is gone, and nothing else is lost (the checkpoint's dungeon need not be
+loaded).
 
 ### Screens and events
 
 `core:hub` is where a loaded character lands (Play in the main menu, or creating a character); it returns to
-the main menu.
+the main menu. Its first post goes down into `core:crypt` at depth 1 (until the portal offers a choice).
+
+`core:delve` is the delve being played: the hero walks right through the rooms of a floor on its own; at a fork
+`core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
+to the hub; `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
+game speeds of core's settings (`speeds`, default 1×, 2×, 3×). Core's settings also hold `heroScreenX`,
+`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `checkpointEvery` and
+`deathLossShare`.
+
+**Components** (core's public contract; reach them with `world.entities.component(name)`):
+
+| Component | Fields | |
+| --- | --- | --- |
+| `core:pos` | `{ x, w }` | a unit's world column (its anchor) and width along the corridor |
+| `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side, 1 the monsters'; its scene instance (or null); whether it stands and fights |
+| `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `ended`), `found` (`{ gold, materials, items, xp }` since the delve began), `checkpoint` |
+
+A room with a unit of team 1 in it is fought (`phase` `fight`) until none is left: the hero does not leave it, and
+stops while one is within `engageRange` columns. Add the gold, materials, items and experience a delve finds to
+`found`.
 
 | Event | Payload | |
 | --- | --- | --- |
-| `core:pause`, `core:resume` | none | core sends them while its install dialog or the Bestiary is open, so whatever is being played under them can pause |
+| `core:start_delve` | `{ dungeon, depth?, seed? }` | send it to start a delve for the active character (as the hub's post does) |
+| `core:delve_start` | `{ slot, dungeon, depth, seed }` | a delve began |
+| `core:room_entered` | `{ index, kind }` | the hero entered room `index` of the floor plan; spawn its monsters and features now |
+| `core:room_cleared` | none | the room the hero is in has no monster left |
+| `core:fork` | `{ doors }` | the hero waits at a fork; `doors` are the kinds behind the doors |
+| `core:door_chosen` | `{ door }` | the player took door `door` (an index into the room's doors) |
+| `core:floor_done` | `{ depth }` | the hero reached the floor's stairs room |
+| `core:delve_end` | `{ reason, depth, kept, lost }` | the delve ended, once: `reason` `left` (by the stairs), `died` or `closed` (abandoned, or the game was closed); `kept` and `lost` are what it found, as `found` |
+| `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
+
+The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen` and `core:floor_done` are
+reused from one event to the next: copy what you keep.
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
 
@@ -654,6 +701,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   description?: string = ""
   base: { [key: string]: number }
   growth?: { [key: string]: number } = {}
+  sprite?: id
 }
 ```
 
@@ -700,6 +748,37 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   feature?: id or tag
   weight?: number (>= 0) = 1
   minDepth?: integer (>= 1)
+}
+```
+
+#### `backdrops` (core)
+
+```
+{
+  ceiling?: string (min length 1) = "▀"
+  wallMarks?: string (min length 1) = ".:'`"
+  wallDensity?: number (>= 0, <= 1) = 0.05
+  floor?: string (min length 1) = "_"
+  floorMarks?: string (min length 1) = ".,_'"
+  floorMarkDensity?: number (>= 0, <= 1) = 0.15
+  groundMarks?: string (min length 1) = ".,"
+  groundDensity?: number (>= 0, <= 1) = 0.04
+  masonry?: {
+    course?: integer (>= 0, <= 8) = 0
+    brick?: integer (>= 2, <= 30) = 8
+  } = {"course":0,"brick":8}
+  beamEvery?: integer (>= 0, <= 240) = 0
+  colors?: {
+    ceiling?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    wall?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    masonry?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    beam?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    floor?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    floorMark?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    ground?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+  }
+  torchEvery?: integer (>= 0, <= 240) = 36
+  torchPalette?: string (min length 1)
 }
 ```
 <!-- schema-docs:end -->

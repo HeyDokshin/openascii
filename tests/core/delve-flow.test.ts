@@ -1,0 +1,328 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decode, encode } from '../../src/engine/save/codec';
+import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
+import type { DelveState } from '../../src/mods/core/delve/components';
+import { DELVE, POS, UNIT, type Pos, type Unit } from '../../src/mods/core/delve/components';
+import { endDelve } from '../../src/mods/core/delve/flow';
+import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
+import type { Id, LoadedMod } from '../../src/sdk/index';
+import { bootCore, type CoreBoot } from './boot';
+
+const WARDEN = 'core:warden' as Id;
+const CRYPT = 'core:crypt' as Id;
+/** Ticks a test lets a delve run before giving up (a floor at walking pace is well under this). */
+const MAX_TICKS = 60 * 60 * 5;
+
+afterEach(() => vi.restoreAllMocks());
+
+interface Delve extends CoreBoot {
+  events: [string, unknown][];
+  saves: number;
+  state(): DelveState | undefined;
+  heroX(): number;
+  /** Ticks until the delve waits at a fork or the stairs (the screen on top is then core:fork). */
+  untilChoice(): DelveState;
+  /** On the fork screen: moves the cursor to option `i` and confirms. */
+  choose(i: number): void;
+  hero(): HeroSave;
+}
+
+function account(hero?: HeroSave): AccountSave {
+  const a = newAccount();
+  createSlot(a, 0, 'Ada', WARDEN);
+  if (hero !== undefined) a.slots[0]!.hero = encode(HeroSaveDef, hero);
+  return a;
+}
+
+/** Core booted to its title with Ada's hub opened over it; `enter` (default) opens the delve post. */
+function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean; seed?: number } = {}): Delve {
+  const acc = opts.account ?? account();
+  const b = bootCore(opts.seed ?? 1, opts.mods ?? [], 'core:title' as Id, {}, {}, acc);
+  const events: [string, unknown][] = [];
+  for (const type of ['core:delve_start', 'core:room_entered', 'core:room_cleared', 'core:fork', 'core:door_chosen', 'core:floor_done', 'core:delve_end'])
+    b.sim.events.on(type, (p) => events.push([type, structuredClone(p)]), 'tests');
+  let saves = 0;
+  b.sim.events.on('host:save_requested', () => saves++, 'tests');
+  const delveQuery = b.world.entities.defineQuery(DELVE);
+  const delves = b.world.entities.component<DelveState>(DELVE);
+  const unitQuery = b.world.entities.defineQuery(UNIT, POS);
+  const units = b.world.entities.component<Unit>(UNIT);
+  const pos = b.world.entities.component<Pos>(POS);
+  const d: Delve = {
+    ...b,
+    events,
+    get saves() {
+      return saves;
+    },
+    state: () => {
+      const e = delveQuery.ids[0];
+      return e === undefined ? undefined : delves.get(e);
+    },
+    heroX() {
+      for (const e of unitQuery.ids) if (units.get(e)!.team === 0) return pos.get(e)!.x;
+      throw new Error('no hero');
+    },
+    untilChoice() {
+      for (let i = 0; i < MAX_TICKS; i++) {
+        const s = d.state();
+        if (s !== undefined && (s.phase === 'fork' || s.phase === 'stairs')) {
+          expect(b.stack.top()).toBe('core:fork');
+          return s;
+        }
+        b.step();
+      }
+      throw new Error('the delve never reached a fork or the stairs');
+    },
+    choose(i) {
+      for (let k = 0; k < i; k++) {
+        b.press('right');
+        b.frame();
+      }
+      b.press('confirm');
+      b.frame();
+    },
+    hero: () => decode(HeroSaveDef, acc.slots[0]!.hero),
+  };
+  b.stack.push('core:hub' as Id);
+  if (opts.enter !== false) {
+    b.press('confirm');
+    b.frame();
+  }
+  return d;
+}
+
+/** Walks a whole floor, taking door `door` (or the last one) at every fork; returns at the stairs. */
+function walkFloor(d: Delve, door = 0): DelveState {
+  for (;;) {
+    const s = d.untilChoice();
+    if (s.phase === 'stairs') return s;
+    d.choose(Math.min(door, s.floor.rooms[s.room]!.doors.length - 1));
+  }
+}
+
+describe('a delve', () => {
+  it('starts from the hub post: the delve screen, the hero in room 0 of a depth-1 crypt floor, the simulation running', () => {
+    const d = boot();
+    expect(d.stack.top()).toBe('core:delve');
+    const s = d.state()!;
+    expect(s).toMatchObject({ slot: 0, dungeon: CRYPT, depth: 1, room: 0, phase: 'walk' });
+    expect(s.floor.rooms.length).toBeGreaterThan(2);
+    expect(d.host.speed).toBe(1);
+    expect(d.events[0]).toEqual(['core:delve_start', { slot: 0, dungeon: CRYPT, depth: 1, seed: s.seed }]);
+    expect(d.events[1]).toEqual(['core:room_entered', { index: 0, kind: s.floor.rooms[0]!.kind }]);
+    const x = d.heroX();
+    d.step(60);
+    expect(d.heroX()).toBeGreaterThan(x);
+    const text = d.screen();
+    expect(text).toContain('Ashen Crypt');
+    expect(text).toMatch(/Depth 1/);
+  });
+
+  it('with empty rooms reaches the stairs, taking the doors chosen by index; the rooms entered follow the doors', () => {
+    const warn = vi.spyOn(console, 'warn');
+    const error = vi.spyOn(console, 'error');
+    for (const door of [0, 1, 2]) {
+      const d = boot({ seed: 3 + door });
+      const path: number[] = [0];
+      for (;;) {
+        const s = d.untilChoice();
+        if (s.phase === 'stairs') break;
+        const doors = s.floor.rooms[s.room]!.doors;
+        expect(doors.length).toBeGreaterThan(1);
+        expect(d.events.at(-1)).toEqual(['core:fork', { doors: doors.map((x) => x.label) }]);
+        // The fork screen labels every door in the player's language.
+        const text = d.screen();
+        for (const x of doors) expect(text).toContain({ fight: 'Fight', elite: 'Elite pack', shrine: 'Shrine', treasure: 'Treasure room', cursed: 'Cursed chest', rest: 'Rest spot', stairs: 'Stairs down', boss: 'Boss lair' }[x.label]);
+        const i = Math.min(door, doors.length - 1);
+        d.choose(i);
+        expect(d.stack.top()).toBe('core:delve');
+        expect(d.events.filter(([t]) => t === 'core:door_chosen').at(-1)).toEqual(['core:door_chosen', { door: i }]);
+        path.push(doors[i]!.room);
+      }
+      const s = d.state()!;
+      expect(s.floor.rooms[s.room]!.kind).toBe('stairs');
+      const entered = d.events.filter(([t]) => t === 'core:room_entered').map(([, p]) => (p as { index: number }).index);
+      // Every room on the path was entered in order, single-door rooms included.
+      let k = 0;
+      for (const room of entered) if (room === path[k]) k++;
+      expect(k).toBe(path.length);
+      expect(entered.at(-1)).toBe(s.room);
+      // Empty rooms are clear as soon as they are entered.
+      expect(d.events.filter(([t]) => t === 'core:room_cleared')).toHaveLength(entered.length);
+    }
+    expect(warn).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('writes a checkpoint at the stairs room (a save is requested) and unlocks the next depth the first time', () => {
+    const d = boot();
+    d.state()!.found.gold = 25;
+    const saves = d.saves;
+    const s = walkFloor(d);
+    expect(d.events.some(([t, p]) => t === 'core:floor_done' && (p as { depth: number }).depth === 1)).toBe(true);
+    const hero = d.hero();
+    expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 1, banked: { gold: 25, materials: {}, items: 0, xp: 0 } });
+    expect(hero.gold).toBe(25);
+    expect(hero.unlocked[CRYPT]).toBe(2);
+    expect(s.checkpoint).toEqual(hero.checkpoint);
+    expect(d.saves).toBeGreaterThan(saves);
+  });
+
+  it('the stairs offer Descend and Return to hub; returning ends the delve as left, keeping what was found, back in the hub', () => {
+    const d = boot();
+    d.state()!.found.gold = 25;
+    walkFloor(d);
+    const text = d.screen();
+    expect(text).toContain('Descend');
+    expect(text).toContain('Return to hub');
+    d.state()!.found.gold = 30; // picked up in the stairs room
+    const saves = d.saves;
+    d.choose(1);
+    expect(d.events.at(-1)).toEqual(['core:delve_end', { reason: 'left', depth: 1, kept: { gold: 30, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    d.frame();
+    expect(d.stack.top()).toBe('core:hub');
+    expect(d.state()).toBeUndefined();
+    expect(d.host.speed).toBe(0);
+    expect(d.hero()).toMatchObject({ gold: 30, checkpoint: null });
+    expect(d.saves).toBeGreaterThan(saves);
+    expect(d.screen()).toMatch(/Gold 30/);
+  });
+
+  it('descending starts the next depth on a new floor; its stairs move the checkpoint down', () => {
+    const d = boot();
+    walkFloor(d);
+    d.choose(0);
+    const s = d.state()!;
+    expect(s).toMatchObject({ depth: 2, room: 0, phase: 'walk' });
+    expect(d.events.filter(([t]) => t === 'core:room_entered').at(-1)).toEqual(['core:room_entered', { index: 0, kind: s.floor.rooms[0]!.kind }]);
+    walkFloor(d);
+    expect(d.hero().checkpoint).toMatchObject({ dungeon: CRYPT, depth: 2 });
+    expect(d.hero().unlocked[CRYPT]).toBe(3);
+  });
+
+  it('the delve ends once: a second end of the same delve does nothing', () => {
+    const d = boot();
+    endDelve(d.core, 'closed');
+    endDelve(d.core, 'left');
+    expect(d.events.filter(([t]) => t === 'core:delve_end')).toHaveLength(1);
+    d.frame();
+    expect(d.stack.top()).toBe('core:hub');
+  });
+
+  it('a unit of the other team within the engage range stops the hero; once it is gone the hero walks on', () => {
+    const d = boot();
+    d.step(5);
+    const e = d.world.entities.create();
+    const p = d.world.entities.component<Pos>(POS).add(e);
+    p.x = d.heroX() + 6;
+    p.w = 6;
+    d.world.entities.component<Unit>(UNIT).add(e).team = 1;
+    d.step(2);
+    const x = d.heroX();
+    d.step(60);
+    expect(d.heroX()).toBe(x);
+    d.world.entities.destroy(e);
+    d.step(60);
+    expect(d.heroX()).toBeGreaterThan(x);
+  });
+});
+
+describe('pause during a delve', () => {
+  it('pause opens over the delve; Resume closes it, Abandon ends the delve as closed and returns to the hub', () => {
+    const d = boot();
+    d.state()!.found.gold = 12;
+    d.press('pause');
+    d.frame();
+    expect(d.stack.top()).toBe('core:pause');
+    expect(d.host.speed).toBe(0);
+    const text = d.screen();
+    expect(text).toContain('Resume');
+    expect(text).toContain('Abandon delve');
+    d.press('back');
+    d.frame();
+    expect(d.stack.top()).toBe('core:delve');
+    expect(d.host.speed).toBe(1);
+    d.press('pause');
+    d.frame();
+    d.press('down');
+    d.frame();
+    d.press('confirm');
+    d.frame();
+    expect(d.events.at(-1)).toEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 12, materials: {}, items: 0, xp: 0 } }]);
+    d.frame();
+    expect(d.stack.top()).toBe('core:hub');
+    expect(d.hero().gold).toBe(0);
+  });
+});
+
+describe('a save made mid-delve', () => {
+  it('loads to the hub as if the hero had left at the last stairs: banked finds kept, later ones gone, no penalty', () => {
+    const d = boot();
+    d.state()!.found.gold = 20;
+    walkFloor(d);
+    d.choose(0); // descend
+    d.state()!.found.gold = 55;
+    d.step(30);
+    // The game is closed here: what storage holds is the account as last written.
+    const stored = structuredClone(d.account);
+    const again = boot({ account: stored, enter: false });
+    expect(again.stack.top()).toBe('core:hub');
+    expect(again.hero()).toMatchObject({ gold: 20, checkpoint: null });
+    expect(again.saves).toBeGreaterThan(0);
+    expect(again.events).toContainEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 20, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    expect(again.screen()).toMatch(/Gold 20/);
+  });
+
+  it('a checkpoint in a dungeon whose mod is not loaded does not break the slot: the hero is in the hub with everything', () => {
+    const warn = vi.spyOn(console, 'warn');
+    const hero = { ...newHero(), gold: 70, unlocked: { ['gone:pit' as Id]: 4 } };
+    hero.checkpoint = { dungeon: 'gone:pit' as Id, depth: 3, banked: { gold: 40, materials: {}, items: 0, xp: 5 } };
+    const d = boot({ account: account(hero), enter: false });
+    expect(d.stack.top()).toBe('core:hub');
+    expect(d.hero()).toMatchObject({ gold: 70, checkpoint: null, unlocked: { 'gone:pit': 4 } });
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('the hub saves what it changes', () => {
+  it('a hero first opened (or migrated) is written and a save requested; an unchanged one is not saved again', () => {
+    const d = boot({ enter: false });
+    expect(d.saves).toBe(1);
+    expect(d.hero()).toEqual(newHero());
+    d.press('back');
+    d.frame();
+    d.stack.push('core:hub' as Id);
+    expect(d.saves).toBe(1);
+  });
+});
+
+describe('a dungeon a mod adds with nothing usable', () => {
+  const bare: LoadedMod = {
+    manifest: { id: 'bare', name: 'Bare', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
+    data: { 'data/dungeons/pit.json': [{ id: 'pit', name: 'Pit', rooms: '#bare:nothing', backdrop: 'bare:nowhere', floorRooms: [3, 3] }] },
+    builtIn: false,
+  };
+
+  it('is walked on plain rooms with a plain backdrop to its stairs, warning once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const d = boot({ mods: [bare], enter: false });
+    d.sim.events.emit('core:start_delve', { dungeon: 'bare:pit', depth: 1, seed: 9 });
+    expect(d.stack.top()).toBe('core:delve');
+    d.screen();
+    walkFloor(d);
+    d.screen();
+    expect(d.state()!.floor.rooms.every((r) => r.def.startsWith('core:fallback_'))).toBe(true);
+    expect(warn.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it('an unknown dungeon does not start a delve; the player is told', () => {
+    const d = boot({ enter: false });
+    const notices: string[] = [];
+    d.sim.events.on('host:notice', (p) => notices.push((p as { text: string }).text), 'tests');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    d.sim.events.emit('core:start_delve', { dungeon: 'gone:pit', depth: 1, seed: 1 });
+    expect(d.stack.top()).toBe('core:hub');
+    expect(d.state()).toBeUndefined();
+    expect(notices.join()).toMatch(/gone:pit/);
+  });
+});

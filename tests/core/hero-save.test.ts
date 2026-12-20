@@ -44,6 +44,7 @@ describe('newHero', () => {
       bag: Array.from({ length: BAG_SIZE }, () => null),
       potion: { heal: POTION_START.heal, charges: POTION_START.charges },
       unlocked: {},
+      checkpoint: null,
     });
     expect(SKILL_SLOTS).toBe(3);
     expect(EQUIP_SLOTS).toEqual(['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2']);
@@ -80,7 +81,7 @@ describe('newHero', () => {
     ['a material that is not an id', { materials: { iron: 2 } }],
     ['four skill slots', { skillSlots: [null, null, null, null] }],
   ])('rejects %s', (_what, change) => {
-    expect(() => decode(HeroSaveDef, { v: 1, data: { ...newHero(), ...change } })).toThrow();
+    expect(() => decode(HeroSaveDef, { v: 2, data: { ...newHero(), ...change } })).toThrow();
   });
 });
 
@@ -185,8 +186,9 @@ describe('from boot to the hub', () => {
     expect(hub).toContain('Warden');
     expect(hub).toMatch(/level 1/);
     expect(hub).toMatch(/Gold 0/);
-    expect(hub).toMatch(/> Leave to menu/);
-    go(b, 'confirm');
+    expect(hub).toMatch(/> Enter the Ashen Crypt/);
+    expect(hub).toContain('Leave to menu');
+    go(b, 'right', 'confirm');
     expect(b.stack.top()).toBe('core:main_menu');
     go(b, 'confirm'); // Play again: straight to the hub
     expect(b.stack.top()).toBe('core:hub');

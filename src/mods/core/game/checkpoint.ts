@@ -1,0 +1,94 @@
+/**
+ * Checkpoints and the end of a delve, on the hero alone. Pure: no world access.
+ *
+ * A delve counts what it has `found` since it began. At every stairs room the part not yet in the hero is added to
+ * it (`bankCheckpoint`) and the hero records the checkpoint, so a game closed later returns the hero to the hub with
+ * everything up to those stairs. `settleDelve` is the one place a delve's outcome is applied:
+ * - `left` (by the stairs): everything found is kept;
+ * - `closed` (the game was closed, or the delve abandoned): what was banked stays, what was found since is lost,
+ *   with no other penalty;
+ * - `died`: a share of the gold and materials found during the whole delve is lost (rounded down per amount),
+ *   experience and items are kept.
+ */
+
+import type { Id } from '@openascii/sdk';
+import type { DelveCheckpoint, Found, HeroSave } from './hero';
+
+export type { DelveCheckpoint, Found };
+
+/** Why a delve ended. */
+export type DelveEndReason = 'left' | 'died' | 'closed';
+
+/** What a delve keeps and loses. */
+export interface DelveOutcome {
+  kept: Found;
+  lost: Found;
+}
+
+export const newFound = (): Found => ({ gold: 0, materials: {}, items: 0, xp: 0 });
+
+const copyFound = (f: Found): Found => ({ gold: f.gold, materials: { ...f.materials }, items: f.items, xp: f.xp });
+
+/** `a − b` per amount, never below zero; materials that come to zero are left out. */
+function minus(a: Found, b: Found): Found {
+  const materials: Record<Id, number> = {};
+  for (const [id, n] of Object.entries(a.materials) as [Id, number][]) {
+    const left = n - (b.materials[id] ?? 0);
+    if (left > 0) materials[id] = left;
+  }
+  return { gold: Math.max(0, a.gold - b.gold), materials, items: Math.max(0, a.items - b.items), xp: Math.max(0, a.xp - b.xp) };
+}
+
+/** Changes the hero by `kept − banked` (what it should hold from this delve minus what it holds already), never below zero. */
+function applyDelta(hero: HeroSave, kept: Found, banked: Found): void {
+  hero.gold = Math.max(0, hero.gold + kept.gold - banked.gold);
+  hero.xp = Math.max(0, hero.xp + kept.xp - banked.xp);
+  const ids = new Set([...Object.keys(kept.materials), ...Object.keys(banked.materials)] as Id[]);
+  for (const id of ids) {
+    const n = (hero.materials[id] ?? 0) + (kept.materials[id] ?? 0) - (banked.materials[id] ?? 0);
+    if (n > 0) hero.materials[id] = n;
+    else delete hero.materials[id];
+  }
+}
+
+const NOTHING: Found = Object.freeze({ gold: 0, materials: Object.freeze({}), items: 0, xp: 0 }) as Found;
+
+/**
+ * The hero reached the stairs room of `depth` in `dungeon` having found `found` this delve: what is new since the last
+ * checkpoint goes into the hero, the checkpoint is recorded, and the depth the stairs lead to (`depth + 1`) is unlocked
+ * as a starting depth if it was not.
+ */
+export function bankCheckpoint(hero: HeroSave, dungeon: Id, depth: number, found: Found): void {
+  const banked = hero.checkpoint?.banked ?? NOTHING;
+  applyDelta(hero, found, banked);
+  hero.checkpoint = { dungeon, depth, banked: copyFound(found) };
+  hero.unlocked[dungeon] = Math.max(hero.unlocked[dungeon] ?? 0, depth + 1);
+}
+
+/** Share of `n` lost on death, rounded down; `share` is clamped to 0..1 (NaN reads as 0). */
+const lossOf = (n: number, share: number): number => Math.floor(n * (share > 0 ? Math.min(share, 1) : 0));
+
+/** Applies the end of a delve that found `found` to the hero and clears its checkpoint; returns what was kept and lost. */
+export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason, deathLossShare: number): DelveOutcome {
+  const banked = hero.checkpoint?.banked ?? NOTHING;
+  let kept: Found;
+  let lost: Found;
+  if (reason === 'left') {
+    kept = copyFound(found);
+    lost = newFound();
+  } else if (reason === 'closed') {
+    kept = copyFound(banked);
+    lost = minus(found, banked);
+  } else {
+    lost = newFound();
+    lost.gold = lossOf(found.gold, deathLossShare);
+    for (const [id, n] of Object.entries(found.materials) as [Id, number][]) {
+      const l = lossOf(n, deathLossShare);
+      if (l > 0) lost.materials[id] = l;
+    }
+    kept = minus(found, lost);
+  }
+  if (reason !== 'closed') applyDelta(hero, kept, banked);
+  hero.checkpoint = null;
+  return { kept, lost };
+}

@@ -1,7 +1,12 @@
 /**
  * The game as the player boots it: the stored account, the mods, the screen stack from core's title,
- * the simulation (which does not tick yet: nothing is played outside the screens), saves on request, and a
+ * the fixed-tick simulation (60 Hz steps, each running as many ticks as the game speed mods set with
+ * `api.time.setSpeed`; speed 0, the default, runs none: menus and the hub do not tick), saves on request, and a
  * notice line on the bottom grid row. DOM-free apart from the storage it is handed.
+ *
+ * Input: screens read the frame channel (`pressed`, cleared after each frame), systems the tick channel
+ * (`pressedTick`, cleared after each tick). A press made in a frame that runs no tick waits for the next tick; one
+ * made while the simulation is stopped never reaches a later tick.
  */
 
 import { SaveError } from '../engine/save/codec';
@@ -9,6 +14,7 @@ import { ACCOUNT_KEY, saveAccount, type KV } from '../engine/save/idb';
 import { newAccount, reconcileAccount, type AccountSave, type ModVersion } from '../engine/save/schema';
 import type { GridBuffer } from '../engine/grid';
 import type { InputMap } from '../engine/input';
+import { FixedLoop } from '../engine/loop';
 import { loadMods, type InstalledMods } from '../engine/mods/loader';
 import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
@@ -27,6 +33,11 @@ const NOTICE_SECONDS = 6;
 const NOTICE_FG = 0xffcc33;
 const NOTICE_BG = 0x202020;
 const SPACE = 32;
+/**
+ * Most simulation ticks one rendered frame runs (catch-up steps × speed), so a slow frame at a high speed cannot
+ * spiral into ever longer frames; the backlog beyond it is dropped.
+ */
+export const MAX_TICKS_PER_FRAME = 15;
 
 /** One message on the grid's bottom row for a few seconds; drawing does not allocate. */
 export class NoticeLine {
@@ -253,6 +264,17 @@ export function createGame(opts: GameOptions): Game {
     stack.push(SAVE_ERROR);
   }
 
+  /** Ticks run in the frame in progress (bounded by `MAX_TICKS_PER_FRAME`). */
+  let frameTicks = 0;
+  const loop = new FixedLoop(() => {
+    // The speed is read before every tick: a system that stops the simulation stops the rest of the frame.
+    for (let k = 0; k < host.speed && frameTicks < MAX_TICKS_PER_FRAME; k++) {
+      sim.tick();
+      input.endTick();
+      frameTicks++;
+    }
+  });
+
   /** The screen that failed on the last frame(s) and how many frames in a row. */
   let failedTop: string | undefined;
   let failures = 0;
@@ -278,13 +300,15 @@ export function createGame(opts: GameOptions): Game {
     frame(dt) {
       const top = stack.top();
       let error: { err: unknown } | null = null;
+      frameTicks = 0;
       try {
         stack.update(dt);
+        loop.advance(dt);
       } catch (err) {
         error = { err };
       } finally {
-        // No tick runs, so presses must not reach a later one (also when a screen threw).
-        input.endTick();
+        // While stopped, presses must not reach a later tick (also when a screen threw).
+        if (host.speed === 0) input.endTick();
       }
       input.endFrame();
       try {

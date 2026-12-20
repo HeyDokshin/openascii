@@ -1,8 +1,10 @@
 # OpenASCII
 
 An ASCII dungeon crawler drawn with three.js, being rebuilt from an earlier lane-runner game. Each character
-is a persistent hero (class, level, gold, equipment) kept across sessions; the dungeon itself is still to
-come, so for now a character lands in an empty hub. Up to six characters, a main menu, settings with key
+is a persistent hero (class, level, gold, equipment) kept across sessions. From the hub the hero goes down
+into the Ashen Crypt and walks its rooms by themself; the player picks a door at each fork and, at the stairs,
+descends or returns to the hub (the game saves there). Monsters, loot and the town's vendors are still to come.
+Up to six characters, a main menu, settings with key
 rebinding, a Bestiary of the game's sprites, English and Russian.
 
 The whole base game is a built-in mod (`core`) written only against the public mod SDK, and players can
@@ -24,7 +26,8 @@ font) is inside it; saves and installed mods are kept in the browser's IndexedDB
 
 URL options: `?backend=webgl2` (or `webgpu`) forces a renderer. `?debug` exposes read-only game state to
 automated tests as `window.__openascii` (builds other than the production build always expose it), and it
-also lets `seed=<n>` fix the game's random seed.
+also lets `seed=<n>` fix the game's random seed, and `delve=<dungeon>&depth=<n>` start a delve at once for a
+throwaway character that is never saved (`class=<id>` picks its class; e.g. `?debug&delve=core:sunken_mine&depth=3`).
 
 ## Controls
 
@@ -33,7 +36,8 @@ also lets `seed=<n>` fix the game's random seed.
 | ↑ / ↓ (W / S) | move in menus |
 | ← / → (A / D) | choose in menus and dialogs |
 | Enter / Space | confirm |
-| Esc | back |
+| Esc | back; pause during a delve |
+| Tab | game speed during a delve (1×, 2×, 3×) |
 | Del / X, E, I | delete, export and import a character (Characters screen) |
 | P, M, E, ., O | palette, mirror, effect, step and points in the Bestiary's sprite preview |
 

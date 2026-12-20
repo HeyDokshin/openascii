@@ -1,6 +1,7 @@
 /** Schemas of core's content kinds (data files and script-registered entries). Pure: no world access. */
 
 import { IdSchema, RefSchema, TagSchema, z, type Id, type Tag } from '@openascii/sdk';
+import { BACKDROP, BACKDROP_GLYPHS } from '../look';
 
 /** 0xRRGGBB as a number, or a `"#rrggbb"` string (stored as the number). */
 export const ColorSchema = z.union([
@@ -25,6 +26,8 @@ export const ClassDefSchema = z.object({
   base: StatValuesSchema,
   /** Stat id → added to `base` per level above 1. */
   growth: StatValuesSchema.default({}),
+  /** The hero's sprite model; the class's own id when absent (`core:warden` is drawn by `sprites/warden.sprite`). */
+  sprite: IdSchema.optional(),
 });
 export type ClassDef = z.infer<typeof ClassDefSchema>;
 
@@ -125,3 +128,64 @@ export function fallbackRoom(kind: RoomKind): RoomDef {
   if (count !== undefined) room.packs = [{ enemies: FALLBACK_ENEMIES, count, at: [0.3, 1] }];
   return room;
 }
+
+/** Largest masonry course (rows) and brick (columns). */
+const SCENE_MAX_COURSE = 8;
+const SCENE_MAX_BRICK = 30;
+
+/** Glyphs, at least one; each code point is one choice. */
+const GlyphsSchema = z.string().min(1);
+
+/**
+ * What a dungeon's rooms are drawn against: a ceiling, sparse wall marks, the floor line the creatures stand on, the
+ * ground below it, and torches along the wall. Every cell is picked from the world column and row, so the walls
+ * scroll with the corridor and look the same each time. Colours default to the look's backdrop colours, which sit
+ * below every creature colour in brightness.
+ */
+export const BackdropDefSchema = z.object({
+  /** Ceiling row glyphs (one picked per column). */
+  ceiling: GlyphsSchema.default('▀'),
+  /** Wall marks, and the share (0..1) of wall cells that get one. */
+  wallMarks: GlyphsSchema.default(BACKDROP_GLYPHS.wallMarks),
+  wallDensity: z.number().min(0).max(1).default(0.05),
+  /** The floor line's glyph, its marks and the share of floor cells marked. */
+  floor: GlyphsSchema.default(BACKDROP_GLYPHS.floor),
+  floorMarks: GlyphsSchema.default(BACKDROP_GLYPHS.floorMarks),
+  floorMarkDensity: z.number().min(0).max(1).default(0.15),
+  /** Marks on the ground below the floor line, and their share. */
+  groundMarks: GlyphsSchema.default('.,'),
+  groundDensity: z.number().min(0).max(1).default(0.04),
+  /**
+   * Masonry drawn faintly over the wall: mortar lines every `course` rows (0 = none) and joints every `brick` columns,
+   * shifted by half a brick on every other course.
+   */
+  masonry: z
+    .object({ course: z.number().int().min(0).max(SCENE_MAX_COURSE).default(0), brick: z.number().int().min(2).max(SCENE_MAX_BRICK).default(8) })
+    .default({ course: 0, brick: 8 }),
+  /** Upright beams from ceiling to floor every this many columns (0 = none), e.g. a mine's timbering. */
+  beamEvery: z.number().int().min(0).max(ROOM_WIDTH_LIMITS.max).default(0),
+  colors: z
+    .object({
+      ceiling: ColorSchema.default(BACKDROP.wall),
+      wall: ColorSchema.default(BACKDROP.wall),
+      masonry: ColorSchema.default(BACKDROP.masonry),
+      beam: ColorSchema.default(BACKDROP.wall),
+      floor: ColorSchema.default(BACKDROP.floor),
+      floorMark: ColorSchema.default(BACKDROP.floorMark),
+      ground: ColorSchema.default(BACKDROP.floorMark),
+    })
+    .default({
+      ceiling: BACKDROP.wall,
+      wall: BACKDROP.wall,
+      masonry: BACKDROP.masonry,
+      beam: BACKDROP.wall,
+      floor: BACKDROP.floor,
+      floorMark: BACKDROP.floorMark,
+      ground: BACKDROP.floorMark,
+    }),
+  /** A torch (`core:torch`) on the wall every this many columns of a room; 0 = none. */
+  torchEvery: z.number().int().min(0).max(ROOM_WIDTH_LIMITS.max).default(36),
+  /** The torches' palette (a palette name of the torch model, or a `palettes` entry); its first when absent. */
+  torchPalette: z.string().min(1).optional(),
+});
+export type BackdropDef = z.infer<typeof BackdropDefSchema>;

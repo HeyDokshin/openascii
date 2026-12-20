@@ -11,3 +11,6 @@ export const SETTINGS_SCREEN = 'core:settings' as Id;
 export const CREDITS_SCREEN = 'core:credits' as Id;
 export const HUB_SCREEN = 'core:hub' as Id;
 export const BESTIARY_SCREEN = 'core:bestiary' as Id;
+export const DELVE_SCREEN = 'core:delve' as Id;
+export const FORK_SCREEN = 'core:fork' as Id;
+export const PAUSE_SCREEN = 'core:pause' as Id;

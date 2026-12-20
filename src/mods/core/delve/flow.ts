@@ -1,0 +1,323 @@
+/**
+ * The room flow of a delve: floors, rooms, doors, stairs, checkpoints, and the one place a delve ends.
+ *
+ * The corridor is one line of world columns. A room spans `[roomStart, roomEnd)`; its doors stand at its end,
+ * `doorSpacing` apart, the last at `roomEnd`. With one door the hero walks through it into the next room, which begins
+ * at that door. With several the hero stops `doorLead` columns before the first (`fork`: the fork screen opens and the
+ * simulation is held); the door chosen opens, the others fade, and the next room begins at the chosen door. A stairs
+ * room has the stairs at its end: the hero stops before them (`stairs`) and the player descends or returns to the hub.
+ *
+ * Entering a room sends `core:room_entered`; other mods (combat, features) spawn into it then. A room with no
+ * monster (`core:unit` of team 1) is clear at once (`core:room_cleared`), else the phase is `fight` until the last
+ * one is gone; the hero does not leave a room while it fights. Entering a stairs room is a checkpoint (`checkpointEvery`
+ * of core's settings): what was found goes into the hero and the game saves.
+ *
+ * `endDelve(c, reason)` decides how a delve ends — `left` by the stairs, `died`, or `closed` (abandoned, or the game was
+ * closed: see `resolveStaleCheckpoint`) — once: a second call for the same delve does nothing.
+ */
+
+import { createRng, encode, play, type Id, type SpriteEffectDef, type SpriteInstance, type World } from '@openascii/sdk';
+import type { Core } from '../core';
+import { fallbackRoom, ROOM_KINDS, type BackdropDef, type DungeonDef, type RoomDef, type RoomKind } from '../game/defs';
+import { bankCheckpoint, settleDelve, type DelveEndReason, type Found } from '../game/checkpoint';
+import { generateFloor, type RoomPlan } from '../game/generate';
+import { HeroSaveDef, type HeroSave } from '../game/hero';
+import { LOOK } from '../look';
+import { FORK_SCREEN } from '../screens/ids';
+import { PLAIN_BACKDROP, SCENE_ROWS } from './backdrop';
+import type { DelveState } from './components';
+import { activeDelve, applySpeed, delveContext, type DelveContext } from './context';
+
+/** Sprite models of the room props. */
+const PROP = Object.freeze({ door: 'core:door' as Id, stairs: 'core:stairs' as Id, torch: 'core:torch' as Id });
+/** Torches hang this many rows above the floor line. */
+const TORCH_RISE = 6;
+/** Draw layers: props behind the creatures. */
+export const LAYER = Object.freeze({ prop: 0, unit: 1 });
+/** A door that opened stays open. */
+const HOLD_OPEN = Object.freeze({ fallback: 'open' });
+const FADE = 'core:fade' as Id;
+/** The kind of plain room standing in for a plan whose kind is unknown. */
+const FALLBACK_KIND: RoomKind = 'fight';
+
+/** The `rooms` entry a plan names, or the plain room of its kind (a fallback id, or a template whose mod is gone). */
+export function roomDefOf(c: Core, plan: RoomPlan): RoomDef {
+  const def = c.api.registries.get<RoomDef>('rooms', plan.def);
+  if (def !== undefined) return def;
+  const kinds: readonly string[] = ROOM_KINDS;
+  return fallbackRoom(kinds.includes(plan.kind) ? plan.kind : FALLBACK_KIND);
+}
+
+/** Warns once per key for this simulation. */
+const warned = new WeakMap<DelveContext, Set<string>>();
+export function warnOnce(c: Core, ctx: DelveContext, key: string, message: string): void {
+  let set = warned.get(ctx);
+  if (set === undefined) warned.set(ctx, (set = new Set()));
+  if (set.has(key)) return;
+  set.add(key);
+  c.api.log.warn(message);
+}
+
+/** The backdrop a dungeon names, or the plain one (warned once) when it is not loaded. */
+export function backdropOf(c: Core, ctx: DelveContext, dungeon: DungeonDef, id: Id): BackdropDef {
+  const def = c.api.registries.get<BackdropDef>('backdrops', dungeon.backdrop);
+  if (def !== undefined) return def;
+  warnOnce(c, ctx, `backdrop:${dungeon.backdrop}`, `dungeon ${id}: backdrop ${dungeon.backdrop} is not loaded; drawing a plain one`);
+  return PLAIN_BACKDROP;
+}
+
+function removeProps(ctx: DelveContext, list: SpriteInstance[]): void {
+  for (const i of list) ctx.scene.remove(i);
+  list.length = 0;
+}
+
+function addProp(c: Core, ctx: DelveContext, model: Id, x: number, y: number, palette?: string): SpriteInstance {
+  const m = c.api.sprites.model(model);
+  const inst = ctx.scene.add(m, c.api.sprites.palette(m, palette));
+  inst.x = x;
+  inst.y = y;
+  inst.layer = LAYER.prop;
+  ctx.props.push(inst);
+  return inst;
+}
+
+/** Writes the hero being played into its slot and asks for a save. */
+export function writeHero(c: Core, slot: number, hero: HeroSave): void {
+  const s = c.api.account.slots()[slot];
+  if (s === null || s === undefined) {
+    c.api.log.warn(`the character in slot ${slot} is gone; its hero is not written`);
+    return;
+  }
+  s.hero = encode(HeroSaveDef, hero);
+  c.api.account.requestSave();
+}
+
+const hostiles = (ctx: DelveContext): number => {
+  let n = 0;
+  const ids = ctx.unitQuery.ids;
+  for (let k = 0; k < ids.length; k++) if (ctx.units.get(ids[k]!)!.team === 1) n++;
+  return n;
+};
+
+/** Generates floor `depth` from the delve's seed and puts the hero at the start of its first room. */
+export function buildFloor(c: Core, ctx: DelveContext, s: DelveState, depth: number): void {
+  const api = c.api;
+  const dungeon = api.registries.get<DungeonDef>('dungeons', s.dungeon);
+  if (dungeon === undefined) {
+    endDelve(c, 'closed');
+    return;
+  }
+  const pool = api.registries.resolve('rooms', dungeon.rooms).map((id) => [id, api.registries.get<RoomDef>('rooms', id)!] as const);
+  s.floor = generateFloor(dungeon, depth, pool, createRng(s.seed));
+  s.depth = s.floor.depth;
+  if (s.floor.problems.length > 0) warnOnce(c, ctx, `floor:${s.dungeon}`, `dungeon ${s.dungeon}: ${s.floor.problems.join('; ')}`);
+  let steps = 1;
+  for (let k = s.floor.start, guard = 0; s.floor.rooms[k]!.doors.length > 0 && guard < s.floor.rooms.length; guard++, steps++) k = s.floor.rooms[k]!.doors[0]!.room;
+  s.steps = steps;
+  s.step = 0;
+  removeProps(ctx, ctx.previousProps);
+  removeProps(ctx, ctx.props);
+  ctx.backdrop.use(backdropOf(c, ctx, dungeon, s.dungeon), (s.seed ^ s.depth) | 0);
+  const pos = ctx.pos.get(ctx.hero);
+  if (pos !== undefined) pos.x = ctx.config().heroScreenX;
+  ctx.scene.camX = 0;
+  enterRoom(c, ctx, s, s.floor.start, 0);
+}
+
+/** The hero is in room `index`, which begins at world column `startX`. */
+export function enterRoom(c: Core, ctx: DelveContext, s: DelveState, index: number, startX: number): void {
+  const cfg = ctx.config();
+  const plan = s.floor.rooms[index]!;
+  const def = roomDefOf(c, plan);
+  s.room = index;
+  s.step++;
+  s.roomStart = startX;
+  s.roomEnd = startX + def.width;
+  s.next = -1;
+  s.doorX = s.roomEnd;
+  s.phase = 'walk';
+
+  // The room before the last one scrolls out of sight now.
+  removeProps(ctx, ctx.previousProps);
+  const older = ctx.previousProps;
+  ctx.previousProps = ctx.props;
+  ctx.props = older;
+  ctx.doors.length = 0;
+  ctx.doorXs.length = 0;
+
+  const backdrop = ctx.backdrop.def;
+  const n = plan.doors.length;
+  const firstDoor = s.roomEnd - Math.max(0, n - 1) * cfg.doorSpacing;
+  if (backdrop.torchEvery > 0)
+    for (let x = startX + Math.floor(backdrop.torchEvery / 2); x < firstDoor - cfg.doorLead; x += backdrop.torchEvery)
+      addProp(c, ctx, PROP.torch, x, SCENE_ROWS.floor - TORCH_RISE, backdrop.torchPalette);
+  if (n === 0) {
+    addProp(c, ctx, PROP.stairs, s.roomEnd, SCENE_ROWS.floor);
+    s.stopAt = s.roomEnd - cfg.doorLead;
+  } else {
+    for (let i = 0; i < n; i++) {
+      const x = firstDoor + i * cfg.doorSpacing;
+      ctx.doors.push(addProp(c, ctx, PROP.door, x, SCENE_ROWS.floor));
+      ctx.doorXs.push(x);
+    }
+    if (n === 1) {
+      s.next = plan.doors[0]!.room;
+      s.stopAt = Infinity;
+    } else s.stopAt = firstDoor - cfg.doorLead;
+  }
+
+  const api = c.api;
+  const room = ctx.payloads.room;
+  room.index = index;
+  room.kind = plan.kind;
+  api.events.emit('core:room_entered', room);
+  if (plan.kind === 'stairs') reachStairs(c, ctx, s);
+  if (hostiles(ctx) > 0) s.phase = 'fight';
+  else api.events.emit('core:room_cleared');
+}
+
+/** A stairs room: the floor is done; a checkpoint is written (every `checkpointEvery`-th time). */
+function reachStairs(c: Core, ctx: DelveContext, s: DelveState): void {
+  s.stairsReached++;
+  const floor = ctx.payloads.floor;
+  floor.depth = s.depth;
+  c.api.events.emit('core:floor_done', floor);
+  const hero = ctx.heroSave;
+  if (hero === null || (s.stairsReached - 1) % ctx.config().checkpointEvery !== 0) return;
+  bankCheckpoint(hero, s.dungeon, s.depth, s.found);
+  s.checkpoint = structuredClone(hero.checkpoint);
+  writeHero(c, s.slot, hero);
+}
+
+/** Opens the choice at a fork or the stairs (the fork screen), which holds the simulation. */
+function openChoice(c: Core, ctx: DelveContext): void {
+  ctx.choiceOpen = true;
+  c.api.ui.push(FORK_SCREEN);
+}
+
+/** At a fork: the hero takes door `door` of the room. Does nothing outside a fork or for a door the room lacks. */
+export function chooseDoor(c: Core, door: number): void {
+  const ctx = delveContext(c);
+  const s = activeDelve(ctx);
+  if (s === undefined || s.phase !== 'fork') return;
+  const doors = s.floor.rooms[s.room]!.doors;
+  if (!(door >= 0 && door < doors.length)) return;
+  s.next = doors[door]!.room;
+  s.doorX = ctx.doorXs[door]!;
+  s.stopAt = Infinity;
+  s.phase = 'walk';
+  const fade = c.api.registries.get<SpriteEffectDef>('sprite_effects', FADE);
+  for (let i = 0; i < ctx.doors.length; i++) {
+    const inst = ctx.doors[i]!;
+    if (i === door) play(inst.anim, inst.model, 'open', HOLD_OPEN);
+    else if (fade !== undefined) {
+      const k = ctx.props.indexOf(inst);
+      if (k >= 0) ctx.props.splice(k, 1);
+      ctx.scene.removeWith(inst, fade, LOOK.shadow);
+    }
+  }
+  const p = ctx.payloads.door;
+  p.door = door;
+  c.api.events.emit('core:door_chosen', p);
+  applySpeed(c, ctx);
+}
+
+/** At the stairs: the next depth, on a new floor. */
+export function descend(c: Core): void {
+  const ctx = delveContext(c);
+  const s = activeDelve(ctx);
+  if (s === undefined || s.phase !== 'stairs') return;
+  buildFloor(c, ctx, s, s.depth + 1);
+  applySpeed(c, ctx);
+}
+
+/** The flow system: rooms cleared, doors reached, the hero arriving at a fork or the stairs, and the speed key. */
+export function flowSystem(c: Core): (w: World) => void {
+  const ctx = delveContext(c);
+  return (w) => {
+    const s = activeDelve(ctx);
+    if (s === undefined) return;
+    if (w.input.pressedTick('speed')) {
+      ctx.speedIndex = (ctx.speedIndex + 1) % ctx.config().speeds.length;
+      applySpeed(c, ctx);
+    }
+    if (s.phase === 'fight' && hostiles(ctx) === 0) {
+      s.phase = 'walk';
+      c.api.events.emit('core:room_cleared');
+    }
+    const pos = ctx.pos.get(ctx.hero);
+    if (s.phase === 'walk' && pos !== undefined) {
+      if (s.next >= 0 && pos.x >= s.doorX) enterRoom(c, ctx, s, s.next, s.doorX);
+      else if (pos.x >= s.stopAt) {
+        const doors = s.floor.rooms[s.room]!.doors;
+        if (doors.length > 1) {
+          s.phase = 'fork';
+          const fork = ctx.payloads.fork;
+          fork.doors.length = 0;
+          for (let i = 0; i < doors.length; i++) fork.doors.push(doors[i]!.label);
+          c.api.events.emit('core:fork', fork);
+        } else s.phase = 'stairs';
+        applySpeed(c, ctx);
+      }
+    }
+    if ((s.phase === 'fork' || s.phase === 'stairs') && !ctx.choiceOpen) openChoice(c, ctx);
+  };
+}
+
+/** Removes the delve's entities and sprites. */
+function tearDown(c: Core, ctx: DelveContext): void {
+  const entities = c.api.world.entities;
+  removeProps(ctx, ctx.previousProps);
+  removeProps(ctx, ctx.props);
+  ctx.doors.length = 0;
+  ctx.doorXs.length = 0;
+  ctx.scene.clear();
+  const ids = ctx.unitQuery.ids;
+  for (let k = ids.length - 1; k >= 0; k--) entities.destroy(ids[k]!);
+  const d = ctx.delveQuery.ids;
+  for (let k = d.length - 1; k >= 0; k--) entities.destroy(d[k]!);
+  ctx.hero = 0;
+  ctx.heroSave = null;
+}
+
+/** The payload of `core:delve_end`. */
+export interface DelveEnd {
+  reason: DelveEndReason;
+  depth: number;
+  kept: Found;
+  lost: Found;
+}
+
+/**
+ * Ends the delve in progress for `reason`: applies the outcome to the hero (`settleDelve`), writes it and asks for a
+ * save, sends `core:delve_end`, removes the delve and stops the simulation (the delve screen then returns to the hub).
+ * Does nothing when no delve is in progress, so a delve ends exactly once.
+ */
+export function endDelve(c: Core, reason: DelveEndReason): void {
+  const ctx = delveContext(c);
+  const s = activeDelve(ctx);
+  if (s === undefined) return;
+  s.phase = 'ended';
+  const hero = ctx.heroSave;
+  let end: DelveEnd = { reason, depth: s.depth, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } };
+  if (hero !== null) {
+    end = { reason, depth: s.depth, ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare) };
+    writeHero(c, s.slot, hero);
+  }
+  tearDown(c, ctx);
+  applySpeed(c, ctx);
+  c.api.events.emit('core:delve_end', end);
+}
+
+/**
+ * A hero loaded with a checkpoint was closed mid-delve: it ends as `closed` (the hero already holds what was banked;
+ * nothing else is lost or applied), with `core:delve_end`. The checkpoint's dungeon need not be loaded. Returns
+ * whether the hero changed.
+ */
+export function resolveStaleCheckpoint(c: Core, hero: HeroSave): boolean {
+  const cp = hero.checkpoint;
+  if (cp === null) return false;
+  const end: DelveEnd = { reason: 'closed', depth: cp.depth, ...settleDelve(hero, cp.banked, 'closed', 0) };
+  c.api.events.emit('core:delve_end', end);
+  return true;
+}

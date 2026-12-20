@@ -321,6 +321,12 @@ export interface SpritePreview {
   readonly preview: { readonly file: string; readonly text: string };
 }
 
+/**
+ * Bounds of the game speed (`api.time.setSpeed`): the app runs `speed` simulation ticks per 1/60 s step, so a speed
+ * changes how fast the game plays, never what happens in it. 0 stops the simulation.
+ */
+export const SPEED_LIMITS = Object.freeze({ max: 4 });
+
 /** Pool and particle sizes of `api.sprites.scene()` when not given. */
 export const SPRITE_SCENE_DEFAULTS = Object.freeze({ instances: 64, particles: 256 });
 
@@ -469,6 +475,16 @@ export interface ModApi {
   };
   events: { on(type: string, fn: (p: any) => void): void; emit(type: string, p?: unknown): void };
   systems: { add(name: string, order: number, tick: (w: World) => void): void };
+  /**
+   * How fast the simulation runs, shared by every mod (`host.speed`): the app runs `speed()` ticks per 1/60 s step,
+   * reading it before each tick, so a system that stops it stops the rest of that frame. 0 (the default) runs no tick:
+   * menus and the hub do not need the simulation. Speed never changes outcomes, only how fast they come.
+   */
+  time: {
+    /** A whole number from 0 (stopped) to `SPEED_LIMITS.max`; throws for anything else. */
+    setSpeed(n: number): void;
+    speed(): number;
+  };
   /** Sprite models, palettes and scenes (registries `sprites`, `palettes`, `emitters`, `sprite_effects`, `tweens`). */
   sprites: SpriteApi;
   effects: {
@@ -605,6 +621,8 @@ export interface ModHost {
   manager?: ModManager;
   /** The player's files (`api.files`). */
   files?: HostFiles;
+  /** Simulation ticks per 1/60 s step (`api.time`); 0 runs none. */
+  speed: number;
   /** Default: console. */
   log?: (modId: string, level: 'info' | 'warn', args: unknown[]) => void;
 }
@@ -624,7 +642,7 @@ const EffectHandlerSchema = z.custom<EffectHandler>((v) => typeof v === 'functio
 export function createModHost(account: AccountSave, input: InputMap): ModHost {
   const i18n = new I18n();
   i18n.setLocale(storedDisplaySettings(account).language);
-  return { screens: new Registry<Screen>('screens', ScreenSchema), menuEntries: [], input, account, configSchemas: new Map(), mods: [], i18n };
+  return { screens: new Registry<Screen>('screens', ScreenSchema), menuEntries: [], input, account, configSchemas: new Map(), mods: [], i18n, speed: 0 };
 }
 
 /**
@@ -841,6 +859,13 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         sim.addSystem({ id, order, owner: modId, tick: () => tick(world) });
       },
     },
+    time: {
+      setSpeed(n) {
+        if (!Number.isInteger(n) || n < 0 || n > SPEED_LIMITS.max) throw new Error(`time.setSpeed: the speed must be a whole number from 0 to ${SPEED_LIMITS.max}, not ${n}`);
+        host.speed = n;
+      },
+      speed: () => host.speed,
+    },
     sprites: spriteApi(sim, modId, (m) => emit('warn', [m])),
     effects: {
       register(name, handler) {
@@ -1031,6 +1056,7 @@ const SDK_EXPORTS = Object.freeze({
   MOD_FAILED_EVENT,
   SPRITE_PREVIEW_SCREEN,
   SPRITE_SCENE_DEFAULTS,
+  SPEED_LIMITS,
   play,
   queue,
   attach,

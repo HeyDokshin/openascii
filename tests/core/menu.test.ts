@@ -148,8 +148,10 @@ describe('title and main menu', () => {
     toMenu(b);
     open(b, 'Play');
     expect(b.stack.top()).toBe('core:hub');
-    expect(b.screen()).toContain('Ada the Warden, level 1');
-    go(b, 'confirm');
+    const hub = b.screen();
+    expect(hub).toContain('Ada the Warden, level 1');
+    expect(hub).toMatch(/> Enter the Ashen Crypt/);
+    go(b, 'right', 'confirm'); // Leave to menu
     expect(b.stack.top()).toBe('core:main_menu');
   });
 });
@@ -193,7 +195,8 @@ describe('characters', () => {
     expect(b.stack.top()).toBe('core:hub');
     expect(b.account.slots[1]).toMatchObject({ name: 'Ada', classId: WARDEN });
     expect(b.account.activeSlot).toBe(1);
-    expect(b.saves).toHaveLength(1);
+    // The new character, then its first hero (written by the hub).
+    expect(b.saves).toHaveLength(2);
   });
 
   it('a new import request supersedes one the browser never answered; a late answer to the old one is ignored', async () => {

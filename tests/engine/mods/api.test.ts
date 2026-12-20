@@ -340,8 +340,25 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['account', 'config', 'effects', 'entities', 'events', 'files', 'lang', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdk', 'sdkVersion', 'settings', 'sprites', 'systems', 't', 'ui', 'world', 'z'].sort(),
+      ['account', 'config', 'effects', 'entities', 'events', 'files', 'lang', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdk', 'sdkVersion', 'settings', 'sprites', 'systems', 't', 'time', 'ui', 'world', 'z'].sort(),
     );
+  });
+
+  it('time: the speed starts at 0 (stopped), is shared by every mod through the host, and only takes whole numbers up to SPEED_LIMITS.max', () => {
+    const { host, api } = setup();
+    const a = api('a');
+    const b = api('b');
+    expect(host.speed).toBe(0);
+    expect(a.time.speed()).toBe(0);
+    a.time.setSpeed(2);
+    expect(host.speed).toBe(2);
+    expect(b.time.speed()).toBe(2);
+    b.time.setSpeed(sdkModule.SPEED_LIMITS.max);
+    expect(a.time.speed()).toBe(sdkModule.SPEED_LIMITS.max);
+    for (const bad of [-1, 1.5, NaN, Infinity, sdkModule.SPEED_LIMITS.max + 1]) expect(() => a.time.setSpeed(bad), String(bad)).toThrow(/speed/);
+    expect(host.speed).toBe(sdkModule.SPEED_LIMITS.max);
+    a.time.setSpeed(0);
+    expect(b.time.speed()).toBe(0);
   });
 
   it('account.activeSlot returns the live active slot object or null; requestSave emits host:save_requested', () => {

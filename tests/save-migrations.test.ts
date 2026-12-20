@@ -8,7 +8,7 @@ import { HeroSaveDef, MIGRATED_GOLD_CAP, newHero } from '../src/mods/core/game/h
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
 import { StoredModDef } from '../src/engine/mods/store';
-import { DisplaySettingsDef, InputSettingsDef, applySavedBindings, createModApi, createModHost } from '../src/sdk/index';
+import { DisplaySettingsDef, InputSettingsDef, applySavedBindings, createModApi, createModHost, type Id } from '../src/sdk/index';
 
 describe('migration chain (synthetic def)', () => {
   const def: Versioned<{ name: string; hp: number; tags: string[] }> = {
@@ -161,10 +161,26 @@ describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes
 });
 
 describe("HeroSaveDef (core's hero in a slot)", () => {
-  it('is at version 1 and round-trips a new hero', () => {
-    expect(HeroSaveDef.version).toBe(1);
+  it('is at version 2 and round-trips a new hero, and one with a delve checkpoint', () => {
+    expect(HeroSaveDef.version).toBe(2);
     const h = newHero();
     expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
+    h.checkpoint = { dungeon: 'core:crypt' as Id, depth: 3, banked: { gold: 40, materials: { ['core:bone_dust' as Id]: 2 }, items: 1, xp: 90 } };
+    expect(decode(HeroSaveDef, JSON.parse(JSON.stringify(encode(HeroSaveDef, h))))).toEqual(h);
+  });
+
+  it('a version 1 hero (no delve checkpoint yet) keeps everything and has no checkpoint', () => {
+    const v1 = { ...newHero(), gold: 75, level: 4 } as Partial<ReturnType<typeof newHero>>;
+    delete v1.checkpoint;
+    expect(decode(HeroSaveDef, { v: 1, data: v1 })).toEqual({ ...newHero(), gold: 75, level: 4, checkpoint: null });
+  });
+
+  it.each([
+    ['a dungeon that is not an id', { dungeon: 'crypt', depth: 1, banked: { gold: 0, materials: {}, items: 0, xp: 0 } }],
+    ['a depth below 1', { dungeon: 'core:crypt', depth: 0, banked: { gold: 0, materials: {}, items: 0, xp: 0 } }],
+    ['negative banked gold', { dungeon: 'core:crypt', depth: 1, banked: { gold: -1, materials: {}, items: 0, xp: 0 } }],
+  ])('a checkpoint with %s is a SaveError(schema)', (_what, checkpoint) => {
+    expect(saveError(() => decode(HeroSaveDef, { v: 2, data: { ...newHero(), checkpoint } })).code).toBe('schema');
   });
 
   it("a migrated runner character's hero (version 0) is a new hero whose gold is its coins, up to the cap", () => {
@@ -179,7 +195,7 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
   });
 
   it('a hero from a newer version is refused', () => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 2, data: newHero() })).code).toBe('future');
+    expect(saveError(() => decode(HeroSaveDef, { v: 3, data: newHero() })).code).toBe('future');
   });
 });
 

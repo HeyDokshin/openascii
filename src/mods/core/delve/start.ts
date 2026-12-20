@@ -1,0 +1,107 @@
+/**
+ * Starting a delve: the active character's hero goes into `dungeon` at `depth`. Creates the delve's entity and the
+ * hero's (its sprite from its class, its stats from the class at its level), builds the first floor, sends
+ * `core:delve_start` and opens the delve screen. The `core:start_delve` event `{ dungeon, depth?, seed? }` does the
+ * same (the dev path `?delve=` and other mods use it).
+ */
+
+import { IdSchema, createRng, z, type Id } from '@openascii/sdk';
+import type { Core } from '../core';
+import type { ClassDef, DungeonDef } from '../game/defs';
+import { readHero } from '../game/hero';
+import { DELVE_SCREEN } from '../screens/ids';
+import { t } from '../strings';
+import { SCENE_ROWS } from './backdrop';
+import { activeDelve, applySpeed, delveContext } from './context';
+import { LAYER, buildFloor } from './flow';
+
+/** A delve's seed is a whole number in `[0, SEED_RANGE)`. */
+const SEED_RANGE = 2 ** 32;
+
+export const DelveRequestSchema = z.object({
+  dungeon: IdSchema,
+  depth: z.number().int().min(1).default(1),
+  seed: z.number().int().min(0).max(SEED_RANGE - 1).optional(),
+});
+export type DelveRequest = z.input<typeof DelveRequestSchema>;
+
+/** Starts a delve for the active character; false (with a notice or a warning) when it cannot. */
+export function startDelve(c: Core, request: DelveRequest): boolean {
+  const api = c.api;
+  const ctx = delveContext(c);
+  const parsed = DelveRequestSchema.safeParse(request);
+  if (!parsed.success) {
+    api.log.warn(`a delve cannot start: ${parsed.error.message}`);
+    return false;
+  }
+  const req = parsed.data;
+  if (activeDelve(ctx) !== undefined) {
+    api.log.warn('a delve is already in progress');
+    return false;
+  }
+  const index = api.account.activeSlotIndex();
+  const slot = api.account.activeSlot();
+  if (index === null || slot === null) {
+    api.log.warn('a delve cannot start: no character is active');
+    return false;
+  }
+  const dungeon = api.registries.get<DungeonDef>('dungeons', req.dungeon);
+  if (dungeon === undefined) {
+    api.ui.notice(t(c, 'delve.no_dungeon', { id: req.dungeon }));
+    api.log.warn(`a delve cannot start: the dungeon ${req.dungeon} is not loaded`);
+    return false;
+  }
+  const cls = api.registries.get<ClassDef>('classes', slot.classId);
+  const hero = readHero(slot.hero);
+  if (cls === undefined || hero === null) {
+    api.ui.notice(t(c, 'hub.unreadable', { name: slot.name }));
+    api.log.warn(`a delve cannot start: the hero of "${slot.name}" cannot be played`);
+    return false;
+  }
+  const world = api.world;
+  const seed = req.seed ?? Math.floor(world.rng.next() * SEED_RANGE);
+  const entities = world.entities;
+
+  ctx.heroSave = hero;
+  ctx.fx = createRng(seed).fork('fx');
+  ctx.holds = 0;
+  ctx.choiceOpen = false;
+  ctx.scene.clear();
+
+  const e = entities.create();
+  const s = ctx.delves.add(e);
+  s.slot = index;
+  s.dungeon = req.dungeon;
+  s.seed = seed;
+
+  const h = entities.create();
+  ctx.hero = h;
+  const model = api.sprites.model((cls.sprite ?? slot.classId) as Id);
+  const sprite = ctx.scene.add(model, api.sprites.palette(model));
+  sprite.y = SCENE_ROWS.floor;
+  sprite.layer = LAYER.unit;
+  const pos = ctx.pos.add(h);
+  pos.w = model.w;
+  const unit = ctx.units.add(h);
+  unit.team = 0;
+  unit.sprite = sprite;
+  const stats = world.stats(h);
+  for (const stat of new Set([...Object.keys(cls.base), ...Object.keys(cls.growth)] as Id[])) {
+    const base = cls.base[stat] ?? world.registries.get<{ base: number }>('stats', stat)?.base ?? 0;
+    stats.setBase(stat, base + (cls.growth[stat] ?? 0) * (hero.level - 1));
+  }
+
+  const start = ctx.payloads.start;
+  start.slot = index;
+  start.dungeon = req.dungeon;
+  start.depth = req.depth;
+  start.seed = seed;
+  api.ui.push(DELVE_SCREEN);
+  // The floor needs the dungeon's depth first; delve_start goes before the first room is entered.
+  s.depth = req.depth;
+  api.events.emit('core:delve_start', start);
+  buildFloor(c, ctx, s, req.depth);
+  sprite.x = pos.x;
+  applySpeed(c, ctx);
+  return true;
+}

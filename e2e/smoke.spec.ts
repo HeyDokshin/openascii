@@ -1,5 +1,6 @@
 /**
- * Smoke tests of the production build: boot to the menu, a new character in its hub, mods installed by dropping a
+ * Smoke tests of the production build: boot to the menu, a new character in its hub, a delve from the hub down to the
+ * stairs and back, mods installed by dropping a
  * zip on the page (data only, with a script imported after the reload, and the example pack as the pack
  * script zips it), and the build opened from `file://`.
  */
@@ -58,12 +59,46 @@ test('a new character lands in its hub, and Play returns to it', async ({ page }
   expect(hub).toContain('Rook the Warden, level 1');
   expect(hub).toContain('Gold 0');
   expect(hub).toContain('Leave to menu');
+  await moveTo(page, 'Leave to menu', 'ArrowRight');
   await press(page, 'Enter');
   await waitForScreen(page, 'core:main_menu');
   await moveTo(page, 'Play');
   await press(page, 'Enter');
   await waitForScreen(page, 'core:hub');
   expect(BACKENDS).toContain(await backend(page));
+});
+
+/** Most forks a delve test passes before it expects the stairs. */
+const MAX_FORKS = 12;
+
+test('from the hub the hero walks a crypt floor, taking doors at forks, to the stairs, and returns to the hub', async ({ page }) => {
+  test.setTimeout(120_000);
+  await boot(page);
+  await openFromMenu(page, 'Play', 'core:characters');
+  await createCharacter(page, 'Rook');
+  expect(await grid(page)).toMatch(/> Enter the Ashen Crypt/);
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:delve');
+  const walking = await grid(page);
+  expect(walking).toContain('Ashen Crypt · Depth 1 · Room 1 of');
+  expect(walking).toContain('Speed 1×');
+  // The speed key: 3×, so the floor goes by quickly.
+  await press(page, 'Tab', 'Tab');
+  await expect.poll(() => grid(page)).toContain('Speed 3×');
+  for (let forks = 0; ; forks++) {
+    expect(forks, 'the stairs were never reached').toBeLessThan(MAX_FORKS);
+    await expect.poll(() => screen(page), { timeout: 30_000 }).toBe('core:fork');
+    const choice = await grid(page);
+    if (choice.includes('Descend')) break;
+    expect(choice).toContain('The passage forks');
+    await press(page, 'Enter');
+    await expect.poll(() => screen(page)).toBe('core:delve');
+  }
+  await press(page, 'ArrowRight');
+  expect(await grid(page)).toMatch(/> Return to hub/);
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:hub');
+  expect(await grid(page)).toContain('Rook the Warden, level 1');
 });
 
 test('a data mod dropped on the page installs and is listed as enabled after the reload', async ({ page }) => {

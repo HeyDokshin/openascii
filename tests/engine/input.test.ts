@@ -81,6 +81,8 @@ describe('InputMap', () => {
       right: ['ArrowRight', 'KeyD'],
       confirm: ['Enter', 'Space'],
       back: ['Escape'],
+      pause: ['Escape'],
+      speed: ['Tab'],
       delete: ['Delete', 'KeyX'],
       export: ['KeyE'],
       import: ['KeyI'],

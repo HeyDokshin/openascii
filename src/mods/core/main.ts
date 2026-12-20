@@ -1,8 +1,15 @@
 /** Core's entry: registers its content kinds, the sprite engine's defaults and its screens through the SDK. */
 
 import { BUILTIN_EFFECTS, DEFAULT_TWEENS, type ModApi } from '@openascii/sdk';
-import { createCore } from './core';
+import { createCore, type Core } from './core';
+import { applySpeed, delveContext } from './delve/context';
+import { flowSystem } from './delve/flow';
+import { startDelve, type DelveRequest } from './delve/start';
+import { sceneSystem, walkSystem } from './delve/walk';
 import { hubScreen } from './hub/hub';
+import { delveScreen } from './screens/delve';
+import { forkScreen } from './screens/fork';
+import { pauseScreen } from './screens/pause';
 import { registerMenus } from './screens/menus';
 import { spriteFiles, watchSprites } from './sprites';
 
@@ -31,9 +38,34 @@ function registerSpriteDefaults(api: ModApi): void {
   });
 }
 
+/** System order: the hero walks, then the room flow reacts, then the scene animates what both did. */
+const ORDER = Object.freeze({ walk: 10, flow: 20, scene: 90 });
+
+/** The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`. */
+function registerDelve(c: Core): void {
+  const api = c.api;
+  const ctx = delveContext(c);
+  api.ui.screen('delve', delveScreen(c));
+  api.ui.screen('fork', forkScreen(c));
+  api.ui.screen('pause', pauseScreen(c));
+  api.systems.add('walk', ORDER.walk, walkSystem(c));
+  api.systems.add('flow', ORDER.flow, flowSystem(c));
+  api.systems.add('scene', ORDER.scene, sceneSystem(c));
+  api.events.on('core:pause', () => {
+    ctx.holds++;
+    applySpeed(c, ctx);
+  });
+  api.events.on('core:resume', () => {
+    ctx.holds = Math.max(0, ctx.holds - 1);
+    applySpeed(c, ctx);
+  });
+  api.events.on('core:start_delve', (p: DelveRequest) => startDelve(c, p));
+}
+
 export default function main(api: ModApi): void {
   const core = createCore(api);
   registerSpriteDefaults(api);
   registerMenus(core);
+  registerDelve(core);
   api.ui.screen('hub', hubScreen(core));
 }

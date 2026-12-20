@@ -43,6 +43,8 @@ export type LookColor = keyof typeof LOOK;
 export const BACKDROP = Object.freeze({
   /** Wall texture marks. */
   wall: 0x3a3530,
+  /** Mortar lines and joints of masonry: barely above the background. */
+  masonry: 0x26221e,
   /** The floor line under the creatures' feet. */
   floor: 0x5a5046,
   /** Cracks and pebbles on the floor line. */

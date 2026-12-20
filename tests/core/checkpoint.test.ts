@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { bankCheckpoint, newFound, settleDelve, type Found } from '../../src/mods/core/game/checkpoint';
+import { newHero } from '../../src/mods/core/game/hero';
+import type { Id } from '../../src/sdk/index';
+
+const CRYPT = 'core:crypt' as Id;
+const DUST = 'core:bone_dust' as Id;
+const IRON = 'core:iron' as Id;
+
+const found = (gold: number, xp = 0, materials: Record<Id, number> = {}, items = 0): Found => ({ gold, xp, materials: { ...materials }, items });
+
+describe('bankCheckpoint (a stairs room reached)', () => {
+  it('adds what was found since the last checkpoint to the hero and records the checkpoint', () => {
+    const hero = { ...newHero(), gold: 10, xp: 5 };
+    bankCheckpoint(hero, CRYPT, 1, found(30, 40, { [DUST]: 2 }, 1));
+    expect(hero.gold).toBe(40);
+    expect(hero.xp).toBe(45);
+    expect(hero.materials).toEqual({ [DUST]: 2 });
+    expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 1, banked: found(30, 40, { [DUST]: 2 }, 1) });
+    // The next stairs: only what is new is added.
+    bankCheckpoint(hero, CRYPT, 2, found(50, 60, { [DUST]: 3, [IRON]: 1 }, 1));
+    expect(hero.gold).toBe(60);
+    expect(hero.xp).toBe(65);
+    expect(hero.materials).toEqual({ [DUST]: 3, [IRON]: 1 });
+    expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 2, banked: found(50, 60, { [DUST]: 3, [IRON]: 1 }, 1) });
+  });
+
+  it('keeps its own copy of what was banked (later finds do not change it)', () => {
+    const hero = newHero();
+    const f = found(5, 0, { [DUST]: 1 });
+    bankCheckpoint(hero, CRYPT, 1, f);
+    f.gold = 99;
+    f.materials[DUST] = 7;
+    expect(hero.checkpoint!.banked).toEqual(found(5, 0, { [DUST]: 1 }));
+  });
+
+  it('unlocks the depth the stairs lead to the first time, and never lowers what was unlocked', () => {
+    const hero = newHero();
+    bankCheckpoint(hero, CRYPT, 1, newFound());
+    expect(hero.unlocked).toEqual({ [CRYPT]: 2 });
+    hero.unlocked[CRYPT] = 9;
+    bankCheckpoint(hero, CRYPT, 2, newFound());
+    expect(hero.unlocked[CRYPT]).toBe(9);
+  });
+});
+
+describe('settleDelve (the one place a delve ends)', () => {
+  it('left by the stairs: everything found is kept, nothing lost, the checkpoint is gone', () => {
+    const hero = { ...newHero(), gold: 100 };
+    bankCheckpoint(hero, CRYPT, 1, found(20, 10));
+    const r = settleDelve(hero, found(20, 10), 'left', 0.5);
+    expect(r).toEqual({ kept: found(20, 10), lost: newFound() });
+    expect(hero.gold).toBe(120);
+    expect(hero.xp).toBe(10);
+    expect(hero.checkpoint).toBeNull();
+  });
+
+  it('left with finds after the checkpoint (none expected, but nothing is dropped)', () => {
+    const hero = newHero();
+    const r = settleDelve(hero, found(7, 3, { [DUST]: 1 }), 'left', 0.5);
+    expect(r.kept).toEqual(found(7, 3, { [DUST]: 1 }));
+    expect(hero.gold).toBe(7);
+    expect(hero.materials).toEqual({ [DUST]: 1 });
+  });
+
+  it('closed mid-floor: what was banked stays, what was found since the stairs is lost, no penalty', () => {
+    const hero = { ...newHero(), gold: 100 };
+    bankCheckpoint(hero, CRYPT, 1, found(20, 10));
+    const r = settleDelve(hero, found(35, 25, { [DUST]: 2 }), 'closed', 0.5);
+    expect(r).toEqual({ kept: found(20, 10), lost: found(15, 15, { [DUST]: 2 }) });
+    expect(hero.gold).toBe(120);
+    expect(hero.xp).toBe(10);
+    expect(hero.materials).toEqual({});
+    expect(hero.checkpoint).toBeNull();
+  });
+
+  it('died: a share of the gold and materials found this delve is lost (rounded down), experience and items are kept', () => {
+    const hero = { ...newHero(), gold: 100 };
+    bankCheckpoint(hero, CRYPT, 1, found(20, 10, { [DUST]: 3 }));
+    expect(hero.gold).toBe(120);
+    const r = settleDelve(hero, found(41, 30, { [DUST]: 5 }, 2), 'died', 0.5);
+    expect(r.lost).toEqual(found(20, 0, { [DUST]: 2 }));
+    expect(r.kept).toEqual(found(21, 30, { [DUST]: 3 }, 2));
+    expect(hero.gold).toBe(121);
+    expect(hero.xp).toBe(30);
+    expect(hero.materials).toEqual({ [DUST]: 3 });
+  });
+
+  it('died after banking more than is kept: the hero gives back what was banked, never below zero', () => {
+    const hero = newHero();
+    bankCheckpoint(hero, CRYPT, 1, found(40, 0, { [DUST]: 4 }));
+    hero.gold = 5; // spent elsewhere (cannot happen today, but the hero never goes negative)
+    const r = settleDelve(hero, found(40, 0, { [DUST]: 4 }), 'died', 1);
+    expect(r.kept).toEqual(found(0, 0));
+    expect(hero.gold).toBe(0);
+    expect(hero.materials).toEqual({});
+  });
+
+  it('reads a bad loss share as no loss below 0 and full loss above 1', () => {
+    for (const [share, lost] of [[-1, 0], [NaN, 0], [2, 10]] as const) {
+      const hero = newHero();
+      expect(settleDelve(hero, found(10), 'died', share).lost.gold, String(share)).toBe(lost);
+    }
+  });
+});

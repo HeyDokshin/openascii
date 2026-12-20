@@ -2,7 +2,8 @@
  * Boot: storage and the account, installed mods (read and their scripts imported), the renderer on the page
  * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it, a `.sprite`
  * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths:
- * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern. Outside production builds, or with `?debug`, `window.__openascii` exposes
+ * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern; with `?debug`, `?delve=<dungeon>&depth=N&seed=S`
+ * (and `class=<id>`, default `core:warden`) starts a delve at once for a throwaway character that is never saved. Outside production builds, or with `?debug`, `window.__openascii` exposes
  * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
  */
 
@@ -14,8 +15,8 @@ import { importScript, openModStore } from '../engine/mods/store';
 import { Registry } from '../engine/registry';
 import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
-import { newAccount, type AccountSave } from '../engine/save/schema';
-import { storedDisplaySettings } from '../sdk/index';
+import { createSlot, newAccount, type AccountSave } from '../engine/save/schema';
+import { storedDisplaySettings, type Id } from '../sdk/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
@@ -62,6 +63,16 @@ function backendPref(account: AccountSave | null): BackendPref {
 }
 
 /** The storage and the stored account; a store that cannot be opened (or read) means nothing is saved. */
+/** `?delve`: the class of the throwaway character, its name, and the delve's depth when none is given. */
+const DEV_DELVE = Object.freeze({ classId: 'core:warden', name: 'Tester', depth: 1 });
+
+/** `?debug&delve=…`: an account that is never stored, with one character of `?class=` (default a Warden), active. */
+function devDelveAccount(): AccountSave {
+  const account = newAccount();
+  createSlot(account, 0, DEV_DELVE.name, (params.get('class') ?? DEV_DELVE.classId) as Id);
+  return account;
+}
+
 async function openStorage(): Promise<{ kv: KV | null; account: AccountSave | SaveError }> {
   let kv: KV;
   try {
@@ -178,7 +189,8 @@ async function boot(): Promise<void> {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#game canvas is missing');
 
   const standalone = params.has('pattern') || params.has('uidemo');
-  const storage = standalone ? null : await openStorage();
+  const devDelve = debug ? params.get('delve') : null;
+  const storage = standalone ? null : devDelve !== null ? { kv: null, account: devDelveAccount() } : await openStorage();
   const pref = backendPref(storage === null || storage.account instanceof SaveError ? null : storage.account);
   const choice = pickBackend(pref, await probeBackendCaps());
   if (choice.backend === null) {
@@ -219,6 +231,15 @@ async function boot(): Promise<void> {
           files: browserFiles(document),
           noMods,
         });
+  if (game !== null && devDelve !== null) {
+    game.host.stack?.push('core:hub' as Id);
+    const seed = intParam('seed', NaN);
+    game.sim.events.emit('core:start_delve', {
+      dungeon: devDelve,
+      depth: intParam('depth', DEV_DELVE.depth),
+      ...(Number.isFinite(seed) ? { seed: seed >>> 0 } : {}),
+    });
+  }
   if (game !== null)
     setupDropInstall(
       window,

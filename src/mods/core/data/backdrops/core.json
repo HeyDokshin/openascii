@@ -1,0 +1,40 @@
+[
+  {
+    "id": "crypt_walls",
+    "ceiling": "▀▀▀▀▀▘▝",
+    "wallMarks": ".:'`",
+    "wallDensity": 0.03,
+    "floor": "_",
+    "floorMarks": ".,_'",
+    "floorMarkDensity": 0.15,
+    "groundMarks": ".,'",
+    "groundDensity": 0.05,
+    "torchEvery": 36,
+    "masonry": {
+      "course": 3,
+      "brick": 10
+    }
+  },
+  {
+    "id": "mine_walls",
+    "ceiling": "▀▀▀▔▀▀▚",
+    "wallMarks": "~.:'",
+    "wallDensity": 0.04,
+    "floor": "=",
+    "floorMarks": "#=-",
+    "floorMarkDensity": 0.08,
+    "groundMarks": "~.",
+    "groundDensity": 0.06,
+    "colors": {
+      "ceiling": "#34383a",
+      "wall": "#34383a",
+      "floor": "#50524e",
+      "floorMark": "#3c3e3a",
+      "ground": "#2e3c44",
+      "beam": "#4a3e32",
+      "masonry": "#262a2c"
+    },
+    "torchEvery": 44,
+    "beamEvery": 26
+  }
+]
