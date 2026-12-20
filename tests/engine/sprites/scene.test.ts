@@ -11,6 +11,7 @@ import {
   TWEEN_SLOT,
   addEffect,
   attach,
+  createInstance,
   parseSprite,
   play,
   removeEffect,
@@ -340,16 +341,80 @@ describe('SpriteScene — lifecycle', () => {
     place(s, block('a', 'A'), 1, 1);
     place(s, block('a', 'A'), 2, 1);
     const dropped = place(s, block('x', 'X'), 3, 1);
-    const dropped2 = place(s, block('x', 'X'), 4, 1);
+    place(s, block('x', 'X'), 4, 1);
     expect(s.live).toBe(2);
     expect(warn).toHaveBeenCalledTimes(1);
-    const host = s.add(BASE, pal(BASE)); // also dropped
-    attach(host, 'hand', dropped2);
     s.remove(dropped);
     s.step(new Rng(1), noEvent);
     const g = grid();
     s.draw(g);
     expect(row(g, 1).slice(0, 6)).toBe('.AA...');
+  });
+
+  it('the overflow stand-in is inert: it cannot be attached either way, is never stepped or drawn', () => {
+    const s = new SpriteScene({ instances: 2, particles: 4, tickHz: HZ, warn: () => {}, maxInstances: 2 });
+    s.clip = { x0: 0, y0: 0, x1: 40, y1: 12 };
+    const real = place(s, BASE, 1, 1);
+    const real2 = place(s, STRIKER, 8, 1);
+    const dropped = s.add(STRIKER, pal(STRIKER));
+    const dropped2 = s.add(KNIFE, pal(KNIFE));
+    expect(attach(real, 'hand', dropped)).toBe(false); // as a child
+    expect(attach(dropped, 'hand', real2)).toBe(false); // as a base
+    expect(dropped.parent).toBeNull();
+    expect(real.attachmentCount).toBe(0);
+    expect(real2.parent).toBeNull();
+    dropped.visible = true;
+    dropped.x = 20;
+    dropped.y = 1;
+    play(dropped.anim, dropped.model, 'attack');
+    const events: string[] = [];
+    for (let k = 0; k < 4; k++) s.step(new Rng(1), (i, n) => events.push(`${i === dropped ? 'dropped' : '?'}:${n}`));
+    expect(events).toEqual([]);
+    const g = grid();
+    s.draw(g);
+    expect(at(g, 20, 1)).toBe('.');
+    s.remove(dropped2); // ignored
+    expect(s.live).toBe(2);
+  });
+});
+
+describe('SpriteScene — determinism of the step order', () => {
+  /** Strikers at rows 9 and 2 plus a same-row pair, all attacking; returns the event sequence. */
+  function run(drawBetween: boolean, wobble: boolean): string[] {
+    const s = scene();
+    const names = new Map<SpriteInstance, string>();
+    const add = (name: string, y: number): SpriteInstance => {
+      const i = place(s, STRIKER, names.size, y);
+      names.set(i, name);
+      play(i.anim, i.model, 'attack');
+      return i;
+    };
+    add('a', 9);
+    add('b', 2);
+    const c = add('c', 5);
+    add('d', 5);
+    const got: string[] = [];
+    const g = grid();
+    for (let k = 0; k < 4; k++) {
+      if (wobble && k === 0) {
+        c.y = 6; // an intermediate depth that is drawn, then restored before the step
+        s.draw(g);
+        c.y = 5;
+      }
+      if (drawBetween) s.draw(g);
+      s.step(new Rng(1), (i, n) => got.push(`${names.get(i)}:${n}`));
+    }
+    return got;
+  }
+
+  it('delivers events in the same order whether or not draw ran between steps', () => {
+    const plain = run(false, false);
+    expect(plain).toEqual(['b:hit', 'c:hit', 'd:hit', 'a:hit']);
+    expect(run(true, false)).toEqual(plain);
+  });
+
+  it('equal depth keys stay in the order added, whatever intermediate depths were drawn', () => {
+    expect(run(false, true)).toEqual(run(false, false));
   });
 });
 
@@ -445,5 +510,48 @@ describe('SpriteScene — determinism and performance', () => {
     expect(caps).toEqual([120, 120, 200]);
     expect(s.live).toBe(120);
     expect(ms).toBeLessThan(3000);
+  });
+});
+
+describe('SpriteScene — robustness', () => {
+  it('an attachment removed from an event callback does not make the next sibling skip its tick', () => {
+    const s = scene();
+    const base = place(s, BASE, 1, 1);
+    const kids = [0, 1, 2].map(() => {
+      const k = s.add(STRIKER, pal(STRIKER));
+      attach(base, 'hand', k);
+      play(k.anim, k.model, 'attack');
+      return k;
+    });
+    const got: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      s.step(new Rng(1), (i, n) => {
+        if (n !== 'hit') return;
+        got.push(kids.indexOf(i));
+        if (i === kids[0]) s.remove(kids[0]!);
+      });
+    }
+    expect(got).toEqual([0, 1, 2]);
+  });
+
+  it('a NaN row does not force a sort on every draw', () => {
+    const s = scene();
+    const a = place(s, block('a', 'A'), 1, 1);
+    place(s, block('b', 'B'), 2, 1);
+    a.y = NaN;
+    s.draw(grid());
+    const sorts = s.sortCount;
+    for (let k = 0; k < 3; k++) s.draw(grid());
+    expect(s.sortCount).toBe(sorts);
+  });
+
+  it('removeWith on an attachment whose base is not in the scene releases it at once', () => {
+    const s = scene();
+    const outsider = createInstance(BASE, pal(BASE));
+    const child = place(s, KNIFE, 1, 1);
+    attach(outsider, 'hand', child);
+    s.removeWith(child, BUILTIN_EFFECTS.dissolve!, 9);
+    expect(s.live).toBe(0);
+    expect(outsider.attachmentCount).toBe(0);
   });
 });

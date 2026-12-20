@@ -79,6 +79,10 @@ export interface SpriteInstance {
   /** `maxEffects` slots, applied in order; the first `effectCount` are in use. */
   effects: ActiveEffect[];
   effectCount: number;
+  /** True for the scene's overflow stand-in: `attach` refuses it as base or child. */
+  inert: boolean;
+  /** Step epoch of the last `stepInstance` that advanced this instance as an attachment. */
+  stamp: number;
 }
 
 const mirrors = new WeakMap<SpriteModel, SpriteModel>();
@@ -118,6 +122,8 @@ export function createInstance(model: SpriteModel, palette: Uint32Array): Sprite
     attachmentCount: 0,
     effects,
     effectCount: 0,
+    inert: false,
+    stamp: 0,
   };
 }
 
@@ -179,10 +185,10 @@ export function setModel(i: SpriteInstance, model: SpriteModel, palette?: Uint32
 
 /**
  * Pins `child` to `base`'s point `point`, first detaching it from any other base. False when the
- * slots are full or `child` is `base` (then nothing changes).
+ * slots are full, `child` is `base` or either is inert (then nothing changes).
  */
 export function attach(base: SpriteInstance, point: string, child: SpriteInstance, behind = false): boolean {
-  if (child === base || base.attachmentCount >= base.attachments.length) return false;
+  if (child === base || child.inert || base.inert || base.attachmentCount >= base.attachments.length) return false;
   if (child.parent !== null) detach(child.parent, child);
   child.parent = base;
   const slot = base.attachments[base.attachmentCount++]!;
@@ -271,6 +277,7 @@ function forwardEvent(name: string): void {
 }
 
 const offset = { dx: 0, dy: 0 };
+let stepEpoch = 0;
 
 function stepOne(i: SpriteInstance, tickHz: number, onEvent: (i: SpriteInstance, name: string) => void, shake: () => number): void {
   const prevInst = eventInst;
@@ -302,13 +309,24 @@ function stepOne(i: SpriteInstance, tickHz: number, onEvent: (i: SpriteInstance,
 
 /**
  * Advances one simulation tick: animation (frame events go to `onEvent` with the instance that
- * fired them), tweens, effects, then each attachment the same way. Allocation-free.
+ * fired them), tweens, effects, then each attachment the same way, in slot order; an attachment
+ * detached by a callback is not stepped if it has not been yet, and no other one is skipped.
+ * Allocation-free.
  */
 export function stepInstance(i: SpriteInstance, tickHz: number, onEvent: (i: SpriteInstance, name: string) => void, shake: () => number): void {
   stepOne(i, tickHz, onEvent, shake);
-  for (let k = 0; k < i.attachmentCount; k++) {
+  // A callback may attach or detach (shifting the slots): each attachment is stepped once, found by
+  // its stamp rather than by a position that may have moved.
+  const epoch = ++stepEpoch;
+  for (let k = 0; k < i.attachmentCount; ) {
     const child = i.attachments[k]!.inst;
-    if (child !== null) stepOne(child, tickHz, onEvent, shake);
+    if (child === null || child.stamp === epoch) {
+      k++;
+      continue;
+    }
+    child.stamp = epoch;
+    stepOne(child, tickHz, onEvent, shake);
+    k = 0;
   }
 }
 

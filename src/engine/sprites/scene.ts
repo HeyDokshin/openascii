@@ -6,7 +6,9 @@
  * Decisions:
  *  - Depth: instances are drawn by `layer`, then by the row of the anchor (`round(y)`, without the
  *    tween offset, so a hop does not change who stands in front); equal keys keep the order they
- *    were added in. The scene keeps one ordered array; `draw` re-sorts it (insertion sort, nearly
+ *    were added in (an insertion number is the last key, so the order is a function of layer, row
+ *    and age alone, whatever intermediate depths were ever drawn). The scene keeps one ordered
+ *    array; `step` and `draw` both re-sort it, so stepping never depends on whether `draw` ran (insertion sort, nearly
  *    sorted frame to frame) only when membership changed or some instance's layer or row differs
  *    from the keys of the last sort; otherwise it only compares.
  *  - Attachments: every instance the scene hands out is a member, but one that is attached
@@ -20,8 +22,9 @@
  *    progress (fully dissolved / fully faded) — and the instance is released by the step after it,
  *    before that step would expire the effect, so it never pops back. An untimed effect (`ticks` 0)
  *    releases the instance on the step after the effect is removed, as does any effect that is pushed
- *    out of a full effect stack.
- *  - Events: frame events go to `step`'s callback synchronously, in drawing-array order, with the
+ *    out of a full effect stack. An attachment is stepped only through its base, so `removeWith` on
+ *    one whose base is not a member of this scene (nothing would advance the effect) removes it at once.
+ *  - Events: frame events go to `step`'s callback synchronously, in that same order, with the
  *    instance that fired them; an attachment's events come with the attachment (its `parent` is the
  *    base). A sprite being removed with `removeWith` still fires its events.
  *  - Camera: `camX` is the world column at screen column 0 (a whole number; `follow` writes whole
@@ -41,7 +44,8 @@
  *    one stored function, no closure per tick), so a seeded `Rng` gives identical frames.
  *  - Pool limits: the pool starts at `instances` and grows up to `maxInstances` (default
  *    `POOL_MAX_CAPACITY`); past that `add` drops the spawn, warning once, and returns a stand-in
- *    instance that is invisible, not a member, never stepped or drawn, and ignored by `remove`.
+ *    instance that is inert: invisible, not a member, never stepped or drawn, ignored by `remove`, and
+ *    refused by `attach` as base or child (every dropped spawn gets that same object, reset).
  *  - `draw` only writes cells; clearing the grid (or a backdrop that paints every cell) is the
  *    caller's business.
  */
@@ -80,6 +84,19 @@ export const CULL_MARGIN = 2 * SPRITE_LIMITS.maxW;
 
 const EMPTY_PALETTE = new Uint32Array(0);
 
+function createOverflow(): SpriteInstance {
+  const i = createInstance(fallbackModel('overflow'), EMPTY_PALETTE);
+  i.inert = true;
+  i.visible = false;
+  return i;
+}
+
+/** Depth row of `y`; NaN counts as row 0 so it cannot look changed on every draw. */
+function rowKey(y: number): number {
+  const r = Math.round(y);
+  return r === r ? r : 0;
+}
+
 export class SpriteScene {
   readonly particles: ParticleSystem;
   /** World column at screen column 0; a whole number. */
@@ -94,12 +111,15 @@ export class SpriteScene {
   private readonly pool: SpritePool;
   private readonly tickHz: number;
   /** Returned by `add` when the pool is at its maximum. */
-  private readonly overflow = createInstance(fallbackModel('overflow'), EMPTY_PALETTE);
+  private readonly overflow = createOverflow();
 
   /** Members in drawing order; the first `count` are in use. */
   private order: (SpriteInstance | null)[] = [];
   private keyLayer = new Float64Array(0);
   private keyRow = new Float64Array(0);
+  /** Insertion number: the final tie-break, so the order is a function of (layer, row, age) only. */
+  private keySeq = new Float64Array(0);
+  private nextSeq = 0;
   private count = 0;
   private membershipChanged = false;
   private sorts = 0;
@@ -158,10 +178,11 @@ export class SpriteScene {
     const i = this.pool.acquire(model, palette);
     if (i === null) {
       resetInstance(this.overflow, model, palette);
-      this.overflow.visible = false;
+      this.overflow.visible = false; // `resetInstance` made it visible
       return this.overflow;
     }
     this.fitCapacity();
+    this.keySeq[this.count] = this.nextSeq++;
     this.order[this.count++] = i;
     this.membershipChanged = true;
     return i;
@@ -178,6 +199,10 @@ export class SpriteScene {
   /** Starts `effect` on `i` and removes `i` once it has played to its end. */
   removeWith(i: SpriteInstance, effect: SpriteEffectDef, param: number): void {
     if (!this.pool.has(i) || this.isPending(i)) return;
+    if (i.parent !== null && !this.pool.has(i.parent)) {
+      this.remove(i); // nothing would step the effect
+      return;
+    }
     addEffect(i, effect, param);
     for (let k = 0; k < this.retireCount; k++) {
       if (this.retireInst[k] === i) {
@@ -215,6 +240,7 @@ export class SpriteScene {
     } else {
       this.shakeOffset = 0;
     }
+    this.sortIfNeeded(); // step order depends on the simulation only, never on whether `draw` ran
     this.stepping = true;
     try {
       for (let k = 0; k < this.retireCount; k++) {
@@ -295,6 +321,7 @@ export class SpriteScene {
         order[j] = order[j + 1]!;
         this.keyLayer[j] = this.keyLayer[j + 1]!;
         this.keyRow[j] = this.keyRow[j + 1]!;
+        this.keySeq[j] = this.keySeq[j + 1]!;
       }
       order[--this.count] = null;
       break;
@@ -315,32 +342,36 @@ export class SpriteScene {
     const n = this.count;
     const kl = this.keyLayer;
     const kr = this.keyRow;
+    const ks = this.keySeq;
     let dirty = this.membershipChanged;
     for (let k = 0; k < n && !dirty; k++) {
       const i = order[k]!;
-      dirty = i.layer !== kl[k] || Math.round(i.y) !== kr[k];
+      dirty = i.layer !== kl[k] || rowKey(i.y) !== kr[k];
     }
     if (!dirty) return;
     for (let k = 0; k < n; k++) {
       const i = order[k]!;
       kl[k] = i.layer;
-      kr[k] = Math.round(i.y);
+      kr[k] = rowKey(i.y);
     }
-    // Insertion sort: stable, and close to linear on a nearly sorted array.
+    // Insertion sort: close to linear on a nearly sorted array; the insertion number breaks ties.
     for (let k = 1; k < n; k++) {
       const i = order[k]!;
       const l = kl[k]!;
       const r = kr[k]!;
+      const q = ks[k]!;
       let j = k - 1;
-      while (j >= 0 && (kl[j]! > l || (kl[j] === l && kr[j]! > r))) {
+      while (j >= 0 && (kl[j]! > l || (kl[j] === l && (kr[j]! > r || (kr[j] === r && ks[j]! > q))))) {
         order[j + 1] = order[j]!;
         kl[j + 1] = kl[j]!;
         kr[j + 1] = kr[j]!;
+        ks[j + 1] = ks[j]!;
         j--;
       }
       order[j + 1] = i;
       kl[j + 1] = l;
       kr[j + 1] = r;
+      ks[j + 1] = q;
     }
     this.membershipChanged = false;
     this.sorts++;
@@ -365,6 +396,9 @@ export class SpriteScene {
     const kr = new Float64Array(cap);
     kr.set(this.keyRow);
     this.keyRow = kr;
+    const ks = new Float64Array(cap);
+    ks.set(this.keySeq);
+    this.keySeq = ks;
   }
 }
 
