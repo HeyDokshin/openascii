@@ -14,7 +14,7 @@ afterEach(() => vi.restoreAllMocks());
 /** Columns between the right edge of the unit at `a` and the left edge of the unit at `b` (b to the right). */
 const gapOf = (a: Pos, b: Pos): number => b.x - (b.w >> 1) - (a.x - (a.w >> 1) + a.w);
 import { bankBossKills } from '../../src/mods/core/game/checkpoint';
-import { newHero } from '../../src/mods/core/game/hero';
+import { BAG_SIZE, newHero, type ItemInstance } from '../../src/mods/core/game/hero';
 
 /** A boss as data: two phases, a sweep and a summon. */
 const bossData = (o: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -54,10 +54,20 @@ describe('boss data (pure)', () => {
     ['a damage multiplier of Infinity', { phases: [{ below: 1, damage: Infinity }] }],
     ['a slam wider than any hazard', { phases: [{ below: 1, moves: [{ move: 'core:slam', every: 3, params: { damage: 1, width: 1000 } }] }] }],
     ['a barrage of too many', { phases: [{ below: 1, moves: [{ move: 'core:barrage', every: 3, params: { damage: 1, width: 3, count: 99 } }] }] }],
+    ['a barrage whose last mark would strike after the longest warning (marks would land together)', { phases: [{ below: 1, moves: [{ move: 'core:barrage', every: 12, windup: 9, params: { damage: 1, width: 3, count: 4, stagger: 1 } }] }] }],
+    ['a resist keyed by an unqualified stat', { resist: { cold: 0.5 } }],
+    ['a resist of Infinity', { resist: { 'core:cold': Infinity } }],
     ['a spit with NaN damage', { phases: [{ below: 1, moves: [{ move: 'core:spit', every: 3, params: { damage: NaN, sprite: 'core:bolt', speed: 20 } }] }] }],
     ['too many enrage changes', { phases: [{ below: 1, enrage: Array.from({ length: BOSS_LIMITS.maxEnrage + 1 }, () => ({ stat: 'core:armour', op: 'flat', value: 1 })) }] }],
   ])('refuses %s', (_what, o) => {
     expect(BossDefSchema.safeParse(bossData(o)).success).toBe(false);
+  });
+
+  it('a barrage whose marks all fit in the longest warning is read', () => {
+    const r = BossDefSchema.safeParse(bossData({ phases: [{ below: 1, moves: [{ move: 'core:barrage', every: 12, windup: 9, params: { damage: 1, width: 3, count: 4, stagger: 0.3 } }] }] }));
+    expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
+    const edge = BossDefSchema.safeParse(bossData({ phases: [{ below: 1, moves: [{ move: 'core:barrage', every: 12, windup: 10, params: { damage: 1, width: 3, count: 5, stagger: 0 } }] }] }));
+    expect(edge.success).toBe(true);
   });
 
   it("leaves a mod's own move's params to its handler", () => {
@@ -94,20 +104,16 @@ describe('boss data (pure)', () => {
     expect(pickBoss([], createRng(5))).toBeUndefined();
   });
 
-  it('bankBossKills: counts each boss slain and opens the depth past its floor as a starting depth', () => {
+  it('bankBossKills: counts each boss slain and unlocks nothing (a depth opens only on arrival)', () => {
     const h = newHero();
     h.unlocked['core:crypt' as Id] = 5;
-    expect(bankBossKills(h, 'core:crypt' as Id, 5, [])).toBe(false);
-    expect(h.unlocked['core:crypt' as Id]).toBe(5);
-    expect(bankBossKills(h, 'core:crypt' as Id, 5, ['core:gravelord' as Id])).toBe(true);
+    expect(bankBossKills(h, [])).toBe(false);
+    expect(bankBossKills(h, ['core:gravelord' as Id])).toBe(true);
     expect(h.bossKills).toEqual({ 'core:gravelord': 1 });
-    expect(h.unlocked['core:crypt' as Id]).toBe(6);
-    bankBossKills(h, 'core:crypt' as Id, 5, ['core:gravelord' as Id]);
-    expect(h.bossKills).toEqual({ 'core:gravelord': 2 });
-    // A deeper unlock is never taken back.
-    h.unlocked['core:crypt' as Id] = 12;
-    bankBossKills(h, 'core:crypt' as Id, 5, ['core:gravelord' as Id]);
-    expect(h.unlocked['core:crypt' as Id]).toBe(12);
+    expect(h.unlocked['core:crypt' as Id]).toBe(5);
+    bankBossKills(h, ['core:gravelord' as Id, 'core:deep_maw' as Id]);
+    expect(h.bossKills).toEqual({ 'core:gravelord': 2, 'core:deep_maw': 1 });
+    expect(h.unlocked).toEqual({ 'core:crypt': 5 });
   });
 });
 
@@ -177,6 +183,7 @@ interface BossFight extends CoreBoot {
   state(): DelveState | undefined;
   hero(): number;
   heroFighter(): Fighter;
+  heroBag(): (ItemInstance | null)[];
   enemies(): number[];
   boss(): number;
   bossState(): Boss;
@@ -220,6 +227,7 @@ function bossFight(mod: LoadedMod, opts: { hero?: HeroSave; immortal?: boolean; 
     },
     hero: () => unitQuery.ids.find((e) => units.get(e)!.team === 0)!,
     heroFighter: () => fighters.get(f.hero())!,
+    heroBag: () => f.ctx.heroSave!.bag,
     enemies: () => unitQuery.ids.filter((e) => units.get(e)!.team === 1).sort((a, c) => posOf.get(a)!.x - posOf.get(c)!.x),
     boss: () => bossQuery.ids[0] ?? 0,
     bossState: () => bosses.get(f.boss())!,
@@ -346,7 +354,10 @@ describe('a boss room', () => {
     expect(f.state()!.found.xp).toBeCloseTo(xp + 50);
     // The boss's own drops only (core's guaranteed one, its table, its first-kill table): none from the bones.
     expect(f.ofType('core:loot_dropped').length - dropped).toBeLessThanOrEqual(3);
-    f.until(() => f.ofType('core:room_cleared').length >= 2);
+    // The first room and the boss room, each cleared once: nothing is counted twice, however long it goes on.
+    f.until(() => f.ofType('core:room_cleared').length === 2);
+    f.step(400);
+    expect(f.ofType('core:room_cleared')).toHaveLength(2);
   });
 
   it('with maxEnemiesOnScreen large, a boss has at most BOSS_LIMITS.maxAdds summoned enemies alive', () => {
@@ -371,12 +382,94 @@ describe('a boss room', () => {
     const fell = f.events.filter(([t, , at]) => t === 'core:killed' && at === tick);
     expect(fell.length).toBe(before + 2);
     expect(f.enemies()).toEqual([]);
-    f.until(() => f.ofType('core:room_cleared').length >= 2);
+    // The first room and the boss room, each cleared once: nothing is counted twice, however long it goes on.
+    f.until(() => f.ofType('core:room_cleared').length === 2);
+    f.step(400);
+    expect(f.ofType('core:room_cleared')).toHaveLength(2);
+  });
+});
+
+describe('damage numbers over a tall boss', () => {
+  it('never float into the ceiling row or the boss bar row; they still show under them', () => {
+    const f = bossFight(lair([keeper({ life: 1e6 })]));
+    f.toEntrance();
+    let seen = 0;
+    for (let t = 0; t < 60 * 12; t++) {
+      f.step();
+      f.frame();
+      const rows = f.screen().split('\n');
+      expect(rows[1]).not.toMatch(/\d/);
+      expect(rows[2]).not.toMatch(/\d/);
+      if (/\d/.test(rows[3]!)) seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});
+
+describe('scenery behind a boss', () => {
+  /** The cells a sprite covers: columns and rows on the screen. */
+  const boxOf = (f: BossFight, e: number): { x0: number; x1: number; y0: number; y1: number } => {
+    const i = f.ctx.units.get(e)!.sprite!;
+    const m = i.facing < 0 ? i.left : i.model;
+    const x0 = Math.round(i.x + i.dx) - f.ctx.scene.camX - m.anchor.col;
+    const y0 = Math.round(i.y + i.dy) - m.anchor.row;
+    return { x0, x1: x0 + m.w, y0, y1: y0 + m.h };
+  };
+  const pillared = (): LoadedMod => {
+    const m = lair();
+    m.data['data/backdrops/pillars.json'] = [{ id: 'pillars', beamEvery: 3, torchEvery: 3, wallDensity: 0.5 }];
+    (m.data['data/dungeons/hall.json'] as Data[])[0]!.backdrop = 'lair:pillars';
+    return m;
+  };
+
+  it('no beam or torch shows through the gaps of a boss: the wall is cleared behind it,', () => {
+    const f = bossFight(pillared());
+    f.until(() => kindOf(f) === 'boss');
+    const e = f.boss();
+    f.toEntrance();
+    f.step(30);
+    f.frame();
+    const box = boxOf(f, e);
+    const rows = f.screen().split('\n');
+    let beams = 0;
+    for (let y = box.y0; y < box.y1; y++) for (let x = Math.max(0, box.x0); x < Math.min(80, box.x1); x++) if ('║╥'.includes(rows[y]![x]!)) beams++;
+    expect(beams).toBe(0);
+    const torches = f.ctx.props.filter((p) => p.model.name === 'torch');
+    expect(torches.length).toBeGreaterThan(0);
+    expect(torches.some((t) => !t.visible)).toBe(true);
+    for (const t of torches) {
+      const x0 = Math.round(t.x) - f.ctx.scene.camX - t.model.anchor.col;
+      const y0 = Math.round(t.y) - t.model.anchor.row;
+      const inside = x0 < box.x1 && box.x0 < x0 + t.model.w && y0 < box.y1 && box.y0 < y0 + t.model.h;
+      expect(t.visible).toBe(!inside);
+    }
+    // Elsewhere the beams are still there.
+    expect(rows.slice(2, 18).join('').includes('║')).toBe(true);
+  });
+
+  it('the same while it falls: its body lies on a cleared wall, and the wall comes back once the body is gone', () => {
+    const f = bossFight(pillared());
+    f.toEntrance();
+    f.fighter(f.boss()).life = 0;
+    f.step(20);
+    f.frame();
+    const corpse = f.ctx.arena.corpses.find((k) => k.sprite !== null && k.sprite.model.name === 'gravelord')!.sprite!;
+    const m = corpse.facing < 0 ? corpse.left : corpse.model;
+    const x0 = Math.round(corpse.x + corpse.dx) - f.ctx.scene.camX - m.anchor.col;
+    const y0 = Math.round(corpse.y + corpse.dy) - m.anchor.row;
+    const rows = f.screen().split('\n');
+    let beams = 0;
+    for (let y = y0; y < y0 + m.h; y++) for (let x = Math.max(0, x0); x < Math.min(80, x0 + m.w); x++) if ('║╥'.includes(rows[y]![x]!)) beams++;
+    expect(beams).toBe(0);
+    expect(f.ctx.backdrop.shade).toBe(corpse);
+    f.until(() => f.ctx.arena.corpses.every((k) => k.sprite === null), 60 * 10);
+    f.step();
+    expect(f.ctx.backdrop.shade).toBeNull();
   });
 });
 
 describe('a slain boss', () => {
-  it('drops its loot with a rare-or-better item, its first-kill spoils, opens the way to the stairs; the kill is banked there with the next depth', () => {
+  it('drops its loot with a rare-or-better item, its first-kill spoils, opens the way to the stairs; the kill is banked there, the next depth opens on arrival', () => {
     const f = bossFight(lair());
     f.toEntrance();
     const e = f.boss();
@@ -392,12 +485,62 @@ describe('a slain boss', () => {
     expect(door.anim.action).toBe('open');
     // Not yet banked: the stairs room is the checkpoint.
     expect(f.saved().bossKills).toEqual({});
-    f.until(() => kindOf(f) === 'stairs');
+    f.until(() => kindOf(f) === 'stairs' && f.state()!.phase === 'stairs');
+    f.frame();
     const items = f.saved().bag.filter((i) => i !== null);
     expect(items.some((i) => i!.rarity === 'rare' || i!.rarity === 'unique')).toBe(true);
     expect(f.saved().bossKills).toEqual({ 'lair:keeper': 1 });
-    expect(f.saved().unlocked['lair:hall' as Id]).toBe(2);
+    // The kill opens no depth by itself: the next depth unlocks when the hero arrives on it.
+    expect(f.saved().unlocked['lair:hall' as Id]).toBe(1);
     expect(f.state()!.bossKills).toEqual([]);
+    f.press('confirm'); // descend
+    f.frame();
+    expect(f.state()!.depth).toBe(2);
+    expect(f.saved().unlocked['lair:hall' as Id]).toBe(2);
+    expect(f.saved().bossKills).toEqual({ 'lair:keeper': 1 });
+  });
+
+  it('the hero wins and falls before the stairs: the kill is kept (like xp), the next depth is not unlocked', () => {
+    const f = bossFight(lair(), { immortal: false });
+    f.toEntrance();
+    f.fighter(f.boss()).life = 0;
+    f.step();
+    expect(f.ofType('core:boss_killed')).toMatchObject([{ won: true }]);
+    f.heroFighter().life = 0; // a lingering blow after the fight was won
+    f.step();
+    f.until(() => f.ofType('core:delve_end').length > 0);
+    expect(f.ofType('core:delve_end')).toMatchObject([{ reason: 'died' }]);
+    expect(f.saved().bossKills).toEqual({ 'lair:keeper': 1 });
+    expect(f.saved().unlocked['lair:hall' as Id]).toBe(1);
+  });
+
+  it('the hero wins and leaves from the stairs room without descending: the kill is kept, no depth unlocked', () => {
+    const f = bossFight(lair());
+    f.toEntrance();
+    f.fighter(f.boss()).life = 0;
+    f.until(() => kindOf(f) === 'stairs' && f.state()!.phase === 'stairs');
+    f.frame();
+    f.press('right');
+    f.frame();
+    f.press('confirm'); // return to the hub
+    f.frame();
+    expect(f.ofType('core:delve_end')).toMatchObject([{ reason: 'left' }]);
+    expect(f.saved().bossKills).toEqual({ 'lair:keeper': 1 });
+    expect(f.saved().unlocked['lair:hall' as Id]).toBe(1);
+  });
+
+  it("a boss that shares its id with an enemy drops its own loot only, not that enemy's table", () => {
+    const mod = lair([keeper({ id: 'bone', name: 'Bone King', loot: 'lair:spoils' })], {}, ['lair:bone']);
+    (mod.data['data/enemies/adds.json'] as Data[])[0]!.loot = 'lair:enemy_only';
+    (mod.data['data/loot_tables/lair.json'] as Data[]).push({ id: 'enemy_only', entries: [{ type: 'gold', weight: 1, amount: [777, 777] }] });
+    const f = bossFight(mod);
+    f.toEntrance();
+    f.fighter(f.boss()).life = 0;
+    f.step();
+    expect(f.ofType('core:boss_killed')).toMatchObject([{ def: 'lair:bone', won: true }]);
+    const gold = (f.ofType('core:loot_dropped') as { kind: string; amount: number }[]).filter((d) => d.kind === 'gold').map((d) => d.amount);
+    expect(gold).toContain(10);
+    expect(gold).not.toContain(777);
   });
 
   it('the first-kill spoils come only once per hero', () => {
@@ -409,6 +552,71 @@ describe('a slain boss', () => {
     f.step();
     expect(f.ofType('core:boss_killed')).toMatchObject([{ first: false, won: true }]);
     expect((f.ofType('core:loot_dropped') as { id: string }[]).some((d) => d.id === 'core:bone_dust')).toBe(false);
+  });
+});
+
+describe("a boss's drops and a full bag", () => {
+  const junk = (): ItemInstance => ({ base: 'core:pot_helm' as Id, ilvl: 1, rarity: 'common', affixes: [], upgrade: 0 });
+  const fullHero = (): HeroSave => {
+    const hero = newHero();
+    hero.bag = Array.from({ length: BAG_SIZE }, junk);
+    return hero;
+  };
+  /** A keeper whose first-kill spoils are a unique. */
+  const withUnique = (): LoadedMod => {
+    const m = lair();
+    (m.data['data/loot_tables/lair.json'] as Data[])[1] = { id: 'first', entries: [{ type: 'item', weight: 1, minRarity: 'unique' }] };
+    return m;
+  };
+  const floorItems = (f: BossFight): ItemInstance[] => f.ctx.loot.drops.filter((d) => d.active && d.item !== null).map((d) => d.item!);
+  const told = (f: BossFight): string[] => (f.ofType('host:notice') as { text: string }[]).map((n) => n.text).filter((x) => x.startsWith('Bag full'));
+
+  it('the guaranteed drop and the first-kill unique stay on the floor with a notice each; a cell freed in the room picks each up', () => {
+    const f = bossFight(withUnique(), { hero: fullHero() });
+    f.toEntrance();
+    f.fighter(f.boss()).life = 0;
+    f.step();
+    f.until(() => told(f).length >= 2, 60 * 30);
+    f.step(120);
+    const items = floorItems(f);
+    expect(items).toHaveLength(2);
+    expect(items.map((i) => i.rarity).sort()).toEqual([expect.stringMatching(/rare|unique/), 'unique'].sort());
+    expect(told(f)).toHaveLength(2);
+    expect(f.state()!.phase).not.toBe('ended');
+    expect(f.ofType('core:loot_picked').filter((p) => (p as { kind: string }).kind === 'item')).toEqual([]);
+    expect(kindOf(f)).toBe('boss');
+    f.heroBag()[2] = null;
+    f.step();
+    expect(f.heroBag()[2]).toBe(items[0]);
+    expect(floorItems(f)).toEqual([items[1]]);
+    f.heroBag()[6] = null;
+    f.step();
+    expect(f.heroBag()[6]).toBe(items[1]);
+    expect(floorItems(f)).toEqual([]);
+    expect(told(f)).toHaveLength(2); // never told twice
+  });
+
+  it('walking on to the door (the boss room ends in a door, then the stairs room): a cell freed on the way still takes the drop; left unfreed, it is gone with the room, after being told', () => {
+    const f = bossFight(lair(), { hero: fullHero() });
+    f.toEntrance();
+    f.fighter(f.boss()).life = 0;
+    f.until(() => floorItems(f).length > 0 && told(f).length > 0);
+    const item = floorItems(f)[0]!;
+    expect(f.state()!.phase).toBe('walk');
+    expect(kindOf(f)).toBe('boss');
+    f.heroBag()[3] = null; // freed just before the door
+    f.until(() => kindOf(f) === 'stairs');
+    expect(f.heroBag()[3]).toBe(item);
+    expect(floorItems(f)).toEqual([]);
+    expect(told(f)).toHaveLength(1);
+    // Without a free cell, the same walk ends with the item gone after the one notice.
+    const g = bossFight(lair(), { hero: fullHero() });
+    g.toEntrance();
+    g.fighter(g.boss()).life = 0;
+    g.until(() => kindOf(g) === 'stairs');
+    expect(floorItems(g)).toEqual([]);
+    expect(told(g)).toHaveLength(1);
+    expect(g.heroBag().every((i) => i !== null && i.base === 'core:pot_helm')).toBe(true);
   });
 });
 
@@ -489,7 +697,10 @@ describe('when things meet on one tick', () => {
     expect(f.bossState().phase).toBe(1);
     expect(warn.mock.calls.flat().join('\n')).toMatch(/drawn to the hero/);
     f.until(() => f.ofType('core:boss_killed').length > 0, 60 * 90);
-    f.until(() => f.ofType('core:room_cleared').length >= 2);
+    // The first room and the boss room, each cleared once: nothing is counted twice, however long it goes on.
+    f.until(() => f.ofType('core:room_cleared').length === 2);
+    f.step(400);
+    expect(f.ofType('core:room_cleared')).toHaveLength(2);
   });
 });
 
@@ -570,5 +781,23 @@ describe("core's bosses", () => {
       const moves = (def: BossDef) => new Set(def.phases.flatMap((p) => [...p.moves.map((m) => m.move), ...(p.summon !== undefined ? ['core:summon'] : [])]));
       expect([...moves(ten)].some((m) => !moves(five).has(m))).toBe(true);
     }
+  });
+
+  it("the Hollow King's body is clearly cold blue, not near white like the Gravelord's bone", () => {
+    const b = bootCore(1);
+    const model = b.core.api.sprites.model('core:gravelord' as Id);
+    const body = model.roles.findIndex((r) => r.name === 'body');
+    const channels = (c: number): [number, number, number] => [(c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff];
+    const [r, g, bl] = channels(b.core.api.sprites.palette(model, 'core:glacial')[body]!);
+    expect(bl - r).toBeGreaterThanOrEqual(0x40);
+    expect(bl).toBeGreaterThan(g);
+    expect(Math.max(r, g, bl)).toBeLessThan(0xd0);
+    const hollow = b.world.registries.get<BossDef>('bosses', 'core:hollow_king' as Id)!;
+    expect(hollow.palette).toBe('core:glacial');
+  });
+
+  it.each(['core:gravelord', 'core:deep_maw'])("%s: its feet point (at rest) is the anchor, where it stands", (id) => {
+    const model = bootCore(1).core.api.sprites.model(id as Id);
+    expect(model.attach.get('feet')).toEqual(model.anchor);
   });
 });

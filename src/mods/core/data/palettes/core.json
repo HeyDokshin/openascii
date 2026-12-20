@@ -30,6 +30,21 @@
     }
   },
   {
+    "id": "glacial",
+    "roles": {
+      "body": "#6c90bc",
+      "shade": "#2c3c58",
+      "cloth": "#3c5278",
+      "metal": "#5a6e8c",
+      "wood": "#46566c",
+      "weapon": "#96b4d4",
+      "eye": "#9ee8ff",
+      "glow": "#78b4ec",
+      "accent": "#4a7cb0",
+      "blood": "#3a5c90"
+    }
+  },
+  {
     "id": "plague",
     "roles": {
       "body": "#8a8a5a",

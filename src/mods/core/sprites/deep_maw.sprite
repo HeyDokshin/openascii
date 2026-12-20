@@ -5,7 +5,7 @@ sprite deep_maw
 size 14 8
 anchor 7 7
 attach head 7 0
-attach feet 5 7
+attach feet 7 7
 attach hand 12 3
 
 palette default

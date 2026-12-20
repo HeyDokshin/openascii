@@ -221,8 +221,9 @@ export function createLoot(c: Core): (w: World) => void {
   const ctx = delveContext(c);
   const regs = api.world.registries;
   api.events.on('core:killed', (p: DelvePayloads['killed']) => {
-    // A boss's summoned enemy drops nothing (a boss is no farm); a boss's own drops are its fight's (`boss.ts`).
-    if (p.summoned) return;
+    // A boss's summoned enemy drops nothing (a boss is no farm); a boss's own drops are its fight's (`boss.ts`), and an
+    // enemy of the same id as a boss is not it.
+    if (p.summoned || p.boss) return;
     const def = regs.get<EnemyDef>('enemies', p.def as Id);
     if (def?.loot !== undefined) dropTable(c, def.loot, p.x);
   });

@@ -16,7 +16,7 @@ export const ColorSchema = z.union([
 ]);
 
 /** Stat id → value; keys must be qualified ids (`core:life`). */
-const StatValuesSchema = z
+export const StatValuesSchema = z
   .record(z.string(), z.number().finite())
   .refine((r) => Object.keys(r).every((k) => IdSchema.safeParse(k).success), 'stat keys must be qualified ids like "core:life"');
 

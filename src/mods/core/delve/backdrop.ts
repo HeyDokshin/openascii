@@ -5,11 +5,17 @@
  * nothing; `use` splits the entry's glyphs into code points once.
  */
 
-import type { Backdrop, ClipRect, GridBuffer } from '@openascii/sdk';
+import type { Backdrop, ClipRect, GridBuffer, SpriteInstance } from '@openascii/sdk';
 import { BackdropDefSchema, type BackdropDef } from '../game/defs';
 
 /** Screen rows of the delve's scene: `top` (the ceiling) to `bottom` (exclusive), the floor line on `floor`. */
 export const SCENE_ROWS = Object.freeze({ top: 1, bottom: 23, floor: 18 });
+
+/**
+ * The highest row a floating number may reach: the rows above it hold the ceiling's blessings and a boss's life bar
+ * (`hud.ts`), which a number must not cover.
+ */
+export const NUMBER_TOP = SCENE_ROWS.top + 2;
 
 /** The plain backdrop: every field at its default (for a dungeon whose backdrop is not loaded). */
 export const PLAIN_BACKDROP: BackdropDef = BackdropDefSchema.parse({});
@@ -48,6 +54,11 @@ export class DungeonBackdrop implements Backdrop {
   def: BackdropDef = PLAIN_BACKDROP;
   /** Drawn over the backdrop and behind every sprite (the loot lying on the floor). */
   overlay: Backdrop | null = null;
+  /**
+   * A big creature (a boss) whose footprint is kept clear of wall marks and beams: a creature's blank cells are see-through,
+   * so a pillar or a mark behind it would show through its body.
+   */
+  shade: SpriteInstance | null = null;
   private seed = 0;
   private ceiling = cps(PLAIN_BACKDROP.ceiling);
   private wallMarks = cps(PLAIN_BACKDROP.wallMarks);
@@ -72,6 +83,18 @@ export class DungeonBackdrop implements Backdrop {
     const seed = this.seed;
     const y0 = Math.max(clip.y0, SCENE_ROWS.top);
     const y1 = Math.min(clip.y1, SCENE_ROWS.bottom);
+    const cover = this.shade;
+    let cx0 = 0;
+    let cx1 = 0;
+    let cy0 = 0;
+    let cy1 = 0;
+    if (cover !== null && cover.visible) {
+      const m = cover.facing < 0 ? cover.left : cover.model;
+      cx0 = Math.round(cover.x + cover.dx) - camX - m.anchor.col;
+      cx1 = cx0 + m.w;
+      cy0 = Math.round(cover.y + cover.dy) - m.anchor.row;
+      cy1 = cy0 + m.h;
+    }
     for (let sx = clip.x0; sx < clip.x1; sx++) {
       const wx = camX + sx;
       for (let y = y0; y < y1; y++) {
@@ -79,6 +102,7 @@ export class DungeonBackdrop implements Backdrop {
         const r2 = cellHash(wx, y, seed, 1);
         if (y === SCENE_ROWS.top) g.set(sx, y, pick(this.ceiling, r2), c.ceiling);
         else if (y < SCENE_ROWS.floor) {
+          if (sx >= cx0 && sx < cx1 && y >= cy0 && y < cy1) continue;
           if (d.beamEvery > 0 && mod(wx, d.beamEvery) === 0) g.set(sx, y, y === SCENE_ROWS.top + 1 ? G.beamTop : G.beam, c.beam);
           else if (r < d.wallDensity) g.set(sx, y, pick(this.wallMarks, r2), c.wall);
           else if (d.masonry.course > 0) this.masonry(g, sx, wx, y, c.masonry);

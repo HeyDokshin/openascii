@@ -1,6 +1,7 @@
 /** The built-in `core` mod, assembled from its own files the same way an installed mod is from a zip. */
 
-import type { LoadedMod, ModManifest } from '@openascii/sdk';
+import { encode, type LoadedMod, type ModManifest } from '@openascii/sdk';
+import { HeroSaveDef, newHero } from './game/hero';
 import main from './main';
 import { spriteFiles } from './sprites';
 
@@ -19,3 +20,6 @@ for (const [path, table] of Object.entries(langFiles)) lang[path.slice('./lang/'
 export type { LoadedMod };
 
 export const coreMod: LoadedMod = { manifest, data, lang, sprites: spriteFiles.map((f) => ({ ...f })), entry: main, builtIn: true };
+
+/** A hero of `level` as a character slot stores it: for the dev path `?debug&delve=…&level=N` (`src/app/main.ts`), never saved. */
+export const devHero = (level: number) => encode(HeroSaveDef, { ...newHero(), level });

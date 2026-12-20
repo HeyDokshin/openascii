@@ -253,3 +253,10 @@ describe('from boot to the hub', () => {
     expect(account.slots[0]!.hero).toEqual(encode(HeroSaveDef, newHero()));
   });
 });
+
+describe('the dev delve hero (`?debug&delve=…&level=N`)', () => {
+  it('is a fresh hero of the level asked, stored the way a slot stores it', async () => {
+    const { devHero } = await import('../../src/mods/core/index');
+    expect(decode(HeroSaveDef, devHero(8))).toEqual({ ...newHero(), level: 8 });
+  });
+});

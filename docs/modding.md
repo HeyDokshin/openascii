@@ -215,7 +215,7 @@ follows the same conventions:
 
 - **Role names** come from one list, so a `palettes` entry recolours any model: `body`, `shade`, `cloth`, `metal`,
   `wood`, `weapon`, `eye`, `glow`, `accent`, `blood`. Core's entries are `core:base` (the plain colour of each
-  role) and the recolours `core:frost`, `core:plague`, `core:ember` and `core:gilded`. Keep `body`, `shade`,
+  role) and the recolours `core:frost`, `core:glacial`, `core:plague`, `core:ember` and `core:gilded`. Keep `body`, `shade`,
   `cloth`, `metal`, `wood` and `weapon` muted; only `eye`, `glow`, `accent` and `blood` may be strong.
 - **Points**: a hero has `hand` (the weapon's grip), `offhand`, `head` and `back` in every frame; every other
   creature has `head` (status marks) and `feet` (the elite aura). Move them in the frames where the body moves, so
@@ -499,7 +499,7 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   params (bounded by `BOSS_LIMITS`/`BOSS_MOVE_PARAMS`, checked when the data loads; `damage` is a multiple of the
   boss's blow, up to 10, `type` and `cast` optional): `core:slam` `{ damage, width }` (a mark under the hero that
   strikes when the wind-up ends), `core:sweep` `{ damage, width }` (the same before the boss), `core:barrage`
-  `{ damage, width, count, spacing?, stagger? }` (2..5 marks around the hero, each `stagger` s after the last),
+  `{ damage, width, count, spacing?, stagger? }` (2..5 marks around the hero, each `stagger` s after the last, the last within 10 s of the start),
   `core:spit` `{ damage, sprite, palette?, speed, count? }` (projectiles loosed when the wind-up ends) and
   `core:summon` `{ enemies, count }` (1..4 ordinary enemies rise behind the farthest monster; at most
   `maxEnemiesOnScreen` in play and 6 of one boss alive; they give no xp, drop nothing and fall with their boss). A
@@ -507,7 +507,8 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   boss drawn from the room's seed); it waits unseen until the hero is `boss.entrance` columns away, then drops in
   (`core:boss_spawned`), with its life bar on the row under the ceiling. Slain while the hero lives, it drops
   `core:boss`, its `loot` and its `firstKill` spoils, opens the door ahead, and the kill is banked into the hero at
-  the next stairs room with the depth past its floor as a starting depth. A boss that is not loaded leaves its room
+  the next stairs room (or when the delve ends by leaving or dying: a record like experience; abandoning loses it). A
+  kill opens no depth: a depth unlocks only when the hero arrives on it. A boss that is not loaded leaves its room
   crossable (warned once). Core ships `core:gravelord` and `core:hollow_king` (the crypt, depths 5 and 10) and
   `core:deep_maw` and `core:drowned_foreman` (the mine).
 - **`boss_moves`**: a function `(world, call) => void`, added by a script with `api.registries.add`; it runs twice
@@ -670,8 +671,8 @@ stairs is gone, and nothing else is lost (the checkpoint's dungeon need not be l
 Items picked up go into the bag at once, and `found.items` counts them; like the rest, they reach storage at the
 next stairs room or at the end. Leaving by the stairs or dying keeps them; abandoning (or closing the game) loses
 the items picked up since the last stairs, wherever they are by then (bag or worn). A boss slain goes the same way:
-banked at the next stairs room (with the depth past its floor unlocked), kept when the delve ends `left` or `died`,
-lost when it is abandoned.
+banked at the next stairs room, kept when the delve ends `left` or `died` (even if the hero fell after winning the
+fight), lost when it is abandoned. It unlocks no depth: that happens only when the hero arrives on the next depth.
 
 **Items set aside.** Whenever a hero is loaded for play (the hub, the bag from the hub, the start of a delve), its
 items are fitted to the content loaded now. An item whose base, unique or any one affix is not loaded, or that
@@ -783,7 +784,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard, skill or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last; `amount` includes what a shield absorbed) |
 | `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
 | `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |
-| `core:killed` | `{ e, def, by, x, summoned }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy (no xp, no drops) |
+| `core:killed` | `{ e, def, by, x, summoned, boss }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy (no xp, no drops); `boss`: it was a boss (its drops are the boss's own, never an enemy's table of the same id) |
 | `core:boss_spawned` | `{ e, def }` | boss `e` entered its room |
 | `core:boss_phase` | `{ e, def, index }` | boss `e` entered phase `index` (once each, in order) |
 | `core:boss_killed` | `{ e, def, x, first, won }` | boss `e` fell at column `x`; `won`: the hero lived through that tick (its spoils dropped; else the delve is lost and they are not); `first`: this hero had not slain it before |
@@ -949,7 +950,9 @@ in code are noted here instead:
 - `room_features`: at most 3 `offer`s, and not both `offer` and `use`; the params of core's handlers are checked against their bounds.
 - `enemy_modifiers`: at most 8 `mods`, 4 `onHit` and 4 `onDeath` effects; a `mul` change's value is above 0 and at most 10.
 - `bosses`: 1..5 `phases`, the first with `below: 1` and each next lower; at most 4 moves and 8 `enrage` changes a
-  phase; moves every 1..60 s winding up 0.1..10 s; the params of core's moves are checked against their bounds.
+  phase; moves every 1..60 s winding up 0.1..10 s; the params of core's moves are checked against their bounds (a
+  barrage's last mark, `windup + (count - 1) * stagger`, must not strike later than 10 s after it starts: marks are
+  refused rather than landing together); `resist` keys are qualified stat ids, as an enemy's.
 - `stats`: a stat's `base`, and optional `min`/`max`.
 - `skills`: `icon` is one or two glyphs; at most 8 `effects`; the params of core's effects are checked against
   their bounds (see the skill effects under [Content kinds](#content-kinds)).

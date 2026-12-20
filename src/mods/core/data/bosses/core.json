@@ -38,7 +38,7 @@
     "id": "hollow_king",
     "name": "Hollow King",
     "sprite": "core:gravelord",
-    "palette": "core:frost",
+    "palette": "core:glacial",
     "life": 900,
     "speed": 4.5,
     "xp": 260,

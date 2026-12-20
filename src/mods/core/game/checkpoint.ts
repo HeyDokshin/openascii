@@ -81,14 +81,13 @@ export function reachDepth(hero: HeroSave, dungeon: Id, depth: number): boolean 
 }
 
 /**
- * Banks the bosses slain on floor `depth` of `dungeon` (`kills`, one id per kill) into the hero: each counts in
- * `bossKills`, and a slain boss opens the depth past its floor as a starting depth (never taking a deeper one back).
- * Returns whether the hero changed.
+ * Banks the bosses slain (`kills`, one id per kill) into the hero's `bossKills`. A kill is a record like experience:
+ * it opens no depth by itself (a depth unlocks when the hero arrives on it, `reachDepth`). Returns whether the hero
+ * changed.
  */
-export function bankBossKills(hero: HeroSave, dungeon: Id, depth: number, kills: readonly Id[]): boolean {
+export function bankBossKills(hero: HeroSave, kills: readonly Id[]): boolean {
   if (kills.length === 0) return false;
   for (const id of kills) hero.bossKills[id] = (hero.bossKills[id] ?? 0) + 1;
-  reachDepth(hero, dungeon, depth + 1);
   return true;
 }
 

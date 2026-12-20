@@ -32,8 +32,9 @@
  *   wins the fight (`core:boss_killed` `{ e, def, x, first, won: true }`): every boss's guaranteed drop (`BOSS_LOOT`,
  *   rare or better), the boss's `loot`, and its `firstKill` spoils when this hero had not slain it before, all on the
  *   floor by the pickup rules (`loot.ts`: a full bag is told, never silently lost); the door ahead opens; the kill is
- *   remembered in the delve and banked into the hero at the next stairs room with the depth past this floor as a
- *   starting depth (`bankBossKills`), or when the delve ends `left` or `died`. If the hero fell on the same tick, the
+ *   remembered in the delve and banked into the hero (`bossKills`) at the next stairs room, or when the delve ends `left`
+ *   or `died` (a record like experience: a hero who falls after winning keeps it); it opens no depth — a depth unlocks
+ *   only when the hero arrives on it. If the hero fell on the same tick, the
  *   delve is lost (`died`): the boss's experience is kept, its spoils do not drop and the kill is not remembered, and
  *   the player is told so (`core:boss_killed` with `won: false`). Abandoning the delve during the fall (or at any time
  *   before the next stairs) loses the kill with the rest of the floor's finds.
@@ -77,7 +78,7 @@ import type { Combat } from './attack';
 import { SCENE_ROWS } from './backdrop';
 import type { Boss, DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
-import { LAYER, warnOnce } from './flow';
+import { LAYER, PROP, warnOnce } from './flow';
 import { playWindup } from './fx';
 import { dropTable } from './loot';
 import { fireProjectile, placeHazard } from './projectiles';
@@ -457,9 +458,80 @@ export function createBosses(c: Core, combat: Combat): BossPart {
 
   const query = ctx.bossQuery;
 
+  const watch = (): void => {
+    const hf = ctx.fighters.get(ctx.hero);
+    const reach = Math.max(ctx.config().boss.entrance, hf?.range ?? 0);
+    for (let k = 0; k < query.ids.length; k++) {
+      const e = query.ids[k]!;
+      const b = ctx.bosses.get(e)!;
+      const f = ctx.fighters.get(e)!;
+      if (!b.awake) {
+        if (f.heroGap <= reach || f.life < f.maxLife || ctx.arena.stalled) wake(e, b, f);
+        else {
+          f.advance = false;
+          f.strike = false;
+          f.aggro = false;
+          continue;
+        }
+      }
+      if (b.intro > 0) {
+        b.intro--;
+        f.advance = false;
+        f.strike = false;
+        continue;
+      }
+      if (b.move >= 0) {
+        f.advance = false;
+        f.strike = false;
+        continue;
+      }
+      const def = defOf(b);
+      if (def !== undefined && free(b, f) && dueMove(def, b, f) >= 0) f.strike = false;
+    }
+  };
+
+  /** Whether the footprints of `a` and `b` (the cells their models cover) overlap. */
+  const overlaps = (a: SpriteInstance, b: SpriteInstance): boolean => {
+    const ma = a.facing < 0 ? a.left : a.model;
+    const mb = b.facing < 0 ? b.left : b.model;
+    const ax = Math.round(a.x + a.dx) - ma.anchor.col;
+    const bx = Math.round(b.x + b.dx) - mb.anchor.col;
+    const ay = Math.round(a.y + a.dy) - ma.anchor.row;
+    const by = Math.round(b.y + b.dy) - mb.anchor.row;
+    return ax < bx + mb.w && bx < ax + ma.w && ay < by + mb.h && by < ay + ma.h;
+  };
+
+  /**
+   * The wall behind an awake boss is cleared (`DungeonBackdrop.shade`) and the torches inside its footprint are
+   * hidden, so nothing shows through its blank cells. Cosmetic: every tick, allocation-free.
+   */
+  let corpse: SpriteInstance | null = null;
+  const scenery = (): void => {
+    let shade: SpriteInstance | null = null;
+    for (let k = 0; k < query.ids.length && shade === null; k++) {
+      const e = query.ids[k]!;
+      if (ctx.bosses.get(e)!.awake) shade = ctx.units.get(e)?.sprite ?? null;
+    }
+    // A boss that fell keeps its footprint clear while its body lies there.
+    if (shade === null && corpse !== null) {
+      const corpses = ctx.arena.corpses;
+      for (let i = 0; i < corpses.length && shade === null; i++) if (corpses[i]!.sprite === corpse) shade = corpse;
+      if (shade === null) corpse = null;
+    }
+    ctx.backdrop.shade = shade;
+    const torch = api.sprites.model(PROP.torch);
+    for (let i = 0; i < ctx.props.length; i++) {
+      const prop = ctx.props[i]!;
+      if (prop.model !== torch) continue;
+      prop.visible = shade === null || !overlaps(prop, shade);
+    }
+  };
+
+
   return {
     roomEntered(s) {
       fallenCount = 0;
+      corpse = null;
       const plan = s.floor.rooms[s.room];
       if (plan === undefined || plan.kind !== 'boss') return;
       ctx.bossRng = createRng(plan.seed).fork('boss');
@@ -504,35 +576,8 @@ export function createBosses(c: Core, combat: Combat): BossPart {
     },
 
     observe() {
-      const hf = ctx.fighters.get(ctx.hero);
-      const reach = Math.max(ctx.config().boss.entrance, hf?.range ?? 0);
-      for (let k = 0; k < query.ids.length; k++) {
-        const e = query.ids[k]!;
-        const b = ctx.bosses.get(e)!;
-        const f = ctx.fighters.get(e)!;
-        if (!b.awake) {
-          if (f.heroGap <= reach || f.life < f.maxLife || ctx.arena.stalled) wake(e, b, f);
-          else {
-            f.advance = false;
-            f.strike = false;
-            f.aggro = false;
-            continue;
-          }
-        }
-        if (b.intro > 0) {
-          b.intro--;
-          f.advance = false;
-          f.strike = false;
-          continue;
-        }
-        if (b.move >= 0) {
-          f.advance = false;
-          f.strike = false;
-          continue;
-        }
-        const def = defOf(b);
-        if (def !== undefined && free(b, f) && dueMove(def, b, f) >= 0) f.strike = false;
-      }
+      watch();
+      scenery();
     },
 
     begin(w) {
@@ -614,6 +659,7 @@ export function createBosses(c: Core, combat: Combat): BossPart {
       const b = ctx.bosses.get(e);
       if (b === undefined) return false;
       fx.fall(sprite, true);
+      corpse = sprite;
       if (fallenCount < fallen.length) {
         const k = fallen[fallenCount++]!;
         k.e = e;

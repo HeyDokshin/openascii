@@ -16,12 +16,15 @@ import type { Core } from '../core';
 import type { DamageTypeDef } from '../game/defs';
 import { LOOK } from '../look';
 import { t, localized } from '../strings';
+import { NUMBER_TOP } from './backdrop';
 import type { DelveContext } from './context';
 
 /** Cosmetic timings and sizes, in ticks and cells. */
 const FX = Object.freeze({
   /** How long a damage number floats. */
   numberTicks: 45,
+  /** Ticks a floating number takes to rise one row (the sprite engine's `DEFAULT_TEXT_RISE_TICKS`; `tests/core/boss.test.ts` watches it). */
+  riseTicks: 4,
   /** Screen shake of a critical hit, and of a blow that takes this share of the hero's life or more. */
   shake: { amplitude: 1, ticks: 8, heroShare: 0.15 },
   /** Most ticks a dead creature's fall may take before it dissolves anyway. */
@@ -129,6 +132,12 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
     if (def !== undefined) scene.particles.emit(def, x, y, ctx.fx);
   };
 
+  /** A floating number at (`x`, `top`): it rises no higher than `NUMBER_TOP` (it fades there instead of crossing the bar rows). */
+  const float = (s: string, x: number, top: number, fg: number, ticks: number): void => {
+    const y = Math.max(top, NUMBER_TOP);
+    scene.particles.text(s, x, y, fg, Math.min(ticks, (y - NUMBER_TOP + 1) * FX.riseTicks));
+  };
+
   return {
     lunge(sprite, dir) {
       const p = preset(TWEEN.lunge);
@@ -140,7 +149,7 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
       const mid = sprite.y - (sprite.model.h >> 1);
       if (blocked) {
         const s = text().block;
-        scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), top, LOOK.bone, FX.numberTicks);
+        float(s, Math.round(sprite.x) - (s.length >> 1), top, LOOK.bone, FX.numberTicks);
         burst('core:hit_spark' as Id, sprite.x, mid);
         return;
       }
@@ -151,14 +160,14 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
       if (!winding && !heavy) play(sprite.anim, sprite.model, 'hurt');
       burst(emitter, sprite.x, mid);
       const s = numberText(amount, crit);
-      scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), top, hero ? LOOK.blood : typeColor(type), FX.numberTicks);
+      float(s, Math.round(sprite.x) - (s.length >> 1), top, hero ? LOOK.blood : typeColor(type), FX.numberTicks);
       if (crit || (hero && share >= FX.shake.heroShare)) scene.shake(FX.shake.amplitude, FX.shake.ticks);
     },
     warded(sprite, amount) {
       if (sprite === null) return;
       burst(EMITTER.ward, sprite.x, sprite.y - (sprite.model.h >> 1));
       const s = numberText(Math.round(amount), false);
-      scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), sprite.y - sprite.model.h - 1, FX.ward, FX.numberTicks);
+      float(s, Math.round(sprite.x) - (s.length >> 1), sprite.y - sprite.model.h - 1, FX.ward, FX.numberTicks);
     },
     fall(sprite, heavy = false) {
       if (sprite === null) return;

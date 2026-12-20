@@ -184,7 +184,7 @@ describe('enemies come at the hero and attack', () => {
     });
     expect(f.pos(f.hero()).x).toBe(x);
     // Where it fell (its drops lie there).
-    expect(f.ofType('core:killed')[0]).toEqual({ e, def: 'arena:grunt', by: f.hero(), x: at, summoned: false });
+    expect(f.ofType('core:killed')[0]).toEqual({ e, def: 'arena:grunt', by: f.hero(), x: at, summoned: false, boss: false });
     expect(f.state()!.found.xp).toBe(3);
     expect(f.ofType('core:room_cleared')).toHaveLength(1);
     f.step(30);

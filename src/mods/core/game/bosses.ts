@@ -18,7 +18,7 @@
  */
 
 import { EffectSpecSchema, IdSchema, RefSchema, z, type Id, type Rng, type Tag } from '@openascii/sdk';
-import { COMBAT_LIMITS, ColorSchema, EnemyAttackSchema } from './defs';
+import { COMBAT_LIMITS, ColorSchema, EnemyAttackSchema, StatValuesSchema } from './defs';
 import { StatModSpecSchema } from './elites';
 
 export const BOSS_LIMITS = Object.freeze({
@@ -137,7 +137,7 @@ export const BossDefSchema = z
     /** Its plain attack, between moves (a phase may change it). */
     attack: EnemyAttackSchema,
     armour: z.number().min(0).max(COMBAT_LIMITS.maxArmour).optional(),
-    resist: z.record(z.string(), z.number().finite()).optional(),
+    resist: StatValuesSchema.optional(),
     hitEmitter: IdSchema.default('core:blood' as Id),
     phases: z.array(PhaseSchema).min(1).max(B.maxPhases),
     /** What it drops (besides every boss's guaranteed drop), and what it drops besides the first time a hero kills it. */
@@ -158,6 +158,13 @@ export const BossDefSchema = z
         const r = BOSS_MOVE_PARAMS[m.move].safeParse(m.params ?? {});
         if (!r.success)
           for (const issue of r.error.issues) ctx.addIssue({ code: 'custom', path: ['phases', i, 'moves', k, 'params', ...issue.path.map(String)], message: issue.message });
+        else if (m.move === 'core:barrage') {
+          // The marks strike in sequence; one that would be warned about for longer than any warning allows would be
+          // cut short and land with the one before it.
+          const p = r.data as z.infer<(typeof BOSS_MOVE_PARAMS)['core:barrage']>;
+          if (m.windup + (p.count - 1) * p.stagger > COMBAT_LIMITS.maxWarn)
+            ctx.addIssue({ code: 'custom', path: ['phases', i, 'moves', k, 'params', 'stagger'], message: `the last mark of the barrage would strike later than ${COMBAT_LIMITS.maxWarn} s after it starts: shorten the windup, the stagger or the count` });
+        }
       }),
     );
   });

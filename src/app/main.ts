@@ -19,7 +19,7 @@ import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
 import { createSlot, newAccount, type AccountSave } from '../engine/save/schema';
 import { DISPLAY_SETTINGS, DisplaySettingsDef, DisplaySettingsSchema, encode, storedDisplaySettings, type Id } from '../sdk/index';
-import { HeroSaveDef, newHero } from '../mods/core/game/hero';
+import { devHero } from '../mods/core/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
@@ -74,9 +74,10 @@ function devDelveAccount(): AccountSave {
   const account = newAccount();
   createSlot(account, 0, DEV_DELVE.name, (params.get('class') ?? DEV_DELVE.classId) as Id);
   const level = Math.min(DEV_DELVE.maxLevel, Math.max(1, intParam('level', 1)));
-  if (level > 1) account.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), level });
-  const lang = params.get('lang');
-  if (lang !== null) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, DisplaySettingsSchema.parse({ language: lang }));
+  if (level > 1) account.slots[0]!.hero = devHero(level);
+  // A `?lang=` that is not a locale is ignored (the default language), never a failed boot.
+  const settings = DisplaySettingsSchema.safeParse({ language: params.get('lang') ?? undefined });
+  if (params.has('lang') && settings.success) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, settings.data);
   return account;
 }
 

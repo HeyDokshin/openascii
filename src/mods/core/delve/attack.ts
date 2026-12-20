@@ -271,6 +271,7 @@ export function createCombat(c: Core): Combat {
       p.by = f.lastHitBy;
       p.x = ctx.pos.get(e)?.x ?? 0;
       p.summoned = f.summoner !== 0;
+      p.boss = ctx.bosses.get(e) !== undefined;
       s.found.xp += f.xp;
       gainXp(c, f.xp);
       if (p.by === ctx.hero && ctx.heroOnKill.length > 0) api.effects.apply(ctx.hero, ctx.heroOnKill);

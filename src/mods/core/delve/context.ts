@@ -32,8 +32,8 @@ export interface DelvePayloads {
   door: { door: number };
   floor: { depth: number };
   hit: { src: number; dst: number; amount: number; type: string; crit: boolean; blocked: boolean };
-  /** `summoned`: a boss's summoned enemy (it gives no xp and drops nothing). */
-  killed: { e: number; def: string; by: number; x: number; summoned: boolean };
+  /** `summoned`: a boss's summoned enemy (it gives no xp and drops nothing); `boss`: a boss (`def` is a `bosses` id). */
+  killed: { e: number; def: string; by: number; x: number; summoned: boolean; boss: boolean };
   heroDied: { by: number };
   feature: { feature: string; x: number };
   bossSpawned: { e: number; def: string };
@@ -213,7 +213,7 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
       door: { door: 0 },
       floor: { depth: 0 },
       hit: { src: 0, dst: 0, amount: 0, type: '', crit: false, blocked: false },
-      killed: { e: 0, def: '', by: 0, x: 0, summoned: false },
+      killed: { e: 0, def: '', by: 0, x: 0, summoned: false, boss: false },
       heroDied: { by: 0 },
       feature: { feature: '', x: 0 },
       bossSpawned: { e: 0, def: '' },

@@ -35,7 +35,7 @@ import { activeDelve, applySpeed, choosing, delveContext, warnOnce, type DelveCo
 import { collectLoot } from './loot';
 
 /** Sprite models of the room props. */
-const PROP = Object.freeze({ door: 'core:door' as Id, stairs: 'core:stairs' as Id, torch: 'core:torch' as Id });
+export const PROP = Object.freeze({ door: 'core:door' as Id, stairs: 'core:stairs' as Id, torch: 'core:torch' as Id });
 /** Torches hang this many rows above the floor line. */
 const TORCH_RISE = 6;
 /** Draw layers: props behind the creatures. */
@@ -205,8 +205,8 @@ function reachStairs(c: Core, ctx: DelveContext, s: DelveState): void {
   c.api.events.emit('core:floor_done', floor);
   const hero = ctx.heroSave;
   if (hero === null) return;
-  // A boss slain on this floor is banked here, with the depth past it as a starting depth.
-  bankBossKills(hero, s.dungeon, s.depth, s.bossKills);
+  // A boss slain on this floor is banked here (a checkpoint); the next depth unlocks when the hero arrives on it.
+  bankBossKills(hero, s.bossKills);
   s.bossKills.length = 0;
   bankCheckpoint(hero, s.dungeon, s.depth, s.found);
   s.checkpoint = structuredClone(hero.checkpoint);
@@ -297,6 +297,7 @@ function tearDown(c: Core, ctx: DelveContext): void {
   ctx.doors.length = 0;
   ctx.doorXs.length = 0;
   ctx.featureProp = null;
+  ctx.backdrop.shade = null;
   ctx.scene.clear();
   const ids = ctx.unitQuery.ids;
   for (let k = ids.length - 1; k >= 0; k--) entities.destroy(ids[k]!);
@@ -316,8 +317,9 @@ function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReaso
   if (reason === 'closed') {
     const banked = hero.checkpoint?.banked.items ?? 0;
     for (let i = banked; i < s.foundItems.length; i++) removeItem(hero, s.foundItems[i]!);
-  } else bankBossKills(hero, s.dungeon, s.depth, s.bossKills);
-  // Abandoned: a boss slain since the last stairs is lost with the floor's other finds.
+  } else bankBossKills(hero, s.bossKills);
+  // Left or fallen: a boss slain since the last stairs is kept, like experience. Abandoned: it is lost with the
+  // floor's other finds.
   s.bossKills.length = 0;
   const end: DelveEnd = { reason, depth: s.depth, ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare) };
   writeHero(c, s.slot, hero);
