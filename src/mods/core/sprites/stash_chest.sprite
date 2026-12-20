@@ -1,0 +1,88 @@
+# The stash: a long iron-bound strongbox with a padlock, bolted to the hub floor. 'open' and
+# 'close' play once and hold their last frame.
+sprite stash_chest
+size 8 4
+anchor 4 3
+
+palette default
+  d wood   #765440
+  m metal  #9a9690
+  a accent #c8a058
+  s shade  #3e3024
+  g glow   #e8c868
+
+action idle
+--- art
+
+ ______
+[=[o]==]
+[______]
+--- colour
+
+ dddddd
+mmmammmm
+mddddddm
+
+action open fps 8
+--- art
+
+ ______
+[=[o]==]
+[______]
+--- colour
+
+ dddddd
+mmmammmm
+mddddddm
+--- art
+  _____
+ /    /
+[=====]|
+[______]
+--- colour
+  ddddd
+ d    d
+mmmmmmmm
+mddddddm
+--- art
+ |\
+ | \
+[|.$.$.]
+[______]
+--- colour
+ md
+ m d
+mmsgsgsm
+mddddddm
+
+action close fps 8
+--- art
+ |\
+ | \
+[|.$.$.]
+[______]
+--- colour
+ md
+ m d
+mmsgsgsm
+mddddddm
+--- art
+  _____
+ /    /
+[=====]|
+[______]
+--- colour
+  ddddd
+ d    d
+mmmmmmmm
+mddddddm
+--- art
+
+ ______
+[=[o]==]
+[______]
+--- colour
+
+ dddddd
+mmmammmm
+mddddddm

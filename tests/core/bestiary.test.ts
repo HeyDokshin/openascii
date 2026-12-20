@@ -26,6 +26,8 @@ const DUMMY_TOP = '  (x)';
 /** Columns left of the Bestiary's stage. */
 const STAGE_X = 26;
 const BROKEN = ['sprite broken', 'size 2 1', 'palette p', '  a body #ffffff', 'action walk', '--- art', 'ab'].join('\n');
+/** Core's sprite ids (the starter art and the two engine fixtures), sorted as the Bestiary lists them. */
+const CORE_SPRITES = coreMod.sprites!.map((s) => `core:${s.path.slice('sprites/'.length, -'.sprite'.length)}`).sort();
 const SMALL = ['sprite dropped', 'size 3 1', 'palette p', '  a body #123456', 'action idle', '--- art', 'ZZZ'].join('\n');
 
 function go(b: CoreBoot, ...actions: string[]): void {
@@ -74,10 +76,12 @@ function capture(): { mod: LoadedMod; api: () => ModApi } {
 
 describe('core sprites', () => {
   it('core ships its sprite files and they read without problems', () => {
-    expect(coreMod.sprites!.map((s) => s.path)).toEqual(['sprites/fallback.sprite', 'sprites/test_dummy.sprite']);
+    const paths = coreMod.sprites!.map((s) => s.path);
+    expect(paths).toContain('sprites/fallback.sprite');
+    expect(paths).toContain('sprites/test_dummy.sprite');
     const b = bootCore(1);
     const sprites = b.world.registries;
-    expect(sprites.ids('sprites')).toEqual(['core:fallback', 'core:test_dummy']);
+    expect(sprites.ids('sprites')).toEqual(CORE_SPRITES);
     const api = b.core.api;
     expect(api.sprites.problems()).toEqual([]);
     const dummy = api.sprites.model(DUMMY);
@@ -104,8 +108,8 @@ describe('the Bestiary', () => {
     expect(row('Bestiary')).toBeLessThan(row('Settings'));
     const o = openBestiary();
     const text = o.screen();
-    expect(text).toContain('> core:fallback');
-    expect(text).toContain('  core:test_dummy');
+    expect(text).toContain(`> ${CORE_SPRITES[0]}`);
+    expect(text).toContain(`  ${CORE_SPRITES[1]}`);
     go(o, 'back');
     expect(o.stack.top()).toBe('core:main_menu');
   });
@@ -125,7 +129,8 @@ describe('the Bestiary', () => {
     go(b, 'left');
     expect(b.screen()).toContain('Action attack (3/6)');
     go(b, 'up');
-    expect(b.screen()).toContain('> core:fallback');
+    expect(b.screen()).toContain(`> ${CORE_SPRITES[CORE_SPRITES.indexOf(DUMMY) - 1]}`);
+    select(b, 'core:fallback');
     expect(b.screen()).toContain('Action idle (1/1)');
   });
 
@@ -163,6 +168,12 @@ describe('the Bestiary', () => {
     go(b, 'sprite_palette');
     expect(b.screen()).toContain('Palette charred');
     expect(fgOf(b, 'x')).toBe(0xc06030);
+    // Then the `palettes` entries, then round to the model's first palette again.
+    const entries = b.world.registries.ids('palettes');
+    for (const id of entries) {
+      go(b, 'sprite_palette');
+      expect(b.screen()).toContain(`Palette ${id}`);
+    }
     go(b, 'sprite_palette');
     expect(b.screen()).toContain('Palette default');
 
@@ -219,13 +230,13 @@ describe('the Bestiary', () => {
     expect(text).toContain('dropped.sprite');
     expect(text).toContain('ZZZ');
     expect(text).toContain('Preview only');
-    expect(b.world.registries.ids('sprites')).toEqual(['core:fallback', 'core:test_dummy']);
+    expect(b.world.registries.ids('sprites')).toEqual(CORE_SPRITES);
     b.stack.replace(SPRITE_PREVIEW_SCREEN, { preview: { file: 'bad.sprite', text: BROKEN } } satisfies SpritePreview);
     text = b.screen();
     expect(text).toContain('bad.sprite');
     expect(text).toContain("line 1: model has no 'idle' action");
     expect(text).toContain('??????');
-    expect(b.world.registries.ids('sprites')).toHaveLength(2);
+    expect(b.world.registries.ids('sprites')).toHaveLength(CORE_SPRITES.length);
     go(b, 'back');
     expect(b.stack.top()).toBe(TITLE);
   });
@@ -256,7 +267,7 @@ describe('dropping files on the game', () => {
     game.frame(DT);
     expect(game.screen()).toBe(BESTIARY_SCREEN);
     expect(await kv.keys('mod.')).toEqual([]);
-    expect(game.sim.registries.get('sprites').ids()).toEqual(['core:fallback', 'core:test_dummy']);
+    expect(game.sim.registries.get('sprites').ids()).toEqual(CORE_SPRITES);
     // A second drop replaces the preview instead of stacking another.
     game.previewSprite(BROKEN, 'bad.sprite');
     game.frame(DT);

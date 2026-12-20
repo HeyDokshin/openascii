@@ -1,0 +1,216 @@
+# A mimic: a treasure chest until it is close enough. Idle looks like a plain chest but for one
+# glint under the lid; it walks on stubby legs and bites with a mouth full of teeth.
+sprite mimic
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+
+palette default
+  d wood   #946840
+  m metal  #a09684
+  e eye    #e8d078
+  w weapon #e0d8c0
+  r blood  #9a2e2e
+  s shade  #4a3626
+
+palette gilded
+  d wood   #6e4a34
+  m metal  #c8a458
+  e eye    #f0f0b0
+  w weapon #e8e0c8
+  r blood  #a83040
+  s shade  #3a261c
+
+action idle fps 2
+--- art
+
+ ____
+[_[]_]
+|____|
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+--- art
+
+ ____
+[_[]_]
+|____|
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+--- art
+
+ ____
+[o[]_]
+|____|
+--- colour
+
+ dddd
+memmdm
+dddddd
+--- art
+
+ ____
+[_[]_]
+|____|
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+
+action walk fps 6
+--- art
+ ____
+[_[]_]
+|____|
+ d  b
+--- colour
+ dddd
+mdmmdm
+dddddd
+ d  d
+event step
+--- art
+
+ ____
+[_[]_]
+|____b
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+--- art
+ ____
+[_[]_]
+|____|
+ d  b
+--- colour
+ dddd
+mdmmdm
+dddddd
+ d  d
+event step
+--- art
+
+ ____
+[_[]_]
+d____|
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+
+action attack fps 8 hit 3
+--- art
+ ____
+[o[]_]
+|vvvv|
+|____|
+--- colour
+ dddd
+memmdm
+dwwwwd
+dddddd
+--- art
+ ____
+[vvvv]
+| ~~ |
+|^^^^|
+--- colour
+ dddd
+mwwwwm
+d rr d
+dwwwwd
+--- art
+  ____
+ [o[]_
+ |vVVv
+ |^^^^
+--- colour
+  dddd
+ memmd
+ dwwww
+ dwwww
+attach head 4 0
+--- art
+
+ ____
+[o[]_]
+|^^^^|
+--- colour
+
+ dddd
+memmdm
+dwwwwd
+
+action hurt fps 8
+--- art
+ ____
+[o[]_]
+|vvvv|
+|____|
+--- colour
+ dddd
+memmdm
+dwwwwd
+dddddd
+--- art
+
+ ____
+[_[]_]
+|____|
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+
+action die fps 5
+--- art
+ ____
+[o[]_]
+|vvvv|
+|____|
+--- colour
+ dddd
+memmdm
+dwwwwd
+dddddd
+--- art
+   __
+ _/  \
+[o[]~|
+|^^^^|
+--- colour
+   dd
+ dd  d
+memmrd
+dwwwwd
+--- art
+
+    _/
+ _/ ~
+[_^^^]
+--- colour
+
+    dd
+ dd r
+mdwwwm
+--- art
+
+
+  _/
+[,^~^]
+--- colour
+
+
+  dd
+mdwrwm

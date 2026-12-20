@@ -1,0 +1,29 @@
+# An arrow in flight, point first. 'die' is the arrow stuck and quivering where it hit.
+sprite arrow
+size 4 1
+anchor 3 0
+
+palette default
+  d wood   #9a7a58
+  w weapon #b0b4b8
+  a accent #d0c8b8
+
+action idle
+--- art
+=-->
+--- colour
+addw
+
+action die fps 10
+--- art
+ =->
+--- colour
+ adw
+--- art
+ =\
+--- colour
+ ad
+--- art
+ =->
+--- colour
+ adw

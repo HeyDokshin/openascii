@@ -1,0 +1,200 @@
+# A crooked ash staff with a caged ember at its head. Attachment for the hero's 'hand' point.
+# Its actions match the Hexwright's frame for frame (attack 4, cast 5, hurt 2, die 5).
+sprite staff
+size 9 6
+anchor 4 3
+
+palette default
+  d wood   #8e6c4a
+  a accent #a09888
+  g glow   #e8a050
+
+palette bone
+  d wood   #c8bca0
+  a accent #6a6058
+  g glow   #9ac0a0
+
+palette witchfire
+  d wood   #4a4038
+  a accent #7a6a8a
+  g glow   #9a7ae0
+
+action idle
+--- art
+
+   (o)
+    |
+    |
+--- colour
+
+   aga
+    d
+    d
+
+action attack fps 10 hit 3
+--- art
+
+  (o)
+   \
+    |
+--- colour
+
+  aga
+   d
+    d
+--- art
+ (o)
+   \
+    \
+    |
+--- colour
+ aga
+   d
+    d
+    d
+--- art
+
+
+
+    ==(o)
+--- colour
+
+
+
+    aaaga
+--- art
+
+   (o)
+    |
+    |
+--- colour
+
+   aga
+    d
+    d
+
+action cast fps 8 hit 4
+--- art
+
+   (o)
+    |
+    |
+--- colour
+
+   aga
+    d
+    d
+--- art
+    .
+   (o)
+    |
+    |
+--- colour
+    g
+   aga
+    d
+    d
+--- art
+   '+'
+   (@)
+    |
+    |
+--- colour
+   ggg
+   aga
+    d
+    d
+--- art
+  ' * '
+  *(@)*
+   '|'
+    |
+--- colour
+  g g g
+  gagag
+   gdg
+    d
+--- art
+
+   (o)
+    |
+    |
+--- colour
+
+   aga
+    d
+    d
+
+action hurt fps 8
+--- art
+
+  (o)
+   \
+    |
+--- colour
+
+  aga
+   d
+    d
+--- art
+
+   (o)
+    |
+    |
+--- colour
+
+   aga
+    d
+    d
+
+action die fps 6
+--- art
+
+  (o)
+   \
+    |
+--- colour
+
+  aga
+   d
+    d
+--- art
+
+      (o)
+     /
+    /
+--- colour
+
+      aga
+     d
+    d
+--- art
+
+
+
+    ==(o)
+--- colour
+
+
+
+    aaaga
+--- art
+
+
+
+    ==(o)
+--- colour
+
+
+
+    aaaga
+--- art
+
+
+
+    ==(.)
+--- colour
+
+
+
+    aaaga

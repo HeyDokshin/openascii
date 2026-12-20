@@ -1,0 +1,18 @@
+# A crested pot helm, worn on the 'head' point.
+sprite helm
+size 3 1
+anchor 1 0
+
+palette default
+  m metal  #aaaaa6
+  a accent #8e3428
+
+palette gilded
+  m metal  #a8884a
+  a accent #d8d0b8
+
+action idle
+--- art
+/^\
+--- colour
+mam

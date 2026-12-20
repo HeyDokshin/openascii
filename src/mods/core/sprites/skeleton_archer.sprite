@@ -1,0 +1,220 @@
+# A skeleton archer under a rotten hood, a bent bow of black yew. The hit frame is the loose:
+# the game spawns the arrow there.
+sprite skeleton_archer
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+attach hand 5 1
+
+palette default
+  b body   #d8cfb4
+  c cloth  #6e624c
+  e eye    #d0503a
+  d wood   #7e5c40
+  s shade  #8a8270
+  a accent #b8b0a0
+
+palette charred
+  b body   #7a7068
+  c cloth  #4a403a
+  e eye    #e8944a
+  d wood   #5a4030
+  s shade  #4a423c
+  a accent #8a7a6a
+
+action idle fps 3
+--- art
+  ,^.\
+  (o])
+ -}=-/
+  / \
+--- colour
+  ccdd
+  bebd
+ bbsbd
+  b b
+--- art
+  ,^.\
+  (o])
+ -}=-/
+  /|
+--- colour
+  ccdd
+  bebd
+ bbsbd
+  bb
+
+action walk fps 7
+--- art
+  ,^.\
+  (o])
+ -}=-/
+  / \
+--- colour
+  ccdd
+  bebd
+ bbsbd
+  b b
+event step
+--- art
+  ,^.\
+  (o])
+ -}=-/
+   |\
+--- colour
+  ccdd
+  bebd
+ bbsbd
+   bb
+--- art
+  ,^.\
+  (o])
+ -}=-/
+  / \
+--- colour
+  ccdd
+  bebd
+ bbsbd
+  b b
+event step
+--- art
+  ,^.\
+  (o])
+ -}=-/
+  /|
+--- colour
+  ccdd
+  bebd
+ bbsbd
+  bb
+
+action attack fps 8 hit 3
+--- art
+  ,^.
+  (o]\
+ -}=-)
+  / \/
+--- colour
+  ccc
+  bebd
+ bbsbd
+  b bd
+--- art
+  ,^.\
+ <(o])
+ -}=-/
+ /  \
+--- colour
+  ccdd
+ abebd
+ bbsbd
+ b  b
+--- art
+  ,^.|
+ -(o]|
+ -}=-|
+ /  \
+--- colour
+  ccdd
+ bbebd
+ bbsbd
+ b  b
+--- art
+  ,^.\
+  (o])
+ -}=-/
+  / \
+--- colour
+  ccdd
+  bebd
+ bbsbd
+  b b
+
+action hurt fps 8
+--- art
+ ,^.\
+ (x])
+-}=-/
+ / \
+--- colour
+ ccdd
+ bebd
+bbsbd
+ b b
+attach head 2 0
+attach feet 2 3
+attach hand 4 1
+--- art
+  ,^.\
+  (o])
+ -}=-/
+  / \
+--- colour
+  ccdd
+  bebd
+ bbsbd
+  b b
+
+action die fps 6
+--- art
+ ,^.\
+ (x])
+-}=-/
+ / \
+--- colour
+ ccdd
+ bebd
+bbsbd
+ b b
+attach head 2 0
+attach feet 2 3
+attach hand 4 1
+--- art
+
+  ,^.
+ -}(o]
+  / \)
+--- colour
+
+  ccc
+ bbbeb
+  b bd
+attach head 4 1
+attach hand 5 3
+--- art
+
+
+  ,^.
+_}=(o]
+--- colour
+
+
+  ccc
+sbbbeb
+attach head 4 2
+attach hand 5 3
+--- art
+
+
+
+_-=,(o
+--- colour
+
+
+
+sbbcbe
+attach head 5 3
+attach hand 5 3
+--- art
+
+
+
+,-=^.)
+--- colour
+
+
+
+sbbccd
+attach head 4 3
+attach hand 5 3

@@ -1,0 +1,106 @@
+# A banded oak door in a stone frame. 'open' swings it in and holds the open frame; 'close' shuts it.
+sprite door
+size 6 5
+anchor 3 4
+
+palette default
+  s shade  #7a766e
+  d wood   #84603e
+  m metal  #9a9894
+  a accent #1a1612
+
+palette iron
+  s shade  #7a766e
+  d wood   #5e5c5a
+  m metal  #a8a8a4
+  a accent #1a1612
+
+action idle
+--- art
+ .--.
+/|=||\
+[|#|o]
+[|=||]
+[|#||]
+--- colour
+ ssss
+sdmdds
+sdddms
+sdmdds
+sdddds
+
+action open fps 8
+--- art
+ .--.
+/|=||\
+[|#|o]
+[|=||]
+[|#||]
+--- colour
+ ssss
+sdmdds
+sdddms
+sdmdds
+sdddds
+--- art
+ .--.
+/|=|:\
+[|#|:]
+[|=|:]
+[|#|:]
+--- colour
+ ssss
+sdmdas
+sdddas
+sdmdas
+sdddas
+--- art
+ .--.
+/||::\
+[||::]
+[||::]
+[||::]
+--- colour
+ ssss
+sddaas
+sddaas
+sddaas
+sddaas
+
+action close fps 8
+--- art
+ .--.
+/||::\
+[||::]
+[||::]
+[||::]
+--- colour
+ ssss
+sddaas
+sddaas
+sddaas
+sddaas
+--- art
+ .--.
+/|=|:\
+[|#|:]
+[|=|:]
+[|#|:]
+--- colour
+ ssss
+sdmdas
+sdddas
+sdmdas
+sdddas
+--- art
+ .--.
+/|=||\
+[|#|o]
+[|=||]
+[|#||]
+--- colour
+ ssss
+sdmdds
+sdddms
+sdmdds
+sdddds

@@ -1,0 +1,79 @@
+# The mentor: an old, bent master leaning on a tall staff, beard to the belt, one eye clouded.
+# 'talk' moves the mouth and the free hand.
+sprite mentor
+size 6 4
+anchor 2 3
+attach head 2 0
+attach feet 2 3
+attach hand 5 1
+
+palette default
+  c cloth  #5a6680
+  b body   #c8b4a0
+  a accent #e0dcd0
+  d wood   #806850
+  e eye    #c0d0d8
+
+action idle fps 1
+--- art
+  .-.Y
+ (o_)|
+/{%%}|
+ /  \|
+--- colour
+  bbbd
+ bebcd
+ccaacd
+ c  cd
+--- art
+  .-.Y
+ (o_)|
+/{%~}|
+ /  \|
+--- colour
+  bbbd
+ bebcd
+ccaacd
+ c  cd
+
+action talk fps 4 loop
+--- art
+  .-.Y
+ (o=)|
+/{%%}|
+ /  \|
+--- colour
+  bbbd
+ bebcd
+ccaacd
+ c  cd
+--- art
+  .-.Y
+ (o_)|
+/{%%}|
+ /  \|
+--- colour
+  bbbd
+ bebcd
+ccaacd
+ c  cd
+--- art
+  .-.Y
+ (o=)|
+\{%%}|
+ /  \|
+--- colour
+  bbbd
+ bebcd
+ccaacd
+ c  cd
+--- art
+  .-.Y
+ (o_)|
+-{%%}|
+ /  \|
+--- colour
+  bbbd
+ bebcd
+bcaacd
+ c  cd

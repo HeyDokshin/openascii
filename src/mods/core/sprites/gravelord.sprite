@@ -1,0 +1,498 @@
+# The Gravelord: a crowned corpse-king in a rotted robe over black mail, his grave-blade planted
+# in the floor before him. Boss of the first dungeon. 12x8.
+# attack: lifts the blade, raises it, holds, brings it down (hit on frame 4); cast: raises the dead
+# (hit on frame 4, with the event 'summon' for the game to spawn bones).
+sprite gravelord
+size 12 8
+anchor 6 7
+attach head 6 0
+attach feet 6 7
+attach hand 10 4
+
+palette default
+  c cloth  #6e665c
+  b body   #d0c6a8
+  m metal  #7a7c80
+  e eye    #a8e0d0
+  a accent #c8a048
+  w weapon #a0a8ac
+  g glow   #8ad0c0
+  s shade  #3e3a36
+
+palette bloodmoon
+  c cloth  #6a3a38
+  b body   #c8b098
+  m metal  #5e504c
+  e eye    #f06a48
+  a accent #b88038
+  w weapon #8e7e7a
+  g glow   #e07048
+  s shade  #2e2220
+
+action idle fps 2
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##o
+ \_/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##o
+ \_/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/_\|
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+--- art
+    ,^^^,
+    (* *)
+  __\vvv/__
+ /##\###/##o
+ \_/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+
+action walk fps 4
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##|
+ \_/|###|\-o
+   /|###| \
+  / |###|
+ /__\###/__
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmcccw
+   ccmmmc c
+  c cmmmc
+ ccccmmmccc
+event step
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##|
+ \_/|###|\-o
+   /|###| \
+   /|###|\
+  /_\###/_\
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmcccw
+   ccmmmc c
+   ccmmmcc
+  cccmmmccc
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##|
+ \_/|###|\-o
+   /|###| \
+  / |###|
+ /__\###/__
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmcccw
+   ccmmmc c
+  c cmmmc
+ ccccmmmccc
+event step
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##|
+ \_/|###|\-o
+   /|###| \
+   |###|  \
+  \_\###/_/
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmcccw
+   ccmmmc c
+   cmmmc  c
+  cccmmmccc
+
+action attack fps 6 hit 4
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##|
+ \_/|###|\-o
+   /|###| \|
+  / |###|
+ /__\###/__
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmcccw
+   ccmmmc cw
+  c cmmmc
+ ccccmmmccc
+attach hand 11 4
+--- art
+   \,^^^,
+    \@ @)
+  __\vvv/__
+ /##o###/##\
+ \_/|###|\_/
+   /|###|\
+  / |###| \
+ /__\###/__\
+--- colour
+   wcaaac
+    wb bb
+  ccbbbbbcc
+ cmmwmmmcmmc
+ ccccmmmcccc
+   ccmmmcc
+  c cmmmc c
+ ccccmmmcccc
+attach hand 4 3
+--- art
+ \  ,^^^,
+  \ (* *)
+   \\vvv/__
+ /##o###/##\
+ \_/|###|\_/
+   /|###|\
+  / |###| \
+ /__\###/__\
+--- colour
+ w  caaac
+  w bb bb
+   wcbbbccc
+ cmmwmmmcmmc
+ ccccmmmcccc
+   ccmmmcc
+  c cmmmc c
+ ccccmmmcccc
+attach hand 4 3
+--- art
+   ,^^^,
+   (* *)
+ __\vvv/__
+/##\###/#o
+\_/|###|\ \
+  /|###|  \
+ / |###|   *
+/__\###/__'*
+--- colour
+   aaaaa
+   be eb
+ ccbbbbbcc
+cmmcmmmcmw
+ccccmmmcc w
+  ccmmmc  w
+ c cmmmc   g
+ccccmmmcccgg
+attach hand 9 3
+attach head 5 0
+attach feet 5 7
+event shake
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##o
+ \_/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+
+action cast fps 5 hit 4
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##o
+ \_/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+--- art
+    ,^^^,
+ ~  (@ @)
+ \__\vvv/__
+  ##\###/##o
+  _/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+    aaaaa
+ g  bb bb
+ cccbbbbbcc
+  mmcmmmcmmw
+  ccmmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+--- art
+ '~ ,^^^,
+ ~~ (* *)
+ \__\vvv/__
+  ##\###/##o
+  _/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+ gg aaaaa
+ gg bb bb
+ cccbbbbbcc
+  mmcmmmcmmw
+  ccmmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+--- art
+ '~ ,^^^,
+ ~~ (* *)
+ \__\vvv/__
+  ##\###/##o
+  _/|###|\-+
+   /|###| \|
+~. |###|  |
+~'.~\###/__|
+--- colour
+ gg aaaaa
+ gg bb bb
+ cccbbbbbcc
+  mmcmmmcmmw
+  ccmmmmccww
+   ccmmmc wc
+gg cmmmm  c
+ggggcmmmcccw
+event summon
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##o
+ \_/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+
+action hurt fps 6
+--- art
+   ,^^^,
+   (x x)
+ __\vvv/__
+/##\###/##o
+\_/|###|\-+
+  /|###| \|
+ / |###|  |
+/__\###/__|
+--- colour
+   aaaaa
+   be eb
+ ccbbbbbcc
+cmmcmmmcmmw
+ccccmmmccww
+  ccmmmc wc
+ c cmmmc  w
+ccccmmmcccw
+attach head 5 0
+attach feet 5 7
+attach hand 9 4
+--- art
+    ,^^^,
+    (@ @)
+  __\vvv/__
+ /##\###/##o
+ \_/|###|\-+
+   /|###| \|
+  / |###|  |
+ /__\###/__|
+--- colour
+    aaaaa
+    be eb
+  ccbbbbbcc
+ cmmcmmmcmmw
+ ccccmmmccww
+   ccmmmc wc
+  c cmmmc  w
+ ccccmmmcccw
+
+action die fps 4
+--- art
+   ,^^^,
+   (x x)
+ __\vvv/__
+/##\###/##o
+\_/|###|\-+
+  /|###| \|
+ / |###|  |
+/__\###/__|
+--- colour
+   aaaaa
+   be eb
+ ccbbbbbcc
+cmmcmmmcmmw
+ccccmmmccww
+  ccmmmc wc
+ c cmmmc  w
+ccccmmmcccw
+attach head 5 0
+attach feet 5 7
+attach hand 9 4
+--- art
+
+    ,^^^,
+    (x x)
+  __\vvv/__o
+ /##\###/##+
+  \/|###|\/|
+  / |###|  |
+ /__\###/__|
+--- colour
+
+    aaaaa
+    be eb
+  ccbbbbbccw
+ cmmcmmmcmmw
+  cccmmmccwc
+  c cmmmc  w
+ ccccmmmcccw
+attach head 6 1
+attach hand 11 4
+--- art
+
+
+
+    ,^^^,  o
+  __(x x)__+
+ /##\vvv/##|
+ \/ |###| \|
+ /__\###/__|
+--- colour
+
+
+
+    aaaaa  w
+  ccbb bbccw
+ cmmcbbbcmmw
+ cc cmmmc cw
+ ccccmmmcccw
+attach head 6 3
+attach hand 11 5
+--- art
+
+
+
+
+           o
+    ,^^^,  +
+ __/(x x)\_|
+/##\_###_/#|
+--- colour
+
+
+
+
+           w
+    aaaaa  w
+ cccbb bbccc
+cmmcmmmmmcmw
+attach head 6 5
+attach hand 11 6
+--- art
+
+
+
+
+
+
+        ,^^.
+_,.(- -)_.'+
+--- colour
+
+
+
+
+
+
+        aaaa
+cccbb bbcccw
+attach head 5 7
+attach hand 11 7

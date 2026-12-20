@@ -1,0 +1,222 @@
+# A grave wraith: a hooded shroud with a hollow face and one long reaching hand; no legs, only
+# wisps trailing behind. It hovers.
+sprite ghost
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+attach hand 5 2
+
+palette default
+  b body  #b8c0c4
+  s shade #7a8690
+  e eye   #e0f0e8
+  g glow  #9ab8c8
+
+palette wrathful
+  b body  #c0aaa8
+  s shade #886260
+  e eye   #e86a48
+  g glow  #d07a5a
+
+action idle fps 3
+--- art
+  .-.
+ ( o)\
+  ) -'
+ ~'~
+--- colour
+  sbs
+ b ebb
+  b bs
+ sss
+--- art
+  .-.
+ ( o)\
+  ) -,
+~'~
+--- colour
+  sbs
+ b ebb
+  b bs
+sss
+--- art
+
+  .-.
+ ( o)\
+  )~-'
+--- colour
+
+  sbs
+ b ebb
+  bsbs
+
+action walk fps 5
+--- art
+  .-.
+ ( o)\
+  ) -'
+~'~
+--- colour
+  sbs
+ b ebb
+  b bs
+sss
+event step
+--- art
+
+  .-.
+ ( o)\
+~~)-'
+--- colour
+
+  sbs
+ b ebb
+ssbbs
+--- art
+  .-.
+ ( o)\
+ ~) -'
+'~
+--- colour
+  sbs
+ b ebb
+ sb bs
+ss
+event step
+--- art
+
+  .-.
+ ( o)\
+ ~)~-'
+--- colour
+
+  sbs
+ b ebb
+ sbsbs
+
+action attack fps 8 hit 3
+--- art
+ .-.
+( o) \
+ )  -'
+~'~
+--- colour
+ sbs
+b eb b
+ b  bs
+sss
+attach head 2 0
+attach hand 5 1
+--- art
+ .-./
+( o)/
+ ) )
+~'~
+--- colour
+ sbsb
+b ebb
+ b b
+sss
+attach head 2 0
+attach hand 4 0
+--- art
+   .-.
+  ( o)
+ ~)--=
+~'
+--- colour
+   sbs
+  b eb
+ sbbbb
+ss
+attach head 4 0
+attach hand 5 2
+--- art
+  .-.
+ ( o)\
+  ) -'
+ ~'~
+--- colour
+  sbs
+ b ebb
+  b bs
+ sss
+
+action hurt fps 8
+--- art
+ .-.
+( *)\
+ ) -'
+~'~
+--- colour
+ sbs
+b gbb
+ b bs
+sss
+attach head 2 0
+attach hand 4 2
+--- art
+  .-.
+ ( o)\
+  ) -'
+ ~'~
+--- colour
+  sbs
+ b ebb
+  b bs
+ sss
+
+action die fps 5
+--- art
+ .-.
+( *)\
+ ) -'
+~'~
+--- colour
+ sbs
+b gbb
+ b bs
+sss
+attach head 2 0
+attach hand 4 2
+--- art
+  .-.
+ (  )\
+  ~ -'
+ ' ~
+--- colour
+  sbs
+ b  bb
+  s bs
+ s s
+--- art
+  , .
+ ( `
+  ~ ,'
+  '
+--- colour
+  s s
+ b s
+  s ss
+  s
+--- art
+   .
+  `
+ ,  '
+
+--- colour
+   s
+  s
+ s  s
+
+--- art
+
+
+
+  .
+--- colour
+
+
+
+  s

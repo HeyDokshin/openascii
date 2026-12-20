@@ -1,0 +1,57 @@
+[
+  {
+    "id": "hit_spark",
+    "glyphs": "*+'.",
+    "colors": ["#f0e0b0", "#d8a858", "#8a6038"],
+    "count": [3, 6],
+    "speed": [0.25, 0.6],
+    "angle": [0, 360],
+    "gravity": 0.02,
+    "life": [6, 12],
+    "layer": 2
+  },
+  {
+    "id": "blood",
+    "glyphs": ",.'.",
+    "colors": ["#a02622", "#701a16", "#40100c"],
+    "count": [3, 7],
+    "speed": [0.15, 0.45],
+    "angle": [20, 160],
+    "gravity": 0.05,
+    "life": [12, 26],
+    "layer": 1
+  },
+  {
+    "id": "dust",
+    "glyphs": ".,`",
+    "colors": ["#7a7064", "#5a5248", "#3a342e"],
+    "count": [2, 4],
+    "speed": [0.04, 0.18],
+    "angle": [60, 120],
+    "gravity": -0.004,
+    "life": [14, 28],
+    "layer": 0
+  },
+  {
+    "id": "embers",
+    "glyphs": "'.",
+    "colors": ["#e8c870", "#c8843c", "#7a3a20"],
+    "count": [1, 2],
+    "speed": [0.03, 0.09],
+    "angle": [70, 110],
+    "gravity": -0.003,
+    "life": [30, 60],
+    "layer": 0
+  },
+  {
+    "id": "magic",
+    "glyphs": "*+.",
+    "colors": ["#c0b0f0", "#7a62c8", "#3a2e60"],
+    "count": [4, 8],
+    "speed": [0.12, 0.4],
+    "angle": [0, 360],
+    "gravity": 0,
+    "life": [10, 20],
+    "layer": 2
+  }
+]

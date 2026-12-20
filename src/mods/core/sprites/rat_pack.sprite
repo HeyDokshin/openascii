@@ -1,0 +1,216 @@
+# Two plague rats running together, low to the floor: a big one in front, a small one behind.
+sprite rat_pack
+size 6 4
+anchor 3 3
+attach head 4 3
+attach feet 3 3
+
+palette default
+  b body   #94806e
+  s shade  #62524a
+  e eye    #d0503a
+  a accent #c09a88
+
+palette plague
+  b body   #8a8e64
+  s shade  #5a5e3e
+  e eye    #d8c858
+  a accent #aa9a70
+
+action idle fps 4
+--- art
+
+
+~(">
+ ~(":>
+--- colour
+
+
+absa
+ absea
+--- art
+
+
+-(">
+ ~(":>
+--- colour
+
+
+absa
+ absea
+--- art
+
+
+~(">
+ -(":>
+--- colour
+
+
+absa
+ absea
+--- art
+
+
+~(".
+ -(":>
+--- colour
+
+
+abss
+ absea
+
+action walk fps 10
+--- art
+
+
+~(">
+ ~(":>
+--- colour
+
+
+absa
+ absea
+event step
+--- art
+
+
+ -(">
+~(":>
+--- colour
+
+
+ absa
+absea
+--- art
+
+
+~(">
+ ~(":>
+--- colour
+
+
+absa
+ absea
+event step
+--- art
+
+
+ ~(">
+-(":>
+--- colour
+
+
+ absa
+absea
+
+action attack fps 10 hit 3
+--- art
+
+
+~(">
+~(":>
+--- colour
+
+
+absa
+absea
+--- art
+
+
+  ~(">
+~(":>
+--- colour
+
+
+  absa
+absea
+--- art
+
+
+ ~(">
+  ~(":
+--- colour
+
+
+ absa
+  abse
+attach head 5 3
+--- art
+
+
+~(">
+ ~(":>
+--- colour
+
+
+absa
+ absea
+
+action hurt fps 10
+--- art
+
+~(">
+
+~(":>
+--- colour
+
+absa
+
+absea
+attach head 3 3
+--- art
+
+
+~(">
+ ~(":>
+--- colour
+
+
+absa
+ absea
+
+action die fps 6
+--- art
+
+~(x>
+
+~(":>
+--- colour
+
+abea
+
+absea
+attach head 3 3
+--- art
+
+
+~(x>
+~("x>
+--- colour
+
+
+abea
+absea
+attach head 3 3
+--- art
+
+
+
+~x>~x>
+--- colour
+
+
+
+aeaaea
+attach head 4 3
+--- art
+
+
+
+_x,_x.
+--- colour
+
+
+
+sesses
+attach head 4 3

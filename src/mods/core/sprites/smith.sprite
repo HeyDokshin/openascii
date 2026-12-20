@@ -1,0 +1,94 @@
+# The smith: a broad, bald, soot-black smith in a leather apron beside an anvil on its stand.
+# 'work' is a hammer blow (event 'clang' on the strike, for sparks and sound).
+sprite smith
+size 8 4
+anchor 2 3
+attach head 2 0
+attach feet 2 3
+attach hand 5 2
+
+palette default
+  b body  #b08a6c
+  c cloth #765a40
+  m metal #8a8a8e
+  e eye   #e8d8a8
+  g glow  #f0a050
+
+action idle fps 2
+--- art
+  .-.
+ (o=)
+/[##]\==
+ d  b/\
+--- colour
+  bbb
+ bebb
+bccccbmm
+ b  bmm
+--- art
+  .-.
+ (o=)
+/[##]\==
+ d  b/\
+--- colour
+  bbb
+ bebb
+bccccbmm
+ b  bmm
+--- art
+  .-.
+ (-=)
+/[##]\==
+ d  b/\
+--- colour
+  bbb
+ bbbb
+bccccbmm
+ b  bmm
+
+action work fps 6 loop
+--- art
+  .-. T
+ (o=)/
+/[##] ==
+ d  b /\
+--- colour
+  bbb m
+ bebbb
+bcccc mm
+ b  b mm
+attach hand 5 1
+--- art
+  .-.  T
+ (o=)_/
+/[##] ==
+ d  b /\
+--- colour
+  bbb  m
+ bebbbb
+bcccc mm
+ b  b mm
+attach hand 6 1
+--- art
+  .-. *'
+ (o=)\_T
+/[##] ==
+ d  b /\
+--- colour
+  bbb gg
+ bebbbbm
+bcccc mm
+ b  b mm
+attach hand 5 1
+event clang
+--- art
+  .-.
+ (o=)\
+/[##] T=
+ d  b /\
+--- colour
+  bbb
+ bebbb
+bcccc mm
+ b  b mm
+attach hand 5 2

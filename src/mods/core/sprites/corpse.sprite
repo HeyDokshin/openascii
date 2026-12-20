@@ -1,0 +1,200 @@
+# A shambling corpse: a dead labourer that will not lie down, one arm stiff and reaching.
+sprite corpse
+size 6 4
+anchor 2 3
+attach head 2 0
+attach feet 2 3
+
+palette default
+  b body  #9e9e80
+  c cloth #7a6448
+  e eye   #c8b450
+  r blood #8a2a20
+  s shade #5e5e4c
+
+palette drowned
+  b body  #8a9ca0
+  c cloth #52606a
+  e eye   #b0d0c0
+  r blood #4a5e54
+  s shade #4a5458
+
+action idle fps 2
+--- art
+ .-.
+ (x)=-
+/%%|
+ / \
+--- colour
+ bbb
+ bebbb
+bccb
+ b b
+--- art
+ .-.
+ (x)-~
+/%%|
+ / \
+--- colour
+ bbb
+ bebbb
+bccb
+ b b
+
+action walk fps 4
+--- art
+ .-.
+ (x)=-
+/%%|
+ / \
+--- colour
+ bbb
+ bebbb
+bccb
+ b b
+event step
+--- art
+  .-.
+  (x)=
+ /%%|
+  |\
+--- colour
+  bbb
+  bebb
+ bccb
+  bb
+--- art
+  .-.
+  (x)-
+ /%%|
+ _/ |
+--- colour
+  bbb
+  bebb
+ bccb
+ sb b
+event step
+--- art
+ .-.
+ (x)=-
+/%%|
+ |  \
+--- colour
+ bbb
+ bebbb
+bccb
+ b  b
+
+action attack fps 8 hit 3
+--- art
+.-.
+(x) /
+%%|/
+/ \
+--- colour
+bbb
+beb b
+ccbb
+b b
+attach head 1 0
+--- art
+.-. _
+(x)/
+%%|
+/ \
+--- colour
+bbb b
+bebb
+ccb
+b b
+attach head 1 0
+--- art
+  .-.
+  (x)=
+ /%%=,
+ /  \
+--- colour
+  bbb
+  bebb
+ bccbr
+ b  b
+attach head 3 0
+--- art
+ .-.
+ (x)=-
+/%%|
+ / \
+--- colour
+ bbb
+ bebbb
+bccb
+ b b
+
+action hurt fps 8
+--- art
+.-.
+(x)-
+%%|,
+/ \
+--- colour
+bbb
+bebb
+ccbr
+b b
+attach head 1 0
+--- art
+ .-.
+ (x)=-
+/%%|
+ / \
+--- colour
+ bbb
+ bebbb
+bccb
+ b b
+
+action die fps 5
+--- art
+.-.
+(x)-
+%%|,
+/ \
+--- colour
+bbb
+bebb
+ccbr
+b b
+attach head 1 0
+--- art
+
+ .-.
+ (x)-.
+_/%|\
+--- colour
+
+ bbb
+ bebbs
+sbcbb
+attach head 2 1
+--- art
+
+
+  .-.
+_/%(x)
+--- colour
+
+
+  bbb
+sbcbeb
+attach head 4 2
+--- art
+
+
+
+_,%%(x
+--- colour
+
+
+
+srccbe
+attach head 5 3

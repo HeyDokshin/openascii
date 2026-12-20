@@ -1,0 +1,48 @@
+# A hex bolt: a knot of wrong light with a ragged tail. Recolour by glow for other schools.
+sprite bolt
+size 4 1
+anchor 3 0
+
+palette default
+  g glow  #a888e0
+  s shade #5a4a80
+
+palette ember
+  g glow  #e09048
+  s shade #8a4a2a
+
+palette frost
+  g glow  #b0d0e0
+  s shade #5a7a90
+
+action idle fps 12
+--- art
+.~-*
+--- colour
+sssg
+--- art
+'-~@
+--- colour
+sssg
+--- art
+.=~*
+--- colour
+sssg
+--- art
+'~-o
+--- colour
+sssg
+
+action die fps 12
+--- art
+ .*.
+--- colour
+ sgs
+--- art
+ ' '
+--- colour
+ s s
+--- art
+  .
+--- colour
+  s

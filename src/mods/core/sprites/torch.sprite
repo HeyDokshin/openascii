@@ -1,0 +1,50 @@
+# A wall torch in an iron bracket; the flame flickers. Pair with the 'embers' emitter.
+sprite torch
+size 3 3
+anchor 1 2
+
+palette default
+  g glow   #d8903a
+  a accent #e8c870
+  d wood   #5a4030
+  m metal  #5e5c5a
+
+palette witchfire
+  g glow   #8a7ad0
+  a accent #c8c0e8
+  d wood   #3a3430
+  m metal  #4e4c4a
+
+action idle fps 6
+--- art
+ )
+(^)
+=Y=
+--- colour
+ g
+gag
+mmm
+--- art
+ (
+(^)
+=Y=
+--- colour
+ g
+gag
+mmm
+--- art
+  '
+(^)
+=Y=
+--- colour
+  g
+gag
+mmm
+--- art
+ )
+{^)
+=Y=
+--- colour
+ g
+gag
+mmm

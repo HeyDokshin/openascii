@@ -1,0 +1,206 @@
+# A knot of three cave bats that flits about as one creature. It hovers: the bottom row stays empty.
+sprite bat_swarm
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+
+palette default
+  s shade #7a6c66
+  b body  #9a8478
+  e eye   #d0503a
+
+palette pale
+  s shade #b0a89e
+  b body  #d0c8b8
+  e eye   #d0503a
+
+action idle fps 6
+--- art
+  ^o^
+^o^
+   vov
+
+--- colour
+  ses
+ses
+   ses
+
+--- art
+  vov
+vov
+   ^o^
+
+--- colour
+  ses
+ses
+   ses
+
+--- art
+  ^o^
+vov
+   ^o^
+
+--- colour
+  ses
+ses
+   ses
+
+--- art
+  vov
+^o^
+   vov
+
+--- colour
+  ses
+ses
+   ses
+
+
+action walk fps 8
+--- art
+   ^o^
+ ^o^
+  vov
+
+--- colour
+   ses
+ ses
+  ses
+
+--- art
+ vov
+vov
+   ^o^
+
+--- colour
+ ses
+ses
+   ses
+
+--- art
+  ^o^
+  vov
+^o^
+
+--- colour
+  ses
+  ses
+ses
+
+--- art
+ vov
+   ^o^
+vov
+
+--- colour
+ ses
+   ses
+ses
+
+
+action attack fps 10 hit 3
+--- art
+^o^^o^
+  vov
+
+
+--- colour
+sesses
+  ses
+
+
+--- art
+   ^o^
+  vov
+ vov
+
+--- colour
+   ses
+  ses
+ ses
+
+--- art
+
+ ^o^
+  >o<<
+   vov
+--- colour
+
+ ses
+  bbbb
+   ses
+--- art
+  ^o^
+^o^
+   vov
+
+--- colour
+  ses
+ses
+   ses
+
+
+action hurt fps 10
+--- art
+^o^  v
+     o
+ vov
+
+--- colour
+ses  s
+     e
+ ses
+
+--- art
+  ^o^
+^o^
+   vov
+
+--- colour
+  ses
+ses
+   ses
+
+
+action die fps 8
+--- art
+^o^  v
+     o
+ vox
+
+--- colour
+ses  s
+     e
+ see
+
+--- art
+
+ -x-
+   ^o^
+ -x-
+--- colour
+
+ ses
+   ses
+ ses
+--- art
+
+
+   -x-
+ ,  _x
+--- colour
+
+
+   ses
+ b  se
+--- art
+
+
+
+ ,x._x
+--- colour
+
+
+
+ bebse

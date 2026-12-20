@@ -1,0 +1,217 @@
+# A bog slime: a heap of grey-green ooze with two mismatched eyes and a bone half-digested inside.
+# It moves by sagging and heaving itself up.
+sprite slime
+size 6 4
+anchor 3 3
+attach head 3 1
+attach feet 3 3
+
+palette default
+  b body   #82965a
+  s shade  #56663c
+  e eye    #e0d8a0
+  a accent #c0b898
+
+palette blood
+  b body   #964a3e
+  s shade  #62302a
+  e eye    #e8c890
+  a accent #d0b8a0
+
+action idle fps 3
+--- art
+
+ .~-.
+(o  O)
+\_=,_/
+--- colour
+
+ bbbb
+be  eb
+bsaasb
+--- art
+
+ .-~.
+(o  O)
+\_,=_/
+--- colour
+
+ bbbb
+be  eb
+bsaasb
+--- art
+
+
+.~--~.
+(o=,O)
+--- colour
+
+
+bbbbbb
+beaaeb
+
+action walk fps 6
+--- art
+
+ .~-.
+(o  O)
+\_=,_/
+--- colour
+
+ bbbb
+be  eb
+bsaasb
+event step
+--- art
+
+
+.~--~.
+(o=,O)
+--- colour
+
+
+bbbbbb
+beaaeb
+--- art
+  .~.
+ (o O)
+ (=, )
+ \__/
+--- colour
+  bbb
+ be eb
+ baa b
+ bssb
+attach head 3 0
+--- art
+
+  .~-.
+ (o  O
+ \_=,_
+--- colour
+
+  bbbb
+ be  e
+ bsaas
+attach head 4 1
+event step
+
+action attack fps 8 hit 3
+--- art
+
+
+.~--~.
+(o=,O)
+--- colour
+
+
+bbbbbb
+beaaeb
+--- art
+  .~.
+ (o O)
+ (=, )
+ \__/
+--- colour
+  bbb
+ be eb
+ baa b
+ bssb
+attach head 3 0
+--- art
+
+   .~~
+  (o O
+(_=,__
+--- colour
+
+   bbb
+  be e
+bsaass
+attach head 4 1
+--- art
+
+ .~-.
+(o  O)
+\_=,_/
+--- colour
+
+ bbbb
+be  eb
+bsaasb
+
+action hurt fps 8
+--- art
+
+.~-.
+x  O)
+_=,_/
+--- colour
+
+bbbb
+e  eb
+saasb
+attach head 2 1
+--- art
+
+ .~-.
+(o  O)
+\_=,_/
+--- colour
+
+ bbbb
+be  eb
+bsaasb
+
+action die fps 5
+--- art
+
+.~-.
+x  O)
+_=,_/
+--- colour
+
+bbbb
+e  eb
+saasb
+attach head 2 1
+--- art
+
+
+.~--~.
+(x=,O)
+--- colour
+
+
+bbbbbb
+beaaeb
+--- art
+
+
+
+(x=,O)
+--- colour
+
+
+
+beaaeb
+--- art
+
+
+
+_.=,._
+--- colour
+
+
+
+sbaabs
+--- art
+
+
+
+ ., =
+--- colour
+
+
+
+ ba a

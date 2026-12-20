@@ -1,0 +1,61 @@
+# The shimmer around an elite enemy: attached to its 'feet' point and drawn behind it, so only the
+# sparks outside its body show. Recolour it per elite modifier (glow role).
+sprite aura_elite
+size 8 6
+anchor 4 5
+
+palette default
+  g glow  #d8aa58
+  s shade #8a6a3a
+
+palette frost
+  g glow  #b8d8e8
+  s shade #5e7a8a
+
+palette plague
+  g glow  #aab858
+  s shade #5e6e3a
+
+action idle fps 5
+--- art
+
+'      .
+
+.      '
+
+_      _
+--- colour
+
+g      s
+
+s      g
+
+s      s
+--- art
+  '  .
+.
+       '
+
+'      .
+_      _
+--- colour
+  g  s
+s
+       g
+
+g      s
+s      s
+--- art
+   .  '
+       .
+'
+       .
+
+_      _
+--- colour
+   s  g
+       s
+g
+       s
+
+s      s

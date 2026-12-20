@@ -205,6 +205,31 @@ event swing
   ticks, gravity ±1, 16 glyphs and 16 colours), and particle glyphs must be visible characters, so a mistaken
   value cannot stall the game.
 
+**Core's models and their conventions.** Core ships the starter art in `src/mods/core/sprites/`: the heroes
+`warden` and `hexwright`; the enemies `corpse`, `skeleton`, `skeleton_archer`, `bat_swarm`, `cultist`, `rat_pack`,
+`slime`, `ghost`, `brute` and `mimic`; the bosses `gravelord` (12 × 8) and `deep_maw` (14 × 8); the hub's `smith`,
+`alchemist`, `mentor`, `stash_chest` and `portal`; the attachments `sword`, `staff`, `shield`, `bow`, `helm` and
+`aura_elite`; and `arrow`, `bolt`, `door`, `stairs`, `torch`, `shrine` and `chest`. A model meant to work with them
+follows the same conventions:
+
+- **Role names** come from one list, so a `palettes` entry recolours any model: `body`, `shade`, `cloth`, `metal`,
+  `wood`, `weapon`, `eye`, `glow`, `accent`, `blood`. Core's entries are `core:base` (the plain colour of each
+  role) and the recolours `core:frost`, `core:plague`, `core:ember` and `core:gilded`. Keep `body`, `shade`,
+  `cloth`, `metal`, `wood` and `weapon` muted; only `eye`, `glow`, `accent` and `blood` may be strong.
+- **Points**: a hero has `hand` (the weapon's grip), `offhand`, `head` and `back` in every frame; every other
+  creature has `head` (status marks) and `feet` (the elite aura). Move them in the frames where the body moves, so
+  what is pinned there follows the swing and the fall.
+- **Held items** (`sword`, `staff`, `bow`, ...) have the hero's actions with the same number of frames and fps and
+  the same `hit` frame, and are played alongside it, so the blade is drawn in the pose of the arm; an action the
+  item lacks shows its `idle`. Events of an attachment reach the game with the attachment's instance, so the
+  body's `hit` is the one that lands the blow.
+- **Reading at a glance**: idle has two frames or more and moves; walk has 2–4 frames; attack and cast have 3–5,
+  with at least one wind-up frame before the `hit` frame and one recovery frame after it; die has 3–5 frames and
+  ends in a remnant on the floor (nothing in the top half of the last frame). A creature that hovers keeps its
+  bottom row empty.
+- **Emitters** for effects: `core:hit_spark`, `core:blood`, `core:dust`, `core:embers` and `core:magic`
+  (`data/emitters/`).
+
 A script uses models through `api.sprites` (see the [Script API](#script-api)): `model(id)`, `palette(model, id?)`
 and `scene()`, a scene holding instances it can `play` actions on, attach models to, add effects and tweens to,
 step each tick and draw.

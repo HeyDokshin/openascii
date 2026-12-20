@@ -1,0 +1,110 @@
+# A wayside shrine: a squat stone with a carved rune that glows while it holds a blessing.
+# 'use' flares and goes dark; 'spent' is the dark stone.
+sprite shrine
+size 6 4
+anchor 3 3
+
+palette default
+  s shade  #807c74
+  b body   #a8a498
+  g glow   #e0bc68
+  a accent #3a3630
+
+palette blood
+  s shade  #745e5a
+  b body   #94807a
+  g glow   #d85040
+  a accent #3a2a28
+
+palette moon
+  s shade  #727680
+  b body   #9aa0a8
+  g glow   #a8c8e8
+  a accent #2e3238
+
+action idle fps 3
+--- art
+  /\
+ |<>|
+ |__|
+[====]
+--- colour
+  bb
+ bggb
+ bssb
+ssssss
+--- art
+  /\ '
+ |<>|
+ |__|
+[====]
+--- colour
+  bb g
+ bggb
+ bssb
+ssssss
+--- art
+. /\
+ |<>|
+ |__|
+[====]
+--- colour
+g bb
+ bggb
+ bssb
+ssssss
+
+action use fps 8
+--- art
+  /\
+ |<>|
+ |__|
+[====]
+--- colour
+  bb
+ bggb
+ bssb
+ssssss
+--- art
+ '/\'
+'|**|'
+ |__|
+[====]
+--- colour
+ gbbg
+gbggbg
+ bssb
+ssssss
+--- art
+'.**.'
+*|**|*
+'|__|'
+[====]
+--- colour
+gggggg
+gbggbg
+gbssbg
+ssssss
+event bless
+--- art
+  /\
+ |::|
+ |__|
+[====]
+--- colour
+  bb
+ baab
+ bssb
+ssssss
+
+action spent
+--- art
+  /\
+ |::|
+ |__|
+[====]
+--- colour
+  bb
+ baab
+ bssb
+ssssss

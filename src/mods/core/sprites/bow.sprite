@@ -1,0 +1,69 @@
+# A short war bow, held by its grip on the 'hand' point. Attack: draw, full draw, loose, lower
+# (4 frames at 10 fps, the loose on frame 3 like the heroes' attack).
+sprite bow
+size 5 5
+anchor 2 2
+
+palette default
+  d wood   #9a7450
+  a accent #d0c8b0
+  w weapon #b0b4b8
+
+palette yew
+  d wood   #6e5040
+  a accent #b0a48a
+  w weapon #9a9a9a
+
+action idle
+--- art
+
+   \
+   )
+   /
+--- colour
+
+   d
+   d
+   d
+
+action attack fps 10 hit 3
+--- art
+
+  |\
+  |)
+  |/
+--- colour
+
+  ad
+  ad
+  ad
+--- art
+
+  \\
+ <-)>
+  //
+--- colour
+
+  dd
+ awdw
+  dd
+--- art
+
+   \
+  |)
+   /
+--- colour
+
+   d
+  ad
+   d
+--- art
+
+   \
+   )
+   /
+--- colour
+
+   d
+   d
+   d

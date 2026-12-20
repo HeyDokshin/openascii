@@ -1,0 +1,83 @@
+# A treasure chest (the mimic copies it on purpose). 'open' lifts the lid and holds it open;
+# 'opened' is the open chest with its glint.
+sprite chest
+size 6 4
+anchor 3 3
+
+palette default
+  d wood  #946840
+  m metal #a09684
+  g glow  #e8c868
+  s shade #3a2a1e
+
+palette cursed
+  d wood  #5e4a4a
+  m metal #847284
+  g glow  #b070c0
+  s shade #2a1e2a
+
+action idle
+--- art
+
+ ____
+[_[]_]
+|____|
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+
+action open fps 8
+--- art
+
+ ____
+[_[]_]
+|____|
+--- colour
+
+ dddd
+mdmmdm
+dddddd
+--- art
+ ____
+/___/|
+[.$..]
+|____|
+--- colour
+ dddd
+dddddd
+msgssm
+dddddd
+--- art
+|\
+| \
+[$.$.]
+|____|
+--- colour
+dd
+d d
+mgsgsm
+dddddd
+
+action opened fps 3 loop
+--- art
+|\
+| \
+[$.$.]
+|____|
+--- colour
+dd
+d d
+mgsgsm
+dddddd
+--- art
+|\ '
+| \
+[$.*.]
+|____|
+--- colour
+dd g
+d d
+mgsgsm
+dddddd
