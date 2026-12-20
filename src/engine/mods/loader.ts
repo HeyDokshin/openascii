@@ -10,6 +10,7 @@ import { SDK_VERSION, createModApi, ensureSdkRegistries, type ModEntry, type Mod
 import type { AccountSave } from '../save/schema';
 import type { Simulation } from '../sim';
 import type { ModManifest } from './manifest';
+import { applyData } from './data';
 import { resolveOrder } from './resolve';
 
 export interface LoadedMod {
@@ -28,10 +29,13 @@ export interface LoadResult {
    * with that id that did load is unaffected. Absent = the mod itself failed to load.
    */
   failed: { id: string; reason: string; kind?: 'duplicate' | 'reserved-id' }[];
+  /** Problems in mod data files. They do not fail the mod: the entries that were fine are applied. */
+  dataErrors: { mod: string; file: string; message: string }[];
 }
 
-/** TODO(Task 11): load `mod.data` into registries (adds, tags, patches). No-op until then. */
-function applyModData(_sim: Simulation, _mod: LoadedMod): void {}
+function applyModData(sim: Simulation, mod: LoadedMod): LoadResult['dataErrors'] {
+  return applyData(sim.registries, mod.manifest.id, mod.data).errors.map((e) => ({ mod: mod.manifest.id, ...e }));
+}
 
 /**
  * Removes everything `modId` registered. Patches it applied to other mods' entries stay (see Registry.removeSource).
@@ -87,6 +91,7 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
   );
 
   const loaded: string[] = [];
+  const dataErrors: LoadResult['dataErrors'] = [];
   failed.push(...rejected);
   const failedIds = new Set(rejected.map((r) => r.id));
 
@@ -99,8 +104,10 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
       continue;
     }
     try {
-      applyModData(sim, mod);
+      // After the entry: it may define the registry kinds its own data files fill.
       mod.entry?.(createModApi(sim, host, id));
+      const errs = applyModData(sim, mod);
+      dataErrors.push(...errs);
       loaded.push(id);
     } catch (err) {
       unloadMod(sim, host, id);
@@ -108,5 +115,5 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
       failedIds.add(id);
     }
   }
-  return { loaded, failed };
+  return { loaded, failed, dataErrors };
 }

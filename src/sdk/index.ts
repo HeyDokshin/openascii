@@ -8,6 +8,7 @@ import type { ComponentStore, EntityStore, Query } from '../engine/entities';
 import type { GridBuffer } from '../engine/grid';
 import { parseId, qualify, type Id, type Tag } from '../engine/ids';
 import type { InputMap } from '../engine/input';
+import { EffectSpecSchema, applyEffects, type EffectSpec } from '../engine/mods/data';
 import type { ModManifest } from '../engine/mods/manifest';
 import { Registry } from '../engine/registry';
 import type { Rng } from '../engine/rng';
@@ -19,7 +20,8 @@ import type { Screen, ScreenCtx } from '../ui/screens';
 
 export const SDK_VERSION = '0.1.0';
 
-export { z };
+export { z, EffectSpecSchema, applyEffects };
+export type { EffectSpec };
 export type {
   ComponentStore,
   EntityStore,
@@ -66,6 +68,8 @@ export type EffectHandler = (w: World, target: number, params: unknown, stacks: 
 export interface ModApi {
   readonly modId: string;
   readonly sdkVersion: string;
+  /** The shared World, available during the mod's entry (e.g. for `world.entities.defineComponent`). */
+  readonly world: World;
   registries: {
     define<T>(kind: string, schema: z.ZodType<T>): void;
     add(kind: string, name: string, value: unknown): void;
@@ -75,7 +79,11 @@ export interface ModApi {
   };
   events: { on(type: string, fn: (p: any) => void): void; emit(type: string, p?: unknown): void };
   systems: { add(name: string, order: number, tick: (w: World) => void): void };
-  effects: { register(name: string, handler: EffectHandler): void };
+  effects: {
+    register(name: string, handler: EffectHandler): void;
+    /** Runs data-declared effects on `target` against the shared World; `stacks` defaults to 1. */
+    apply(target: number, specs: readonly EffectSpec[], stacks?: number): void;
+  };
   ui: {
     screen(name: string, s: Omit<Screen, 'id'>): void;
     menuEntry(e: { label: string; screen: Id; order: number }): void;
@@ -193,12 +201,14 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
   };
 
   const systemIds = new Set<Id>();
+  const world = worldFor(sim, host);
   let configDefined = false;
   let saveDefined = false;
 
   return {
     modId,
     sdkVersion: SDK_VERSION,
+    world,
     registries: {
       define(kind, schema) {
         if (kind.includes(':')) own(kind);
@@ -226,13 +236,15 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         const id = own(name);
         if (systemIds.has(id)) throw new Error(`system "${id}" already added`);
         systemIds.add(id);
-        const world = worldFor(sim, host);
         sim.addSystem({ id, order, owner: modId, tick: () => tick(world) });
       },
     },
     effects: {
       register(name, handler) {
         sim.registries.get<EffectHandler>('effects').add(own(name), handler, modId);
+      },
+      apply(target, specs, stacks = 1) {
+        applyEffects(world, target, specs, stacks, sim.registries.get<EffectHandler>('effects'));
       },
     },
     ui: {

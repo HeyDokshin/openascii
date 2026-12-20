@@ -255,7 +255,27 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['config', 'effects', 'events', 'log', 'modId', 'registries', 'rng', 'save', 'sdkVersion', 'systems', 'ui'].sort(),
+      ['config', 'effects', 'events', 'log', 'modId', 'registries', 'rng', 'save', 'sdkVersion', 'systems', 'ui', 'world'].sort(),
     );
+  });
+
+  it('api.world is the shared World, usable at load time', () => {
+    const { sim, api } = setup();
+    const a = api('m');
+    const b = api('n');
+    expect(a.world).toBe(b.world);
+    expect(a.world.entities).toBe(sim.entities);
+    const hp = a.world.entities.defineComponent('m:hp', () => ({ n: 0 }), (c) => void (c.n = 0));
+    expect(hp).toBeDefined();
+  });
+
+  it('api.effects.apply runs data-declared effects with the shared world, target and stacks (default 1)', () => {
+    const { api } = setup();
+    const a = api('m');
+    const calls: unknown[][] = [];
+    a.effects.register('hit', (w, t, p, s) => calls.push([w === a.world, t, p, s]));
+    a.effects.apply(4, [{ effect: 'm:hit' as Id, params: { n: 2 } }]);
+    a.effects.apply(5, [{ effect: 'm:hit' as Id }], 3);
+    expect(calls).toEqual([[true, 4, { n: 2 }, 1], [true, 5, undefined, 3]]);
   });
 });

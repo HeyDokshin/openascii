@@ -19,6 +19,9 @@ export class RegistryError extends Error {
   }
 }
 
+/** Keys that can reach the prototype chain; never accepted from patch ops or mod data. */
+export const UNSAFE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
 function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
@@ -53,6 +56,12 @@ export class Registry<T> {
     this.checkId(id);
     const cur = this.entries.get(id);
     if (cur === undefined) throw new RegistryError(`cannot patch unknown ${this.kind} "${id}"`, id);
+    for (const part of [ops.set, ops.append, ops.remove]) {
+      for (const k of Object.keys(part ?? {})) {
+        if (UNSAFE_KEYS.has(k)) throw new RegistryError(`patch of ${this.kind} "${id}" uses the forbidden key "${k}"`, id);
+      }
+    }
+    // Spread defines own properties (never calls prototype setters); unsafe keys were rejected above.
     const next: Record<string, unknown> = { ...(cur as Record<string, unknown>), ...ops.set };
     for (const [k, items] of Object.entries(ops.append ?? {})) {
       const base = next[k];

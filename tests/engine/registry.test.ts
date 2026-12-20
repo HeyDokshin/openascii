@@ -49,6 +49,18 @@ describe('Registry', () => {
     expect(() => mk().patch(A, { set: { hp: 1 } }, 'm')).toThrow(RegistryError);
   });
 
+  it.each(['__proto__', 'constructor', 'prototype'])('patch rejects the key "%s" in set, append and remove', (key) => {
+    const r = mk();
+    r.add(A, { hp: 3 }, 'core');
+    const own = (v: unknown) => JSON.parse(`{"${key}": ${JSON.stringify(v)}}`);
+    expect(() => r.patch(A, { set: own({ hp: 1 }) }, 'm')).toThrow(RegistryError);
+    expect(() => r.patch(A, { append: own([1]) }, 'm')).toThrow(RegistryError);
+    expect(() => r.patch(A, { remove: own([1]) }, 'm')).toThrow(RegistryError);
+    expect(r.get(A)).toEqual({ hp: 3, drops: [] });
+    expect(r.sourcesOf(A)).toEqual(['core']);
+    expect(({} as Record<string, unknown>).hp).toBeUndefined();
+  });
+
   it('patch set re-validates and leaves entry unchanged on failure', () => {
     const r = mk();
     r.add(A, { hp: 3 }, 'core');

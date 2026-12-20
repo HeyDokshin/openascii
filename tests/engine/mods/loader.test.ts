@@ -36,7 +36,7 @@ describe('loadMods', () => {
       ],
       account,
     );
-    expect(r).toEqual({ loaded: ['core', 'zed'], failed: [] });
+    expect(r).toEqual({ loaded: ['core', 'zed'], failed: [], dataErrors: [] });
     expect(calls).toEqual(['core', 'zed']);
     expect(sim.registries.has('stats')).toBe(true);
     expect(sim.registries.has('effects')).toBe(true);
@@ -132,7 +132,7 @@ describe('loadMods', () => {
   it('a data-only mod (no entry) loads', () => {
     const { sim, host, account } = setup();
     const r = loadMods(sim, host, [{ manifest: manifest('pack'), data: { 'data/enemies.json': [] }, builtIn: false }], account);
-    expect(r).toEqual({ loaded: ['pack'], failed: [] });
+    expect(r).toEqual({ loaded: ['pack'], failed: [], dataErrors: [] });
   });
 
   it('a non-Error throw still produces a readable reason', () => {
@@ -220,5 +220,31 @@ describe('loadMods', () => {
     sim.events.emit('ping');
     expect(ticked).toEqual([]);
     expect(unloadMod(sim, host, 'bad').length).toBeGreaterThan(0);
+  });
+
+  it('applies mod data after the entry runs (it may define the kinds), collects data errors and does not fail the mod', () => {
+    const { sim, host, account } = setup();
+    const data = mod('data', undefined, onCore);
+    data.data = {
+      'data/enemies/imp.json': [{ id: 'imp', hp: 2 }, { id: 'bad', hp: 'x' }],
+      'data/ghosts/g.json': { id: 'g' },
+    };
+    const r = loadMods(sim, host, [mod('core', enemies, {}, true), data], account);
+    expect(r.loaded).toEqual(['core', 'data']);
+    expect(r.failed).toEqual([]);
+    expect(sim.registries.get('enemies').get('data:imp' as Id)).toEqual({ hp: 2 });
+    expect(r.dataErrors.map((e) => [e.mod, e.file])).toEqual([['data', 'data/enemies/imp.json'], ['data', 'data/ghosts/g.json']]);
+  });
+
+  it('a mod that patches core data shows up in sourcesOf', () => {
+    const { sim, host, account } = setup();
+    const core = mod('core', enemies, {}, true);
+    core.data = { 'data/enemies/goblin.json': { id: 'goblin', hp: 3 } };
+    const patcher = mod('buff', undefined, onCore);
+    patcher.data = { 'data/enemies/p.json': { patch: 'core:goblin', set: { hp: 9 } } };
+    const r = loadMods(sim, host, [patcher, core], account);
+    expect(r.dataErrors).toEqual([]);
+    expect(sim.registries.get('enemies').get('core:goblin' as Id)).toEqual({ hp: 9 });
+    expect(sim.registries.get('enemies').sourcesOf('core:goblin' as Id)).toEqual(['core', 'buff']);
   });
 });
