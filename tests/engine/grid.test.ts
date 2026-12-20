@@ -114,6 +114,21 @@ describe('GridBuffer', () => {
     expect([g.glyph[0], g.fg[0], g.bg[0]]).toEqual([46, 0x111111, 0x222222]);
   });
 
+  it('put writes glyph and foreground, keeps the background, ignores out-of-bounds', () => {
+    const g = fresh(4, 2);
+    g.set(1, 1, 'x', 0x111111, 0x222222);
+    drained(g);
+    g.put(1, 1, 65, 0x333333);
+    expect([g.glyph[5], g.fg[5], g.bg[5]]).toEqual([65, 0x333333, 0x222222]);
+    expect(drained(g)).toEqual([5]);
+    g.put(1, 1, 65, 0x333333);
+    g.put(-1, 0, 65, 0);
+    g.put(4, 0, 65, 0);
+    g.put(0, -1, 65, 0);
+    g.put(0, 2, 65, 0);
+    expect(drained(g)).toEqual([]);
+  });
+
   it('requires an output buffer big enough for every cell', () => {
     const g = new GridBuffer(4, 3);
     expect(() => g.consumeDirty(new Uint32Array(11))).toThrow(RangeError);

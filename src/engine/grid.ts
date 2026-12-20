@@ -38,6 +38,13 @@ export class GridBuffer {
     this.write(Math.floor(y) * this.cols + Math.floor(x), code, fg, bg);
   }
 
+  /** Writes a code point and foreground, keeping the cell's background. Out-of-bounds writes are ignored. */
+  put(x: number, y: number, code: number, fg: number): void {
+    if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
+    const i = Math.floor(y) * this.cols + Math.floor(x);
+    this.write(i, code, fg, this.bg[i]!);
+  }
+
   /** One cell per code point; cells outside the grid are skipped. */
   text(x: number, y: number, s: string, fg = DEFAULT_FG, bg = DEFAULT_BG): void {
     if (y < 0 || y >= this.rows) return;
