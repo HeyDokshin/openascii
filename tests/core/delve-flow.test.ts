@@ -5,6 +5,8 @@ import type { DelveState } from '../../src/mods/core/delve/components';
 import { DELVE, FIGHTER, POS, UNIT, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
+import { doorLabelRow } from '../../src/mods/core/delve/hud';
+import { FORK_BOXES } from '../../src/mods/core/screens/fork';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import type { Id, LoadedMod } from '../../src/sdk/index';
 import { bootCore, type CoreBoot } from './boot';
@@ -231,6 +233,34 @@ describe('a delve', () => {
     expect(d.state()!.phase).toBe(s.phase);
     d.choose(0);
     expect(d.stack.top()).toBe('core:delve');
+  });
+
+  it.each([
+    ['en', 'Treasure room', 'Fight', 'Rest spot'],
+    ['ru', 'Сокровищница', 'Схватка', 'Привал'],
+  ])('at a three-door fork no door label, marker or highlight is under the box, the cursor on each door (%s)', (language, ...names) => {
+    const acc = account();
+    acc.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language } };
+    const d = boot({ account: acc, seed: 5 });
+    const s = d.untilChoice();
+    expect(s.phase).toBe('fork');
+    expect(s.floor.rooms[s.room]!.doors.map((x) => x.label)).toEqual(['treasure', 'fight', 'rest']);
+    const box = FORK_BOXES.fork;
+    for (let i = 0; i < names.length; i++) {
+      const row = doorLabelRow(i);
+      expect(row < box.y || row >= box.y + box.h, `door ${i + 1}'s label row ${row} is outside the box rows ${box.y}..${box.y + box.h - 1}`).toBe(true);
+    }
+    for (let cursor = 0; cursor < names.length; cursor++) {
+      const lines = d.screen().split('\n');
+      for (let i = 0; i < names.length; i++) {
+        const line = lines[doorLabelRow(i)]!;
+        expect(line, `cursor ${cursor}: door ${i + 1}`).toContain(`${i + 1} ${names[i]}`);
+        const at = line.indexOf(`${i + 1} ${names[i]}`);
+        expect(line.slice(at - 3, at).includes('>'), `cursor ${cursor}: the marker stands before door ${i + 1}'s label only if the cursor is on it`).toBe(i === cursor);
+      }
+      d.press('right');
+      d.frame();
+    }
   });
 
   it('the stairs offer Descend and Return to hub; returning ends the delve as left, keeping what was found, back in the hub', () => {

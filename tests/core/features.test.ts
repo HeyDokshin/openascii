@@ -5,6 +5,7 @@ import { createSlot, newAccount } from '../../src/engine/save/schema';
 import { DELVE, FIGHTER, POS, SKILLS, UNIT, type DelveState, type Fighter, type HeroSkills, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { descend, endDelve } from '../../src/mods/core/delve/flow';
+import { doorLabelRow } from '../../src/mods/core/delve/hud';
 import { POISON_PULSE_TICKS } from '../../src/mods/core/delve/status';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import { ELITE_LIMITS, EnemyModifierDefSchema, eliteNumbers, newEliteNumbers, pickModifiers, type EnemyModifierDef } from '../../src/mods/core/game/elites';
@@ -189,7 +190,7 @@ function delve(mod: LoadedMod, o: { hero?: HeroSave; life?: number; extra?: Load
   const settings = o.language === undefined ? {} : { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: o.language } } };
   const b = bootCore(1, [mod, ...(o.extra ?? [])], 'core:title' as Id, settings, {}, acc);
   const events: [string, any, number][] = [];
-  for (const type of ['core:feature_used', 'core:room_entered', 'core:delve_end', 'core:hero_died', 'core:killed', 'core:loot_dropped', 'core:loot_picked', 'core:hit', MOD_FAILED_EVENT])
+  for (const type of ['core:feature_used', 'core:room_entered', 'core:room_cleared', 'core:delve_end', 'core:hero_died', 'core:killed', 'core:loot_dropped', 'core:loot_picked', 'core:hit', MOD_FAILED_EVENT])
     b.sim.events.on(type, (p) => events.push([type, structuredClone(p), b.sim.tickCount]), 'tests');
   b.stack.push('core:hub' as Id);
   b.sim.events.emit('core:start_delve', { dungeon: 'vault:hall', depth: 1, seed: 3 });
@@ -357,6 +358,47 @@ describe('a shrine', () => {
   });
 });
 
+describe('blessings', () => {
+  /** Calls core's `core:bless` handler as a use of feature `feature` would, with one armour change of `armour`. */
+  const bless = (d: Delve, feature: string, armour: number): void => {
+    const handler = d.world.registries.get<(w: unknown, u: unknown) => void>('feature_handlers', 'core:bless' as Id)!;
+    handler(d.world, { feature, params: { mods: [{ stat: 'core:armour', op: 'flat', value: armour }], seconds: 60 }, hero: d.heroE(), x: 0, depth: 1, room: 0, rng: createRng(1) });
+  };
+  const active = (d: Delve) => delveContext(d.core).blessings.filter((b) => b.active);
+
+  it('renewing the blessing of the same feature replaces it: its stat changes do not stack and it takes one slot', () => {
+    const d = delve(vaultMod({}), { life: 1e9 });
+    const base = d.stat('core:armour');
+    bless(d, 'vault:altar', 10);
+    bless(d, 'vault:altar', 10);
+    expect(d.stat('core:armour')).toBe(base + 10);
+    expect(active(d)).toHaveLength(1);
+    bless(d, 'vault:altar', 25);
+    expect(d.stat('core:armour'), 'the renewal brings its own numbers').toBe(base + 25);
+    expect(active(d)).toHaveLength(1);
+    bless(d, 'vault:other', 5);
+    expect(d.stat('core:armour'), 'another feature stacks').toBe(base + 30);
+    expect(active(d)).toHaveLength(2);
+  });
+
+  it('with every blessing slot taken the newest is dropped with one warning, and nothing is changed for it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const d = delve(vaultMod({}), { life: 1e9 });
+    const base = d.stat('core:armour');
+    const slots = delveContext(d.core).blessings.length;
+    for (let i = 0; i < slots; i++) bless(d, `vault:b${i}`, 1);
+    expect(active(d)).toHaveLength(slots);
+    expect(warn).not.toHaveBeenCalled();
+    bless(d, 'vault:extra', 100);
+    bless(d, 'vault:extra2', 100);
+    expect(active(d)).toHaveLength(slots);
+    expect(d.stat('core:armour')).toBe(base + slots);
+    expect(warn.mock.calls.filter((c) => c.join(' ').includes('blessings and curses at once'))).toHaveLength(1);
+    bless(d, 'vault:b0', 7);
+    expect(d.stat('core:armour'), 'a renewal still works when the pool is full').toBe(base + slots + 6);
+  });
+});
+
 describe('chests', () => {
   const chest = (use: Data, o: Data = {}) => ({
     'data/room_features/vault.json': [{ id: 'box', name: 'Box', sprite: 'core:chest', actions: { use: 'open', after: 'opened' }, use, ...o }],
@@ -384,16 +426,15 @@ describe('chests', () => {
     expect(d.ofType('core:loot_dropped').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('a cursed chest asks first; passing by leaves it shut and the hero walks on to the stairs', () => {
+  it('a cursed chest asks first, the cursor on Pass by, and says its guardians are elites; a reflexive Enter leaves it shut and the hero walks on to the stairs', () => {
     const d = delve(vaultMod({ feature: 'core:cursed_chest', guardians: [{ enemies: '#vault:foes', count: [2, 2], at: [0, 0.1] }] }), { life: 1e9 });
     d.toFeature();
     expect(d.state()!.phase).toBe('offer');
     const text = d.screen();
     expect(text).toContain('Cursed chest');
     expect(text).toContain('1 Open it');
-    expect(text).toContain('2 Pass by');
-    d.press('right');
-    d.frame();
+    expect(text).toContain('> 2 Pass by');
+    expect(text, 'the warning shows with the cursor on Pass by, too').toContain('elite guardians');
     d.press('confirm');
     d.frame();
     expect(d.ofType('core:feature_used')).toEqual([]);
@@ -402,10 +443,19 @@ describe('chests', () => {
     expect(d.ofType('core:killed')).toEqual([]);
   });
 
+  it('in Russian the cursed chest offer says too that its guardians are elites', () => {
+    const d = delve(vaultMod({ feature: 'core:cursed_chest', guardians: [{ enemies: '#vault:foes', count: [2, 2], at: [0, 0.1] }] }), { life: 1e9, language: 'ru' });
+    d.toFeature();
+    expect(d.screen()).toContain('элитные стражи');
+    expect(d.screen()).toContain('> 2 Пройти мимо');
+  });
+
   it("opened, a cursed chest spills its spoils, curses the hero and lets loose the room's guardians as elites; the hero stays until they are dead", () => {
     const d = delve(vaultMod({ feature: 'core:cursed_chest', guardians: [{ enemies: '#vault:foes', count: [2, 2], at: [0, 0.1] }] }), { life: 1e9 });
     const armour = d.stat('core:resist_fire');
     d.toFeature();
+    d.press('left');
+    d.frame();
     d.press('confirm');
     d.frame();
     const used = d.ofType('core:feature_used')[0];
@@ -426,6 +476,32 @@ describe('chests', () => {
     d.until(() => d.ofType('core:killed').length === 2);
     expect(d.ofType('core:room_entered').length).toBe(entered);
     d.until(() => d.state()?.phase === 'stairs');
+  });
+
+  it('a room is cleared once: a cursed chest left shut, or opened, sends core:room_cleared once, after its guardians are dead', () => {
+    const room = { feature: 'core:cursed_chest', guardians: [{ enemies: '#vault:foes', count: [2, 2], at: [0, 0.1] }] };
+    const shut = delve(vaultMod(room), { life: 1e9 });
+    shut.toFeature();
+    expect(shut.ofType('core:room_cleared'), 'a room with a chest that may wake guardians is not clear yet').toEqual([]);
+    shut.press('confirm');
+    shut.frame();
+    shut.until(() => shut.state()?.phase === 'stairs');
+    expect(shut.ofType('core:room_entered')).toHaveLength(2);
+    expect(shut.ofType('core:room_cleared')).toHaveLength(2);
+
+    const opened = delve(vaultMod(room), { life: 1e9 });
+    opened.toFeature();
+    opened.press('left');
+    opened.frame();
+    opened.press('confirm');
+    opened.frame();
+    opened.until(() => opened.ofType('core:killed').length === 2);
+    opened.until(() => opened.state()?.phase === 'stairs');
+    expect(opened.ofType('core:room_entered')).toHaveLength(2);
+    const cleared = opened.events.filter(([t]) => t === 'core:room_cleared');
+    expect(cleared).toHaveLength(2);
+    const lastKill = opened.events.filter(([t]) => t === 'core:killed').at(-1)![2];
+    expect(cleared[0]![2]).toBeGreaterThanOrEqual(lastKill);
   });
 
   it('guardians let loose as the hero reaches the end of the room keep it there: the chest comes first, the door after the fight', () => {
@@ -450,9 +526,32 @@ describe('chests', () => {
     const many = Array.from({ length: 6 }, () => ({ enemies: '#vault:foes', count: [12, 12], at: [0, 1] }));
     const d = delve(vaultMod({ feature: 'core:cursed_chest', width: 240, guardians: many }), { life: 1e9 });
     d.toFeature();
+    d.press('left');
+    d.frame();
     d.press('confirm');
     d.frame();
     expect(monsters(d).length + delveContext(d.core).arena.waitingLeft).toBe(FEATURE_LIMITS.maxGuardians);
+  });
+});
+
+describe('labels over the scene', () => {
+  /** A hall lit by a torch every 3 columns: every label has a torch beside it. */
+  const lit = (room: Data) =>
+    vaultMod(room, {
+      'data/backdrops/lit.json': [{ id: 'lit', torchEvery: 3 }],
+      'data/dungeons/hall.json': [{ id: 'hall', name: 'Hall', rooms: '#vault:rooms', backdrop: 'vault:lit', floorRooms: [2, 2], bossEvery: 0 }],
+    });
+
+  it.each([
+    ['en', 'Campfire'],
+    ['ru', 'Костёр'],
+  ])("a feature's name over its prop has a blank cell on each side, a torch beside it or not (%s)", (language, name) => {
+    const d = delve(lit({ feature: 'core:campfire' }), { life: 1e9, language });
+    d.until(() => d.screen().split('\n')[doorLabelRow(0)]!.includes(name));
+    const line = d.screen().split('\n')[doorLabelRow(0)]!;
+    const at = line.indexOf(name);
+    expect(line[at - 1], `before "${name}": ${line}`).toBe(' ');
+    expect(line[at + name.length], `after "${name}": ${line}`).toBe(' ');
   });
 });
 
@@ -494,6 +593,17 @@ describe('a rest spot', () => {
 });
 
 describe('features from mods', () => {
+  it.each([
+    ['en', '1 Use'],
+    ['ru', '1 Использовать'],
+  ])("an asking feature of a mod without a verb is offered with the language's own word (%s)", (language, option) => {
+    const mod = vaultMod({ feature: 'vault:altar' }, { 'data/room_features/vault.json': [{ id: 'altar', name: 'Altar', sprite: 'core:shrine', ask: true, use: { handler: 'core:bless', params: {} } }] });
+    const d = delve(mod, { life: 1e9, language });
+    d.toFeature();
+    expect(d.state()!.phase).toBe('offer');
+    expect(d.screen()).toContain(option);
+  });
+
   it("a third-party handler that throws: its mod is reported failed once, the room goes on to the stairs", () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const trap: LoadedMod = {
@@ -641,6 +751,20 @@ describe('elites', () => {
     expect(one('ru')).toContain('Курганный скелет «Стужа»');
   });
 
+  it.each([
+    ['en', /Rimebound Skeleton «(Plaguebearer|Bloodleech)» «(Plaguebearer|Bloodleech)»/],
+    ['ru', /Инеевый скелет «(Чумоносец|Кровопийца)» «(Чумоносец|Кровопийца)»/],
+  ])('an elite of the longest base name with two of the longest epithets is named in full, not cut (%s)', (language, name) => {
+    const d = delve(elites(['plaguebearer', 'bloodthirsty'], { enemies: 'core:rimebound_skeleton', elite: [2, 2] }), { life: 1e9, language });
+    firstMonster(d);
+    d.until(() => d.screen().includes('«'));
+    const text = d.screen();
+    expect(text).toMatch(name);
+    const row = text.split('\n').findIndex((l) => name.test(l));
+    expect(text.split('\n')[row]).not.toContain('…');
+    expect(row, "above the door labels' rows and the torches").toBeLessThan(doorLabelRow(1) - 1);
+  });
+
   it("a mod's on-death effect that throws: its mod is reported failed once, the elite dies all the same and the room goes on", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const hex: LoadedMod = {
@@ -658,6 +782,16 @@ describe('elites', () => {
     expect(d.ofType('core:killed')).toHaveLength(2);
     const failed = d.ofType(MOD_FAILED_EVENT) as { mod: string }[];
     expect(failed.map((f) => f.mod)).toEqual(['hex']);
+  });
+
+  it("a third-party modifier whose onDeath params make a core effect throw: skipped with one warning, not reported against anyone, the elite dies all the same", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bad = { id: 'cursed', name: 'Cursed', nameAffix: 'Hexed', aura: 'core:aura_elite', onDeath: [{ effect: 'core:damage_area', params: { range: 'wide' } }] };
+    const d = delve(elites([], { count: 2, mods: [bad] }), { life: 1e9 });
+    d.until(() => d.state()?.phase === 'stairs');
+    expect(d.ofType('core:killed')).toHaveLength(2);
+    expect(d.ofType(MOD_FAILED_EVENT)).toEqual([]);
+    expect(warn.mock.calls.filter((c) => c.join(' ').includes('core:damage_area'))).toHaveLength(1);
   });
 
   it('an elite with the most modifiers data may give has finite numbers', () => {

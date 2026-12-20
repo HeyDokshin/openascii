@@ -206,6 +206,8 @@ export interface DelveState {
   featureStep: FeatureStep;
   roomStop: number;
   useTicks: number;
+  /** Whether `core:room_cleared` was sent for this room (once per room: see `clearRoom` in `flow.ts`). */
+  roomCleared: boolean;
   /** Everything found since the delve began (what of it is already in the hero: `checkpoint.banked`). */
   found: Found;
   /**
@@ -289,6 +291,7 @@ const newDelve = (): DelveState => ({
   featureStep: 'none',
   roomStop: Infinity,
   useTicks: 0,
+  roomCleared: false,
   found: { gold: 0, materials: {}, items: 0, xp: 0 },
   foundItems: [],
   stairsReached: 0,

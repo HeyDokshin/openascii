@@ -39,7 +39,7 @@
 import { MOD_FAILED_EVENT, TICK_HZ, createRng, play, z, type Id, type ModFailedEvent, type Rng, type SpriteInstance, type Tag, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { RoomPack } from '../game/defs';
-import { BlessParamsSchema, FEATURE_HANDLER_PARAMS, type BlessParams, type FeatureHandlerId, type RoomFeatureDef } from '../game/features';
+import { FEATURE_HANDLER_PARAMS, type BlessParams, type FeatureHandlerId, type RoomFeatureDef } from '../game/features';
 import { STATS } from '../game/stats';
 import { LOOK } from '../look';
 import { contentText, t } from '../strings';
@@ -49,7 +49,7 @@ import { SKILLS, type DelveState, type HeroSkills } from './components';
 import { activeDelve, applySpeed, delveContext, type Blessing, type DelveContext } from './context';
 import { LAYER, hostiles, roomDefOf, warnOnce } from './flow';
 import { dropTable } from './loot';
-import { releaseGuardians } from './spawn';
+import { ROOM_ENTRY_CLEAR, releaseGuardians } from './spawn';
 
 /** What a feature handler is given (one object per simulation, reused: copy what you keep). */
 export interface FeatureUse {
@@ -71,9 +71,7 @@ export interface FeatureUse {
 export type FeatureHandler = (w: World, use: FeatureUse) => void;
 export const FeatureHandlerSchema = z.custom<FeatureHandler>((v) => typeof v === 'function', 'a feature handler must be a function (world, use) => void');
 
-/** Columns kept free at a room's entrance (the hero stands there on entering). */
-const ENTRY_CLEAR = 16;
-/** Most ticks the hero stands at a feature, whatever its data says. */
+/** Fewest ticks the hero stands at a feature, whatever its data says (a use of 0 seconds still takes one). */
 const MIN_USE_TICKS = 1;
 /** A rest's mend puffs every this many ticks. */
 const MEND_PUFF_TICKS = 20;
@@ -205,7 +203,7 @@ export function createFeatures(c: Core, combat: Combat): (w: World) => void {
       const s = activeDelve(ctx);
       if (p === null || s === undefined) return;
       spill(p.loot, p.rolls, u.x);
-      if (p.curse !== undefined) bless(u.feature, BlessParamsSchema.parse(p.curse), true);
+      if (p.curse !== undefined) bless(u.feature, p.curse, true);
       ctx.scene.shake(CURSE_SHAKE.amplitude, CURSE_SHAKE.ticks);
       const guardians: readonly RoomPack[] = roomDefOf(c, s.floor.rooms[s.room]!).guardians ?? [];
       releaseGuardians(c, ctx, s, guardians, u.x, p.modifiers, u.rng, EMITTER.summon);
@@ -348,7 +346,7 @@ export function createFeatures(c: Core, combat: Combat): (w: World) => void {
     const model = api.sprites.model(def.sprite);
     const doorStop = plan.doors.length > 1 ? s.stopAt : s.roomEnd - cfg.doorLead;
     const hi = doorStop - model.w;
-    const x = Math.round(Math.max(Math.min(s.roomStart + ENTRY_CLEAR + model.w, hi), Math.min(hi, s.roomStart + (s.roomEnd - s.roomStart) * def.at)));
+    const x = Math.round(Math.max(Math.min(s.roomStart + ROOM_ENTRY_CLEAR + model.w, hi), Math.min(hi, s.roomStart + (s.roomEnd - s.roomStart) * def.at)));
     const prop = ctx.scene.add(model, api.sprites.palette(model, def.palette));
     prop.x = x;
     prop.y = SCENE_ROWS.floor;

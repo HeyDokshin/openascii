@@ -23,7 +23,7 @@ import { SKILL_SLOTS } from '../game/hero';
 import { STATS } from '../game/stats';
 import { LOOK } from '../look';
 import { MARKER } from '../screens/frame';
-import { codes, ellipsize, highlight, put } from '../screens/text';
+import { clearCells, codes, ellipsize, highlight, put } from '../screens/text';
 import { contentText, localized, t } from '../strings';
 import { SCENE_ROWS } from './backdrop';
 import { chosenSpeed, delveContext } from './context';
@@ -48,19 +48,38 @@ const TOP_W = 78;
 /** Door labels stand this many rows above the floor line (above the door's top); every other door's one row higher, so neighbours' labels never overlap. */
 const LABEL_RISE = 6;
 const LABEL_W = 20;
+/** The row of door `i`'s label (and of a feature's name or the stairs'); every other door's stands one row higher. */
+export const doorLabelRow = (i: number): number => SCENE_ROWS.floor - LABEL_RISE - (i & 1);
 const FULL = '█'.codePointAt(0)!;
 const EMPTY = '░'.codePointAt(0)!;
 const CURSOR_BG = 0x2a2420;
 const NO_DOORS: readonly never[] = Object.freeze([]);
-/** An elite's name stands this many rows above its feet (over its aura). */
-const ELITE_RISE = 7;
-/** Most cells of a feature's or an elite's name over the scene. */
-const NAME_W = 36;
+/**
+ * An elite's name stands this many rows above its feet: over its aura and the head of the tallest enemy, and above
+ * the torches (the rows above `LABEL_RISE`) and the door labels, so it never covers either.
+ */
+const ELITE_RISE = 9;
+/**
+ * Most cells of a feature's or an elite's name over the scene: room for the longest base name with two of the longest
+ * epithets (`Rimebound Skeleton «Plaguebearer» «Bloodleech»`) in an 80-column line.
+ */
+const NAME_W = 48;
 /** Blessings on the ceiling row: from this column, this far apart, each at most `w` cells. */
 const BLESSINGS = Object.freeze({ x: 1, gap: 2, w: 24 });
 
 /** Cells a slot's name has after its key and its icon (`icon`: the skill's glyphs); one is kept free before the bar. */
 export const slotNameRoom = (icon: string): number => SLOT.label - 1 - KEY_W - Math.min(ICON_ROOM, [...icon].length + 1);
+
+/**
+ * Writes a label over the scene at column `x` (kept within the screen, a cell from its edge) on row `y`, on a cleared
+ * strip with a blank cell on each side so that it never runs into a prop beside it (a torch, a door); returns the column used.
+ */
+function caption(g: GridBuffer, x: number, y: number, cps: readonly number[], fg: number): number {
+  const at = Math.max(1, Math.min(x, g.cols - cps.length - 1));
+  clearCells(g, at - 1, y, cps.length + 2);
+  put(g, at, y, cps, fg);
+  return at;
+}
 
 /** `name` as code points in at most `room` cells; one that does not fit is cut with a visible ellipsis. */
 function fitName(name: string, room: number): number[] {
@@ -302,27 +321,29 @@ export function createHud(c: Core): Hud {
         labelsRevision = api.lang.revision();
         doorLabels = doors.length > 1 ? doors.map((d, i) => [...codes(`${i + 1} `, 2), ...f.doors[d.label]]) : [];
       }
-      const y = SCENE_ROWS.floor - LABEL_RISE;
+      const y = doorLabelRow(0);
       const cam = ctx.scene.camX;
       for (let i = 0; i < doorLabels.length && i < ctx.doorXs.length; i++) {
         // Once a door is taken, only its label stays.
         if (s.next >= 0 && ctx.doorXs[i] !== s.doorX) continue;
         const label = doorLabels[i]!;
-        const ly = y - (i & 1);
+        const ly = doorLabelRow(i);
         const x = Math.round(ctx.doorXs[i]!) - cam - (label.length >> 1);
         const chosen = ctx.choiceOpen && s.phase === 'fork' && ctx.choiceCursor === i;
-        if (chosen) g.set(x - 2, ly, MARKER, LOOK.torch);
-        put(g, x, ly, label, chosen ? LOOK.torch : LOOK.bone);
-        if (chosen) highlight(g, x - 2, ly, label.length + 3, CURSOR_BG);
+        const at = caption(g, x, ly, label, chosen ? LOOK.torch : LOOK.bone);
+        if (chosen) {
+          g.set(at - 2, ly, MARKER, LOOK.torch);
+          highlight(g, at - 2, ly, label.length + 3, CURSOR_BG);
+        }
       }
       if (doors.length === 0) {
         const label = f.doors.stairs;
-        put(g, Math.round(s.roomEnd) - cam - (label.length >> 1), y, label, LOOK.bone);
+        caption(g, Math.round(s.roomEnd) - cam - (label.length >> 1), y, label, LOOK.bone);
       }
       // The room's feature, while the hero has it ahead.
       if (s.feature !== '' && s.featureStep === 'ahead') {
         const label = featureLabel(s.feature);
-        put(g, Math.round(s.featureX) - cam - (label.length >> 1), y, label, LOOK.bone);
+        caption(g, Math.round(s.featureX) - cam - (label.length >> 1), y, label, LOOK.bone);
       }
       // The nearest elite's name.
       const order = ctx.arena.order;
@@ -331,8 +352,11 @@ export function createHud(c: Core): Hud {
         if (ctx.elites.get(e) === undefined) continue;
         const sprite = ctx.units.get(e)?.sprite;
         if (sprite === null || sprite === undefined) break;
+        // One that has not come into view yet (or has left it) is not named at the edge of the screen.
+        const centre = Math.round(sprite.x) - cam;
+        if (centre < 0 || centre >= g.cols) continue;
         const label = eliteLabel(e);
-        put(g, Math.round(sprite.x) - cam - (label.length >> 1), sprite.y - ELITE_RISE, label, LOOK.torch);
+        caption(g, centre - (label.length >> 1), sprite.y - ELITE_RISE, label, LOOK.torch);
         break;
       }
       // Blessings and curses on the hero.

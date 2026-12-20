@@ -363,7 +363,7 @@ describe('a delve with room features and elites at game speed', () => {
     const elites = api.world.entities.defineQuery('core:elite');
     const state = () => {
       const d = delves.ids[0];
-      return d === undefined ? undefined : api.world.entities.component<{ phase: string; room: number; floor: { rooms: { doors: { label: string }[] }[] } }>('core:delve').get(d)!;
+      return d === undefined ? undefined : api.world.entities.component<{ phase: string; feature: string; room: number; floor: { rooms: { doors: { label: string }[] }[] } }>('core:delve').get(d)!;
     };
     api.systems.add('life', 11, () => {
       for (const e of fighters.ids) if (api.world.entities.component<{ team: number }>('core:unit').get(e)!.team === 0) api.world.entities.component<{ life: number }>('core:fighter').get(e)!.life = 1e9;
@@ -378,11 +378,16 @@ describe('a delve with room features and elites at game speed', () => {
       api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
     api.events.emit('core:start_delve', { dungeon: 'core:crypt', depth, seed });
     expect(game.screen()).toBe('core:delve');
-    /** Plays frame by frame until tick `end`: doors by `PREFER`, a feature's first option, descending at the stairs. */
+    /** Plays frame by frame until tick `end`: doors by `PREFER`, a feature's first option (a chest that asks: opened), descending at the stairs. */
     const play = (end: number): void => {
       for (let frame = 0; frame < 2 * end && game.sim.tickCount < end && game.screen() !== 'core:hub'; frame++) {
         if (game.screen() === 'core:fork') {
           const s = state()!;
+          // A chest that asks starts the cursor on Pass by: move it to the chest's first option.
+          if (s.phase === 'offer' && s.feature === 'core:cursed_chest') {
+            tap('left');
+            game.frame(DT);
+          }
           if (s.phase === 'fork') {
             const labels = s.floor.rooms[s.room]!.doors.map((d) => d.label);
             const want = labels.indexOf([...PREFER].sort((a, b) => (labels.includes(a) ? 0 : 1) - (labels.includes(b) ? 0 : 1))[0]!);

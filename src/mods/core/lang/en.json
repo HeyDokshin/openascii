@@ -289,6 +289,7 @@
   "config.elite.damage": "Damage (× of the base enemy)",
   "config.elite.xp": "Experience (× of the base enemy)",
   "mods.failure_feature": "Room feature handler {id} failed: {why}",
+  "feature.use": "Use",
   "feature.pass": "Pass by",
   "delve.blessing": "{name} {s}s",
   "elite.name": "{name} {epithets}",

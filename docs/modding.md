@@ -453,7 +453,7 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   entrance and in front of the doors), `actions` (`use`: the prop's action when used; `after`: the one it holds then),
   an `emitter` that bursts when it is used, and `seconds` the hero stands there (0..10). The hero stops in front of
   it; then it is used at once (`use`: a `feature_handlers` entry and its `params`), or the player is asked first
-  (`ask`: its `verb` or Pass by), or chooses one of up to three other features it `offer`s (the chosen one's `use`
+  (`ask`: its `verb`, "Use" in the player's language when it has none, or Pass by; the cursor starts on Pass by, so a reflexive Enter does not use it), or chooses one of up to three other features it `offer`s (the chosen one's `use`
   runs here). One with neither `use` nor `offer` is scenery (a stairs room's stairs are drawn with its feature).
   Core's handlers and their params (bounded by `FEATURE_LIMITS` in `src/mods/core/game/features.ts`, checked when
   the data loads): `core:bless` `{ mods?, seconds?, potions?, effects? }` (stat changes `{ stat, op, value }` on the
@@ -480,7 +480,11 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   and `weight`. An elite is a base enemy with 1..3 modifiers: its life, damage and xp grow by core's `elite`
   settings and its modifiers (all capped by `ELITE_LIMITS` in `src/mods/core/game/elites.ts`), and it always drops
   `core:elite` besides its own loot. Core ships six: `core:swift`, `core:warded`, `core:volatile`,
-  `core:bloodthirsty`, `core:frostbound` and `core:plaguebearer`. An `onDeath` effect that throws unloads its mod.
+  `core:bloodthirsty`, `core:frostbound` and `core:plaguebearer`. An `onDeath` effect that throws unloads the mod that
+  registered the effect. A modifier's `onDeath` params that make one of *core's* effects throw (a `range` core's
+  `core:damage_area` cannot use, say) are a fault of the modifier's data: core's effect is skipped for that death with
+  one warning, the elite dies all the same, and no mod is unloaded or sent `host:mod_failed` (the effect is core's, and
+  core is never unloaded; check the log).
 - **`backdrops`**: what a dungeon's rooms are drawn against (a dungeon's `backdrop` names one): the ceiling's
   glyphs, sparse wall marks and their density, the floor line's glyph and marks, marks on the ground, their
   colours, and a torch every `torchEvery` columns (`torchPalette` recolours them). Every cell is picked from its
@@ -695,7 +699,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:start_delve` | `{ dungeon, depth?, seed? }` | send it to start a delve for the active character (as the hub's post does) |
 | `core:delve_start` | `{ slot, dungeon, depth, seed }` | a delve began |
 | `core:room_entered` | `{ index, kind }` | the hero entered room `index` of the floor plan; spawn its monsters and features now |
-| `core:room_cleared` | none | the room the hero is in has no monster left |
+| `core:room_cleared` | none | the room the hero is in has no monster left and its feature (if any) is done with; once per room (a cursed chest's guardians, let loose after the hero came in, are part of the room's fight, so it is not sent when they are let loose and again when they die) |
 | `core:fork` | `{ doors }` | the hero waits at a fork; `doors` are the kinds behind the doors |
 | `core:door_chosen` | `{ door }` | the player took door `door` (an index into the room's doors) |
 | `core:floor_done` | `{ depth }` | the hero reached the floor's stairs room |
@@ -1006,7 +1010,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 {
   name: string (min length 1)
   desc?: string = ""
-  verb?: string (min length 1) = "Use"
+  verb?: string (min length 1)
   sprite: id
   palette?: string (min length 1)
   at?: number (>= 0, <= 1) = 0.6

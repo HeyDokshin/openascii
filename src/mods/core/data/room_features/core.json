@@ -93,7 +93,7 @@
   {
     "id": "cursed_chest",
     "name": "Cursed chest",
-    "desc": "Rich spoils, but its guardians wake and a curse weakens you for 2 minutes.",
+    "desc": "Rich spoils, but its elite guardians wake and a curse weakens you for 2 minutes.",
     "verb": "Open it",
     "ask": true,
     "sprite": "core:chest",

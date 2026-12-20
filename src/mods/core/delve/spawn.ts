@@ -28,8 +28,8 @@ import { LAYER, roomDefOf, warnOnce } from './flow';
 
 /** Columns past the right edge of the view where a late enemy enters. */
 const ENTER_MARGIN = 4;
-/** Columns from the room's start before which no enemy is placed (the hero stands there on entering). */
-const ROOM_ENTRY_CLEAR = 16;
+/** Columns from the room's start before which no enemy or feature is placed (the hero stands there on entering). */
+export const ROOM_ENTRY_CLEAR = 16;
 
 const roleOf = (def: EnemyDef): FighterRole => (def.attack.projectile !== undefined ? 'ranged' : def.attack.hazard !== undefined ? 'caster' : 'melee');
 

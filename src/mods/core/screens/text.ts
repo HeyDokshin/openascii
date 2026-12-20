@@ -61,3 +61,8 @@ export function highlight(g: GridBuffer, x: number, y: number, w: number, bg: nu
     g.set(cx, y, g.glyph[i]!, g.fg[i]!, bg);
   }
 }
+
+/** Blanks `w` cells from x on row y (a label's margin over a busy scene); does not allocate. */
+export function clearCells(g: GridBuffer, x: number, y: number, w: number): void {
+  for (let cx = x; cx < x + w; cx++) g.set(cx, y, SPACE);
+}

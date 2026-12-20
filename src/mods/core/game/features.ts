@@ -79,8 +79,8 @@ export const RoomFeatureDefSchema = z
     name: z.string().min(1),
     /** One line shown with its choice. */
     desc: z.string().default(''),
-    /** The option that uses it, when the player is asked (`ask`). */
-    verb: z.string().min(1).default('Use'),
+    /** The option that uses it, when the player is asked (`ask`); the language's own "Use" when absent. */
+    verb: z.string().min(1).optional(),
     sprite: IdSchema,
     /** A palette name of the model or a `palettes` entry; the model's first when absent. */
     palette: z.string().min(1).optional(),

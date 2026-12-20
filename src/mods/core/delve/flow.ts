@@ -9,8 +9,10 @@
  *
  * Entering a room sends `core:room_entered`; other mods (combat, features) spawn into it then. While the room's feature
  * is still ahead of the hero (`featureStep`, see `features.ts`) the hero neither reaches the doors nor leaves. A room with no
- * monster (`core:unit` of team 1) is clear at once (`core:room_cleared`), else the phase is `fight` until the last
- * one is gone; the hero does not leave a room while it fights. Entering a stairs room is a checkpoint: what was found
+ * monster (`core:unit` of team 1) is `fight` until the last one is gone; the hero does not leave a room while it fights.
+ * `core:room_cleared` is sent once per room, when the room has no monster and the hero is done with its feature (a room
+ * with none: at once) — so a cursed chest's guardians, let loose after the hero entered, are part of the room being
+ * cleared, and the event is not sent twice for it. Entering a stairs room is a checkpoint: what was found
  * goes into the hero and the game saves. Arriving on a depth unlocks it as a starting depth (written at once).
  *
  * `endDelve(c, reason)` decides how a delve ends — `left` by the stairs, `died`, or `closed` (abandoned, or the game was
@@ -140,6 +142,7 @@ export function enterRoom(c: Core, ctx: DelveContext, s: DelveState, index: numb
   s.next = -1;
   s.doorX = s.roomEnd;
   s.phase = 'walk';
+  s.roomCleared = false;
 
   // The room before the last one scrolls out of sight now.
   removeProps(ctx, ctx.previousProps);
@@ -180,7 +183,18 @@ export function enterRoom(c: Core, ctx: DelveContext, s: DelveState, index: numb
   api.events.emit('core:room_entered', room);
   if (plan.kind === 'stairs') reachStairs(c, ctx, s);
   if (hostiles(ctx) > 0) s.phase = 'fight';
-  else api.events.emit('core:room_cleared');
+  else clearRoom(c, ctx, s);
+}
+
+/**
+ * Sends `core:room_cleared` for the room the hero is in, once: when the delve walks (no fight, no choice, no use in
+ * progress), no monster is left and the room's feature is not still ahead (it may let monsters loose, which are then
+ * part of this room's fight).
+ */
+function clearRoom(c: Core, ctx: DelveContext, s: DelveState): void {
+  if (s.roomCleared || s.phase !== 'walk' || s.featureStep === 'ahead' || hostiles(ctx) > 0) return;
+  s.roomCleared = true;
+  c.api.events.emit('core:room_cleared');
 }
 
 /** A stairs room: the floor is done; a checkpoint is written (the game saves at every stairs room). */
@@ -250,10 +264,8 @@ export function flowSystem(c: Core): (w: World) => void {
       ctx.speedIndex = (ctx.speedIndex + 1) % ctx.config().speeds.length;
       applySpeed(c, ctx);
     }
-    if (s.phase === 'fight' && hostiles(ctx) === 0) {
-      s.phase = 'walk';
-      c.api.events.emit('core:room_cleared');
-    }
+    if (s.phase === 'fight' && hostiles(ctx) === 0) s.phase = 'walk';
+    clearRoom(c, ctx, s);
     const pos = ctx.pos.get(ctx.hero);
     if (s.phase === 'walk' && pos !== undefined && s.featureStep !== 'ahead') {
       if (s.next >= 0 && pos.x >= s.doorX) enterRoom(c, ctx, s, s.next, s.doorX);

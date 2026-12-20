@@ -1,8 +1,8 @@
 /**
  * `core:fork`: the choice the hero waits for, as an overlay over the delve. At a fork it lists the room's doors by
  * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub; at a room's feature
- * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by), with the
- * description of the option under the cursor below them. ←/→ (or ↑/↓) move the
+ * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by, the cursor on
+ * Pass by, both with the feature's description), with the description of the option under the cursor below them. ←/→ (or ↑/↓) move the
  * cursor (the delve marks the door under it), confirm takes it, `pause` opens the pause screen over it and `bag` the bag. While open it
  * holds the simulation (`core:pause`, then `core:resume` on exit). Text too long for the box is cut with a visible "…".
  */
@@ -19,8 +19,16 @@ import { MARKER } from './frame';
 import { BAG_SCREEN, PAUSE_SCREEN } from './ids';
 import { blank, codes, ellipsize, highlight, put, putCentered, wrap } from './text';
 
-/** The box; an offer's description takes up to `DESC_LINES` lines under the options. */
-const BOX = Object.freeze({ y: 3, h: 9, w: 72 });
+/**
+ * The box of each mode. A fork's and the stairs' stay above the door labels (the odd doors' stand on row
+ * `SCENE_ROWS.floor - 7`, see `doorLabelRow`); only an offer is taller, for the description of the option under the
+ * cursor (up to `DESC_LINES` lines under the options), and it hides no label: the feature's name stands one row lower.
+ */
+export const FORK_BOXES = Object.freeze({
+  fork: Object.freeze({ y: 3, h: 7, w: 64 }),
+  stairs: Object.freeze({ y: 3, h: 7, w: 64 }),
+  offer: Object.freeze({ y: 3, h: 9, w: 72 }),
+});
 const DESC_LINES = 2;
 const OPTION_GAP = 3;
 const CURSOR_BG = 0x2a2420;
@@ -33,7 +41,7 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
   let options: number[][] = [];
   /** Per option, its description's lines (an offer's). */
   let descs: number[][][] = [];
-  let mode: 'fork' | 'stairs' | 'offer' = 'fork';
+  let mode: keyof typeof FORK_BOXES = 'fork';
   let pausing = false;
   const feature = (id: Id): RoomFeatureDef | undefined => c.api.registries.get<RoomFeatureDef>('room_features', id);
 
@@ -41,10 +49,9 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
     opaque: false,
     enter() {
       ctx.choiceOpen = true;
-      ctx.choiceCursor = 0;
       const s = activeDelve(ctx);
       mode = s?.phase === 'stairs' ? 'stairs' : s?.phase === 'offer' ? 'offer' : 'fork';
-      const inner = BOX.w - 4;
+      const inner = FORK_BOXES[mode].w - 4;
       descs = [];
       if (s === undefined) options = [];
       else if (mode === 'stairs') {
@@ -58,12 +65,14 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         for (const id of ctx.offer.options) {
           const def = feature(id);
           const asked = id === s.feature && own?.ask === true && own.offer === undefined;
-          labels.push(def === undefined ? id : asked ? contentText(c, 'room_features', id, 'verb', def.verb) : contentText(c, 'room_features', id, 'name', def.name));
+          const verb = def?.verb === undefined ? t(c, 'feature.use') : contentText(c, 'room_features', id, 'verb', def.verb);
+          labels.push(def === undefined ? id : asked ? verb : contentText(c, 'room_features', id, 'name', def.name));
           texts.push(def === undefined ? '' : contentText(c, 'room_features', id, 'desc', def.desc));
         }
         if (ctx.offer.pass) {
+          // Asked whether to use the feature: the warning of its description stands with either option.
           labels.push(t(c, 'feature.pass'));
-          texts.push('');
+          texts.push(texts[0] ?? '');
         }
         const room = Math.max(4, Math.floor((inner - OPTION_GAP * (labels.length - 1)) / Math.max(1, labels.length)) - 2);
         options = labels.map((l, i) => ellipsize(`${i + 1} ${l}`, room));
@@ -77,6 +86,8 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         title = ellipsize(` ${t(c, 'fork.title')} `, inner);
         options = s.floor.rooms[s.room]!.doors.map((d, i) => codes(`${i + 1} ${t(c, `door.${d.label}`)}`, inner));
       }
+      // Asked to use something that has a price, the cursor starts on passing by: a reflexive Enter never opens it.
+      ctx.choiceCursor = mode === 'offer' && ctx.offer.pass ? ctx.offer.options.length : 0;
       hint = ellipsize(t(c, 'fork.hint'), inner);
       pausing = true;
       c.api.events.emit('core:pause');
@@ -107,6 +118,7 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       else endDelve(c, 'left');
     },
     draw(_sc, g) {
+      const BOX = FORK_BOXES[mode];
       const x = (g.cols - BOX.w) >> 1;
       blank(g, x, BOX.y, BOX.w, BOX.h);
       box(g, x, BOX.y, BOX.w, BOX.h, undefined, LOOK.rust);
