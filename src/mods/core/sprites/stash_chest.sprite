@@ -1,8 +1,10 @@
 # The stash: a long iron-bound strongbox with a padlock, bolted to the hub floor. 'open' and
 # 'close' play once and hold their last frame.
+# A chest has no facing, so it does not mirror (and its coins keep their shape).
 sprite stash_chest
 size 8 4
 anchor 4 3
+nomirror
 
 palette default
   d wood   #765440

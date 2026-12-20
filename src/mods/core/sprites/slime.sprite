@@ -1,9 +1,10 @@
-# A bog slime: a heap of grey-green ooze with two mismatched eyes and a bone half-digested inside.
-# It moves by sagging and heaving itself up.
+# A bog slime: a lopsided heap of grey-green ooze with one sunken eye, the bone of its last meal
+# showing through, and the rusted sword of whoever fed it still stuck in its back. It sags and heaves to move,
+# and lashes out with a surge of ooze (hit on frame 3). Dying, it spreads into a puddle around the sword.
 sprite slime
 size 6 4
 anchor 3 3
-attach head 3 1
+attach head 3 0
 attach feet 3 3
 
 palette default
@@ -11,207 +12,212 @@ palette default
   s shade  #56663c
   e eye    #e0d8a0
   a accent #c0b898
+  w weapon #b0a490
 
 palette blood
   b body   #964a3e
   s shade  #62302a
   e eye    #e8c890
   a accent #d0b8a0
+  w weapon #a09484
 
 action idle fps 3
 --- art
-
- .~-.
-(o  O)
-\_=,_/
+   +
+ .-|-.
+/o %:)
+(_=,_)
 --- colour
-
- bbbb
-be  eb
-bsaasb
+   w
+ bbwbb
+be ssb
+bsassb
+--- art
+   +
+ .-|-.
+/o :%)
+(_,=_)
+--- colour
+   w
+ bbwbb
+be ssb
+bssasb
 --- art
 
- .-~.
-(o  O)
-\_,=_/
+   +
+ .o|-.
+(%_=,)
 --- colour
 
- bbbb
-be  eb
-bsaasb
---- art
-
-
-.~--~.
-(o=,O)
---- colour
-
-
-bbbbbb
-beaaeb
+   w
+ bewbb
+bssasb
+attach head 3 1
 
 action walk fps 6
 --- art
+   +
+ .-|-.
+/o %:)
+(_=,_)
+--- colour
+   w
+ bbwbb
+be ssb
+bsassb
+event step
+--- art
+   +
+  .|.
+ (o%)
+ (_=)
+--- colour
+   w
+  bwb
+ besb
+ bsab
+--- art
 
- .~-.
-(o  O)
-\_=,_/
+   +
+ .o|-.
+(%_=,)
 --- colour
 
- bbbb
-be  eb
-bsaasb
+   w
+ bewbb
+bssasb
+attach head 3 1
 event step
 --- art
 
-
-.~--~.
-(o=,O)
+   +
+.-o|-.
+(_=,_)
 --- colour
 
-
-bbbbbb
-beaaeb
---- art
-  .~.
- (o O)
- (=, )
- \__/
---- colour
-  bbb
- be eb
- baa b
- bssb
-attach head 3 0
---- art
-
-  .~-.
- (o  O
- \_=,_
---- colour
-
-  bbbb
- be  e
- bsaas
-attach head 4 1
-event step
+   w
+bbewbb
+bsassb
+attach head 3 1
 
 action attack fps 8 hit 3
 --- art
 
-
-.~--~.
-(o=,O)
+   +
+ .o|-.
+(%_=,)
 --- colour
 
-
-bbbbbb
-beaaeb
+   w
+ bewbb
+bssasb
+attach head 3 1
 --- art
-  .~.
- (o O)
- (=, )
- \__/
+   +
+  .|.
+ (o%)
+ (_=)
 --- colour
-  bbb
- be eb
- baa b
- bssb
-attach head 3 0
+   w
+  bwb
+ besb
+ bsab
 --- art
-
-   .~~
-  (o O
-(_=,__
+  +
+ .|-~.
+(o ::~
+(_=_~~
 --- colour
-
-   bbb
-  be e
-bsaass
-attach head 4 1
+  w
+ bwbbb
+be ssb
+bsasbb
+attach head 2 0
 --- art
-
- .~-.
-(o  O)
-\_=,_/
+   +
+ .-|-.
+/o %:)
+(_=,_)
 --- colour
-
- bbbb
-be  eb
-bsaasb
+   w
+ bbwbb
+be ssb
+bsassb
 
 action hurt fps 8
 --- art
-
-.~-.
-x  O)
-_=,_/
+'  +
+ .-|-.
+/x %:)
+(_=,_)
 --- colour
-
-bbbb
-e  eb
-saasb
-attach head 2 1
+s  w
+ bbwbb
+be ssb
+bsassb
 --- art
-
- .~-.
-(o  O)
-\_=,_/
+   +
+ .-|-.
+/o %:)
+(_=,_)
 --- colour
-
- bbbb
-be  eb
-bsaasb
+   w
+ bbwbb
+be ssb
+bsassb
 
 action die fps 5
 --- art
+'  +
+ .-|-.
+/x %:)
+(_=,_)
+--- colour
+s  w
+ bbwbb
+be ssb
+bsassb
+--- art
 
-.~-.
-x  O)
-_=,_/
+   +
+ .x|-.
+(%_=,)
 --- colour
 
-bbbb
-e  eb
-saasb
-attach head 2 1
+   w
+ bewbb
+bssasb
+attach head 3 1
 --- art
 
 
-.~--~.
-(x=,O)
+ _x_/
+(%=,_)
 --- colour
 
 
-bbbbbb
-beaaeb
---- art
-
-
-
-(x=,O)
---- colour
-
-
-
-beaaeb
---- art
-
-
-
-_.=,._
---- colour
-
-
-
-sbaabs
+ sesw
+bsassb
+attach head 2 2
 --- art
 
 
 
- ., =
+(_x=/)
 --- colour
 
 
 
- ba a
+bseawb
+attach head 2 3
+--- art
+
+
+
+._=+--
+--- colour
+
+
+
+bsawww
+attach head 3 3

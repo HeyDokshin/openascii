@@ -280,13 +280,13 @@ attach back 2 3
 
 
 
-_,[#]_
+_[#](x
 --- colour
 
 
 
-scmcms
+smcmme
 attach hand 5 3
-attach head 4 3
-attach offhand 1 3
+attach head 5 3
+attach offhand 0 3
 attach back 2 3

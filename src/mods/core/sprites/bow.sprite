@@ -1,5 +1,6 @@
 # A short war bow, held by its grip on the 'hand' point. Attack: draw, full draw, loose, lower
 # (4 frames at 10 fps, the loose on frame 3 like the heroes' attack).
+# Where the hero has 'hit' it has 'swing': only the body's 'hit' lands the blow.
 sprite bow
 size 5 5
 anchor 2 2
@@ -26,7 +27,7 @@ action idle
    d
    d
 
-action attack fps 10 hit 3
+action attack fps 10
 --- art
 
   |\
@@ -57,6 +58,7 @@ action attack fps 10 hit 3
    d
   ad
    d
+event swing
 --- art
 
    \

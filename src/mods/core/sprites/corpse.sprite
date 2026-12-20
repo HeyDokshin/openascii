@@ -1,8 +1,9 @@
-# A shambling corpse: a dead labourer that will not lie down, one arm stiff and reaching.
+# A shambling corpse: a dead labourer that will not lie down. Hunched, the head hanging forward under
+# lank hair, one milky eye and one empty socket, an arm reaching low. It lurches in to claw.
 sprite corpse
 size 6 4
 anchor 2 3
-attach head 2 0
+attach head 3 0
 attach feet 2 3
 
 palette default
@@ -21,172 +22,171 @@ palette drowned
 
 action idle fps 2
 --- art
- .-.
- (x)=-
-/%%|
- / \
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
 --- colour
- bbb
- bebbb
-bccb
- b b
+  sss
+ bbseb
+bccbbb
+sb b
 --- art
- .-.
- (x)-~
-/%%|
- / \
+  ,~.
+ /(.o)
+/%%|-~
+_/ \
 --- colour
- bbb
- bebbb
-bccb
- b b
+  sss
+ bbseb
+bccbbs
+sb b
 
 action walk fps 4
 --- art
- .-.
- (x)=-
-/%%|
- / \
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
 --- colour
- bbb
- bebbb
-bccb
- b b
+  sss
+ bbseb
+bccbbb
+sb b
 event step
 --- art
-  .-.
-  (x)=
- /%%|
-  |\
+  ,~.
+ /(.o)
+/%%|-~
+ |\
 --- colour
-  bbb
-  bebb
- bccb
-  bb
+  sss
+ bbseb
+bccbbs
+ bb
 --- art
-  .-.
-  (x)-
- /%%|
- _/ |
+  ,~,
+ /(.o)
+/%%|=-
+ / \_
 --- colour
-  bbb
-  bebb
- bccb
- sb b
+  sss
+ bbseb
+bccbbb
+ b bs
 event step
 --- art
- .-.
- (x)=-
-/%%|
- |  \
+  .~,
+ /(.o)
+/%%|-~
+ |/
 --- colour
- bbb
- bebbb
-bccb
- b  b
+  sss
+ bbseb
+bccbbs
+ bb
 
 action attack fps 8 hit 3
 --- art
-.-.
-(x) /
+ ,~, ,
+/(.o)/
 %%|/
 / \
 --- colour
-bbb
-beb b
+ sss s
+bbsebb
 ccbb
 b b
-attach head 1 0
+attach head 2 0
 --- art
-.-. _
-(x)/
-%%|
+ ,~, \
+/(.O)/
+%%%|
 / \
 --- colour
-bbb b
-bebb
-ccb
+ sss b
+bbsebb
+cccb
 b b
-attach head 1 0
+attach head 2 0
 --- art
-  .-.
-  (x)=
- /%%=,
- /  \
+  ,~,
+ _(.O)
+/%%\\,
+/ \ ',
 --- colour
-  bbb
-  bebb
- bccbr
- b  b
-attach head 3 0
+  sss
+ sbseb
+bccbbs
+b b rs
 --- art
- .-.
- (x)=-
-/%%|
- / \
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
 --- colour
- bbb
- bebbb
-bccb
- b b
+  sss
+ bbseb
+bccbbb
+sb b
 
 action hurt fps 8
 --- art
-.-.
-(x)-
-%%|,
+ ,~,
+((.x)
+%%|-'
 / \
 --- colour
-bbb
-bebb
-ccbr
+ sss
+bbseb
+ccbbr
 b b
-attach head 1 0
+attach head 2 0
 --- art
- .-.
- (x)=-
-/%%|
- / \
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
 --- colour
- bbb
- bebbb
-bccb
- b b
+  sss
+ bbseb
+bccbbb
+sb b
 
 action die fps 5
 --- art
-.-.
-(x)-
-%%|,
+ ,~,
+((.x)
+%%|-'
 / \
 --- colour
-bbb
-bebb
-ccbr
+ sss
+bbseb
+ccbbr
 b b
-attach head 1 0
+attach head 2 0
 --- art
 
- .-.
- (x)-.
+ ,~,
+/(.x)-
 _/%|\
 --- colour
 
- bbb
- bebbs
+ sss
+bbsebb
 sbcbb
 attach head 2 1
 --- art
 
 
-  .-.
+  ,~,
 _/%(x)
 --- colour
 
 
-  bbb
+  sss
 sbcbeb
-attach head 4 2
+attach head 3 2
 --- art
 
 
@@ -196,5 +196,5 @@ _,%%(x
 
 
 
-srccbe
-attach head 5 3
+ssccbe
+attach head 4 3

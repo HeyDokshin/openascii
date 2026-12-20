@@ -219,14 +219,18 @@ follows the same conventions:
 - **Points**: a hero has `hand` (the weapon's grip), `offhand`, `head` and `back` in every frame; every other
   creature has `head` (status marks) and `feet` (the elite aura). Move them in the frames where the body moves, so
   what is pinned there follows the swing and the fall.
-- **Held items** (`sword`, `staff`, `bow`, ...) have the hero's actions with the same number of frames and fps and
-  the same `hit` frame, and are played alongside it, so the blade is drawn in the pose of the arm; an action the
-  item lacks shows its `idle`. Events of an attachment reach the game with the attachment's instance, so the
-  body's `hit` is the one that lands the blow.
+- **Held items** (`sword`, `staff`, `bow`, ...) have the hero's actions with the same number of frames and fps, and
+  are played alongside it, so the blade is drawn in the pose of the arm; an action the item lacks shows its `idle`.
+  Where the hero's action has `hit`, the item's has the event `swing` instead (an item never has `hit`): events of
+  an attachment reach the game with the attachment's instance, and only the body's `hit` lands the blow.
 - **Reading at a glance**: idle has two frames or more and moves; walk has 2–4 frames; attack and cast have 3–5,
   with at least one wind-up frame before the `hit` frame and one recovery frame after it; die has 3–5 frames and
   ends in a remnant on the floor (nothing in the top half of the last frame). A creature that hovers keeps its
   bottom row empty.
+- **Mirroring**: a model that mirrors uses only glyphs that look the same flipped (`|`, `-`, `_`, `=`, `.`, `'`,
+  `o`, `^`, `v`, ...), small marks and fills whose lean does not show (`,`, `~`, `%`, `@`, `u`), and its pairs
+  (`/` `\`, `(` `)`, `<` `>`, `[` `]`, `{` `}`, `d` `b`, `q` `p`, plus its own `pair` lines). The backtick has no
+  partner, so core's art does not use it. A model with no facing (the chests) says `nomirror`.
 - **Emitters** for effects: `core:hit_spark`, `core:blood`, `core:dust`, `core:embers` and `core:magic`
   (`data/emitters/`).
 

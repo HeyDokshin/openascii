@@ -1,5 +1,6 @@
 # A straight arming sword, held by its grip. Attachment for the hero's 'hand' point.
 # Its actions match the Warden's frame for frame (attack 4, cast 4, hurt 2, die 5), so it swings with the arm.
+# Where the hero has 'hit' it has 'swing': only the body's 'hit' lands the blow.
 sprite sword
 size 9 5
 anchor 4 2
@@ -29,7 +30,7 @@ action idle
      w
     a
 
-action attack fps 10 hit 3
+action attack fps 10
 --- art
     |
     |
@@ -54,6 +55,7 @@ action attack fps 10 hit 3
 
 
     awww
+event swing
 --- art
 
 
@@ -67,7 +69,7 @@ action attack fps 10 hit 3
      w
 
 
-action cast fps 6 hit 3
+action cast fps 6
 --- art
     |
     |
@@ -92,6 +94,7 @@ action cast fps 6 hit 3
    ggg
     w
     a
+event swing
 --- art
     |
     |

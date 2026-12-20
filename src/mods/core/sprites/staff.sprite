@@ -1,5 +1,6 @@
 # A crooked ash staff with a caged ember at its head. Attachment for the hero's 'hand' point.
 # Its actions match the Hexwright's frame for frame (attack 4, cast 5, hurt 2, die 5).
+# Where the hero has 'hit' it has 'swing': only the body's 'hit' lands the blow.
 sprite staff
 size 9 6
 anchor 4 3
@@ -31,7 +32,7 @@ action idle
     d
     d
 
-action attack fps 10 hit 3
+action attack fps 10
 --- art
 
   (o)
@@ -62,6 +63,7 @@ action attack fps 10 hit 3
 
 
     aaaga
+event swing
 --- art
 
    (o)
@@ -73,7 +75,7 @@ action attack fps 10 hit 3
     d
     d
 
-action cast fps 8 hit 4
+action cast fps 8
 --- art
 
    (o)
@@ -114,6 +116,7 @@ action cast fps 8 hit 4
   gagag
    gdg
     d
+event swing
 --- art
 
    (o)

@@ -35,6 +35,8 @@ const PROPS: Record<string, string[]> = {
 /** The engine's own fixtures (the fallback block and the Bestiary's test model): not part of the art set. */
 const FIXTURES = ['fallback', 'test_dummy'];
 /** Held items and the heroes whose actions they play along with, frame for frame. */
+/** The event a held item carries where its hero's `hit` is: only the body's `hit` lands a blow. */
+const SWING = 'swing';
 const HELD: Record<string, string[]> = { sword: ['warden'], shield: ['warden'], bow: ['warden', 'hexwright'], staff: ['hexwright'], helm: ['warden', 'hexwright'] };
 
 const HERO_ACTIONS = ['idle', 'walk', 'attack', 'cast', 'hurt', 'die'];
@@ -46,6 +48,14 @@ const STRIKES = ['attack', 'cast'];
 const WALK_FRAMES = [2, 4];
 const STRIKE_FRAMES = [3, 5];
 const DIE_FRAMES = [3, 5];
+/**
+ * Glyphs a mirrored model may keep as they are. Everything else in a model that mirrors must be in its pairs.
+ * `SYMMETRIC` are their own mirror image in the bundled font (DejaVu Sans Mono; its `'` is a straight tick).
+ * `NEAR_SYMMETRIC` lean by a pixel or two at cell size and carry no facing: the low tick `,`, the wave `~`, the cup
+ * `u`, and the fill textures `%` and `@`. The backtick leans and has no ASCII partner, so the art does not use it.
+ */
+const SYMMETRIC = new Set([...' !"#\'*+-.:=^_|08AHIMOTUVWXYovwx']);
+const NEAR_SYMMETRIC = new Set([...',~%@u']);
 /** Body roles must stay muted; `eye`, `glow`, `accent` and `blood` may be strong. */
 const MUTED_ROLES = new Set(['body', 'shade', 'cloth', 'metal', 'wood', 'weapon']);
 
@@ -65,7 +75,8 @@ const artSet = [...creatures, ...Object.keys(HUB), ...GEAR, ...Object.keys(PROPS
 const pointOf = (m: SpriteModel, f: SpriteFrame, name: string) => f.attach.get(name) ?? m.attach.get(name);
 const frames = (m: SpriteModel): [string, number, SpriteFrame][] =>
   [...m.actions].flatMap(([name, a]) => a.frames.map((f, i): [string, number, SpriteFrame] => [name, i, f]));
-const hitFrames = (a: SpriteAction): number[] => a.frames.flatMap((f, i) => (f.events.includes('hit') ? [i] : []));
+const eventFrames = (a: SpriteAction, event: string): number[] => a.frames.flatMap((f, i) => (f.events.includes(event) ? [i] : []));
+const hitFrames = (a: SpriteAction): number[] => eventFrames(a, 'hit');
 const sameFrame = (a: SpriteFrame, b: SpriteFrame): boolean =>
   a.codes.every((c, i) => c === b.codes[i]) && a.roles.every((r, i) => r === b.roles[i]);
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
@@ -111,7 +122,7 @@ describe('the actions each kind of model needs', () => {
   });
 
   it('every attack and cast lands a hit, after a wind-up and before a recovery', () => {
-    for (const name of artSet) {
+    for (const name of artSet.filter((n) => !(n in HELD))) {
       const m = model(name);
       for (const s of STRIKES) {
         const a = m.actions.get(s);
@@ -186,16 +197,33 @@ describe('attachment points', () => {
     }
   });
 
-  it('held items play along with their heroes: the same frame count and speed for every action both have', () => {
+  it('held items play along with their heroes: the same frame count and speed, a swing where the hero hits', () => {
     for (const [item, heroes] of Object.entries(HELD)) {
       const m = model(item);
+      for (const [name, a] of m.actions) expect(hitFrames(a), `${item} ${name} has no hit of its own`).toEqual([]);
       for (const hero of heroes) {
         for (const [name, a] of m.actions) {
           const h = model(hero).actions.get(name);
           if (a.frames.length === 1 || h === undefined) continue;
           expect([a.frames.length, a.fps], `${item} ${name} with ${hero}`).toEqual([h.frames.length, h.fps]);
-          expect(hitFrames(a), `${item} ${name} hits with ${hero}`).toEqual(hitFrames(h));
+          expect(eventFrames(a, SWING), `${item} ${name} swings with ${hero}`).toEqual(hitFrames(h));
         }
+      }
+    }
+  });
+
+  it("a creature's head point sits on or beside its body in every frame", () => {
+    for (const name of creatures) {
+      const m = model(name);
+      for (const [a, i, f] of frames(m)) {
+        const p = pointOf(m, f, 'head')!;
+        let near = false;
+        for (let r = p.row - 1; r <= p.row + 1; r++) {
+          for (let c = p.col - 1; c <= p.col + 1; c++) {
+            if (r >= 0 && r < m.h && c >= 0 && c < m.w && f.codes[r * m.w + c] !== 0) near = true;
+          }
+        }
+        expect(near, `${name} ${a} ${i + 1} head at ${p.col},${p.row}`).toBe(true);
       }
     }
   });
@@ -213,6 +241,21 @@ describe('mirroring', () => {
         expect(Array.from(g.roles), `${name} ${a} ${i + 1}`).toEqual(Array.from(f.roles));
         expect([...g.attach], `${name} ${a} ${i + 1}`).toEqual([...f.attach]);
       }
+    }
+  });
+
+  it('every glyph of a model that mirrors is mirror-neutral or one of its pairs, so the left-facing copy reads', () => {
+    for (const name of artSet) {
+      const m = model(name);
+      if (!m.mirror) continue;
+      const odd = new Set<string>();
+      for (const [, , f] of frames(m)) {
+        for (const c of f.codes) {
+          const ch = String.fromCodePoint(c);
+          if (c !== 0 && !m.pairs.has(c) && !SYMMETRIC.has(ch) && !NEAR_SYMMETRIC.has(ch)) odd.add(ch);
+        }
+      }
+      expect([...odd].sort(), name).toEqual([]);
     }
   });
 

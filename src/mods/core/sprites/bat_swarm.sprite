@@ -194,6 +194,7 @@ ses  s
 
    ses
  b  se
+attach head 4 2
 --- art
 
 
@@ -204,3 +205,4 @@ ses  s
 
 
  bebse
+attach head 4 3

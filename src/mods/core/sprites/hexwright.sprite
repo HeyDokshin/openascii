@@ -68,6 +68,7 @@ event step
  c ec
  casc
 cssssc
+attach head 3 0
 --- art
   /\
  / o\
@@ -89,6 +90,7 @@ event step
  c ec
  casc
 cssssc
+attach head 1 0
 
 action attack fps 10 hit 3
 --- art

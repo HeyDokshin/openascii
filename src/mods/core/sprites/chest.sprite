@@ -1,8 +1,10 @@
 # A treasure chest (the mimic copies it on purpose). 'open' lifts the lid and holds it open;
 # 'opened' is the open chest with its glint.
+# A chest has no facing, so it does not mirror (and its coins keep their shape).
 sprite chest
 size 6 4
 anchor 3 3
+nomirror
 
 palette default
   d wood  #946840

@@ -1,8 +1,9 @@
-# Two plague rats running together, low to the floor: a big one in front, a small one behind.
+# Plague rats: a big hunched one in front with a mangy back, red eyes and yellow teeth, and a smaller one
+# skulking behind it. The big one coils, then lunges with its jaws wide open (hit on frame 3).
 sprite rat_pack
 size 6 4
 anchor 3 3
-attach head 4 3
+attach head 4 1
 attach feet 3 3
 
 palette default
@@ -10,207 +11,207 @@ palette default
   s shade  #62524a
   e eye    #d0503a
   a accent #c09a88
+  w weapon #d8cca0
 
 palette plague
   b body   #8a8e64
   s shade  #5a5e3e
   e eye    #d8c858
   a accent #aa9a70
+  w weapon #c8c09a
 
 action idle fps 4
 --- art
-
-
-~(">
- ~(":>
+.-.
+(o\.-.
+~(%%o\
+ "" 'v
 --- colour
-
-
-absa
- absea
+sss
+sesbbb
+absseb
+ ss ew
 --- art
-
-
--(">
- ~(":>
+.-.
+(o\.-.
+-(%%o\
+ "" 'v
 --- colour
-
-
-absa
- absea
+sss
+sesbbb
+bbsseb
+ ss ew
 --- art
-
-
-~(">
- -(":>
+.-.
+(o\.-.
+~(%%o.
+ "" 'v
 --- colour
-
-
-absa
- absea
+sss
+sesbbb
+absseb
+ ss ew
 --- art
-
-
-~(".
- -(":>
+,-.
+(o\.-.
+~(%%o\
+ "" 'v
 --- colour
-
-
-abss
- absea
+sss
+sesbbb
+absseb
+ ss ew
 
 action walk fps 10
 --- art
-
-
-~(">
- ~(":>
+.-.
+(o\.-.
+~(%%o\
+ "" 'v
 --- colour
-
-
-absa
- absea
+sss
+sesbbb
+absseb
+ ss ew
 event step
 --- art
-
-
- -(">
-~(":>
+,-.
+(o\.-.
+-(%%o\
+ /\ 'v
 --- colour
-
-
- absa
-absea
+sss
+sesbbb
+bbsseb
+ bb ew
 --- art
-
-
-~(">
- ~(":>
+.-.
+(o\.-.
+~(%%o\
+ "" 'v
 --- colour
-
-
-absa
- absea
+sss
+sesbbb
+absseb
+ ss ew
 event step
 --- art
-
-
- ~(">
--(":>
+,-.
+(o\.-.
+-(%%o\
+ \/ 'v
 --- colour
-
-
- absa
-absea
+sss
+sesbbb
+bbsseb
+ bb ew
 
 action attack fps 10 hit 3
 --- art
-
-
-~(">
-~(":>
+.-.
+(o\/\
+~(%%o\
+"""'v
 --- colour
-
-
-absa
-absea
+sss
+sesbb
+absseb
+sssew
 --- art
-
-
-  ~(">
-~(":>
+.-.
+(o/^\
+(%%%o\
+""" Vv
 --- colour
-
-
-  absa
-absea
+sss
+seswb
+bssseb
+sss ww
 --- art
-
-
- ~(">
-  ~(":
+.-.
+(o\__.
+~=%%oV
+"   "^
 --- colour
-
-
- absa
-  abse
-attach head 5 3
+sss
+sesssb
+abssew
+s   sw
+attach head 4 1
 --- art
-
-
-~(">
- ~(":>
+.-.
+(o\.-.
+~(%%o\
+ "" 'v
 --- colour
-
-
-absa
- absea
+sss
+sesbbb
+absseb
+ ss ew
 
 action hurt fps 10
 --- art
-
-~(">
-
-~(":>
+.-.
+(o\/\.
+~(%%x\
+ "/"'v
 --- colour
-
-absa
-
-absea
-attach head 3 3
+sss
+sesbbb
+absseb
+ sbsew
 --- art
-
-
-~(">
- ~(":>
+.-.
+(o\.-.
+~(%%o\
+ "" 'v
 --- colour
-
-
-absa
- absea
+sss
+sesbbb
+absseb
+ ss ew
 
 action die fps 6
 --- art
+.-.
+(o\/\.
+~(%%x\
+ "/"'v
+--- colour
+sss
+sesbbb
+absseb
+ sbsew
+--- art
 
-~(x>
-
-~(":>
+.-.
+(x\.-.
+~(%%x_
 --- colour
 
-abea
-
-absea
-attach head 3 3
+sss
+sesbbb
+absses
+attach head 4 2
 --- art
 
 
-~(x>
-~("x>
+._.._.
+(x%%x\
 --- colour
 
 
-abea
-absea
-attach head 3 3
---- art
-
-
-
-~x>~x>
---- colour
-
-
-
-aeaaea
+sssbsb
+sesseb
 attach head 4 3
 --- art
 
 
 
-_x,_x.
+~x_%%x
 --- colour
 
 
 
-sesses
+aessse
 attach head 4 3

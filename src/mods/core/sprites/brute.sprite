@@ -133,17 +133,16 @@ bmmmmm
 attach hand 0 1
 attach head 3 1
 --- art
-  _[o]
- (####
-  |##\
+ _[o]_
+(###\
+ |##|\
  d  b@
 --- colour
-  mmem
- mmmmm
-  smmb
+ mmemm
+mmmmb
+ smmsb
  b  bb
 attach hand 5 3
-attach head 4 0
 --- art
  _[o]_
 (####)
