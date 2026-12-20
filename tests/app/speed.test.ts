@@ -337,3 +337,84 @@ describe('a delve at game speed', () => {
     expect(r.game.screen()).toBe('core:delve');
   });
 });
+
+describe('a delve with room features and elites at game speed', () => {
+  /** Kinds of door taken first, in this order of preference. */
+  const PREFER = ['cursed', 'treasure', 'shrine', 'elite', 'rest', 'fight'];
+
+  /** Ada in her hub, a crypt delve started at `depth` with `seed`; the hero is kept alive; doors taken by `PREFER`. */
+  function featureGame(seed: number, depth: number) {
+    const account = newAccount();
+    createSlot(account, 0, 'Ada', 'core:warden' as never);
+    const input = new InputMap(DEFAULT_BINDINGS);
+    const game = createGame({ input, kv: null, account, seed: 1 });
+    const tap = (a: string): void => {
+      input.keyDown(DEFAULT_BINDINGS[a]![0]!);
+      input.keyUp(DEFAULT_BINDINGS[a]![0]!);
+    };
+    for (const a of ['confirm', 'confirm']) {
+      tap(a);
+      game.frame(DT);
+    }
+    expect(game.screen()).toBe('core:hub');
+    const api = createModApi(game.sim, game.host, 'probe');
+    const delves = api.world.entities.defineQuery('core:delve');
+    const fighters = api.world.entities.defineQuery('core:fighter', 'core:unit');
+    const elites = api.world.entities.defineQuery('core:elite');
+    const state = () => {
+      const d = delves.ids[0];
+      return d === undefined ? undefined : api.world.entities.component<{ phase: string; room: number; floor: { rooms: { doors: { label: string }[] }[] } }>('core:delve').get(d)!;
+    };
+    api.systems.add('life', 11, () => {
+      for (const e of fighters.ids) if (api.world.entities.component<{ team: number }>('core:unit').get(e)!.team === 0) api.world.entities.component<{ life: number }>('core:fighter').get(e)!.life = 1e9;
+    });
+    const log: string[] = [];
+    let elitesSeen = 0;
+    api.systems.add('record', 1000, (w) => {
+      elitesSeen = Math.max(elitesSeen, elites.ids.length);
+      if (w.tickCount % 50 === 0) log.push(`${w.tickCount} ${JSON.stringify(state() ?? null)}`);
+    });
+    for (const type of ['core:hit', 'core:killed', 'core:feature_used', 'core:loot_dropped', 'core:loot_picked', 'core:room_entered', 'core:delve_end'])
+      api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
+    api.events.emit('core:start_delve', { dungeon: 'core:crypt', depth, seed });
+    expect(game.screen()).toBe('core:delve');
+    /** Plays frame by frame until tick `end`: doors by `PREFER`, a feature's first option, descending at the stairs. */
+    const play = (end: number): void => {
+      for (let frame = 0; frame < 2 * end && game.sim.tickCount < end && game.screen() !== 'core:hub'; frame++) {
+        if (game.screen() === 'core:fork') {
+          const s = state()!;
+          if (s.phase === 'fork') {
+            const labels = s.floor.rooms[s.room]!.doors.map((d) => d.label);
+            const want = labels.indexOf([...PREFER].sort((a, b) => (labels.includes(a) ? 0 : 1) - (labels.includes(b) ? 0 : 1))[0]!);
+            for (let i = 0; i < want; i++) {
+              tap('right');
+              game.frame(DT);
+            }
+          }
+          tap('confirm');
+        }
+        game.frame(DT);
+      }
+    };
+    return { game, log, play, elitesSeen: () => elitesSeen };
+  }
+
+  it('opens chests, takes a shrine and fights elites the same at 1× and 3×, drawn or not', () => {
+    const END = 60 * 60;
+    const runs = RUNS.map(({ speed, draw }) => {
+      const r = featureGame(4, 3);
+      if (!draw) r.game.host.stack!.draw = () => {};
+      createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
+      r.play(END);
+      return r;
+    });
+    const [one] = runs;
+    const used = one!.log.filter((l) => l.includes('core:feature_used'));
+    expect(used.some((l) => l.includes('core:treasure_chest'))).toBe(true);
+    expect(used.some((l) => l.includes('core:cursed_chest'))).toBe(true);
+    expect(used.some((l) => /core:shrine_(might|ward|fortune)/.test(l))).toBe(true);
+    expect(one!.elitesSeen()).toBeGreaterThan(0);
+    const upTo = (log: string[]) => log.filter((l) => Number(l.slice(0, l.indexOf(' '))) < END);
+    for (const r of runs.slice(1)) expect(upTo(r.log)).toEqual(upTo(one!.log));
+  });
+});

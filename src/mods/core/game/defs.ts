@@ -2,6 +2,7 @@
 
 import { EffectSpecSchema, IdSchema, RefSchema, TagSchema, z, type Id, type Tag } from '@openascii/sdk';
 import { BACKDROP, BACKDROP_GLYPHS } from '../look';
+import { ELITE_LIMITS } from './elites';
 import { SKILL_SLOTS } from './hero';
 import { hasNumericParam } from './skillParams';
 
@@ -113,22 +114,33 @@ const rangeOf = (lo: number, hi: number) =>
 /** A room has at most `maxPacks` packs of at most `maxCount` enemies each (mod data is untrusted). */
 export const PACK_LIMITS = Object.freeze({ maxPacks: 6, maxCount: 12 });
 
-/** A group of enemies in a room: which (an id or a tag), how many, and where along the room (fractions of its width). */
+/** Modifiers of each enemy of an elite pack that does not say (every pack of an `elite` room is elite). */
+export const DEFAULT_ELITE_MODIFIERS: Readonly<[number, number]> = Object.freeze([1, 2]);
+
+/**
+ * A group of enemies in a room: which (an id or a tag), how many, and where along the room (fractions of its width).
+ * `elite`: every enemy of the pack is an elite with the same `[min, max]` modifiers (`enemy_modifiers`), drawn once
+ * for the pack.
+ */
 const RoomPackSchema = z.object({
   enemies: RefSchema,
   count: rangeOf(1, PACK_LIMITS.maxCount),
   at: z
     .tuple([z.number().min(0).max(1), z.number().min(0).max(1)])
     .refine(([a, b]) => a <= b, 'must be [from, to] with from <= to'),
+  elite: rangeOf(1, ELITE_LIMITS.maxModifiers).optional(),
 });
+export type RoomPack = z.infer<typeof RoomPackSchema>;
 
 /** A room template: what the generator picks for a step of a floor. Referenced by dungeons through a tag. */
 export const RoomDefSchema = z.object({
   kind: z.enum(ROOM_KINDS),
   /** Columns the room spans. */
   width: z.number().int().min(ROOM_WIDTH_LIMITS.min).max(ROOM_WIDTH_LIMITS.max),
-  /** Enemy groups; a tag that matches nothing yields no enemies. */
+  /** Enemy groups, there when the hero enters; a tag that matches nothing yields no enemies. In an `elite` room every pack is elite. */
   packs: z.array(RoomPackSchema).max(PACK_LIMITS.maxPacks).optional(),
+  /** Enemy groups the room's feature lets loose (a cursed chest's), placed from the feature on (`at` of the room's width past it). */
+  guardians: z.array(RoomPackSchema).max(PACK_LIMITS.maxPacks).optional(),
   /** A `room_features` entry (shrine, chest, …) standing in the room. */
   feature: RefSchema.optional(),
   /** Relative chance among the templates of the same kind; 0 never. */
@@ -175,14 +187,30 @@ export const fallbackRoomId = (kind: RoomKind): Id => `core:fallback_${kind}` as
 
 /** The tag every non-boss enemy is expected to be in: what the plain stand-in fights draw from. */
 const FALLBACK_ENEMIES = '#core:enemies' as Tag;
-/** Enemy counts `[min, max]` in the plain stand-in fight and elite rooms. */
-const FALLBACK_PACK_COUNT: Partial<Record<RoomKind, [number, number]>> = { fight: [2, 4], elite: [3, 5] };
+/** Enemy counts `[min, max]` in the plain stand-in fight and elite rooms, and of a plain cursed chest's guardians. */
+const FALLBACK_PACK_COUNT: Partial<Record<RoomKind, [number, number]>> = { fight: [2, 4], elite: [2, 3] };
+const FALLBACK_GUARDIANS: [number, number] = [2, 3];
+/** The feature of the plain stand-in room of each kind that has one: what its door promises. */
+const FALLBACK_FEATURE: Partial<Record<RoomKind, Id>> = {
+  shrine: 'core:blessing_shrine' as Id,
+  treasure: 'core:treasure_chest' as Id,
+  cursed: 'core:cursed_chest' as Id,
+  rest: 'core:campfire' as Id,
+  stairs: 'core:stairs_down' as Id,
+};
 
-/** A plain room of `kind` (a pack of any enemies for fights, nothing else): what `fallbackRoomId(kind)` stands for. */
+/**
+ * A plain room of `kind`: what `fallbackRoomId(kind)` stands for. What its door promises and nothing else: a pack of
+ * any enemies for a fight (elite ones for an elite pack), core's feature of its kind (a cursed chest's guardians of
+ * any enemies).
+ */
 export function fallbackRoom(kind: RoomKind): RoomDef {
   const count = FALLBACK_PACK_COUNT[kind];
   const room: RoomDef = { kind, width: FALLBACK_ROOM_WIDTH, weight: 1 };
-  if (count !== undefined) room.packs = [{ enemies: FALLBACK_ENEMIES, count, at: [0.3, 1] }];
+  if (count !== undefined) room.packs = [{ enemies: FALLBACK_ENEMIES, count, at: [0.3, 1], ...(kind === 'elite' ? { elite: [DEFAULT_ELITE_MODIFIERS[0], DEFAULT_ELITE_MODIFIERS[1]] } : {}) }];
+  const feature = FALLBACK_FEATURE[kind];
+  if (feature !== undefined) room.feature = feature;
+  if (kind === 'cursed') room.guardians = [{ enemies: FALLBACK_ENEMIES, count: FALLBACK_GUARDIANS, at: [0, 0.3] }];
   return room;
 }
 

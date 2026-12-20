@@ -8,6 +8,7 @@
 import type { EffectSpec, Id, SpriteInstance, SpriteScene } from '@openascii/sdk';
 import { newHitResult, type DamagePart, type HitInput } from '../game/damage';
 import { COMBAT_LIMITS } from '../game/defs';
+import { ELITE_LIMITS } from '../game/elites';
 
 /** Pool sizes. A spawn past a full pool is dropped (projectile, hazard) or not queued (waiting enemies). */
 export const ARENA_LIMITS = Object.freeze({ projectiles: 32, hazards: 8, waiting: 96, corpses: 24, damageTypes: 16 });
@@ -56,6 +57,9 @@ export interface Waiting {
   def: Id;
   /** Where the room puts it (world column). */
   x: number;
+  /** Its elite modifiers, `mods[0..modCount)` (`ELITE_LIMITS.maxModifiers` slots); none for a plain enemy. */
+  readonly mods: Id[];
+  modCount: number;
 }
 
 /** A dead creature's sprite playing its fall; it dissolves once the fall ends (or after `ticks`). */
@@ -143,7 +147,7 @@ export class Arena {
       this.projectiles.push({ active: false, x: 0, dir: 1, speed: 0, left: 0, team: 0, src: 0, hit: newSnapshot(), sprite: null });
     for (let i = 0; i < ARENA_LIMITS.hazards; i++)
       this.hazards.push({ active: false, x: 0, width: 0, warn: 0, team: 0, src: 0, hit: newSnapshot(), marks: Array<SpriteInstance | null>(HAZARD_MARKS).fill(null), markCount: 0 });
-    for (let i = 0; i < ARENA_LIMITS.waiting; i++) this.waiting.push({ def: '' as Id, x: 0 });
+    for (let i = 0; i < ARENA_LIMITS.waiting; i++) this.waiting.push({ def: '' as Id, x: 0, mods: Array<Id>(ELITE_LIMITS.maxModifiers).fill('' as Id), modCount: 0 });
     for (let i = 0; i < ARENA_LIMITS.corpses; i++) this.corpses.push({ sprite: null, ticks: 0 });
   }
 

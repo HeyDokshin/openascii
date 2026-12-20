@@ -92,6 +92,12 @@ function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean
           expect(b.stack.top()).toBe('core:fork');
           return s;
         }
+        // A room's feature that asks (a shrine's blessings, a cursed chest): its first option.
+        if (s?.phase === 'offer') {
+          expect(b.stack.top()).toBe('core:fork');
+          b.press('confirm');
+          b.frame();
+        }
         b.step();
       }
       throw new Error('the delve never reached a fork or the stairs');

@@ -5,6 +5,7 @@ import { createCore, type Core } from './core';
 import { coreAis } from './delve/ai';
 import { createCombat } from './delve/attack';
 import { applySpeed, delveContext } from './delve/context';
+import { createFeatures } from './delve/features';
 import { flowSystem } from './delve/flow';
 import { createLoot } from './delve/loot';
 import { startDelve, type DelveRequest } from './delve/start';
@@ -44,13 +45,16 @@ function registerSpriteDefaults(api: ModApi): void {
   });
 }
 
-/** System order: the hero walks, then the fight, then it picks up what it reached, then the room flow reacts, then the scene animates what all did. */
-const ORDER = Object.freeze({ walk: 10, combat: 15, loot: 17, flow: 20, scene: 90 });
+/**
+ * System order: the hero walks, then the fight, then it picks up what it reached, then it uses the room's feature it
+ * reached, then the room flow reacts, then the scene animates what all did.
+ */
+const ORDER = Object.freeze({ walk: 10, combat: 15, loot: 17, features: 19, flow: 20, scene: 90 });
 
 /**
  * The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`; the fight: core's
  * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters; the drops of the slain; the player's
- * skills, their effects and the potion.
+ * skills, their effects and the potion; room features and their handlers.
  */
 function registerDelve(c: Core): void {
   const api = c.api;
@@ -67,6 +71,7 @@ function registerDelve(c: Core): void {
   api.systems.add('combat', ORDER.combat, combat.system);
   api.events.on('core:room_entered', () => combat.roomEntered());
   api.systems.add('loot', ORDER.loot, createLoot(c));
+  api.systems.add('features', ORDER.features, createFeatures(c, combat));
   api.systems.add('flow', ORDER.flow, flowSystem(c));
   api.systems.add('scene', ORDER.scene, sceneSystem(c));
   api.events.on('core:pause', () => {

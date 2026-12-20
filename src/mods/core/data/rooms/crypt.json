@@ -119,12 +119,16 @@
       {
         "enemies": "#core:undead",
         "count": [
-          3,
-          4
+          2,
+          3
         ],
         "at": [
           0.4,
           1
+        ],
+        "elite": [
+          1,
+          2
         ]
       }
     ],
@@ -142,23 +146,31 @@
       {
         "enemies": "#core:undead",
         "count": [
-          2,
-          3
+          1,
+          2
         ],
         "at": [
           0.3,
           0.6
+        ],
+        "elite": [
+          1,
+          2
         ]
       },
       {
         "enemies": "#core:undead_archers",
         "count": [
-          2,
-          3
+          1,
+          2
         ],
         "at": [
           0.6,
           1
+        ],
+        "elite": [
+          1,
+          2
         ]
       }
     ],
@@ -189,7 +201,9 @@
     ],
     "kind": "cursed",
     "width": 100,
-    "packs": [
+    "feature": "core:cursed_chest",
+    "minDepth": 3,
+    "guardians": [
       {
         "enemies": "#core:undead",
         "count": [
@@ -197,13 +211,11 @@
           3
         ],
         "at": [
-          0.5,
-          1
+          0,
+          0.3
         ]
       }
-    ],
-    "feature": "core:cursed_chest",
-    "minDepth": 3
+    ]
   },
   {
     "id": "crypt_vigil_alcove",

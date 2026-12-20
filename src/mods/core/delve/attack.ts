@@ -12,13 +12,15 @@
  *  4. Blows whose wind-up runs out this tick land: the hero's first, then its skill's effects and its allies' blows,
  *     then the enemies' from the nearest out. A ranged blow looses its projectile, a caster's places its hazard.
  *  5. Poison pulses; chill, stun and shields count down.
- *  6. Deaths, checked once: every enemy at 0 life dies (`core:killed`, its xp is found), then the hero, if at 0 life,
+ *  6. Deaths, checked once: every enemy at 0 life dies (`core:killed`, its xp is found; an elite's `onDeath` effects
+ *     run from it first, and its elite loot drops after its own, see `elites.ts`), then the hero, if at 0 life,
  *     falls (`heroDied`). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
  *     and a hero and an enemy can kill each other. A dead hero wins nothing: the delve is lost (`died`) even if the
  *     last enemy fell on the same tick, and no room is cleared, entered or left after it (the flow runs only while
  *     the delve is walked).
  *  7. Waiting enemies take the places of the fallen.
  *
+ * The fight also runs while the hero stands at a room's feature (`use`: poison pulses, skills, a rest's guardians).
  * While the hero's death plays (`dying`) only the falls of the dead go on; when it ends the delve ends. Nothing here
  * reads the clock, `Math.random` or anything drawn: hit rolls come from the delve's combat Rng (`ctx.rolls`), so the
  * same seed and choices give the same fight at any speed, drawn or not. See `fx.ts` for how the pictures follow.
@@ -33,6 +35,7 @@ import { STALL, gapBetween, moveLine, observeLine, runAis, sortLine } from './ai
 import type { DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
 import { endDelve, heroDied, warnOnce } from './flow';
+import { eliteDied, eliteLoot } from './elites';
 import { createFx, playWindup, type Fx } from './fx';
 import { fireProjectile, placeHazard, stepHazards, stepProjectiles, type Deal } from './projectiles';
 import { admit, queueRoom } from './spawn';
@@ -43,6 +46,10 @@ const POISON = 'core:poison' as Id;
 const MELEE_REACH = 1;
 /** The emitter of the hero's own wounds. */
 const HERO_EMITTER = 'core:blood' as Id;
+/** The burst on an elite whose blow gave it life back. */
+const LEECH_EMITTER = 'core:blood' as Id;
+/** Scratch: a dying elite's modifiers. */
+const deadMods: Id[] = [];
 
 /** The player's part in the fight (`skills.ts`), run by combat at its places in the tick. */
 export interface PlayerPart {
@@ -118,7 +125,7 @@ export function createCombat(c: Core): Combat {
     const stats = world.stats(e);
     if (f.attack !== null) {
       addPart(out, f.attack.type, f.damage);
-      out.cast = f.attack.cast ?? null;
+      out.cast = ctx.elites.get(e)?.cast ?? f.attack.cast ?? null;
     }
     out.critChance = stats.get(STATS.critChance);
     out.critMult = stats.get(STATS.critMult);
@@ -143,6 +150,16 @@ export function createCombat(c: Core): Combat {
       const h = ctx.fighters.get(ctx.hero);
       const heal = world.stats(ctx.hero).get(STATS.lifeOnHit);
       if (h !== undefined && heal > 0 && h.life > 0) h.life = Math.min(h.maxLife, h.life + heal);
+    }
+    // An elite's leech: a share of the life its blow took comes back to it.
+    const leech = taken > 0 ? (ctx.elites.get(src)?.leech ?? 0) : 0;
+    if (leech > 0) {
+      const sf = ctx.fighters.get(src);
+      if (sf !== undefined && sf.life > 0) {
+        sf.life = Math.min(sf.maxLife, sf.life + taken * leech);
+        const sp = ctx.units.get(src)?.sprite;
+        if (sp !== null && sp !== undefined) fx.burst(LEECH_EMITTER, sp.x, sp.y - (sp.model.h >> 1));
+      }
     }
     const p = payload.hit;
     p.src = src;
@@ -243,10 +260,12 @@ export function createCombat(c: Core): Combat {
       p.by = f.lastHitBy;
       p.x = ctx.pos.get(e)?.x ?? 0;
       s.found.xp += f.xp;
+      const elite = eliteDied(c, ctx, world, e, deadMods);
       fx.fall(unit?.sprite ?? null);
       if (unit !== undefined) unit.sprite = null;
       world.entities.destroy(e);
       api.events.emit('core:killed', p);
+      if (elite > 0) eliteLoot(c, deadMods, elite, p.x);
     }
     const h = ctx.fighters.get(ctx.hero);
     if (h === undefined || h.life > 0) return;
@@ -329,7 +348,7 @@ export function createCombat(c: Core): Combat {
         if (--ctx.dyingTicks <= 0) endDelve(c, 'died');
         return;
       }
-      if (s.phase !== 'walk' && s.phase !== 'fight') return;
+      if (s.phase !== 'walk' && s.phase !== 'fight' && s.phase !== 'use') return;
       const hero = ctx.pos.get(ctx.hero);
       const hf = ctx.fighters.get(ctx.hero);
       if (hero === undefined || hf === undefined) return;

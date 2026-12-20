@@ -35,6 +35,7 @@ const PROPS: Record<string, string[]> = {
   torch: ['idle'],
   shrine: ['idle', 'use', 'spent'],
   chest: ['idle', 'open', 'opened'],
+  campfire: ['idle', 'use'],
 };
 /** The engine's own fixtures (the fallback block and the Bestiary's test model): not part of the art set. */
 const FIXTURES = ['fallback', 'test_dummy'];
@@ -111,6 +112,9 @@ describe('core sprite files', () => {
       'core:ward',
       'core:mend',
       'core:daze',
+      'core:blessing',
+      'core:curse',
+      'core:glint',
     ]);
   });
 });

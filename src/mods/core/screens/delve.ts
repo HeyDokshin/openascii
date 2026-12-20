@@ -1,7 +1,7 @@
 /**
  * `core:delve`: the delve being played. Draws the scene (backdrop, props, creatures, particles) and the HUD; the
- * systems move everything. `pause` opens the pause screen, `bag` the bag (`core:bag`). A fork or stairs choice whose screen went away without a
- * choice is opened again (no tick runs while it is pending, so nothing else would). When the delve is over (or there is none) it closes,
+ * systems move everything. `pause` opens the pause screen, `bag` the bag (`core:bag`). A fork, stairs or feature choice whose screen went
+ * away without a choice is opened again (no tick runs while it is pending, so nothing else would). When the delve is over (or there is none) it closes,
  * returning to the hub under it; closed while a delve is still in progress (e.g. removed after failing), it ends the
  * delve as `closed`.
  */
@@ -9,7 +9,7 @@
 import type { Screen } from '@openascii/sdk';
 import type { Core } from '../core';
 import { SCENE_ROWS } from '../delve/backdrop';
-import { activeDelve, delveContext } from '../delve/context';
+import { activeDelve, choosing, delveContext } from '../delve/context';
 import { endDelve } from '../delve/flow';
 import { createHud } from '../delve/hud';
 import { BAG_SCREEN, FORK_SCREEN, PAUSE_SCREEN } from './ids';
@@ -26,7 +26,7 @@ export function delveScreen(c: Core): Omit<Screen, 'id'> {
         return;
       }
       // A choice is pending and no tick runs until it is made: if its screen went away, it comes back.
-      if ((s.phase === 'fork' || s.phase === 'stairs') && !ctx.choiceOpen) {
+      if (choosing(s) && !ctx.choiceOpen) {
         ctx.choiceOpen = true;
         sc.stack.push(FORK_SCREEN);
         return;

@@ -20,7 +20,7 @@
  * found since its last checkpoint).
  */
 
-import type { Id, World } from '@openascii/sdk';
+import type { Id, Tag, World } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { DungeonDef, EnemyDef } from '../game/defs';
 import type { ItemInstance } from '../game/hero';
@@ -159,29 +159,44 @@ export function collectLoot(c: Core): void {
   }
 }
 
+/** The loot rolls of `c`'s simulation: one context reused (`dropTable`). */
+const rollers = new WeakMap<World, { lc: LootCtx; out: Drop[] }>();
+
+/**
+ * Rolls loot table `ref` (an id or a tag) for the hero being played, where it is now (the delve's depth and dungeon,
+ * its find stats, core's rarity settings), with the delve's loot Rng, and puts what it gives on the floor from
+ * column `x` on (`dropLoot`). Used for the slain, chests and elites alike.
+ */
+export function dropTable(c: Core, ref: Id | Tag, x: number): void {
+  const api = c.api;
+  const ctx = delveContext(c);
+  const s = activeDelve(ctx);
+  if (s === undefined) return;
+  const regs = api.world.registries;
+  const cfg = ctx.config();
+  let r = rollers.get(api.world);
+  if (r === undefined) rollers.set(api.world, (r = { lc: { regs, depth: 1, ilvlPerDepth: 0, goldPerDepth: 0, findGold: 0, findItems: 0, rarityWeights: cfg.loot.rarity }, out: [] }));
+  const { lc, out } = r;
+  const stats = api.world.stats(ctx.hero);
+  lc.depth = s.depth;
+  lc.ilvlPerDepth = regs.get<DungeonDef>('dungeons', s.dungeon)?.scaling.ilvlPerDepth ?? 0;
+  lc.goldPerDepth = cfg.loot.goldPerDepth;
+  lc.findGold = stats.get(STATS.findGold);
+  lc.findItems = stats.get(STATS.findItems);
+  lc.rarityWeights = cfg.loot.rarity;
+  out.length = 0;
+  rollLoot(ref, lc, ctx.lootRng, out);
+  if (out.length > 0) dropLoot(c, out, x);
+}
+
 /** The loot system, the drops of the slain, and the floor cleared with each room. */
 export function createLoot(c: Core): (w: World) => void {
   const api = c.api;
   const ctx = delveContext(c);
   const regs = api.world.registries;
-  const out: Drop[] = [];
-  const lc: LootCtx = { regs, depth: 1, ilvlPerDepth: 0, goldPerDepth: 0, findGold: 0, findItems: 0, rarityWeights: ctx.config().loot.rarity };
   api.events.on('core:killed', (p: DelvePayloads['killed']) => {
-    const s = activeDelve(ctx);
-    if (s === undefined) return;
     const def = regs.get<EnemyDef>('enemies', p.def as Id);
-    if (def?.loot === undefined) return;
-    const cfg = ctx.config();
-    const stats = api.world.stats(ctx.hero);
-    lc.depth = s.depth;
-    lc.ilvlPerDepth = regs.get<DungeonDef>('dungeons', s.dungeon)?.scaling.ilvlPerDepth ?? 0;
-    lc.goldPerDepth = cfg.loot.goldPerDepth;
-    lc.findGold = stats.get(STATS.findGold);
-    lc.findItems = stats.get(STATS.findItems);
-    lc.rarityWeights = cfg.loot.rarity;
-    out.length = 0;
-    rollLoot(def.loot, lc, ctx.lootRng, out);
-    if (out.length > 0) dropLoot(c, out, p.x);
+    if (def?.loot !== undefined) dropTable(c, def.loot, p.x);
   });
   api.events.on('core:room_entered', () => ctx.loot.clear());
   api.events.on('core:delve_start', () => ctx.loot.clear());

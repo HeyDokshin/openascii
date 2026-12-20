@@ -4,20 +4,21 @@
  * core's entry and found again from any `Core` of the same simulation (`delveContext`).
  *
  * Speed: the simulation runs at the chosen game speed (`speeds[speedIndex]` of core's settings) only while a delve is
- * being walked and nothing holds it; otherwise at 0. A hold is a `core:pause` (sent by every screen that opens over the
+ * being walked and nothing holds it, and no choice is pending (a fork, the stairs, a feature's offer); otherwise at 0. A hold is a `core:pause` (sent by every screen that opens over the
  * delve: the fork, the pause screen, core's install dialog and the Bestiary) until its `core:resume`.
  */
 
-import { createRng, type ComponentStore, type EffectSpec, type Id, type Query, type Rng, type SpriteInstance, type SpriteScene, type World } from '@openascii/sdk';
+import { createRng, type ComponentStore, type EffectSpec, type Id, type Modifier, type Query, type Rng, type SpriteInstance, type SpriteScene, type World } from '@openascii/sdk';
 import type { CoreConfig } from '../config';
 import type { Core } from '../core';
 import type { DelveEndReason, Found } from '../game/checkpoint';
 import type { ClassDef } from '../game/defs';
+import { ELITE_LIMITS } from '../game/elites';
 import type { HeroSave } from '../game/hero';
 import { Arena } from './arena';
 import { DungeonBackdrop } from './backdrop';
 import { FloorLoot } from './drops';
-import { DELVE, FIGHTER, POS, UNIT, type DelveState, type Fighter, type Pos, type Unit } from './components';
+import { DELVE, ELITE, FIGHTER, POS, UNIT, type DelveState, type Elite, type Fighter, type Pos, type Unit } from './components';
 
 /** The scene's pool: the hero, two rooms' props, a room's enemies, their projectiles, hazards and falling dead. */
 const SCENE_SIZE = Object.freeze({ instances: 96, particles: 384 });
@@ -32,6 +33,30 @@ export interface DelvePayloads {
   hit: { src: number; dst: number; amount: number; type: string; crit: boolean; blocked: boolean };
   killed: { e: number; def: string; by: number; x: number };
   heroDied: { by: number };
+  feature: { feature: string; x: number };
+}
+
+/** Blessings and curses the hero can carry at once (`features.ts`). */
+export const BLESSING_SLOTS = 8;
+
+/**
+ * A blessing or curse on the hero (`features.ts`): the feature it came from, its stat changes (`mods[0..count)`,
+ * held on the hero's stats under `source` while `active`), and the ticks it has left (-1: the rest of the delve).
+ */
+export interface Blessing {
+  active: boolean;
+  feature: Id;
+  curse: boolean;
+  ticks: number;
+  readonly source: string;
+  readonly mods: Modifier[];
+  count: number;
+}
+
+/** What the player is offered at a feature: features to choose between, then "pass by" when `pass`. */
+export interface FeatureOffer {
+  options: Id[];
+  pass: boolean;
 }
 
 /** How a delve ended (the payload of `core:delve_end`). */
@@ -48,6 +73,7 @@ export interface DelveContext {
   readonly units: ComponentStore<Unit>;
   readonly delves: ComponentStore<DelveState>;
   readonly fighters: ComponentStore<Fighter>;
+  readonly elites: ComponentStore<Elite>;
   readonly delveQuery: Query;
   /** Every unit (`core:unit` with `core:pos`). */
   readonly unitQuery: Query;
@@ -90,6 +116,10 @@ export interface DelveContext {
   /** The doors of the room the hero is in, in door order, and their world columns. */
   doors: SpriteInstance[];
   doorXs: number[];
+  /** The prop of the room's feature (also in `props`), or null; what the player is offered there; the blessings pool. */
+  featureProp: SpriteInstance | null;
+  readonly offer: FeatureOffer;
+  readonly blessings: readonly Blessing[];
   /** Whether the fork screen is open, and the option its cursor is on (the delve screen marks that door). */
   choiceOpen: boolean;
   choiceCursor: number;
@@ -110,6 +140,7 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     delveQuery: entities.defineQuery(DELVE),
     unitQuery: entities.defineQuery(UNIT, POS),
     fighters: entities.component<Fighter>(FIGHTER),
+    elites: entities.component<Elite>(ELITE),
     fighterQuery: entities.defineQuery(FIGHTER, UNIT, POS),
     arena: new Arena(),
     classAttack: null,
@@ -133,6 +164,17 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     previousProps: [],
     doors: [],
     doorXs: [],
+    featureProp: null,
+    offer: { options: [], pass: false },
+    blessings: Array.from({ length: BLESSING_SLOTS }, (_, i) => ({
+      active: false,
+      feature: '' as Id,
+      curse: false,
+      ticks: 0,
+      source: `core:blessing_${i}`,
+      mods: Array.from({ length: ELITE_LIMITS.maxStatMods }, () => ({ stat: '' as Id, op: 'flat' as const, value: 0, source: `core:blessing_${i}` })),
+      count: 0,
+    })),
     choiceOpen: false,
     choiceCursor: 0,
     payloads: {
@@ -144,6 +186,7 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
       hit: { src: 0, dst: 0, amount: 0, type: '', crit: false, blocked: false },
       killed: { e: 0, def: '', by: 0, x: 0 },
       heroDied: { by: 0 },
+      feature: { feature: '', x: 0 },
     },
   };
   ctx.scene.backdrop = ctx.backdrop;
@@ -178,9 +221,12 @@ export function chosenSpeed(ctx: DelveContext): number {
   return speeds[ctx.speedIndex]!;
 }
 
+/** Phases in which the hero waits for the player's choice (the fork screen); the simulation is held. */
+export const choosing = (s: DelveState): boolean => s.phase === 'fork' || s.phase === 'stairs' || s.phase === 'offer';
+
 /** Sets the simulation's speed: the chosen speed while a delve is walked and nothing holds it, else 0. */
 export function applySpeed(c: Core, ctx: DelveContext): void {
   const s = activeDelve(ctx);
-  const running = s !== undefined && ctx.holds === 0 && s.phase !== 'fork' && s.phase !== 'stairs';
+  const running = s !== undefined && ctx.holds === 0 && !choosing(s);
   c.api.time.setSpeed(running ? chosenSpeed(ctx) : 0);
 }

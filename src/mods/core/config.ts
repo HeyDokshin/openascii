@@ -10,6 +10,8 @@ const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt)
 const RARITY_DEFAULTS = Object.freeze({ common: 100, magic: 30, rare: 8, unique: 1.5 });
 const LOOT_DEFAULTS = Object.freeze({ goldPerDepth: 0.15 });
 
+const ELITE_DEFAULTS = Object.freeze({ life: 2.5, damage: 1.3, xp: 3 });
+
 /** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
 export const MAX_ENEMIES_ON_SCREEN = 16;
 
@@ -40,6 +42,16 @@ export const CoreConfigSchema = z.object({
   doorSpacing: z.number().int().min(11).max(30).default(12),
   /** Columns between where the hero stops at a fork or the stairs and the first door. */
   doorLead: z.number().int().min(4).max(40).default(12),
+  /** Columns between the hero and a room's feature (a shrine, a chest) where it stops to use it. */
+  featureLead: z.number().int().min(0).max(12).default(1),
+  /** An elite's life, damage and xp, as multiples of its base enemy's at the same depth (before its modifiers). */
+  elite: z
+    .object({
+      life: z.number().min(1).max(10).default(ELITE_DEFAULTS.life),
+      damage: z.number().min(1).max(10).default(ELITE_DEFAULTS.damage),
+      xp: z.number().min(1).max(20).default(ELITE_DEFAULTS.xp),
+    })
+    .default({ ...ELITE_DEFAULTS }),
   /** Seconds after a potion before the next can be drunk (two presses never drink two by accident). */
   potionCooldown: z.number().min(0).max(30).default(1.5),
   /** Drops: each rarity's relative chance, and the share of gold added per depth below the first. */

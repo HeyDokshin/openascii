@@ -1,7 +1,9 @@
 /**
  * The delve's heads-up display, drawn over the scene: a top line (dungeon, depth, room of the floor, gold found, game
  * speed), the labels of the doors and stairs ahead, and a bottom panel (life and mana bars, the three skill slots,
- * potion charges, the keys). Text is rebuilt only when what it shows changes; drawing allocates nothing.
+ * potion charges, the keys). Over the scene: the name of the room's feature over its prop while the hero has it
+ * ahead, the nearest elite's name (`Name «Epithet»`) over it, and the blessings and curses on the hero with the
+ * seconds they have left (on the ceiling row). Text is rebuilt only when what it shows changes; drawing allocates nothing.
  *
  * A skill slot (one row each, right of the bars) shows its key, icon and name: bright when it can be cast, in
  * torchlight while it winds up, dim while it cools down (a bar beside it fills as it comes back), with "no mana"
@@ -10,15 +12,18 @@
  * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion.
  */
 
-import { box, type GridBuffer, type Id } from '@openascii/sdk';
+import { TICK_HZ, box, type GridBuffer, type Id } from '@openascii/sdk';
 import type { SkillDef } from '../game/defs';
 import type { Core } from '../core';
+import type { EnemyDef } from '../game/defs';
+import type { EnemyModifierDef } from '../game/elites';
+import type { RoomFeatureDef } from '../game/features';
 import { ROOM_KINDS, type DungeonDef, type RoomKind } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
 import { STATS } from '../game/stats';
 import { LOOK } from '../look';
 import { MARKER } from '../screens/frame';
-import { codes, highlight, put } from '../screens/text';
+import { codes, ellipsize, highlight, put } from '../screens/text';
 import { contentText, localized, t } from '../strings';
 import { SCENE_ROWS } from './backdrop';
 import { chosenSpeed, delveContext } from './context';
@@ -47,6 +52,12 @@ const FULL = '█'.codePointAt(0)!;
 const EMPTY = '░'.codePointAt(0)!;
 const CURSOR_BG = 0x2a2420;
 const NO_DOORS: readonly never[] = Object.freeze([]);
+/** An elite's name stands this many rows above its feet (over its aura). */
+const ELITE_RISE = 7;
+/** Most cells of a feature's or an elite's name over the scene. */
+const NAME_W = 36;
+/** Blessings on the ceiling row: from this column, this far apart, each at most `w` cells. */
+const BLESSINGS = Object.freeze({ x: 1, gap: 2, w: 24 });
 
 /** Cells a slot's name has after its key and its icon (`icon`: the skill's glyphs); one is kept free before the bar. */
 export const slotNameRoom = (icon: string): number => SLOT.label - 1 - KEY_W - Math.min(ICON_ROOM, [...icon].length + 1);
@@ -113,6 +124,60 @@ export function createHud(c: Core): Hud {
   let doorLabels: number[][] = [];
   let labelsFor = -1;
   let labelsRevision = NaN;
+  /** The feature's name over its prop, made for `featureFor` in language `featureRevision`. */
+  let featureName: number[] = [];
+  let featureFor = '';
+  let featureRevision = NaN;
+  /** The nearest elite's name, made for entity `eliteFor`. */
+  let eliteName: number[] = [];
+  let eliteFor = 0;
+  let eliteRevision = NaN;
+  /** Each blessing slot's text, made for its feature, seconds left and language. */
+  const blessingTexts = ctx.blessings.map(() => ({ feature: '', secs: NaN, revision: NaN, text: [] as number[] }));
+
+  const featureLabel = (id: Id): number[] => {
+    const rev = api.lang.revision();
+    if (featureFor === id && featureRevision === rev) return featureName;
+    featureFor = id;
+    featureRevision = rev;
+    const def = api.registries.get<RoomFeatureDef>('room_features', id);
+    featureName = ellipsize(def === undefined ? '' : contentText(c, 'room_features', id, 'name', def.name), NAME_W);
+    return featureName;
+  };
+
+  const eliteLabel = (e: number): number[] => {
+    const rev = api.lang.revision();
+    if (eliteFor === e && eliteRevision === rev) return eliteName;
+    eliteFor = e;
+    eliteRevision = rev;
+    const el = ctx.elites.get(e);
+    const def = ctx.fighters.get(e)?.def;
+    const enemy = def === undefined ? undefined : api.registries.get<EnemyDef>('enemies', def);
+    if (el === undefined || def === undefined || enemy === undefined) return (eliteName = []);
+    const epithets: string[] = [];
+    for (let i = 0; i < el.count; i++) {
+      const m = api.registries.get<EnemyModifierDef>('enemy_modifiers', el.mods[i]!);
+      if (m !== undefined) epithets.push(t(c, 'elite.epithet', { affix: contentText(c, 'enemy_modifiers', el.mods[i]!, 'nameAffix', m.nameAffix) }));
+    }
+    eliteName = ellipsize(t(c, 'elite.name', { name: contentText(c, 'enemies', def, 'name', enemy.name), epithets: epithets.join(' ') }), NAME_W);
+    return eliteName;
+  };
+
+  /** Blessing slot `i`'s text, made again only when its feature, its whole seconds left or the language changed. */
+  const blessingText = (i: number): number[] => {
+    const b = ctx.blessings[i]!;
+    const cache = blessingTexts[i]!;
+    const secs = b.ticks < 0 ? -1 : Math.ceil(b.ticks / TICK_HZ);
+    const rev = api.lang.revision();
+    if (cache.feature === b.feature && cache.secs === secs && cache.revision === rev) return cache.text;
+    cache.feature = b.feature;
+    cache.secs = secs;
+    cache.revision = rev;
+    const def = api.registries.get<RoomFeatureDef>('room_features', b.feature);
+    const name = def === undefined ? b.feature : contentText(c, 'room_features', b.feature, 'name', def.name);
+    cache.text = ellipsize(secs < 0 ? name : t(c, 'delve.blessing', { name, s: secs }), BLESSINGS.w);
+    return cache.text;
+  };
 
   /** The top line's texts: made again only when the dungeon, depth, room, gold, speed or the language changed. */
   const rebuildTop = (s: DelveState, speed: number): void => {
@@ -253,6 +318,32 @@ export function createHud(c: Core): Hud {
       if (doors.length === 0) {
         const label = f.doors.stairs;
         put(g, Math.round(s.roomEnd) - cam - (label.length >> 1), y, label, LOOK.bone);
+      }
+      // The room's feature, while the hero has it ahead.
+      if (s.feature !== '' && s.featureStep === 'ahead') {
+        const label = featureLabel(s.feature);
+        put(g, Math.round(s.featureX) - cam - (label.length >> 1), y, label, LOOK.bone);
+      }
+      // The nearest elite's name.
+      const order = ctx.arena.order;
+      for (let i = 0; i < order.length; i++) {
+        const e = order[i]!;
+        if (ctx.elites.get(e) === undefined) continue;
+        const sprite = ctx.units.get(e)?.sprite;
+        if (sprite === null || sprite === undefined) break;
+        const label = eliteLabel(e);
+        put(g, Math.round(sprite.x) - cam - (label.length >> 1), sprite.y - ELITE_RISE, label, LOOK.torch);
+        break;
+      }
+      // Blessings and curses on the hero.
+      let bx = BLESSINGS.x;
+      for (let i = 0; i < ctx.blessings.length; i++) {
+        const b = ctx.blessings[i]!;
+        if (!b.active) continue;
+        const text = blessingText(i);
+        if (bx + text.length > g.cols) break;
+        put(g, bx, SCENE_ROWS.top, text, b.curse ? LOOK.blood : LOOK.torch);
+        bx += text.length + BLESSINGS.gap;
       }
 
       // Bottom panel.

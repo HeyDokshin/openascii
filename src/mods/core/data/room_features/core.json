@@ -1,0 +1,141 @@
+[
+  {
+    "id": "blessing_shrine",
+    "name": "Shrine of Three Lights",
+    "desc": "Kneel, and take one of its three blessings.",
+    "sprite": "core:shrine",
+    "at": 0.55,
+    "actions": { "use": "use", "after": "spent" },
+    "emitter": "core:blessing",
+    "seconds": 1,
+    "offer": ["core:shrine_might", "core:shrine_ward", "core:shrine_fortune"]
+  },
+  {
+    "id": "shrine_might",
+    "name": "Might",
+    "desc": "Blows 30% harder and 15% faster for 90 s; +1 potion.",
+    "sprite": "core:shrine",
+    "actions": { "use": "use", "after": "spent" },
+    "emitter": "core:blessing",
+    "seconds": 1,
+    "use": {
+      "handler": "core:bless",
+      "params": {
+        "mods": [
+          { "stat": "core:damage_physical", "op": "add_pct", "value": 0.3 },
+          { "stat": "core:damage_fire", "op": "add_pct", "value": 0.3 },
+          { "stat": "core:damage_cold", "op": "add_pct", "value": 0.3 },
+          { "stat": "core:damage_poison", "op": "add_pct", "value": 0.3 },
+          { "stat": "core:damage_shadow", "op": "add_pct", "value": 0.3 },
+          { "stat": "core:attack_speed", "op": "add_pct", "value": 0.15 }
+        ],
+        "seconds": 90,
+        "potions": 1
+      }
+    }
+  },
+  {
+    "id": "shrine_ward",
+    "name": "Ward",
+    "desc": "+30 armour, +10% to every resistance, +5% block for 90 s; +1 potion.",
+    "sprite": "core:shrine",
+    "palette": "moon",
+    "actions": { "use": "use", "after": "spent" },
+    "emitter": "core:ward",
+    "seconds": 1,
+    "use": {
+      "handler": "core:bless",
+      "params": {
+        "mods": [
+          { "stat": "core:armour", "op": "flat", "value": 30 },
+          { "stat": "core:resist_physical", "op": "flat", "value": 0.1 },
+          { "stat": "core:resist_fire", "op": "flat", "value": 0.1 },
+          { "stat": "core:resist_cold", "op": "flat", "value": 0.1 },
+          { "stat": "core:resist_poison", "op": "flat", "value": 0.1 },
+          { "stat": "core:resist_shadow", "op": "flat", "value": 0.1 },
+          { "stat": "core:block", "op": "flat", "value": 0.05 }
+        ],
+        "seconds": 90,
+        "potions": 1
+      }
+    }
+  },
+  {
+    "id": "shrine_fortune",
+    "name": "Fortune",
+    "desc": "+50% gold and +30% better finds until you leave; +1 potion.",
+    "sprite": "core:shrine",
+    "actions": { "use": "use", "after": "spent" },
+    "emitter": "core:blessing",
+    "seconds": 1,
+    "use": {
+      "handler": "core:bless",
+      "params": {
+        "mods": [
+          { "stat": "core:find_gold", "op": "flat", "value": 0.5 },
+          { "stat": "core:find_items", "op": "flat", "value": 0.3 }
+        ],
+        "potions": 1
+      }
+    }
+  },
+  {
+    "id": "treasure_chest",
+    "name": "Treasure chest",
+    "desc": "Gold and gear for whoever opens it.",
+    "sprite": "core:chest",
+    "at": 0.55,
+    "actions": { "use": "open", "after": "opened" },
+    "emitter": "core:glint",
+    "seconds": 0.8,
+    "use": { "handler": "core:chest", "params": { "loot": "core:hoard", "rolls": 2 } }
+  },
+  {
+    "id": "cursed_chest",
+    "name": "Cursed chest",
+    "desc": "Rich spoils, but its guardians wake and a curse weakens you for 2 minutes.",
+    "verb": "Open it",
+    "ask": true,
+    "sprite": "core:chest",
+    "palette": "cursed",
+    "at": 0.45,
+    "actions": { "use": "open", "after": "opened" },
+    "emitter": "core:curse",
+    "seconds": 0.5,
+    "use": {
+      "handler": "core:cursed_chest",
+      "params": {
+        "loot": "core:cursed_hoard",
+        "rolls": 2,
+        "modifiers": [1, 2],
+        "curse": {
+          "mods": [
+            { "stat": "core:armour", "op": "add_pct", "value": -0.3 },
+            { "stat": "core:resist_physical", "op": "flat", "value": -0.1 },
+            { "stat": "core:resist_fire", "op": "flat", "value": -0.1 },
+            { "stat": "core:resist_cold", "op": "flat", "value": -0.1 },
+            { "stat": "core:resist_poison", "op": "flat", "value": -0.1 },
+            { "stat": "core:resist_shadow", "op": "flat", "value": -0.1 }
+          ],
+          "seconds": 120
+        }
+      }
+    }
+  },
+  {
+    "id": "campfire",
+    "name": "Campfire",
+    "desc": "Sit by the fire: half your life and mana come back.",
+    "sprite": "core:campfire",
+    "at": 0.5,
+    "actions": { "use": "use", "after": "idle" },
+    "emitter": "core:embers",
+    "seconds": 2.5,
+    "use": { "handler": "core:rest", "params": { "life": 0.5, "mana": 0.5 } }
+  },
+  {
+    "id": "stairs_down",
+    "name": "Stairs down",
+    "sprite": "core:stairs"
+  }
+]

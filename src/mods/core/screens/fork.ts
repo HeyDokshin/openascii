@@ -1,21 +1,27 @@
 /**
  * `core:fork`: the choice the hero waits for, as an overlay over the delve. At a fork it lists the room's doors by
- * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub. ←/→ (or ↑/↓) move the
+ * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub; at a room's feature
+ * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by), with the
+ * description of the option under the cursor below them. ←/→ (or ↑/↓) move the
  * cursor (the delve marks the door under it), confirm takes it, `pause` opens the pause screen over it and `bag` the bag. While open it
- * holds the simulation (`core:pause`, then `core:resume` on exit).
+ * holds the simulation (`core:pause`, then `core:resume` on exit). Text too long for the box is cut with a visible "…".
  */
 
-import { box, type Screen } from '@openascii/sdk';
+import { box, type Id, type Screen } from '@openascii/sdk';
 import type { Core } from '../core';
 import { activeDelve, delveContext } from '../delve/context';
+import { chooseOffer } from '../delve/features';
 import { chooseDoor, descend, endDelve } from '../delve/flow';
+import type { RoomFeatureDef } from '../game/features';
 import { LOOK } from '../look';
-import { t } from '../strings';
+import { contentText, t } from '../strings';
 import { MARKER } from './frame';
 import { BAG_SCREEN, PAUSE_SCREEN } from './ids';
-import { blank, codes, highlight, put, putCentered } from './text';
+import { blank, codes, ellipsize, highlight, put, putCentered, wrap } from './text';
 
-const BOX = Object.freeze({ y: 3, h: 7, w: 64 });
+/** The box; an offer's description takes up to `DESC_LINES` lines under the options. */
+const BOX = Object.freeze({ y: 3, h: 9, w: 72 });
+const DESC_LINES = 2;
 const OPTION_GAP = 3;
 const CURSOR_BG = 0x2a2420;
 const DESCEND = 0;
@@ -25,8 +31,11 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
   let title: number[] = [];
   let hint: number[] = [];
   let options: number[][] = [];
-  let stairs = false;
+  /** Per option, its description's lines (an offer's). */
+  let descs: number[][][] = [];
+  let mode: 'fork' | 'stairs' | 'offer' = 'fork';
   let pausing = false;
+  const feature = (id: Id): RoomFeatureDef | undefined => c.api.registries.get<RoomFeatureDef>('room_features', id);
 
   return {
     opaque: false,
@@ -34,17 +43,41 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       ctx.choiceOpen = true;
       ctx.choiceCursor = 0;
       const s = activeDelve(ctx);
-      stairs = s?.phase === 'stairs';
+      mode = s?.phase === 'stairs' ? 'stairs' : s?.phase === 'offer' ? 'offer' : 'fork';
       const inner = BOX.w - 4;
+      descs = [];
       if (s === undefined) options = [];
-      else if (stairs) {
-        title = codes(` ${t(c, 'fork.stairs_title', { depth: s.depth + 1 })} `, inner);
+      else if (mode === 'stairs') {
+        title = ellipsize(` ${t(c, 'fork.stairs_title', { depth: s.depth + 1 })} `, inner);
         options = [codes(t(c, 'fork.descend'), inner), codes(t(c, 'fork.return'), inner)];
+      } else if (mode === 'offer') {
+        const own = s.feature === '' ? undefined : feature(s.feature);
+        title = ellipsize(` ${own === undefined ? s.feature : contentText(c, 'room_features', s.feature as Id, 'name', own.name)} `, inner);
+        const labels: string[] = [];
+        const texts: string[] = [];
+        for (const id of ctx.offer.options) {
+          const def = feature(id);
+          const asked = id === s.feature && own?.ask === true && own.offer === undefined;
+          labels.push(def === undefined ? id : asked ? contentText(c, 'room_features', id, 'verb', def.verb) : contentText(c, 'room_features', id, 'name', def.name));
+          texts.push(def === undefined ? '' : contentText(c, 'room_features', id, 'desc', def.desc));
+        }
+        if (ctx.offer.pass) {
+          labels.push(t(c, 'feature.pass'));
+          texts.push('');
+        }
+        const room = Math.max(4, Math.floor((inner - OPTION_GAP * (labels.length - 1)) / Math.max(1, labels.length)) - 2);
+        options = labels.map((l, i) => ellipsize(`${i + 1} ${l}`, room));
+        descs = texts.map((d) => {
+          const lines = wrap(d, inner);
+          const kept = lines.slice(0, DESC_LINES);
+          if (lines.length > DESC_LINES) kept[DESC_LINES - 1] = `${kept[DESC_LINES - 1]} ${lines.slice(DESC_LINES).join(' ')}`;
+          return kept.map((line) => ellipsize(line, inner));
+        });
       } else {
-        title = codes(` ${t(c, 'fork.title')} `, inner);
+        title = ellipsize(` ${t(c, 'fork.title')} `, inner);
         options = s.floor.rooms[s.room]!.doors.map((d, i) => codes(`${i + 1} ${t(c, `door.${d.label}`)}`, inner));
       }
-      hint = codes(t(c, 'fork.hint'), inner);
+      hint = ellipsize(t(c, 'fork.hint'), inner);
       pausing = true;
       c.api.events.emit('core:pause');
     },
@@ -68,7 +101,8 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       if (!input.pressed('confirm')) return;
       const choice = ctx.choiceCursor;
       sc.stack.pop();
-      if (!stairs) chooseDoor(c, choice);
+      if (mode === 'fork') chooseDoor(c, choice);
+      else if (mode === 'offer') chooseOffer(c, choice);
       else if (choice === DESCEND) descend(c);
       else endDelve(c, 'left');
     },
@@ -89,6 +123,8 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         if (on) highlight(g, ox - 1, y, o.length + 2, CURSOR_BG);
         ox += o.length + OPTION_GAP;
       }
+      const desc = descs[ctx.choiceCursor];
+      if (desc !== undefined) for (let i = 0; i < desc.length; i++) putCentered(g, x, BOX.w, y + 2 + i, desc[i]!, LOOK.ash);
       putCentered(g, x, BOX.w, BOX.y + BOX.h - 2, hint, LOOK.ash);
     },
     exit() {

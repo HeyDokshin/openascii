@@ -7,7 +7,8 @@
  * simulation is held); the door chosen opens, the others fade, and the next room begins at the chosen door. A stairs
  * room has the stairs at its end: the hero stops before them (`stairs`) and the player descends or returns to the hub.
  *
- * Entering a room sends `core:room_entered`; other mods (combat, features) spawn into it then. A room with no
+ * Entering a room sends `core:room_entered`; other mods (combat, features) spawn into it then. While the room's feature
+ * is still ahead of the hero (`featureStep`, see `features.ts`) the hero neither reaches the doors nor leaves. A room with no
  * monster (`core:unit` of team 1) is clear at once (`core:room_cleared`), else the phase is `fight` until the last
  * one is gone; the hero does not leave a room while it fights. Entering a stairs room is a checkpoint: what was found
  * goes into the hero and the game saves. Arriving on a depth unlocks it as a starting depth (written at once).
@@ -20,6 +21,7 @@ import { TICK_HZ, createRng, encode, play, type Id, type SpriteEffectDef, type S
 import type { Core } from '../core';
 import { fallbackRoom, ROOM_KINDS, type BackdropDef, type DungeonDef, type RoomDef, type RoomKind } from '../game/defs';
 import { bankCheckpoint, reachDepth, settleDelve, type DelveEndReason } from '../game/checkpoint';
+import type { RoomFeatureDef } from '../game/features';
 import { generateFloor, type RoomPlan } from '../game/generate';
 import { HeroSaveDef, type HeroSave } from '../game/hero';
 import { removeItem } from '../game/items';
@@ -27,7 +29,7 @@ import { LOOK } from '../look';
 import { FORK_SCREEN } from '../screens/ids';
 import { PLAIN_BACKDROP, SCENE_ROWS } from './backdrop';
 import type { DelveState } from './components';
-import { activeDelve, applySpeed, delveContext, type DelveContext, type DelveEnd } from './context';
+import { activeDelve, applySpeed, choosing, delveContext, type DelveContext, type DelveEnd } from './context';
 
 /** Sprite models of the room props. */
 const PROP = Object.freeze({ door: 'core:door' as Id, stairs: 'core:stairs' as Id, torch: 'core:torch' as Id });
@@ -97,7 +99,7 @@ export function writeHero(c: Core, slot: number, hero: HeroSave): void {
 }
 
 /** Monsters in the room: units of team 1, and those still waiting to enter. */
-const hostiles = (ctx: DelveContext): number => {
+export const hostiles = (ctx: DelveContext): number => {
   let n = ctx.arena.waitingLeft;
   const ids = ctx.unitQuery.ids;
   for (let k = 0; k < ids.length; k++) if (ctx.units.get(ids[k]!)!.team === 1) n++;
@@ -160,7 +162,10 @@ export function enterRoom(c: Core, ctx: DelveContext, s: DelveState, index: numb
     for (let x = startX + Math.floor(backdrop.torchEvery / 2); x < firstDoor - cfg.doorLead; x += backdrop.torchEvery)
       addProp(c, ctx, PROP.torch, x, SCENE_ROWS.floor - TORCH_RISE, backdrop.torchPalette);
   if (n === 0) {
-    addProp(c, ctx, PROP.stairs, s.roomEnd, SCENE_ROWS.floor);
+    // The stairs are drawn with the room's feature (`core:stairs_down`), or the plain stairs.
+    const stairs = def.feature === undefined ? undefined : c.api.registries.resolve('room_features', def.feature)[0];
+    const look = stairs === undefined ? undefined : c.api.registries.get<RoomFeatureDef>('room_features', stairs);
+    addProp(c, ctx, look?.sprite ?? PROP.stairs, s.roomEnd, SCENE_ROWS.floor, look?.palette);
     s.stopAt = s.roomEnd - cfg.doorLead;
   } else {
     for (let i = 0; i < n; i++) {
@@ -197,7 +202,7 @@ function reachStairs(c: Core, ctx: DelveContext, s: DelveState): void {
   writeHero(c, s.slot, hero);
 }
 
-/** Opens the choice at a fork or the stairs (the fork screen), which holds the simulation. */
+/** Opens the choice at a fork, the stairs or a feature (the fork screen), which holds the simulation. */
 function openChoice(c: Core, ctx: DelveContext): void {
   ctx.choiceOpen = true;
   c.api.ui.push(FORK_SCREEN);
@@ -239,7 +244,7 @@ export function descend(c: Core): void {
   applySpeed(c, ctx);
 }
 
-/** The flow system: rooms cleared, doors reached, the hero arriving at a fork or the stairs, and the speed key. */
+/** The flow system: rooms cleared, doors reached, the hero arriving at a fork or the stairs, a pending choice opened, and the speed key. */
 export function flowSystem(c: Core): (w: World) => void {
   const ctx = delveContext(c);
   return (w) => {
@@ -254,7 +259,7 @@ export function flowSystem(c: Core): (w: World) => void {
       c.api.events.emit('core:room_cleared');
     }
     const pos = ctx.pos.get(ctx.hero);
-    if (s.phase === 'walk' && pos !== undefined) {
+    if (s.phase === 'walk' && pos !== undefined && s.featureStep !== 'ahead') {
       if (s.next >= 0 && pos.x >= s.doorX) enterRoom(c, ctx, s, s.next, s.doorX);
       else if (pos.x >= s.stopAt) {
         const doors = s.floor.rooms[s.room]!.doors;
@@ -268,7 +273,7 @@ export function flowSystem(c: Core): (w: World) => void {
         applySpeed(c, ctx);
       }
     }
-    if ((s.phase === 'fork' || s.phase === 'stairs') && !ctx.choiceOpen) openChoice(c, ctx);
+    if (choosing(s) && !ctx.choiceOpen) openChoice(c, ctx);
   };
 }
 
@@ -280,6 +285,7 @@ function tearDown(c: Core, ctx: DelveContext): void {
   removeProps(ctx, ctx.props);
   ctx.doors.length = 0;
   ctx.doorXs.length = 0;
+  ctx.featureProp = null;
   ctx.scene.clear();
   const ids = ctx.unitQuery.ids;
   for (let k = ids.length - 1; k >= 0; k--) entities.destroy(ids[k]!);

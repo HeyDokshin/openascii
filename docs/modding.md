@@ -438,12 +438,49 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   floor, the last step included), `scaling` (per-depth growth of enemy life, damage and xp, and item levels per depth),
   `backdrop` and an optional `palette`. Core ships `core:crypt` and `core:sunken_mine`.
 - **`rooms`**: a room template: `kind` (`fight`, `elite`, `shrine`, `treasure`, `cursed`, `rest`, `stairs` or `boss`),
-  `width` in columns (60..240), `packs` (enemies by id or tag, a count and where in the room), an optional `feature`,
-  `weight` (default 1; 0 = never) and `minDepth`. Put a template in a dungeon's pool by giving it that dungeon's room
+  `width` in columns (60..240), `packs` (enemies by id or tag, a count, where in the room, and `elite`: `[min, max]`
+  modifiers every enemy of the pack shares; every pack of an `elite` room is elite, `[1, 2]` unless it says), `guardians`
+  (packs the room's feature lets loose, placed from the feature on: a cursed chest's), an optional `feature` (a
+  `room_features` id or tag), `weight` (default 1; 0 = never) and `minDepth`. A door is labelled by its room's kind,
+  so give a room what its kind promises: a `shrine`, `treasure`, `cursed` or `rest` room its feature, an `elite` room
+  its packs (core's plain stand-in rooms do). Put a template in a dungeon's pool by giving it that dungeon's room
   tag in `"tags"`. The generator builds each floor from the pool: forks of two or three doors labelled by kind
   (`door.<kind>` in the language files), at most one rest and one treasure room, a stairs room last (a boss room and then
   stairs on boss floors). A pool with nothing usable gives plain rooms, never an error; the plan lists what it had to
   replace.
+- **`room_features`**: what stands in a room besides its monsters: `name` (shown over it and as its choice's title),
+  `desc` (one line under the choice), `sprite`/`palette` (its prop) at `at` of the room's width (kept clear of the
+  entrance and in front of the doors), `actions` (`use`: the prop's action when used; `after`: the one it holds then),
+  an `emitter` that bursts when it is used, and `seconds` the hero stands there (0..10). The hero stops in front of
+  it; then it is used at once (`use`: a `feature_handlers` entry and its `params`), or the player is asked first
+  (`ask`: its `verb` or Pass by), or chooses one of up to three other features it `offer`s (the chosen one's `use`
+  runs here). One with neither `use` nor `offer` is scenery (a stairs room's stairs are drawn with its feature).
+  Core's handlers and their params (bounded by `FEATURE_LIMITS` in `src/mods/core/game/features.ts`, checked when
+  the data loads): `core:bless` `{ mods?, seconds?, potions?, effects? }` (stat changes `{ stat, op, value }` on the
+  hero for `seconds`, or for the rest of the delve without it; potion charges back, never above what the hero
+  carries into a delve; effects applied to the hero), `core:chest` `{ loot, rolls? }` (a loot table rolled `rolls`
+  times, spilled where the chest stands and picked up by the usual rules), `core:cursed_chest` `{ loot, rolls?,
+  modifiers?, curse? }` (the same, a `core:bless`-shaped curse, and the room's `guardians` — at most 8 — as elites
+  with `modifiers` modifiers) and `core:rest` `{ life?, mana? }` (shares of the most given back over its `seconds`).
+  Core ships `core:blessing_shrine` (offers `core:shrine_might`, `core:shrine_ward` and `core:shrine_fortune`),
+  `core:treasure_chest`, `core:cursed_chest`, `core:campfire` and `core:stairs_down`. Blessings and curses end when
+  their time runs out and when the delve ends however it ends; nothing of them is saved. A feature that is not loaded
+  is not there (warned once).
+- **`feature_handlers`**: a function `(world, use) => void`, added by a script with `api.registries.add`: `use` is
+  `{ feature, params, hero, x, depth, room, rng }` (the feature used, its `use.params`, the hero's entity, the prop's
+  column, the depth, the room's index in the floor and an Rng forked from the room's seed; reused: copy what you keep).
+  It runs on the tick the hero reaches the feature, or when the player chooses; monsters it puts in the room (team 1)
+  make the room fight before the hero moves on. One that throws unloads its mod (`host:mod_failed`); the room goes on.
+- **`enemy_modifiers`**: what makes an elite: `name`, `nameAffix` (the epithet it is called by, a noun: the HUD shows
+  `Name «Epithet»` over the nearest elite), `mods` (stat changes on the elite, up to 8), `life`, `damage` and `speed`
+  multipliers, `ward` (a share of its life absorbed before life), `leech` (a share of the damage its blows deal comes
+  back to it), `onHit` (effects its blows put on whom they damage) and `onDeath` (effects run from it as it dies, its
+  entity as `target`: `core:damage_area` strikes the hero near it), up to 4 each, an `aura` model pinned behind it
+  at its `feet` point, a `palette` (a `palettes` entry for it and its aura), `loot` (a table rolled when it dies)
+  and `weight`. An elite is a base enemy with 1..3 modifiers: its life, damage and xp grow by core's `elite`
+  settings and its modifiers (all capped by `ELITE_LIMITS` in `src/mods/core/game/elites.ts`), and it always drops
+  `core:elite` besides its own loot. Core ships six: `core:swift`, `core:warded`, `core:volatile`,
+  `core:bloodthirsty`, `core:frostbound` and `core:plaguebearer`. An `onDeath` effect that throws unloads its mod.
 - **`backdrops`**: what a dungeon's rooms are drawn against (a dungeon's `backdrop` names one): the ceiling's
   glyphs, sparse wall marks and their density, the floor line's glyph and marks, marks on the ground, their
   colours, and a torch every `torchEvery` columns (`torchPalette` recolours them). Every cell is picked from its
@@ -512,7 +549,8 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
   optional `minRarity`; `ilvlBonus`), `table` (another table's rolls) or `nothing`. Tables are bounded
   (`LOOT_LIMITS` in `src/mods/core/game/loot.ts`): at most 32 entries, 6 draws, 12 drops per roll, and a table may
-  name tables (itself included) only 4 deep. Core ships `core:gear`, `core:foe`, `core:swarm` and `core:strong_foe`.
+  name tables (itself included) only 4 deep. Core ships `core:gear`, `core:foe`, `core:swarm`, `core:strong_foe`,
+  the chests' `core:hoard` and `core:cursed_hoard`, every elite's `core:elite` and `core:plague_hoard`.
 
 **Items.** An item is stored as ids plus what was rolled for it: its base, item level, rarity, a unique's id, its
 affixes' ids and rolled values, and its upgrade level — never a copy of the definitions. A drop's item level is the
@@ -607,7 +645,8 @@ refused key blinks its slot in the HUD. Core's settings also hold `heroScreenX`,
 `meleeSlots` (how many enemies strike the hero at once up close; the rest queue behind), `queueGap` (columns between
 queued enemies), `maxEnemiesOnScreen` (the rest of a room wait and come in as others fall), `aggroRange`,
 `armourScale` (armour `a` keeps `armourScale / (armourScale + a)` of physical damage) and `deathPause` (seconds the
-hero's death plays before the delve ends), and for drops `loot.rarity` (each rarity's weight: common 100, magic 30,
+hero's death plays before the delve ends), `featureLead` (columns the hero stops before a room's feature), `elite`
+(an elite's `life`, `damage` and `xp` as multiples of its base enemy's: 2.5, 1.3, 3), and for drops `loot.rarity` (each rarity's weight: common 100, magic 30,
 rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 
 **Components** (core's public contract; reach them with `world.entities.component(name)`):
@@ -618,7 +657,8 @@ rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 | `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side, 1 the monsters'; its scene instance (or null); whether it stands and fights |
 | `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, and the line fields an `ai` reads and writes |
 | `core:skills` | `HeroSkills` (`src/mods/core/delve/components.ts`) | on the hero during a delve: `mana`, the `slots` (each its skill, `cooldown` in ticks, and the last refusal), `casting` (the slot winding up, -1: none) and `windup`, `potions` left and `potionCooldown` |
-| `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `dying`, `ended`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
+| `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `offer` (the player chooses at a room's feature), `use` (the hero stands at it while it acts), `dying`, `ended`), the room's `feature`, `featureX` and `featureStep` (`none`, `ahead`, `done`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
+| `core:elite` | `Elite` (`src/mods/core/delve/components.ts`) | on an elite enemy: its modifiers (`mods[0..count)`), `leech`, the effects its blows `cast`, its `aura` sprite |
 
 A room with a unit of team 1 in it is fought (`phase` `fight`) until none is left: the hero does not leave it, and
 stops while one is within `engageRange` columns. Add the gold, materials, items and experience a delve finds to
@@ -630,7 +670,10 @@ rolled as block (nothing gets through), then critical, then armour (physical onl
 damage type (capped at 75%; negative resistance adds damage); at least 1 gets through an unblocked hit. Everything due
 on one tick lands, then deaths are checked once: if the hero falls on that tick the delve is lost (`died`), even if
 the last enemy fell too or the hero was leaving the room. The outcome is settled at once (`phase` `dying`); the
-death plays for `deathPause` seconds, then `core:delve_end` is sent.
+death plays for `deathPause` seconds, then `core:delve_end` is sent. A room's feature acts after the fight's death
+check (system `core:features`, order 19): a hero who falls on the tick it reaches a shrine, or on a tick a rest would
+heal, uses nothing then; and the hero never walks out of a room with its feature still ahead, so a cursed chest's
+guardians loosed as the hero reaches the end of the room are fought there first.
 
 | Event | Payload | |
 | --- | --- | --- |
@@ -649,10 +692,11 @@ death plays for `deathPause` seconds, then `core:delve_end` is sent.
 | `core:loot_dropped` | `{ kind, id, amount, x }` | something lies on the floor at column `x`: `kind` `gold` (`id` empty), `material` or `item` (`id` its base) |
 | `core:loot_picked` | `{ kind, id, amount }` | the hero picked it up |
 | `core:hero_died` | `{ by }` | the hero fell; the delve is lost |
+| `core:feature_used` | `{ feature, x }` | a room's feature was used at column `x`: `feature` is the one whose use ran (the room's own, or the option the player chose); its handler runs right after |
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
 The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
-`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:skill_cast` and `core:potion` are
+`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast` and `core:potion` are
 reused from one event to the next: copy what you keep.
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
@@ -797,7 +841,9 @@ in code are noted here instead:
 - `damage_types`: `color` is `#rrggbb`; type `ns:name` goes with the stats `ns:damage_name` and
   `ns:resist_name`.
 - `dungeons`: `floorRooms` and each `count` have `min <= max`; enemies, features and bosses are only named, and an id or tag that matches nothing yields none.
-- `rooms`: `packs[].at` is `[from, to]` fractions of the room's width with `from <= to`; `packs[].count` has `min <= max`.
+- `rooms`: `packs[].at` is `[from, to]` fractions of the room's width with `from <= to`; `packs[].count` and `packs[].elite` have `min <= max` (and so have `guardians`).
+- `room_features`: at most 3 `offer`s, and not both `offer` and `use`; the params of core's handlers are checked against their bounds.
+- `enemy_modifiers`: at most 8 `mods`, 4 `onHit` and 4 `onDeath` effects; a `mul` change's value is above 0 and at most 10.
 - `stats`: a stat's `base`, and optional `min`/`max`.
 - `skills`: `icon` is one or two glyphs; at most 8 `effects`; the params of core's effects are checked against
   their bounds (see the skill effects under [Content kinds](#content-kinds)).
@@ -923,10 +969,42 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
     enemies: id or tag
     count: [integer (>= 1, <= 12), integer (>= 1, <= 12)]
     at: [number (>= 0, <= 1), number (>= 0, <= 1)]
+    elite?: [integer (>= 1, <= 3), integer (>= 1, <= 3)]
+  })[]
+  guardians?: ({
+    enemies: id or tag
+    count: [integer (>= 1, <= 12), integer (>= 1, <= 12)]
+    at: [number (>= 0, <= 1), number (>= 0, <= 1)]
+    elite?: [integer (>= 1, <= 3), integer (>= 1, <= 3)]
   })[]
   feature?: id or tag
   weight?: number (>= 0) = 1
   minDepth?: integer (>= 1)
+}
+```
+
+#### `room_features` (core)
+
+```
+{
+  name: string (min length 1)
+  desc?: string = ""
+  verb?: string (min length 1) = "Use"
+  sprite: id
+  palette?: string (min length 1)
+  at?: number (>= 0, <= 1) = 0.6
+  actions?: {
+    use?: string (min length 1) = "use"
+    after?: string (min length 1) = "idle"
+  } = {"use":"use","after":"idle"}
+  emitter?: id
+  seconds?: number (>= 0, <= 10) = 1
+  use?: {
+    handler: id
+    params?: any
+  }
+  offer?: id[] (at least 1)
+  ask?: boolean = false
 }
 ```
 
@@ -992,6 +1070,31 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   resist?: { [key: string]: number }
   armour?: number (>= 0, <= 1000000)
   hitEmitter?: id = "core:blood"
+}
+```
+
+#### `enemy_modifiers` (core)
+
+```
+{
+  name: string (min length 1)
+  nameAffix: string (min length 1, max length 24)
+  mods?: ({
+    stat: id
+    op: "flat" | "add_pct" | "mul"
+    value: number (>= -10000, <= 10000)
+  })[] = []
+  life?: number (>= 0.1, <= 10) = 1
+  damage?: number (>= 0.1, <= 10) = 1
+  speed?: number (>= 0.25, <= 3) = 1
+  ward?: number (>= 0, <= 2) = 0
+  leech?: number (>= 0, <= 1) = 0
+  onHit?: effect[]
+  onDeath?: effect[]
+  aura: id
+  palette?: id
+  loot?: id or tag
+  weight?: number (>= 0, <= 1000000) = 1
 }
 ```
 
@@ -1106,4 +1209,8 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 #### `ai` (core)
 
 A function `(world, entity) => void`, added by a script with `api.registries.add`; data files cannot add these.
+
+#### `feature_handlers` (core)
+
+A function `(world, use) => void`, added by a script with `api.registries.add`; data files cannot add these.
 <!-- schema-docs:end -->

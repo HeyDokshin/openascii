@@ -8,6 +8,7 @@
  *   entry reads (`gapAhead`, `heroGap`, `queue`, `inLine`) and decides (`advance`, `strike`) each tick.
  * - `core:delve` — the delve in progress, on one entity while a delve runs (see `DelveState`).
  * - `core:skills` — the hero's mana, skill slots and potion during a delve (see `HeroSkills`).
+ * - `core:elite` — on an elite enemy: its modifiers and what they give it besides its numbers (see `Elite`).
  */
 
 import type { EffectSpec, Id, SpriteInstance, WorldEntities } from '@openascii/sdk';
@@ -22,6 +23,7 @@ export const UNIT = 'core:unit';
 export const DELVE = 'core:delve';
 export const FIGHTER = 'core:fighter';
 export const SKILLS = 'core:skills';
+export const ELITE = 'core:elite';
 
 export interface Pos {
   x: number;
@@ -106,6 +108,21 @@ export interface Fighter {
   stunTicks: number;
 }
 
+/**
+ * An elite enemy's modifiers (`enemy_modifiers` ids, `mods[0..count)`) and what they give it besides the numbers
+ * already in its `core:fighter` (life, damage, speed, ward) and its stats.
+ */
+export interface Elite {
+  mods: Id[];
+  count: number;
+  /** Share of the damage its blows deal that it regains as life. */
+  leech: number;
+  /** Effects its blows put on whom they damage: its attack's own and its modifiers', or null for none. */
+  cast: readonly EffectSpec[] | null;
+  /** Its aura's sprite (pinned at its feet), or null. */
+  aura: SpriteInstance | null;
+}
+
 /** Why a key was refused (the HUD blinks it): '' none yet. */
 export type Refusal = '' | 'empty' | 'cooldown' | 'mana' | 'busy' | 'stunned' | 'full';
 
@@ -147,10 +164,15 @@ export interface HeroSkills {
  * - `fight`: the room's monsters are not all dead yet; the hero does not leave the room.
  * - `fork`: the hero waits at the room's doors for the player's choice (the simulation is held).
  * - `stairs`: the hero waits at the stairs: descend or return to the hub (held too).
+ * - `offer`: the hero stands at the room's feature and the player chooses what to do with it (held too).
+ * - `use`: the hero stands at the room's feature while it acts (`useTicks`); the fight's clock runs.
  * - `dying`: the hero fell; its death plays, nothing else happens. The outcome (`died`) is already settled and written.
  * - `ended`: the delve is over (`core:delve_end` was sent); the delve screen closes.
  */
-export type DelvePhase = 'walk' | 'fight' | 'fork' | 'stairs' | 'dying' | 'ended';
+export type DelvePhase = 'walk' | 'fight' | 'fork' | 'stairs' | 'offer' | 'use' | 'dying' | 'ended';
+
+/** The room's feature: none (or scenery), still ahead of the hero, or done with (used or passed by). */
+export type FeatureStep = 'none' | 'ahead' | 'done';
 
 export interface DelveState {
   /** The character slot the hero belongs to. */
@@ -174,6 +196,16 @@ export interface DelveState {
   next: number;
   doorX: number;
   phase: DelvePhase;
+  /**
+   * The room's feature (`room_features`; '' none), where its prop stands (world column), whether the hero still has
+   * it ahead (it then stops at `stopAt` before it, and the room's own stop waits in `roomStop`), and the ticks left
+   * of its use.
+   */
+  feature: Id | '';
+  featureX: number;
+  featureStep: FeatureStep;
+  roomStop: number;
+  useTicks: number;
   /** Everything found since the delve began (what of it is already in the hero: `checkpoint.banked`). */
   found: Found;
   /**
@@ -252,6 +284,11 @@ const newDelve = (): DelveState => ({
   next: -1,
   doorX: 0,
   phase: 'walk',
+  feature: '',
+  featureX: 0,
+  featureStep: 'none',
+  roomStop: Infinity,
+  useTicks: 0,
   found: { gold: 0, materials: {}, items: 0, xp: 0 },
   foundItems: [],
   stairsReached: 0,
@@ -292,11 +329,21 @@ const resetSkills = (k: HeroSkills): void => {
   k.potionRefusal = '';
 };
 
-/** Defines the five components on the shared entity store (once per simulation). */
+const newElite = (): Elite => ({ mods: [], count: 0, leech: 0, cast: null, aura: null });
+const resetElite = (k: Elite): void => {
+  k.mods.length = 0;
+  k.count = 0;
+  k.leech = 0;
+  k.cast = null;
+  k.aura = null;
+};
+
+/** Defines the six components on the shared entity store (once per simulation). */
 export function defineDelveComponents(entities: WorldEntities): void {
   entities.defineComponent(POS, newPos, resetPos);
   entities.defineComponent(UNIT, newUnit, resetUnit);
   entities.defineComponent(FIGHTER, newFighter, resetFighter);
   entities.defineComponent(DELVE, newDelve, resetDelve);
   entities.defineComponent(SKILLS, newSkills, resetSkills);
+  entities.defineComponent(ELITE, newElite, resetElite);
 }

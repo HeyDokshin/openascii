@@ -279,5 +279,15 @@
   "config.loot.rarity.rare": "Rare",
   "config.loot.rarity.unique": "Unique",
   "config.loot.goldPerDepth": "Gold added per depth",
-  "loot.lost": "No room on the floor: {item} is lost."
+  "loot.lost": "No room on the floor: {item} is lost.",
+  "config.featureLead": "Stop before a shrine or chest (columns)",
+  "config.elite": "Elites",
+  "config.elite.life": "Life (× of the base enemy)",
+  "config.elite.damage": "Damage (× of the base enemy)",
+  "config.elite.xp": "Experience (× of the base enemy)",
+  "mods.failure_feature": "Room feature handler {id} failed: {why}",
+  "feature.pass": "Pass by",
+  "delve.blessing": "{name} {s}s",
+  "elite.name": "{name} {epithets}",
+  "elite.epithet": "«{affix}»"
 }
