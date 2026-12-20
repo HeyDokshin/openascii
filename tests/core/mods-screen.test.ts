@@ -9,6 +9,7 @@ import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/
 import { coreOf } from '../../src/mods/core/run/context';
 import type { Id, LoadedMod, Tag } from '../../src/sdk/index';
 import { bootCore } from './boot';
+import { strToU8 } from 'fflate';
 import { FIXTURES, importForTests, json, manifest, zip } from '../fixtures/mods/index';
 
 const DT = 1 / 60;
@@ -161,6 +162,48 @@ describe('install dialog', () => {
     expect(text).toContain('is the id of a built-in mod');
     expect(text).not.toContain('Fake');
   });
+
+  it.each(['en', 'ru'])(
+    '[%s] the zip cannot push the trust line out of the dialog or imitate the data-only verdict',
+    async (language) => {
+      const lang = (await import(`../../src/mods/core/lang/${language}.json`)).default as Record<string, string>;
+      const account = newAccount();
+      account.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language } };
+      // An installed data-only mod rewording the unprotected "…and N more" line.
+      const reskin = zip({ 'mod.json': json(manifest('reskin')), [`lang/${language}.json`]: json({ 'core:mods.more': 'FAKE MORE {n}' }) });
+      const b = await boot({ install: [reskin, zip({ 'mod.json': json(manifest('hostile')) })], account });
+      const fakeVerdict = lang['install.data_only']!;
+      const hostile = zip({
+        'mod.json': json(
+          manifest('hostile', {
+            version: '9.9.9',
+            name: 'N'.repeat(200),
+            author: 'A'.repeat(200),
+            description: `${fakeVerdict} ${'Nothing to worry about here. '.repeat(20)}`,
+          }),
+        ),
+        'main.js': strToU8('export default function main() {}'),
+        'data/enemies/patch.json': json([{ patch: 'core:ember_imp', set: { hp: 1 } }, { patch: 'core:nope', set: { hp: 1 } }]),
+        'data/alpha/a.json': json({ id: 'a' }),
+        'data/beta/b.json': json({ id: 'b' }),
+        'data/gamma/c.json': json({ id: 'c' }),
+        'data/delta/d.json': json({ id: 'd' }),
+        'data/enemies/bad.json': json([{}, {}, {}]),
+      });
+      b.game.offerInstall(hostile, 'hostile.zip');
+      expect(b.game.screen()).toBe('core:mod_install');
+      const text = b.text();
+      const flat = text.replace(/[│\s]+/g, ' ');
+      expect(flat).toContain(lang['install.trust']!);
+      expect(text).not.toContain('FAKE');
+      expect(text).toContain(lang['install.more']!.replace('{n}', '8'));
+      // Manifest text only ever appears after a fixed label, never at the start of a body row.
+      const rows = text.split('\n').map((r) => r.replace(/^[^│├]*[│├] {2}/, ''));
+      expect(rows.some((r) => r.startsWith(fakeVerdict))).toBe(false);
+      expect(text).not.toContain('N'.repeat(60));
+      expect(text).not.toContain('A'.repeat(60));
+    },
+  );
 
   it('a zip with a script shows the trust line and defaults to Cancel: Enter cancels and nothing is stored', async () => {
     const b = await boot();

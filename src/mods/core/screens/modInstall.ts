@@ -1,7 +1,8 @@
 /**
  * `core:mod_install`: the dialog the app opens with a `ModInstallOffer` when a zip is dropped on the game.
- * It shows what the mod is and adds, its problems, and either that it is data only or the fixed trust line
- * (a script runs with full access to the page; focus then starts on Cancel). Its `install.*` strings are
+ * It shows what the mod is and adds, its problems, and below a rule, in rows nothing else can take, the verdict:
+ * that it is data only, the fixed trust line (a script runs with full access to the page; focus then starts on
+ * Cancel), or why it is refused. Text from the zip is length-capped and always follows a fixed label. Its `install.*` strings are
  * protected (`api.lang.protect`), so other mods' language files cannot reword them. Install stores it through
  * `api.mods.manager()`, then offers Reload now / Later. A zip that cannot be installed only has Close.
  * ←/→ (or ↑/↓) choose, Enter acts, `back` cancels. Pauses a run under it while open.
@@ -14,14 +15,33 @@ import { localized, t } from '../strings';
 import { blank, codes, highlight, put, wrap } from './text';
 
 const BOX_W = 70;
-const BOX_H = 22;
+const BOX_H = 24;
 const INNER = BOX_W - 6;
-/** Body rows between the title and the status line. */
-const BODY_ROWS = 13;
+/** Rows (from the top of the body) for what the mod is and adds; its content never goes past them. */
+const CONTENT_ROWS = 11;
+/** The rule between the content and the verdict, then the verdict rows: trust warning, data-only line or refusal. */
+const RULE_ROW = CONTENT_ROWS;
+const VERDICT_ROWS = 3;
+const BODY_TOP = 2;
 const DESCRIPTION_ROWS = 2;
 const PROBLEM_ROWS = 3;
+/** Longest manifest name, author and description (and dropped file name) shown, in characters. */
+const MAX_NAME = 40;
+const MAX_AUTHOR = 32;
+const MAX_FILE = 32;
+const MAX_DESCRIPTION = 140;
 const BUTTON_GAP = 4;
 const FRAME_FG = 0xe0c060;
+const RULE = '─'.codePointAt(0)!;
+const RULE_LEFT = '├'.codePointAt(0)!;
+const RULE_RIGHT = '┤'.codePointAt(0)!;
+const ELLIPSIS = '…';
+
+/** Mod-supplied text on one line, at most `max` characters (cut with "…"). */
+const clip = (s: string, max: number): string => {
+  const chars = [...s.replace(/\s+/g, ' ').trim()];
+  return chars.length <= max ? chars.join('') : `${chars.slice(0, max - 1).join('')}${ELLIPSIS}`;
+};
 
 type Action = 'install' | 'cancel' | 'reload' | 'later' | 'close';
 type State = 'ask' | 'busy' | 'done' | 'failed';
@@ -47,6 +67,7 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
   }));
   let offer: ModInstallOffer | null = null;
   let body: Line[] = [];
+  let verdict: Line[] = [];
   let status: Line = { cps: [], fg: TEXT_FG };
   let state: State = 'ask';
   let buttons: Action[] = [];
@@ -64,28 +85,48 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
     selected = next === 'ask' && offer?.hasScript === true && buttons.length > 1 ? buttons.indexOf('cancel') : 0;
   };
 
+  /**
+   * What the mod is and adds, cut to `CONTENT_ROWS`. Manifest text always follows a fixed label and is
+   * length-capped, so it cannot pass for the dialog's own lines; the verdict is drawn apart (`verdictOf`).
+   */
   const describe = (o: ModInstallOffer): Line[] => {
     const lines: Line[] = [];
     const add = (s: string, fg: number): void => void lines.push({ cps: codes(s, INNER), fg });
     const m = o.manifest;
-    add(`${m.name} ${m.version}  (${m.id})`, ACCENT_FG);
-    add(m.author !== undefined ? t(c, 'install.by', { author: m.author, file: o.file }) : t(c, 'install.from', { file: o.file }), LABEL_FG);
-    for (const l of wrap(m.description ?? '', INNER).slice(0, DESCRIPTION_ROWS)) add(l, TEXT_FG);
+    const file = clip(o.file, MAX_FILE);
+    add(t(c, 'install.name', { name: clip(m.name, MAX_NAME), version: m.version, id: m.id }), ACCENT_FG);
+    add(m.author !== undefined ? t(c, 'install.by', { author: clip(m.author, MAX_AUTHOR), file }) : t(c, 'install.from', { file }), LABEL_FG);
+    if (m.description !== undefined && m.description.trim() !== '') {
+      const label = t(c, 'install.description');
+      const indent = ' '.repeat([...label].length + 1);
+      const text = wrap(clip(m.description, MAX_DESCRIPTION), INNER - indent.length);
+      if (text.length > DESCRIPTION_ROWS) text[DESCRIPTION_ROWS - 1] = clip(`${text[DESCRIPTION_ROWS - 1]!}${ELLIPSIS}`, INNER - indent.length);
+      text.slice(0, DESCRIPTION_ROWS).forEach((l, i) => add(`${i === 0 ? `${label} ` : indent}${l}`, TEXT_FG));
+    }
     add('', TEXT_FG);
     if (o.replaces !== undefined) add(t(c, 'install.replaces', { version: o.replaces }), ACCENT_FG);
     const adds = Object.entries(o.adds).map(([kind, n]) => `${n} ${kind}`);
     add(adds.length > 0 ? t(c, 'install.adds', { list: adds.join(', ') }) : t(c, 'install.adds_none'), TEXT_FG);
     if (o.patches.length > 0) add(t(c, 'install.patches', { list: o.patches.join(', ') }), TEXT_FG);
-    if (o.problems.length > 0) {
+    // Problems take the rows left (at most `PROBLEM_ROWS`), the last one saying how many did not fit.
+    const room = CONTENT_ROWS - lines.length - 1;
+    if (o.problems.length > 0 && room > 0) {
       add(t(c, 'install.problems'), BAD_FG);
-      for (const p of o.problems.slice(0, PROBLEM_ROWS)) add(`  ${p}`, BAD_FG);
-      if (o.problems.length > PROBLEM_ROWS) add(`  ${t(c, 'mods.more', { n: o.problems.length - PROBLEM_ROWS })}`, BAD_FG);
+      const fit = Math.min(room, PROBLEM_ROWS);
+      const shown = o.problems.length <= fit ? o.problems.length : fit - 1;
+      for (const p of o.problems.slice(0, shown)) add(`  ${p}`, BAD_FG);
+      if (shown < o.problems.length) add(`  ${t(c, 'install.more', { n: o.problems.length - shown })}`, BAD_FG);
     }
-    add('', TEXT_FG);
-    if (o.refused !== undefined) for (const l of wrap(o.refused, INNER)) add(l, BAD_FG);
-    else if (o.hasScript) for (const l of wrap(t(c, 'install.trust'), INNER)) add(l, BAD_FG);
-    else add(t(c, 'install.data_only'), GOOD_FG);
-    return lines.slice(0, BODY_ROWS);
+    return lines.slice(0, CONTENT_ROWS);
+  };
+
+  /** The verdict, in its own rows below the content: the refusal, the script-trust warning or the data-only line. */
+  const verdictOf = (o: ModInstallOffer): Line[] => {
+    const text = o.refused ?? t(c, o.hasScript ? 'install.trust' : 'install.data_only');
+    const fg = o.refused === undefined && !o.hasScript ? GOOD_FG : BAD_FG;
+    return wrap(text, INNER)
+      .slice(0, VERDICT_ROWS)
+      .map((l) => ({ cps: codes(l, INNER), fg }));
   };
 
   const act = (ctx: ScreenCtx, action: Action): void => {
@@ -119,6 +160,7 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
       }
       offer = o;
       body = describe(o);
+      verdict = verdictOf(o);
       setState('ask');
       pausing = true;
       c.api.events.emit('core:pause');
@@ -140,7 +182,12 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
       box(g, x, y, BOX_W, BOX_H, undefined, FRAME_FG);
       const { title, hint, labels } = strings();
       put(g, x + 2, y, title, FRAME_FG);
-      for (let i = 0; i < body.length; i++) put(g, x + 3, y + 2 + i, body[i]!.cps, body[i]!.fg);
+      for (let i = 0; i < body.length; i++) put(g, x + 3, y + BODY_TOP + i, body[i]!.cps, body[i]!.fg);
+      const ry = y + BODY_TOP + RULE_ROW;
+      g.set(x, ry, RULE_LEFT, FRAME_FG);
+      for (let cx = x + 1; cx < x + BOX_W - 1; cx++) g.set(cx, ry, RULE, FRAME_FG);
+      g.set(x + BOX_W - 1, ry, RULE_RIGHT, FRAME_FG);
+      for (let i = 0; i < verdict.length; i++) put(g, x + 3, ry + 1 + i, verdict[i]!.cps, verdict[i]!.fg);
       put(g, x + 3, y + BOX_H - 6, status.cps, status.fg);
       let bx = x + 3;
       const by = y + BOX_H - 4;
