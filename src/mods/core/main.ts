@@ -2,9 +2,12 @@
 
 import { BUILTIN_EFFECTS, DEFAULT_TWEENS, type ModApi } from '@openascii/sdk';
 import { createCore, type Core } from './core';
+import { coreAis } from './delve/ai';
+import { createCombat } from './delve/attack';
 import { applySpeed, delveContext } from './delve/context';
 import { flowSystem } from './delve/flow';
 import { startDelve, type DelveRequest } from './delve/start';
+import { registerStatusEffects } from './delve/status';
 import { sceneSystem, walkSystem } from './delve/walk';
 import { hubScreen } from './hub/hub';
 import { delveScreen } from './screens/delve';
@@ -38,17 +41,25 @@ function registerSpriteDefaults(api: ModApi): void {
   });
 }
 
-/** System order: the hero walks, then the room flow reacts, then the scene animates what both did. */
-const ORDER = Object.freeze({ walk: 10, flow: 20, scene: 90 });
+/** System order: the hero walks, then the fight, then the room flow reacts, then the scene animates what all did. */
+const ORDER = Object.freeze({ walk: 10, combat: 15, flow: 20, scene: 90 });
 
-/** The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`. */
+/**
+ * The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`; the fight: core's
+ * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters.
+ */
 function registerDelve(c: Core): void {
   const api = c.api;
   const ctx = delveContext(c);
+  for (const [name, fn] of Object.entries(coreAis())) api.registries.add('ai', name, fn);
+  registerStatusEffects(api);
+  const combat = createCombat(c);
   api.ui.screen('delve', delveScreen(c));
   api.ui.screen('fork', forkScreen(c));
   api.ui.screen('pause', pauseScreen(c));
   api.systems.add('walk', ORDER.walk, walkSystem(c));
+  api.systems.add('combat', ORDER.combat, combat.system);
+  api.events.on('core:room_entered', () => combat.roomEntered());
   api.systems.add('flow', ORDER.flow, flowSystem(c));
   api.systems.add('scene', ORDER.scene, sceneSystem(c));
   api.events.on('core:pause', () => {

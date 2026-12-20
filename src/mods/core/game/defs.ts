@@ -1,6 +1,6 @@
 /** Schemas of core's content kinds (data files and script-registered entries). Pure: no world access. */
 
-import { IdSchema, RefSchema, TagSchema, z, type Id, type Tag } from '@openascii/sdk';
+import { EffectSpecSchema, IdSchema, RefSchema, TagSchema, z, type Id, type Tag } from '@openascii/sdk';
 import { BACKDROP, BACKDROP_GLYPHS } from '../look';
 
 /** 0xRRGGBB as a number, or a `"#rrggbb"` string (stored as the number). */
@@ -17,6 +17,46 @@ const StatValuesSchema = z
   .record(z.string(), z.number().finite())
   .refine((r) => Object.keys(r).every((k) => IdSchema.safeParse(k).success), 'stat keys must be qualified ids like "core:life"');
 
+/** Bounds of enemy and attack numbers (mod data is untrusted). Times are in seconds, distances in columns. */
+export const COMBAT_LIMITS = Object.freeze({
+  maxLife: 1e7,
+  maxDamage: 1e6,
+  /** Seconds between two attacks of one creature. */
+  minInterval: 0.1,
+  maxInterval: 30,
+  maxWindup: 10,
+  maxRange: 80,
+  /** Columns per second: every enemy moves, so none can hold a room forever. */
+  minSpeed: 1,
+  maxSpeed: 60,
+  maxProjectileSpeed: 120,
+  maxXp: 1e7,
+  maxArmour: 1e6,
+  /** Seconds a hazard warns before it strikes, and its width. */
+  maxWarn: 10,
+  maxHazardWidth: 30,
+  /** Effects one attack may carry. */
+  maxEffects: 8,
+});
+
+const L = COMBAT_LIMITS;
+
+/** A flying thing an attack looses at its target: its model and speed (columns per second). */
+const ProjectileSchema = z.object({ sprite: IdSchema, speed: z.number().min(1).max(L.maxProjectileSpeed) });
+
+/** The hero's attack (its damage comes from its stats). */
+const HeroAttackSchema = z
+  .object({
+    /** Columns between the hero and its target at most (melee: the gap between them). */
+    range: z.number().min(0).max(L.maxRange),
+    /** Seconds from one attack to the next at attack speed 1. */
+    interval: z.number().min(L.minInterval).max(L.maxInterval),
+    /** Seconds from the start of an attack to the blow (or the release of the projectile). */
+    windup: z.number().min(0).max(L.maxWindup),
+    projectile: ProjectileSchema.optional(),
+  })
+  .refine((a) => a.windup <= a.interval, 'windup must not be longer than interval');
+
 /** A hero class, chosen when a character is created and fixed. */
 export const ClassDefSchema = z.object({
   name: z.string().min(1),
@@ -28,6 +68,11 @@ export const ClassDefSchema = z.object({
   growth: StatValuesSchema.default({}),
   /** The hero's sprite model; the class's own id when absent (`core:warden` is drawn by `sprites/warden.sprite`). */
   sprite: IdSchema.optional(),
+  /**
+   * The hero's own attack until a weapon gives one: reach, pace and, for a class that strikes from afar, the
+   * projectile. Its damage is the hero's damage stats (`core:damage_<type>`).
+   */
+  attack: HeroAttackSchema.default({ range: 2, interval: 1, windup: 0.3 }),
 });
 export type ClassDef = z.infer<typeof ClassDefSchema>;
 
@@ -61,10 +106,13 @@ const rangeOf = (lo: number, hi: number) =>
     .tuple([z.number().int().min(lo).max(hi), z.number().int().min(lo).max(hi)])
     .refine(([a, b]) => a <= b, 'must be [min, max] with min <= max');
 
+/** A room has at most `maxPacks` packs of at most `maxCount` enemies each (mod data is untrusted). */
+export const PACK_LIMITS = Object.freeze({ maxPacks: 6, maxCount: 12 });
+
 /** A group of enemies in a room: which (an id or a tag), how many, and where along the room (fractions of its width). */
 const RoomPackSchema = z.object({
   enemies: RefSchema,
-  count: rangeOf(1, 50),
+  count: rangeOf(1, PACK_LIMITS.maxCount),
   at: z
     .tuple([z.number().min(0).max(1), z.number().min(0).max(1)])
     .refine(([a, b]) => a <= b, 'must be [from, to] with from <= to'),
@@ -76,7 +124,7 @@ export const RoomDefSchema = z.object({
   /** Columns the room spans. */
   width: z.number().int().min(ROOM_WIDTH_LIMITS.min).max(ROOM_WIDTH_LIMITS.max),
   /** Enemy groups; a tag that matches nothing yields no enemies. */
-  packs: z.array(RoomPackSchema).optional(),
+  packs: z.array(RoomPackSchema).max(PACK_LIMITS.maxPacks).optional(),
   /** A `room_features` entry (shrine, chest, …) standing in the room. */
   feature: RefSchema.optional(),
   /** Relative chance among the templates of the same kind; 0 never. */
@@ -85,6 +133,11 @@ export const RoomDefSchema = z.object({
   minDepth: z.number().int().min(1).optional(),
 });
 export type RoomDef = z.infer<typeof RoomDefSchema>;
+
+/** Largest per-depth growth of life, damage and xp, and of item levels (with `depthScale`'s cap, depth maths stays finite). */
+export const SCALING_MAX = 10;
+export const ILVL_PER_DEPTH_MAX = 100;
+const growth = (dflt: number, max = SCALING_MAX) => z.number().min(0).max(max).default(dflt);
 
 /** A dungeon: a pool of rooms (by tag), a boss rhythm, floor length and how monsters grow with depth. */
 export const DungeonDefSchema = z.object({
@@ -100,10 +153,10 @@ export const DungeonDefSchema = z.object({
   /** Per-depth growth (read by enemy and loot code): fraction added to life, damage and xp per depth above 1; item levels added per depth. */
   scaling: z
     .object({
-      life: z.number().min(0).default(0.12),
-      damage: z.number().min(0).default(0.08),
-      ilvlPerDepth: z.number().min(0).default(1.5),
-      xp: z.number().min(0).default(0.1),
+      life: growth(0.12),
+      damage: growth(0.08),
+      ilvlPerDepth: growth(1.5, ILVL_PER_DEPTH_MAX),
+      xp: growth(0.1),
     })
     .default({ life: 0.12, damage: 0.08, ilvlPerDepth: 1.5, xp: 0.1 }),
   /** What the rooms are drawn against. */
@@ -189,3 +242,54 @@ export const BackdropDefSchema = z.object({
   torchPalette: z.string().min(1).optional(),
 });
 export type BackdropDef = z.infer<typeof BackdropDefSchema>;
+
+/**
+ * An enemy's attack. Melee without `projectile` and `hazard`; `projectile`: loosed at the target, it hits the first
+ * unit of the other side it reaches; `hazard`: a telegraphed spot under the target that warns for `warn` seconds,
+ * then strikes whoever stands within `width` columns. `cast`: effects applied to whoever the attack damages (poison,
+ * chill, …).
+ */
+const EnemyAttackSchema = z
+  .object({
+    damage: z.number().min(0).max(L.maxDamage),
+    type: IdSchema,
+    interval: z.number().min(L.minInterval).max(L.maxInterval),
+    range: z.number().min(0).max(L.maxRange),
+    windup: z.number().min(0).max(L.maxWindup),
+    projectile: ProjectileSchema.optional(),
+    hazard: z.object({ warn: z.number().min(1 / 60).max(L.maxWarn), width: z.number().int().min(1).max(L.maxHazardWidth) }).optional(),
+    cast: z.array(EffectSpecSchema).max(L.maxEffects).optional(),
+  })
+  .refine((a) => a.windup <= a.interval, 'windup must not be longer than interval')
+  .refine((a) => a.projectile === undefined || a.hazard === undefined, 'an attack has a projectile or a hazard, not both');
+export type EnemyAttack = z.infer<typeof EnemyAttackSchema>;
+
+/** The ai an enemy without a usable one gets, by how it attacks. */
+export const DEFAULT_AI = Object.freeze({ melee: 'core:melee' as Id, ranged: 'core:ranged' as Id, caster: 'core:caster' as Id });
+
+/**
+ * A monster. Its numbers are those of depth 1; the dungeon's `scaling` grows life, damage and xp with depth.
+ * Mechanics pick enemies by tag (`#core:undead`, …); every non-boss enemy should also be in `#core:enemies`.
+ */
+export const EnemyDefSchema = z.object({
+  name: z.string().min(1),
+  /** Its model. */
+  sprite: IdSchema,
+  /** A palette name of the model or a `palettes` entry (`core:frost`); the model's first when absent. */
+  palette: z.string().min(1).optional(),
+  life: z.number().min(1).max(L.maxLife),
+  /** An `ai` entry: how it moves and when it attacks. */
+  ai: IdSchema.default(DEFAULT_AI.melee),
+  attack: EnemyAttackSchema,
+  /** Columns per second. */
+  speed: z.number().min(L.minSpeed).max(L.maxSpeed),
+  xp: z.number().min(0).max(L.maxXp),
+  /** What it drops (a loot table; read once loot exists). */
+  loot: RefSchema.optional(),
+  /** Damage type id → resistance (a share), set on its `core:resist_<type>` stat. */
+  resist: StatValuesSchema.optional(),
+  armour: z.number().min(0).max(L.maxArmour).optional(),
+  /** The particles a blow raises from it (an `emitters` entry): blood by default; bone dust, sparks, slime… */
+  hitEmitter: IdSchema.default('core:blood' as Id),
+});
+export type EnemyDef = z.infer<typeof EnemyDefSchema>;

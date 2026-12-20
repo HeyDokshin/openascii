@@ -17,6 +17,11 @@
       "core:mana": 2,
       "core:damage_physical": 1.5,
       "core:armour": 3
+    },
+    "attack": {
+      "range": 2,
+      "interval": 0.8,
+      "windup": 0.25
     }
   },
   {
@@ -37,6 +42,15 @@
       "core:mana": 7,
       "core:mana_regen": 0.3,
       "core:damage_shadow": 1.6
+    },
+    "attack": {
+      "range": 26,
+      "interval": 1.1,
+      "windup": 0.35,
+      "projectile": {
+        "sprite": "core:bolt",
+        "speed": 40
+      }
     }
   }
 ]

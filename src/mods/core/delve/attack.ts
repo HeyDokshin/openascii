@@ -1,0 +1,326 @@
+/**
+ * The fight, one tick at a time (`core:combat`, after the hero's walk and before the room flow). In this order:
+ *
+ *  1. Enemies waiting to enter are let in (`admit`); the line is sorted, observed and its `ai`s run (`ai.ts`), then it
+ *     moves.
+ *  2. Cooldowns count down; enemies start attacks (only the first `meleeSlots` of the line up close; ranged ones with
+ *     the hero in range), then the hero starts one at the nearest enemy within its reach.
+ *  3. What is already in flight moves: projectiles, then hazards (a projectile or hazard loosed this tick first moves
+ *     on the next one).
+ *  4. Blows whose wind-up runs out this tick land: the hero's first, then the enemies' from the nearest out. A ranged
+ *     blow looses its projectile, a caster's places its hazard.
+ *  5. Poison pulses.
+ *  6. Deaths, checked once: every enemy at 0 life dies (`core:killed`, its xp is found), then the hero, if at 0 life,
+ *     falls (`heroDied`). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
+ *     and a hero and an enemy can kill each other. A dead hero wins nothing: the delve is lost (`died`) even if the
+ *     last enemy fell on the same tick, and no room is cleared, entered or left after it (the flow runs only while
+ *     the delve is walked).
+ *  7. Waiting enemies take the places of the fallen.
+ *
+ * While the hero's death plays (`dying`) only the falls of the dead go on; when it ends the delve ends. Nothing here
+ * reads the clock, `Math.random` or anything drawn: hit rolls come from the delve's combat Rng (`ctx.rolls`), so the
+ * same seed and choices give the same fight at any speed, drawn or not. See `fx.ts` for how the pictures follow.
+ */
+
+import { TICK_HZ, type Id, type World } from '@openascii/sdk';
+import type { Core } from '../core';
+import { HIT_LIMITS, resolveHit, type DefenceInput } from '../game/damage';
+import { DEFENCE_CAPS, STATS, damageStat, resistStat } from '../game/stats';
+import { addPart, clearSnapshot, type HitSnapshot } from './arena';
+import { gapBetween, moveLine, observeLine, runAis, sortLine } from './ai';
+import type { DelveState, Fighter } from './components';
+import { activeDelve, delveContext } from './context';
+import { endDelve, heroDied } from './flow';
+import { createFx, playWindup } from './fx';
+import { fireProjectile, placeHazard, stepHazards, stepProjectiles } from './projectiles';
+import { admit, queueRoom } from './spawn';
+import { stepStatus } from './status';
+
+const POISON = 'core:poison' as Id;
+/** The least reach counted for the hero when pulling far enemies in, so a hero without reach still meets them. */
+const MELEE_REACH = 1;
+/** The model of a caster's hazard sign. */
+const HAZARD_SPRITE = 'core:bolt' as Id;
+/** The emitter of the hero's own wounds. */
+const HERO_EMITTER = 'core:blood' as Id;
+
+export interface Combat {
+  /** The combat system. */
+  system(w: World): void;
+  /** On `core:room_entered`: the room's enemies wait to enter, and the first of them do. */
+  roomEntered(): void;
+}
+
+export function createCombat(c: Core): Combat {
+  const api = c.api;
+  const world = api.world;
+  const ctx = delveContext(c);
+  const arena = ctx.arena;
+  const fx = createFx(c, ctx);
+  const payload = ctx.payloads;
+
+  /** Stat ids per damage type, made once each. */
+  const resistIds = new Map<Id, Id>();
+  const damageIds = new Map<Id, Id>();
+  const cached = (map: Map<Id, Id>, type: Id, make: (t: Id) => Id): Id => {
+    let id = map.get(type);
+    if (id === undefined) map.set(type, (id = make(type)));
+    return id;
+  };
+  let defender = 0;
+  const defence: DefenceInput = {
+    armour: 0,
+    block: 0,
+    armourScale: 1,
+    resist: (type) => world.stats(defender).get(cached(resistIds, type, resistStat)),
+  };
+
+  /** The hero's blow now: its damage stats by type, its crit. */
+  const heroBlow = (out: HitSnapshot): void => {
+    clearSnapshot(out);
+    const stats = world.stats(ctx.hero);
+    const types = world.registries.ids('damage_types');
+    for (let i = 0; i < types.length; i++) {
+      const v = stats.get(cached(damageIds, types[i]!, damageStat));
+      if (v > 0) addPart(out, types[i]!, v);
+    }
+    out.critChance = stats.get(STATS.critChance);
+    out.critMult = stats.get(STATS.critMult);
+  };
+  /** Enemy `e`'s blow now. */
+  const enemyBlow = (e: number, f: Fighter, out: HitSnapshot): void => {
+    clearSnapshot(out);
+    const stats = world.stats(e);
+    if (f.attack !== null) {
+      addPart(out, f.attack.type, f.damage);
+      out.cast = f.attack.cast ?? null;
+    }
+    out.critChance = stats.get(STATS.critChance);
+    out.critMult = stats.get(STATS.critMult);
+  };
+
+  /** Deals `hit` from `src` to `dst` (pushed toward `dir`): defences, life, `core:hit`, effects, pictures. */
+  const deal = (src: number, dst: number, hit: HitSnapshot, dir: 1 | -1): void => {
+    const f = ctx.fighters.get(dst);
+    if (f === undefined) return;
+    const stats = world.stats(dst);
+    defender = dst;
+    defence.armour = stats.get(STATS.armour);
+    defence.block = stats.get(STATS.block);
+    defence.armourScale = ctx.config().armourScale;
+    const r = resolveHit(hit, defence, ctx.rolls, arena.result);
+    f.life -= r.amount;
+    f.lastHitBy = src;
+    f.aggro = true;
+    if (src === ctx.hero && !r.blocked) {
+      const h = ctx.fighters.get(ctx.hero);
+      const heal = world.stats(ctx.hero).get(STATS.lifeOnHit);
+      if (h !== undefined && heal > 0 && h.life > 0) h.life = Math.min(h.maxLife, h.life + heal);
+    }
+    const p = payload.hit;
+    p.src = src;
+    p.dst = dst;
+    p.amount = r.amount;
+    p.type = r.type;
+    p.crit = r.crit;
+    p.blocked = r.blocked;
+    api.events.emit('core:hit', p);
+    if (!r.blocked && hit.cast !== null && hit.cast.length > 0) api.effects.apply(dst, hit.cast);
+    const hero = dst === ctx.hero;
+    fx.hit(ctx.units.get(dst)?.sprite ?? null, dir, r.amount, r.crit, r.blocked, r.type, hero ? HERO_EMITTER : f.hitEmitter, hero, f.windup >= 0, r.amount / Math.max(1, f.maxLife));
+  };
+
+  /** Poison damage `amount` (before resistance) to `dst`: no block, no crit, no armour. */
+  const poison = (dst: number, f: Fighter, amount: number): void => {
+    const resist = world.stats(dst).get(cached(resistIds, POISON, resistStat));
+    const done = Math.max(1, Math.round(amount * (1 - Math.min(DEFENCE_CAPS.resist, Math.max(HIT_LIMITS.resistFloor, resist || 0)))));
+    f.life -= done;
+    const p = payload.hit;
+    p.src = f.lastHitBy;
+    p.dst = dst;
+    p.amount = done;
+    p.type = POISON;
+    p.crit = false;
+    p.blocked = false;
+    api.events.emit('core:hit', p);
+    fx.hit(ctx.units.get(dst)?.sprite ?? null, 1, done, false, false, POISON, 'core:magic' as Id, dst === ctx.hero, true, 0);
+  };
+
+  /** Starts `f`'s attack (wind-up and cooldown) at `target`, its picture played to land with it. */
+  const startAttack = (e: number, f: Fighter, target: number, interval: number, action: string): void => {
+    const speed = world.stats(e).get(STATS.attackSpeed);
+    f.windup = Math.max(1, f.windupTicks);
+    f.cooldown = Math.max(f.windup, Math.round((interval * (1 + f.chill)) / Math.max(0.1, speed)));
+    f.target = target;
+    const sprite = ctx.units.get(e)?.sprite;
+    if (sprite !== null && sprite !== undefined) playWindup(sprite, action, f.windup);
+  };
+
+  /** The blow of `e`'s attack lands (or its projectile or hazard is loosed). */
+  const land = (e: number, f: Fighter): void => {
+    const target = f.target;
+    f.target = 0;
+    const p = ctx.pos.get(e)!;
+    const sprite = ctx.units.get(e)?.sprite ?? null;
+    if (e === ctx.hero) {
+      heroBlow(arena.blow);
+      const ha = ctx.heroAttack;
+      if (ha?.projectile !== undefined) {
+        fireProjectile(c, ctx, e, 0, p.x + (p.w >> 1), 1, ha.projectile.sprite, ha.projectile.speed, arena.blow);
+        return;
+      }
+      fx.lunge(sprite, 1);
+      if (target !== 0 && ctx.fighters.get(target) !== undefined) deal(e, target, arena.blow, 1);
+      return;
+    }
+    enemyBlow(e, f, arena.blow);
+    const a = f.attack;
+    if (a?.projectile !== undefined) {
+      fireProjectile(c, ctx, e, 1, p.x - (p.w >> 1), -1, a.projectile.sprite, a.projectile.speed, arena.blow);
+      return;
+    }
+    if (a?.hazard !== undefined) {
+      const at = ctx.pos.get(target)?.x ?? p.x;
+      placeHazard(c, ctx, e, 1, at, a.hazard.width, Math.round(a.hazard.warn * TICK_HZ), HAZARD_SPRITE, arena.blow);
+      return;
+    }
+    fx.lunge(sprite, -1);
+    if (target !== 0 && ctx.fighters.get(target) !== undefined) deal(e, target, arena.blow, -1);
+  };
+
+  /** Counts down `f`'s wind-up; true when its blow lands this tick. */
+  const due = (f: Fighter): boolean => {
+    if (f.windup < 0) return false;
+    if (f.windup > 0) f.windup--;
+    if (f.windup > 0) return false;
+    f.windup = -1;
+    return true;
+  };
+
+  /** The tick's deaths: enemies first, then the hero. */
+  const deaths = (s: DelveState): void => {
+    const order = arena.order;
+    for (let k = 0; k < order.length; k++) {
+      const e = order[k]!;
+      const f = ctx.fighters.get(e);
+      if (f === undefined || f.life > 0) continue;
+      const unit = ctx.units.get(e);
+      const p = payload.killed;
+      p.e = e;
+      p.def = f.def;
+      p.by = f.lastHitBy;
+      s.found.xp += f.xp;
+      fx.fall(unit?.sprite ?? null);
+      if (unit !== undefined) unit.sprite = null;
+      world.entities.destroy(e);
+      api.events.emit('core:killed', p);
+    }
+    const h = ctx.fighters.get(ctx.hero);
+    if (h === undefined || h.life > 0) return;
+    h.life = 0;
+    h.windup = -1;
+    const sprite = ctx.units.get(ctx.hero)?.sprite ?? null;
+    if (sprite !== null) fx.die(sprite);
+    arena.dropInFlight(ctx.scene);
+    heroDied(c, h.lastHitBy);
+  };
+
+  /** Keeps the enemies' pictures on their units: position, walking or standing. */
+  const syncSprites = (): void => {
+    const order = arena.order;
+    for (let k = 0; k < order.length; k++) {
+      const e = order[k]!;
+      const sprite = ctx.units.get(e)?.sprite;
+      if (sprite === null || sprite === undefined) continue;
+      const f = ctx.fighters.get(e)!;
+      const p = ctx.pos.get(e)!;
+      const moved = sprite.x !== p.x;
+      sprite.x = p.x;
+      const action = sprite.anim.action;
+      if (action === 'attack' || action === 'cast') continue;
+      sprite.anim.speed = 1;
+      if (moved) fx.walk(sprite);
+      else if (action === 'walk' && f.windup < 0) fx.idle(sprite);
+    }
+  };
+
+  const rebuildOrder = (): void => {
+    const order = arena.order;
+    order.length = 0;
+    const ids = ctx.fighterQuery.ids;
+    for (let k = 0; k < ids.length; k++) if (ctx.units.get(ids[k]!)!.team === 1) order.push(ids[k]!);
+    sortLine(ctx, order);
+  };
+
+  return {
+    roomEntered() {
+      const s = activeDelve(ctx);
+      if (s === undefined) return;
+      queueRoom(c, ctx, s);
+      admit(c, ctx, s, false);
+    },
+    system(w) {
+      const s = activeDelve(ctx);
+      if (s === undefined) return;
+      fx.step();
+      if (s.phase === 'dying') {
+        if (--ctx.dyingTicks <= 0) endDelve(c, 'died');
+        return;
+      }
+      if (s.phase !== 'walk' && s.phase !== 'fight') return;
+      const hero = ctx.pos.get(ctx.hero);
+      const hf = ctx.fighters.get(ctx.hero);
+      if (hero === undefined || hf === undefined) return;
+      const cfg = ctx.config();
+      admit(c, ctx, s, true);
+      rebuildOrder();
+      const order = arena.order;
+      observeLine(ctx, order, hero, cfg.queueGap, cfg.aggroRange, true);
+      runAis(c, ctx, w, order);
+      rebuildOrder(); // an ai may have destroyed something
+      // The farthest column the hero can strike from where it may stand in this room (see the walk).
+      const stand = Math.min(s.stopAt, s.roomEnd - cfg.doorLead);
+      moveLine(ctx, order, hero, cfg.queueGap, stand - (hero.w >> 1) + hero.w + Math.max(hf.range, MELEE_REACH));
+      observeLine(ctx, order, hero, cfg.queueGap, cfg.aggroRange, false);
+
+      // Attacks start: enemies, then the hero.
+      if (hf.cooldown > 0) hf.cooldown--;
+      for (let k = 0; k < order.length; k++) {
+        const e = order[k]!;
+        const f = ctx.fighters.get(e)!;
+        if (f.cooldown > 0) f.cooldown--;
+        if (!f.aggro || !f.strike || f.cooldown > 0 || f.windup >= 0) continue;
+        const allowed = f.role === 'melee' ? f.inLine && k < cfg.meleeSlots : f.heroGap <= f.range;
+        if (allowed) startAttack(e, f, ctx.hero, f.interval, f.role === 'caster' ? 'cast' : 'attack');
+      }
+      const nearest = order[0];
+      if (nearest !== undefined && hf.windup < 0 && hf.cooldown <= 0 && gapBetween(hero, ctx.pos.get(nearest)!) <= hf.range) startAttack(ctx.hero, hf, nearest, hf.interval, 'attack');
+
+      // In flight, then the blows due.
+      stepProjectiles(c, ctx, fx, deal);
+      stepHazards(c, ctx, fx, deal);
+      if (due(hf)) land(ctx.hero, hf);
+      for (let k = 0; k < order.length; k++) {
+        const e = order[k]!;
+        const f = ctx.fighters.get(e);
+        if (f !== undefined && due(f)) land(e, f);
+      }
+
+      // Poison.
+      const pulse = stepStatus(hf);
+      if (pulse > 0 && hf.life > 0) poison(ctx.hero, hf, pulse);
+      for (let k = 0; k < order.length; k++) {
+        const e = order[k]!;
+        const f = ctx.fighters.get(e)!;
+        const dose = stepStatus(f);
+        if (dose > 0 && f.life > 0) poison(e, f, dose);
+      }
+
+      deaths(s);
+      if (ctx.deathEnd !== null) return;
+      admit(c, ctx, s, true);
+      rebuildOrder();
+      syncSprites();
+    },
+  };
+}

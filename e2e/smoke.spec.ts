@@ -73,7 +73,8 @@ const MAX_FORKS = 12;
 
 test('from the hub the hero walks a crypt floor, taking doors at forks, to the stairs, and returns to the hub', async ({ page }) => {
   test.setTimeout(120_000);
-  await boot(page);
+  // A fixed simulation seed: the floor and its fights are the same every run (a new hero can fall on an unlucky one).
+  await boot(page, '&seed=1');
   await openFromMenu(page, 'Play', 'core:characters');
   await createCharacter(page, 'Rook');
   expect(await grid(page)).toMatch(/> Enter the Ashen Crypt/);

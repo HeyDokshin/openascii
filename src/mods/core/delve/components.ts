@@ -4,16 +4,20 @@
  * - `core:pos` — where a unit stands along the corridor: `x` the world column of its anchor, `w` its width in columns.
  * - `core:unit` — a creature in the delve: `team` 0 the hero's side, 1 the monsters'; `sprite` its scene instance
  *   (null when it has none); `engaged` set while it stands and fights instead of walking.
+ * - `core:fighter` — a unit that fights (see `Fighter`): life, its attack and where it is in it, and what an `ai`
+ *   entry reads (`gapAhead`, `heroGap`, `queue`, `inLine`) and decides (`advance`, `strike`) each tick.
  * - `core:delve` — the delve in progress, on one entity while a delve runs (see `DelveState`).
  */
 
 import type { Id, SpriteInstance, WorldEntities } from '@openascii/sdk';
+import type { EnemyAttack } from '../game/defs';
 import type { DelveCheckpoint, Found } from '../game/hero';
 import type { FloorPlan } from '../game/generate';
 
 export const POS = 'core:pos';
 export const UNIT = 'core:unit';
 export const DELVE = 'core:delve';
+export const FIGHTER = 'core:fighter';
 
 export interface Pos {
   x: number;
@@ -26,14 +30,79 @@ export interface Unit {
   engaged: boolean;
 }
 
+/** How a fighter attacks: up close, by loosing a projectile, or by placing a telegraphed hazard. */
+export type FighterRole = 'melee' | 'ranged' | 'caster';
+
+/**
+ * A unit that fights. Times are in ticks, distances in columns, speeds in columns per tick. Its attack runs on the
+ * simulation's clock: `startAttack` sets `windup` to the attack's wind-up, it counts down one per tick and the blow
+ * lands (or the projectile or hazard is loosed) on the tick it reaches 0; `cooldown` counts down to the next start.
+ *
+ * Each tick, before the `ai` runs, combat writes what it sees: `gapAhead` (columns to the unit in front, the hero
+ * included), `heroGap` (columns to the hero), `queue` (place in the line toward the hero, 0 nearest), `standOff` (the
+ * gap at which it has closed up: its `range` when nothing stands between it and the hero, else `queueGap`) and
+ * `inLine` (it and everyone ahead of it have closed up to the hero). The `ai` then sets `advance` (walk toward the hero) and
+ * `strike` (attack when allowed). Combat enforces the rules whatever the ai says: units never overlap, only the first
+ * `meleeSlots` of the line strike up close, ranged attacks need the hero within `range`.
+ */
+export interface Fighter {
+  /** The `enemies` entry; '' for the hero. */
+  def: Id;
+  /** The `ai` entry it runs; '' for the hero. */
+  ai: Id;
+  role: FighterRole;
+  life: number;
+  maxLife: number;
+  /** The enemy's attack data (null for the hero, whose attack is its class's). */
+  attack: EnemyAttack | null;
+  /** Damage of a blow after depth (enemies; the hero's comes from its stats). */
+  damage: number;
+  /** Columns from which it attacks (melee: the gap to its target). */
+  range: number;
+  /** Ticks from one attack to the next and of the wind-up, at attack speed 1. */
+  interval: number;
+  windupTicks: number;
+  speed: number;
+  /** Experience its death gives. */
+  xp: number;
+  /** The emitter its hits raise. */
+  hitEmitter: Id;
+  /** Ticks until it may start an attack. */
+  cooldown: number;
+  /** Ticks until the blow of the attack in progress lands; -1 when not attacking. */
+  windup: number;
+  /** Who the attack in progress is aimed at. */
+  target: number;
+  /** Who hurt it last (reported when it dies). */
+  lastHitBy: number;
+  /** It has noticed the hero and comes at it. */
+  aggro: boolean;
+  /** Written by combat before the ai runs. */
+  gapAhead: number;
+  heroGap: number;
+  queue: number;
+  standOff: number;
+  inLine: boolean;
+  /** Written by the ai. */
+  advance: boolean;
+  strike: boolean;
+  /** Poison: damage per second and ticks left. */
+  poisonDps: number;
+  poisonTicks: number;
+  /** Chill: share (0..1) taken off its speed and attack pace, and ticks left. */
+  chill: number;
+  chillTicks: number;
+}
+
 /**
  * - `walk`: the hero walks on (and stops when a monster is within the engage range).
  * - `fight`: the room's monsters are not all dead yet; the hero does not leave the room.
  * - `fork`: the hero waits at the room's doors for the player's choice (the simulation is held).
  * - `stairs`: the hero waits at the stairs: descend or return to the hub (held too).
+ * - `dying`: the hero fell; its death plays, nothing else happens. The outcome (`died`) is already settled and written.
  * - `ended`: the delve is over (`core:delve_end` was sent); the delve screen closes.
  */
-export type DelvePhase = 'walk' | 'fight' | 'fork' | 'stairs' | 'ended';
+export type DelvePhase = 'walk' | 'fight' | 'fork' | 'stairs' | 'dying' | 'ended';
 
 export interface DelveState {
   /** The character slot the hero belongs to. */
@@ -76,6 +145,42 @@ const resetUnit = (u: Unit): void => {
   u.sprite = null;
   u.engaged = false;
 };
+const newFighter = (): Fighter => ({
+  def: '' as Id,
+  ai: '' as Id,
+  role: 'melee',
+  life: 0,
+  maxLife: 0,
+  attack: null,
+  damage: 0,
+  range: 0,
+  interval: 0,
+  windupTicks: 0,
+  speed: 0,
+  xp: 0,
+  hitEmitter: '' as Id,
+  cooldown: 0,
+  windup: -1,
+  target: 0,
+  lastHitBy: 0,
+  aggro: false,
+  gapAhead: 0,
+  heroGap: 0,
+  queue: 0,
+  standOff: 0,
+  inLine: false,
+  advance: false,
+  strike: false,
+  poisonDps: 0,
+  poisonTicks: 0,
+  chill: 0,
+  chillTicks: 0,
+});
+/** A fresh fighter's values, copied over a reused one (no allocation). */
+const FIGHTER_DEFAULTS: Readonly<Fighter> = Object.freeze(newFighter());
+const resetFighter = (f: Fighter): void => {
+  Object.assign(f, FIGHTER_DEFAULTS);
+};
 const newDelve = (): DelveState => ({
   slot: 0,
   dungeon: '' as Id,
@@ -99,9 +204,10 @@ const resetDelve = (d: DelveState): void => {
   Object.assign(d, newDelve());
 };
 
-/** Defines the three components on the shared entity store (once per simulation). */
+/** Defines the four components on the shared entity store (once per simulation). */
 export function defineDelveComponents(entities: WorldEntities): void {
   entities.defineComponent(POS, newPos, resetPos);
   entities.defineComponent(UNIT, newUnit, resetUnit);
+  entities.defineComponent(FIGHTER, newFighter, resetFighter);
   entities.defineComponent(DELVE, newDelve, resetDelve);
 }

@@ -1,14 +1,16 @@
 /**
- * Starting a delve: the active character's hero goes into `dungeon` at `depth`. Creates the delve's entity and the
- * hero's (its sprite from its class, its stats from the class at its level), builds the first floor, sends
+ * Starting a delve: the active character's hero goes into `dungeon` at `depth`. A checkpoint left by a delve that was
+ * closed is resolved first. Creates the delve's entity and the hero's (its sprite from its class, its stats from the
+ * class at its level, its attack from the class, full life), builds the first floor, sends
  * `core:delve_start` and opens the delve screen. The `core:start_delve` event `{ dungeon, depth?, seed? }` does the
  * same (the dev path `?delve=` and other mods use it).
  */
 
-import { IdSchema, createRng, z, type Id } from '@openascii/sdk';
+import { IdSchema, TICK_HZ, createRng, z, type Id } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { ClassDef, DungeonDef } from '../game/defs';
 import { readHero } from '../game/hero';
+import { STATS } from '../game/stats';
 import { DELVE_SCREEN } from '../screens/ids';
 import { t } from '../strings';
 import { SCENE_ROWS } from './backdrop';
@@ -66,6 +68,9 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
 
   ctx.heroSave = hero;
   ctx.fx = createRng(seed).fork('fx');
+  ctx.rolls = createRng(seed).fork('rolls');
+  ctx.heroAttack = cls.attack;
+  ctx.deathEnd = null;
   ctx.holds = 0;
   ctx.choiceOpen = false;
   ctx.scene.clear();
@@ -92,6 +97,13 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
     const base = cls.base[stat] ?? world.registries.get<{ base: number }>('stats', stat)?.base ?? 0;
     stats.setBase(stat, base + (cls.growth[stat] ?? 0) * (hero.level - 1));
   }
+  const fighter = ctx.fighters.add(h);
+  fighter.role = cls.attack.projectile !== undefined ? 'ranged' : 'melee';
+  fighter.maxLife = fighter.life = Math.max(1, stats.get(STATS.life));
+  fighter.range = cls.attack.range;
+  fighter.interval = Math.max(1, Math.round(cls.attack.interval * TICK_HZ));
+  fighter.windupTicks = Math.max(1, Math.round(cls.attack.windup * TICK_HZ));
+  fighter.hitEmitter = 'core:blood' as Id;
 
   const start = ctx.payloads.start;
   start.slot = index;

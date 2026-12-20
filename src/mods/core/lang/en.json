@@ -185,6 +185,8 @@
   "delve.skill_empty": "{n} ·····",
   "delve.potion": "Potion ×{n}",
   "delve.hint": "Tab speed   Esc pause",
+  "delve.block": "Block",
+  "mods.failure_ai": "Enemy behaviour {id} failed: {why}",
   "delve.no_dungeon": "The dungeon {id} is not loaded.",
   "fork.title": "The passage forks",
   "fork.stairs_title": "Stairs down to depth {depth}",
@@ -201,6 +203,12 @@
   "config.engageRange": "Engage range (columns)",
   "config.speeds": "Game speeds",
   "config.deathLossShare": "Share of finds lost on death",
+  "config.meleeSlots": "Melee enemies striking at once",
+  "config.queueGap": "Gap between waiting enemies (columns)",
+  "config.maxEnemiesOnScreen": "Enemies in play at once",
+  "config.aggroRange": "Enemies notice the hero at (columns)",
+  "config.armourScale": "Armour that halves physical damage",
+  "config.deathPause": "Death shown for (seconds)",
   "config.doorSpacing": "Columns between doors",
   "config.doorLead": "Stop before doors (columns)"
 }

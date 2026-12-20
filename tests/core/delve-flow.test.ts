@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decode, encode } from '../../src/engine/save/codec';
 import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
 import type { DelveState } from '../../src/mods/core/delve/components';
-import { DELVE, POS, UNIT, type Pos, type Unit } from '../../src/mods/core/delve/components';
+import { DELVE, FIGHTER, POS, UNIT, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import type { Id, LoadedMod } from '../../src/sdk/index';
@@ -34,10 +34,26 @@ function account(hero?: HeroSave): AccountSave {
   return a;
 }
 
-/** Core booted to its title with Ada's hub opened over it; `enter` (default) opens the delve post. */
-function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean; seed?: number; hub?: boolean } = {}): Delve {
+/**
+ * Core booted to its title with Ada's hub opened over it; `enter` (default) opens the delve post. The rooms fight, so
+ * unless `mortal`, a test system keeps the hero's life full (these tests are about the room flow, not the fights).
+ */
+function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean; seed?: number; hub?: boolean; mortal?: boolean } = {}): Delve {
   const acc = opts.account ?? account();
   const b = bootCore(opts.seed ?? 1, opts.mods ?? [], 'core:title' as Id, {}, {}, acc);
+  if (opts.mortal !== true) {
+    const fighters = b.world.entities.component<Fighter>(FIGHTER);
+    const units = b.world.entities.component<Unit>(UNIT);
+    const query = b.world.entities.defineQuery(FIGHTER, UNIT);
+    b.sim.addSystem({
+      id: 'tests:immortal' as Id,
+      order: 11,
+      owner: 'tests',
+      tick: () => {
+        for (const e of query.ids) if (units.get(e)!.team === 0) fighters.get(e)!.life = 1e9;
+      },
+    });
+  }
   const events: [string, unknown][] = [];
   for (const type of ['core:delve_start', 'core:room_entered', 'core:room_cleared', 'core:fork', 'core:door_chosen', 'core:floor_done', 'core:delve_end'])
     b.sim.events.on(type, (p) => events.push([type, structuredClone(p)]), 'tests');
@@ -105,7 +121,8 @@ describe('a delve', () => {
     const d = boot();
     expect(d.stack.top()).toBe('core:delve');
     const s = d.state()!;
-    expect(s).toMatchObject({ slot: 0, dungeon: CRYPT, depth: 1, room: 0, phase: 'walk' });
+    expect(s).toMatchObject({ slot: 0, dungeon: CRYPT, depth: 1, room: 0 });
+    expect(['walk', 'fight']).toContain(s.phase);
     expect(s.floor.rooms.length).toBeGreaterThan(2);
     expect(d.host.speed).toBe(1);
     expect(d.events[0]).toEqual(['core:delve_start', { slot: 0, dungeon: CRYPT, depth: 1, seed: s.seed }]);
@@ -118,7 +135,7 @@ describe('a delve', () => {
     expect(text).toMatch(/Depth 1/);
   });
 
-  it('with empty rooms reaches the stairs, taking the doors chosen by index; the rooms entered follow the doors', () => {
+  it('reaches the stairs through its fights, taking the doors chosen by index; the rooms entered follow the doors', () => {
     const warn = vi.spyOn(console, 'warn');
     const error = vi.spyOn(console, 'error');
     for (const door of [0, 1, 2]) {
@@ -147,7 +164,7 @@ describe('a delve', () => {
       for (const room of entered) if (room === path[k]) k++;
       expect(k).toBe(path.length);
       expect(entered.at(-1)).toBe(s.room);
-      // Empty rooms are clear as soon as they are entered.
+      // Every room entered was cleared, its fight (if any) won.
       expect(d.events.filter(([t]) => t === 'core:room_cleared')).toHaveLength(entered.length);
     }
     expect(warn).not.toHaveBeenCalled();
@@ -162,7 +179,9 @@ describe('a delve', () => {
     const s = walkFloor(d);
     expect(d.events.some(([t, p]) => t === 'core:floor_done' && (p as { depth: number }).depth === 1)).toBe(true);
     const hero = d.hero();
-    expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 1, banked: { gold: 25, materials: {}, items: 0, xp: 0 } });
+    // Experience comes from the fights on the way.
+    expect(s.found.xp).toBeGreaterThan(0);
+    expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 1, banked: { gold: 25, materials: {}, items: 0, xp: s.found.xp } });
     expect(hero.gold).toBe(25);
     expect(hero.unlocked[CRYPT]).toBe(1);
     expect(s.checkpoint).toEqual(hero.checkpoint);
@@ -209,9 +228,10 @@ describe('a delve', () => {
     expect(text).toContain('Descend');
     expect(text).toContain('Return to hub');
     d.state()!.found.gold = 30; // picked up in the stairs room
+    const xp = d.state()!.found.xp;
     const saves = d.saves;
     d.choose(1);
-    expect(d.events.at(-1)).toEqual(['core:delve_end', { reason: 'left', depth: 1, kept: { gold: 30, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    expect(d.events.at(-1)).toEqual(['core:delve_end', { reason: 'left', depth: 1, kept: { gold: 30, materials: {}, items: 0, xp }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
     d.frame();
     expect(d.stack.top()).toBe('core:hub');
     expect(d.state()).toBeUndefined();
@@ -226,7 +246,7 @@ describe('a delve', () => {
     walkFloor(d);
     d.choose(0);
     const s = d.state()!;
-    expect(s).toMatchObject({ depth: 2, room: 0, phase: 'walk' });
+    expect(s).toMatchObject({ depth: 2, room: 0 });
     expect(d.events.filter(([t]) => t === 'core:room_entered').at(-1)).toEqual(['core:room_entered', { index: 0, kind: s.floor.rooms[0]!.kind }]);
     walkFloor(d);
     expect(d.hero().checkpoint).toMatchObject({ dungeon: CRYPT, depth: 2 });
@@ -293,6 +313,7 @@ describe('a save made mid-delve', () => {
     const d = boot();
     d.state()!.found.gold = 20;
     walkFloor(d);
+    const xp = d.state()!.found.xp;
     d.choose(0); // descend
     d.state()!.found.gold = 55;
     d.step(30);
@@ -302,7 +323,7 @@ describe('a save made mid-delve', () => {
     expect(again.stack.top()).toBe('core:hub');
     expect(again.hero()).toMatchObject({ gold: 20, checkpoint: null });
     expect(again.saves).toBeGreaterThan(0);
-    expect(again.events).toContainEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 20, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    expect(again.events).toContainEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 20, materials: {}, items: 0, xp }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
     expect(again.screen()).toMatch(/Gold 20/);
   });
 

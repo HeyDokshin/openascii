@@ -1,9 +1,12 @@
 /**
- * Core's settings (`api.config.define`): the delve's pace and layout. Shown and edited in Settings; the defaults are
+ * Core's settings (`api.config.define`): the delve's pace, layout and combat rules. Shown and edited in Settings; the defaults are
  * the game's balance.
  */
 
 import { SPEED_LIMITS, z } from '@openascii/sdk';
+
+/** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
+export const MAX_ENEMIES_ON_SCREEN = 16;
 
 export const CoreConfigSchema = z.object({
   /** The screen column the hero stands on while walking (the corridor scrolls past). */
@@ -16,6 +19,18 @@ export const CoreConfigSchema = z.object({
   speeds: z.array(z.number().int().min(1).max(SPEED_LIMITS.max)).min(1).max(SPEED_LIMITS.max).default([1, 2, 3]),
   /** Share (0..1) of the gold and materials found during a delve that is lost when the hero dies. */
   deathLossShare: z.number().min(0).max(1).default(0.5),
+  /** How many melee enemies at the front of the line strike the hero at once; the rest wait behind them. */
+  meleeSlots: z.number().int().min(1).max(4).default(2),
+  /** Columns a waiting enemy keeps to the one in front of it. */
+  queueGap: z.number().int().min(0).max(6).default(1),
+  /** Enemies of a room in play at once; the rest wait and enter as others fall. */
+  maxEnemiesOnScreen: z.number().int().min(1).max(MAX_ENEMIES_ON_SCREEN).default(8),
+  /** An enemy this many columns from the hero or closer notices it and comes at it. */
+  aggroRange: z.number().int().min(4).max(120).default(56),
+  /** Armour equal to this halves physical damage. */
+  armourScale: z.number().min(1).max(10000).default(100),
+  /** Seconds the hero's death plays before the delve ends. */
+  deathPause: z.number().min(0.2).max(5).default(1.5),
   /** Columns between the doors of a fork (labels of every other door share a row, so at least 11). */
   doorSpacing: z.number().int().min(11).max(30).default(12),
   /** Columns between where the hero stops at a fork or the stairs and the first door. */

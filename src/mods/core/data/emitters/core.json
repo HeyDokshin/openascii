@@ -53,5 +53,16 @@
     "gravity": 0,
     "life": [10, 20],
     "layer": 2
+  },
+  {
+    "id": "ooze",
+    "glyphs": "o,.'",
+    "colors": ["#8a9a4c", "#5e6e30", "#3a4420"],
+    "count": [3, 6],
+    "speed": [0.12, 0.4],
+    "angle": [20, 160],
+    "gravity": 0.05,
+    "life": [12, 24],
+    "layer": 1
   }
 ]

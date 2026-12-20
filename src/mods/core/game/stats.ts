@@ -33,6 +33,16 @@ export const STATS = {
 /** Core's damage types (entries of the `damage_types` registry, from `data/damage_types/`). */
 export const DAMAGE_TYPES: readonly Id[] = ['core:physical', 'core:fire', 'core:cold', 'core:poison', 'core:shadow'] as Id[];
 
+/** The damage type armour reduces. */
+export const PHYSICAL = 'core:physical' as Id;
+
+/**
+ * Highest resistance and block chance that count: the stat data caps them there (`max` of `core:resist_*` and
+ * `core:block`), and hit resolution caps them again for stats a mod adds without a cap, so no resistance or block
+ * can make immune or heal.
+ */
+export const DEFENCE_CAPS = Object.freeze({ resist: 0.75, block: 0.75 });
+
 const split = (type: Id): [string, string] => {
   const i = type.indexOf(':');
   return [type.slice(0, i), type.slice(i + 1)];

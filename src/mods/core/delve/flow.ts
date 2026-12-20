@@ -16,17 +16,17 @@
  * closed: see `resolveStaleCheckpoint`) — once: a second call for the same delve does nothing.
  */
 
-import { createRng, encode, play, type Id, type SpriteEffectDef, type SpriteInstance, type World } from '@openascii/sdk';
+import { TICK_HZ, createRng, encode, play, type Id, type SpriteEffectDef, type SpriteInstance, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { fallbackRoom, ROOM_KINDS, type BackdropDef, type DungeonDef, type RoomDef, type RoomKind } from '../game/defs';
-import { bankCheckpoint, reachDepth, settleDelve, type DelveEndReason, type Found } from '../game/checkpoint';
+import { bankCheckpoint, reachDepth, settleDelve, type DelveEndReason } from '../game/checkpoint';
 import { generateFloor, type RoomPlan } from '../game/generate';
 import { HeroSaveDef, type HeroSave } from '../game/hero';
 import { LOOK } from '../look';
 import { FORK_SCREEN } from '../screens/ids';
 import { PLAIN_BACKDROP, SCENE_ROWS } from './backdrop';
 import type { DelveState } from './components';
-import { activeDelve, applySpeed, delveContext, type DelveContext } from './context';
+import { activeDelve, applySpeed, delveContext, type DelveContext, type DelveEnd } from './context';
 
 /** Sprite models of the room props. */
 const PROP = Object.freeze({ door: 'core:door' as Id, stairs: 'core:stairs' as Id, torch: 'core:torch' as Id });
@@ -92,8 +92,9 @@ export function writeHero(c: Core, slot: number, hero: HeroSave): void {
   c.api.account.requestSave();
 }
 
+/** Monsters in the room: units of team 1, and those still waiting to enter. */
 const hostiles = (ctx: DelveContext): number => {
-  let n = 0;
+  let n = ctx.arena.waitingLeft;
   const ids = ctx.unitQuery.ids;
   for (let k = 0; k < ids.length; k++) if (ctx.units.get(ids[k]!)!.team === 1) n++;
   return n;
@@ -119,6 +120,7 @@ export function buildFloor(c: Core, ctx: DelveContext, s: DelveState, depth: num
   s.step = 0;
   removeProps(ctx, ctx.previousProps);
   removeProps(ctx, ctx.props);
+  ctx.arena.clear(ctx.scene);
   ctx.backdrop.use(backdropOf(c, ctx, dungeon, s.dungeon), (s.seed ^ s.depth) | 0);
   const pos = ctx.pos.get(ctx.hero);
   if (pos !== undefined) pos.x = ctx.config().heroScreenX;
@@ -269,6 +271,7 @@ export function flowSystem(c: Core): (w: World) => void {
 /** Removes the delve's entities and sprites. */
 function tearDown(c: Core, ctx: DelveContext): void {
   const entities = c.api.world.entities;
+  ctx.arena.clear(ctx.scene);
   removeProps(ctx, ctx.previousProps);
   removeProps(ctx, ctx.props);
   ctx.doors.length = 0;
@@ -282,33 +285,50 @@ function tearDown(c: Core, ctx: DelveContext): void {
   ctx.heroSave = null;
 }
 
-/** The payload of `core:delve_end`. */
-export interface DelveEnd {
-  reason: DelveEndReason;
-  depth: number;
-  kept: Found;
-  lost: Found;
+export type { DelveEnd };
+
+/** Applies the end of the delve `s` for `reason` to the hero (`settleDelve`) and writes it; what it kept and lost. */
+function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReason): DelveEnd {
+  const hero = ctx.heroSave;
+  if (hero === null) return { reason, depth: s.depth, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } };
+  const end: DelveEnd = { reason, depth: s.depth, ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare) };
+  writeHero(c, s.slot, hero);
+  return end;
 }
 
 /**
  * Ends the delve in progress for `reason`: applies the outcome to the hero (`settleDelve`), writes it and asks for a
  * save, sends `core:delve_end`, removes the delve and stops the simulation (the delve screen then returns to the hub).
- * Does nothing when no delve is in progress, so a delve ends exactly once.
+ * Does nothing when no delve is in progress, so a delve ends exactly once. While the hero's death plays (`dying`) the
+ * outcome is already `died` and settled: whatever `reason` says, the delve ends with it.
  */
 export function endDelve(c: Core, reason: DelveEndReason): void {
   const ctx = delveContext(c);
   const s = activeDelve(ctx);
   if (s === undefined) return;
+  const end = s.phase === 'dying' && ctx.deathEnd !== null ? ctx.deathEnd : settle(c, ctx, s, reason);
   s.phase = 'ended';
-  const hero = ctx.heroSave;
-  let end: DelveEnd = { reason, depth: s.depth, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } };
-  if (hero !== null) {
-    end = { reason, depth: s.depth, ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare) };
-    writeHero(c, s.slot, hero);
-  }
+  ctx.deathEnd = null;
   tearDown(c, ctx);
   applySpeed(c, ctx);
   c.api.events.emit('core:delve_end', end);
+}
+
+/**
+ * The hero fell: the delve is lost (`died`) at once — settled and written, so a game closed during the fall keeps it —
+ * and its death plays for `deathPause` seconds before the delve ends (`endDelve`). Nothing else happens meanwhile:
+ * no room is entered or cleared, no blow lands. Only the first call for a delve counts.
+ */
+export function heroDied(c: Core, by: number): void {
+  const ctx = delveContext(c);
+  const s = activeDelve(ctx);
+  if (s === undefined || s.phase === 'dying') return;
+  s.phase = 'dying';
+  ctx.deathEnd = settle(c, ctx, s, 'died');
+  ctx.dyingTicks = Math.max(1, Math.round(ctx.config().deathPause * TICK_HZ));
+  const p = ctx.payloads.heroDied;
+  p.by = by;
+  c.api.events.emit('core:hero_died', p);
 }
 
 /**

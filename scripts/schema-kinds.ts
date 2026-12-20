@@ -5,7 +5,7 @@
  */
 
 import { StatDefSchema } from '../src/engine/stats';
-import { BackdropDefSchema, ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, RoomDefSchema } from '../src/mods/core/game/defs';
+import { BackdropDefSchema, ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, EnemyDefSchema, RoomDefSchema } from '../src/mods/core/game/defs';
 import { EffectSpecSchema, EmitterDefSchema, IdSchema, PaletteDefSchema, RefSchema, TagSchema, TweenPresetSchema, type z } from '../src/sdk/index';
 
 export interface SchemaKind {
@@ -53,4 +53,6 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'dungeons', owner: 'core', schema: DungeonDefSchema },
   { kind: 'rooms', owner: 'core', schema: RoomDefSchema },
   { kind: 'backdrops', owner: 'core', schema: BackdropDefSchema },
+  { kind: 'enemies', owner: 'core', schema: EnemyDefSchema },
+  { kind: 'ai', owner: 'core', schema: null, fn: '(world, entity) => void' },
 ];

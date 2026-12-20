@@ -96,7 +96,7 @@ describe('core sprite files', () => {
     const ids = b.world.registries.ids('sprites');
     for (const name of artSet) expect(ids).toContain(`core:${name}`);
     expect(b.world.registries.ids('palettes')).toEqual(['core:base', 'core:frost', 'core:plague', 'core:ember', 'core:gilded']);
-    expect(b.world.registries.ids('emitters')).toEqual(['core:hit_spark', 'core:blood', 'core:dust', 'core:embers', 'core:magic']);
+    expect(b.world.registries.ids('emitters')).toEqual(['core:hit_spark', 'core:blood', 'core:dust', 'core:embers', 'core:magic', 'core:ooze']);
   });
 });
 

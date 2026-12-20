@@ -11,12 +11,15 @@
 import { createRng, type ComponentStore, type Query, type Rng, type SpriteInstance, type SpriteScene, type World } from '@openascii/sdk';
 import type { CoreConfig } from '../config';
 import type { Core } from '../core';
+import type { DelveEndReason, Found } from '../game/checkpoint';
+import type { ClassDef } from '../game/defs';
 import type { HeroSave } from '../game/hero';
+import { Arena } from './arena';
 import { DungeonBackdrop } from './backdrop';
-import { DELVE, POS, UNIT, type DelveState, type Pos, type Unit } from './components';
+import { DELVE, FIGHTER, POS, UNIT, type DelveState, type Fighter, type Pos, type Unit } from './components';
 
-/** The scene's pool: the hero, a room's props and the next room's, with room for later creatures. */
-const SCENE_SIZE = Object.freeze({ instances: 48, particles: 256 });
+/** The scene's pool: the hero, two rooms' props, a room's enemies, their projectiles, hazards and falling dead. */
+const SCENE_SIZE = Object.freeze({ instances: 96, particles: 384 });
 
 /** Event payloads, reused: listeners must copy what they keep. */
 export interface DelvePayloads {
@@ -25,6 +28,17 @@ export interface DelvePayloads {
   fork: { doors: string[] };
   door: { door: number };
   floor: { depth: number };
+  hit: { src: number; dst: number; amount: number; type: string; crit: boolean; blocked: boolean };
+  killed: { e: number; def: string; by: number };
+  heroDied: { by: number };
+}
+
+/** How a delve ended (the payload of `core:delve_end`). */
+export interface DelveEnd {
+  reason: DelveEndReason;
+  depth: number;
+  kept: Found;
+  lost: Found;
 }
 
 export interface DelveContext {
@@ -32,9 +46,21 @@ export interface DelveContext {
   readonly pos: ComponentStore<Pos>;
   readonly units: ComponentStore<Unit>;
   readonly delves: ComponentStore<DelveState>;
+  readonly fighters: ComponentStore<Fighter>;
   readonly delveQuery: Query;
   /** Every unit (`core:unit` with `core:pos`). */
   readonly unitQuery: Query;
+  /** Every fighting unit (`core:fighter`, `core:unit`, `core:pos`). */
+  readonly fighterQuery: Query;
+  /** The fight's pools: enemies waiting to enter, projectiles, hazards, the falling dead. */
+  readonly arena: Arena;
+  /** The hero's attack (its class's), set when a delve starts. */
+  heroAttack: ClassDef['attack'] | null;
+  /** The fight's rolls (block, crit): forked from the delve's seed, used by nothing else. */
+  rolls: Rng;
+  /** While the hero's death plays (`dying`): the ticks left of it, and the outcome already settled. */
+  dyingTicks: number;
+  deathEnd: DelveEnd | null;
   readonly scene: SpriteScene;
   readonly backdrop: DungeonBackdrop;
   /** Cosmetic randomness (screen shake, particles): forked from the delve's seed, never the simulation's Rng. */
@@ -72,6 +98,13 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     delves: entities.component<DelveState>(DELVE),
     delveQuery: entities.defineQuery(DELVE),
     unitQuery: entities.defineQuery(UNIT, POS),
+    fighters: entities.component<Fighter>(FIGHTER),
+    fighterQuery: entities.defineQuery(FIGHTER, UNIT, POS),
+    arena: new Arena(),
+    heroAttack: null,
+    rolls: createRng(0),
+    dyingTicks: 0,
+    deathEnd: null,
     scene: c.api.sprites.scene(SCENE_SIZE),
     backdrop: new DungeonBackdrop(),
     fx: createRng(0),
@@ -91,6 +124,9 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
       fork: { doors: [] },
       door: { door: 0 },
       floor: { depth: 0 },
+      hit: { src: 0, dst: 0, amount: 0, type: '', crit: false, blocked: false },
+      killed: { e: 0, def: '', by: 0 },
+      heroDied: { by: 0 },
     },
   };
   ctx.scene.backdrop = ctx.backdrop;

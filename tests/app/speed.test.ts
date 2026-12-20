@@ -129,8 +129,22 @@ describe('the app runs the simulation at the speed mods set (api.time)', () => {
   });
 });
 
-/** A game with Ada (a Warden) in her hub, the delve post opened: the delve is being walked at 1×. */
-function delveGame(seed = 7): { game: Game; input: InputMap; tap(action: string): void; snapshots: Map<number, string>; phase(): string } {
+interface DelveGame {
+  game: Game;
+  input: InputMap;
+  tap(action: string): void;
+  snapshots: Map<number, string>;
+  phase(): string;
+  /** `core:hit`, `core:killed`, `core:hero_died` and `core:delve_end`, with the tick each came on. */
+  log: string[];
+}
+
+/**
+ * A game with Ada (a Warden) in her hub, the delve post opened: the delve is being walked at 1×. `life`: the hero's
+ * life is set to it at the start of every tick (a huge one keeps it alive through every fight), or once on the first
+ * tick with `once`.
+ */
+function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGame {
   const account = newAccount();
   createSlot(account, 0, 'Ada', 'core:warden' as never);
   const input = new InputMap(DEFAULT_BINDINGS);
@@ -148,50 +162,103 @@ function delveGame(seed = 7): { game: Game; input: InputMap; tap(action: string)
   const api = createModApi(game.sim, game.host, 'probe');
   const delves = api.world.entities.defineQuery('core:delve');
   const units = api.world.entities.defineQuery('core:unit', 'core:pos');
+  const fighters = api.world.entities.defineQuery('core:fighter', 'core:unit');
+  const fighter = (e: number) => api.world.entities.component<{ life: number; windup: number; cooldown: number }>('core:fighter').get(e)!;
+  const team = (e: number) => api.world.entities.component<{ team: number }>('core:unit').get(e)!.team;
+  if (life !== undefined) {
+    let done = false;
+    api.systems.add('life', 11, () => {
+      if (done) return;
+      for (const e of fighters.ids) if (team(e) === 0) fighter(e).life = life.value;
+      done = life.once === true;
+    });
+  }
   const snapshots = new Map<number, string>();
   api.systems.add('record', 1000, (w) => {
     if (w.tickCount % 50 !== 0) return;
     const d = delves.ids[0];
     const state = d === undefined ? null : w.entities.component('core:delve').get(d);
     const pos = units.ids.map((e) => w.entities.component<{ x: number }>('core:pos').get(e)!.x);
-    snapshots.set(w.tickCount, JSON.stringify({ state, pos }));
+    const fights = fighters.ids.map((e) => {
+      const f = fighter(e);
+      return [f.life, f.windup, f.cooldown];
+    });
+    snapshots.set(w.tickCount, JSON.stringify({ state, pos, fights }));
   });
+  const log: string[] = [];
+  for (const type of ['core:hit', 'core:killed', 'core:hero_died', 'core:delve_end']) api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
   const phase = (): string => {
     const d = delves.ids[0];
     return d === undefined ? '' : api.world.entities.component<{ phase: string }>('core:delve').get(d)!.phase;
   };
-  return { game, input, tap, snapshots, phase };
+  return { game, input, tap, snapshots, phase, log };
 }
 
+/** Plays `r` frame by frame until tick `end` (or the hub), alternating doors at forks and descending at the stairs. */
+function play(r: DelveGame, end: number): { forks: number; stairs: number } {
+  let forks = 0;
+  let stairs = 0;
+  for (let frame = 0; frame < 2 * end && r.game.sim.tickCount < end && r.game.screen() !== 'core:hub'; frame++) {
+    if (r.game.screen() === 'core:fork') {
+      if (r.phase() === 'stairs') stairs++;
+      else if (forks++ % 2 === 1) r.tap('right');
+      r.game.frame(DT);
+      r.tap('confirm');
+    }
+    r.game.frame(DT);
+  }
+  return { forks, stairs };
+}
+
+/** Runs: 1× drawn, 3× drawn, 1× never drawn. */
+const RUNS = [
+  { speed: 1, draw: true },
+  { speed: 3, draw: true },
+  { speed: 1, draw: false },
+] as const;
+
 describe('a delve at game speed', () => {
-  it('runs the same at 1× and 3×: the same seed and choices give the same delve at the same tick', () => {
+  it('fights the same at 1× and 3×, drawn or not: the same seed and choices give the same delve at the same tick', () => {
     const END = 60 * 90;
-    const runs = [1, 3].map((speed) => {
-      const r = delveGame();
+    const runs = RUNS.map(({ speed, draw }) => {
+      const r = delveGame(7, { value: 1e9 });
+      if (!draw) r.game.host.stack!.draw = () => {};
       createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
-      let forks = 0;
-      let stairs = 0;
-      for (let frame = 0; frame < 2 * END && r.game.sim.tickCount < END; frame++) {
-        if (r.game.screen() === 'core:fork') {
-          // Alternate the first and second door at forks; descend at the stairs.
-          if (r.phase() === 'stairs') stairs++;
-          else if (forks++ % 2 === 1) r.tap('right');
-          r.game.frame(DT);
-          r.tap('confirm');
-        }
-        r.game.frame(DT);
-      }
-      return { ...r, forks, stairs };
+      return { ...r, ...play(r, END) };
     });
-    const [one, three] = runs;
+    const [one] = runs;
     for (const r of runs) {
       expect(r.game.sim.tickCount).toBeGreaterThanOrEqual(END);
       expect(r.forks).toBeGreaterThan(1);
       expect(r.stairs).toBeGreaterThan(0);
     }
+    // There was fighting: blows both ways and enemies killed.
+    expect(one!.log.filter((l) => l.includes('core:killed')).length).toBeGreaterThan(5);
     const ticks = [...one!.snapshots.keys()].filter((t) => t <= END);
     expect(ticks.length).toBeGreaterThan(END / 50 - 2);
-    for (const t of ticks) expect(three!.snapshots.get(t), `tick ${t}`).toBe(one!.snapshots.get(t));
+    for (const r of runs.slice(1)) {
+      for (const t of ticks) expect(r.snapshots.get(t), `tick ${t}`).toBe(one!.snapshots.get(t));
+      const upTo = (log: string[]) => log.filter((l) => Number(l.slice(0, l.indexOf(' '))) < END);
+      expect(upTo(r.log)).toEqual(upTo(one!.log));
+    }
+  });
+
+  it('a hero who falls falls the same at 1× and 3×, drawn or not: the same blows, the same death, one outcome', () => {
+    const END = 60 * 60;
+    const runs = RUNS.map(({ speed, draw }) => {
+      const r = delveGame(7, { value: 5, once: true });
+      if (!draw) r.game.host.stack!.draw = () => {};
+      createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
+      play(r, END);
+      return r;
+    });
+    const [one] = runs;
+    expect(one!.game.screen()).toBe('core:hub');
+    expect(one!.log.filter((l) => l.includes('core:hero_died'))).toHaveLength(1);
+    const ends = one!.log.filter((l) => l.includes('core:delve_end'));
+    expect(ends).toHaveLength(1);
+    expect(ends[0]).toMatch(/"reason":"died"/);
+    for (const r of runs.slice(1)) expect(r.log).toEqual(one!.log);
   });
 
   it('the speed key cycles 1× → 2× → 3× → 1×, once per press, also when one frame runs several ticks', () => {

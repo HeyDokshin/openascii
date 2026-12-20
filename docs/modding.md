@@ -438,6 +438,21 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
 - **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
   and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
   a type adds those two stats too.
+- **`enemies`**: a monster: `name`, `sprite` (and an optional `palette`), `tags`, `life`, `ai`, `attack` (`damage`,
+  its damage `type`, `interval` and `windup` in seconds, `range` in columns, and optionally a `projectile` it looses
+  (`sprite`, `speed` in columns per second), a `hazard` it calls down on the hero's spot instead (`warn` seconds of
+  telegraph, `width` in columns), and `cast`: effects its blows put on the hero), `speed` (columns per second), `xp`,
+  `armour`, `resist` (damage type's resistance stat → value) and `hitEmitter`. Room packs name enemies by id or tag:
+  core's tags are `#core:enemies`, `#core:undead`, `#core:undead_archers`, `#core:vermin`, `#core:oozes`,
+  `#core:bats`, `#core:miners` and `#core:cultists`. Life, damage and xp grow with depth by the dungeon's `scaling`.
+- **`ai`**: a function `(world, entity) => void` run each tick for every enemy whose `ai` names it, added by a script
+  with `api.registries.add`. Before it runs, combat has written the enemy's `core:fighter` view of the line (`aggro`,
+  `gapAhead`, `heroGap`, `queue`, `standOff`, `inLine`); it sets `advance` (step towards the hero) and `strike` (start
+  an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`; an enemy whose `ai` is not
+  loaded uses core's one for its role, warned once. An `ai` that throws unloads its mod (`host:mod_failed`) and its
+  enemies fall back to core's.
+- **Effects** for `cast`: core adds `core:poison` (`{ dps, seconds }`, damage over time) and `core:chill`
+  (`{ slow, seconds }`, a share off speed and attack pace, at most 0.75).
 
 ### The hero in a character slot
 
@@ -463,7 +478,11 @@ the main menu. Its first post goes down into `core:crypt` at depth 1 (until the 
 `core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
 to the hub; `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
 game speeds of core's settings (`speeds`, default 1×, 2×, 3×). Core's settings also hold `heroScreenX`,
-`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead` and `deathLossShare`.
+`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `deathLossShare`, and for fights
+`meleeSlots` (how many enemies strike the hero at once up close; the rest queue behind), `queueGap` (columns between
+queued enemies), `maxEnemiesOnScreen` (the rest of a room wait and come in as others fall), `aggroRange`,
+`armourScale` (armour `a` keeps `armourScale / (armourScale + a)` of physical damage) and `deathPause` (seconds the
+hero's death plays before the delve ends).
 
 **Components** (core's public contract; reach them with `world.entities.component(name)`):
 
@@ -471,11 +490,20 @@ game speeds of core's settings (`speeds`, default 1×, 2×, 3×). Core's setting
 | --- | --- | --- |
 | `core:pos` | `{ x, w }` | a unit's world column (its anchor) and width along the corridor |
 | `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side, 1 the monsters'; its scene instance (or null); whether it stands and fights |
-| `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `ended`), `found` (`{ gold, materials, items, xp }` since the delve began), `checkpoint` |
+| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison and chill, and the line fields an `ai` reads and writes |
+| `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `dying`, `ended`), `found` (`{ gold, materials, items, xp }` since the delve began), `checkpoint` |
 
 A room with a unit of team 1 in it is fought (`phase` `fight`) until none is left: the hero does not leave it, and
 stops while one is within `engageRange` columns. Add the gold, materials, items and experience a delve finds to
 `found`.
+
+Fights run in the simulation (`core:combat`, order 15), never in the drawing: the hit rolls come from the delve's seed,
+so the same seed and choices give the same fight at any game speed. A blow lands when its wind-up runs out; a hit is
+rolled as block (nothing gets through), then critical, then armour (physical only) and the target's resistance to the
+damage type (capped at 75%; negative resistance adds damage); at least 1 gets through an unblocked hit. Everything due
+on one tick lands, then deaths are checked once: if the hero falls on that tick the delve is lost (`died`), even if
+the last enemy fell too or the hero was leaving the room. The outcome is settled at once (`phase` `dying`); the
+death plays for `deathPause` seconds, then `core:delve_end` is sent.
 
 | Event | Payload | |
 | --- | --- | --- |
@@ -487,9 +515,13 @@ stops while one is within `engageRange` columns. Add the gold, materials, items 
 | `core:door_chosen` | `{ door }` | the player took door `door` (an index into the room's doors) |
 | `core:floor_done` | `{ depth }` | the hero reached the floor's stairs room |
 | `core:delve_end` | `{ reason, depth, kept, lost }` | the delve ended, once: `reason` `left` (by the stairs), `died` or `closed` (abandoned, or the game was closed); `kept` and `lost` are what it found, as `found` |
+| `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last) |
+| `core:killed` | `{ e, def, by }` | enemy `e` (of `enemies` entry `def`) died, last hurt by `by`; it is already destroyed when this is sent |
+| `core:hero_died` | `{ by }` | the hero fell; the delve is lost |
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
-The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen` and `core:floor_done` are
+The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
+`core:hit`, `core:killed` and `core:hero_died` are
 reused from one event to the next: copy what you keep.
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
@@ -701,6 +733,15 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   base: { [key: string]: number }
   growth?: { [key: string]: number } = {}
   sprite?: id
+  attack?: {
+    range: number (>= 0, <= 80)
+    interval: number (>= 0.1, <= 30)
+    windup: number (>= 0, <= 10)
+    projectile?: {
+      sprite: id
+      speed: number (>= 1, <= 120)
+    }
+  } = {"range":2,"interval":1,"windup":0.3}
 }
 ```
 
@@ -723,10 +764,10 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   bosses?: (id or tag)[] = []
   floorRooms?: [integer (>= 1, <= 30), integer (>= 1, <= 30)] = [5,7]
   scaling?: {
-    life?: number (>= 0) = 0.12
-    damage?: number (>= 0) = 0.08
-    ilvlPerDepth?: number (>= 0) = 1.5
-    xp?: number (>= 0) = 0.1
+    life?: number (>= 0, <= 10) = 0.12
+    damage?: number (>= 0, <= 10) = 0.08
+    ilvlPerDepth?: number (>= 0, <= 100) = 1.5
+    xp?: number (>= 0, <= 10) = 0.1
   } = {"life":0.12,"damage":0.08,"ilvlPerDepth":1.5,"xp":0.1}
   backdrop: id
   palette?: id
@@ -741,7 +782,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   width: integer (>= 60, <= 240)
   packs?: ({
     enemies: id or tag
-    count: [integer (>= 1, <= 50), integer (>= 1, <= 50)]
+    count: [integer (>= 1, <= 12), integer (>= 1, <= 12)]
     at: [number (>= 0, <= 1), number (>= 0, <= 1)]
   })[]
   feature?: id or tag
@@ -780,4 +821,42 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   torchPalette?: string (min length 1)
 }
 ```
+
+#### `enemies` (core)
+
+```
+{
+  name: string (min length 1)
+  sprite: id
+  palette?: string (min length 1)
+  life: number (>= 1, <= 10000000)
+  ai?: id = "core:melee"
+  attack: {
+    damage: number (>= 0, <= 1000000)
+    type: id
+    interval: number (>= 0.1, <= 30)
+    range: number (>= 0, <= 80)
+    windup: number (>= 0, <= 10)
+    projectile?: {
+      sprite: id
+      speed: number (>= 1, <= 120)
+    }
+    hazard?: {
+      warn: number (>= 0.016666666666666666, <= 10)
+      width: integer (>= 1, <= 30)
+    }
+    cast?: effect[]
+  }
+  speed: number (>= 1, <= 60)
+  xp: number (>= 0, <= 10000000)
+  loot?: id or tag
+  resist?: { [key: string]: number }
+  armour?: number (>= 0, <= 1000000)
+  hitEmitter?: id = "core:blood"
+}
+```
+
+#### `ai` (core)
+
+A function `(world, entity) => void`, added by a script with `api.registries.add`; data files cannot add these.
 <!-- schema-docs:end -->

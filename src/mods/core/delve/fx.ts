@@ -1,0 +1,177 @@
+/**
+ * How a fight looks: the wind-up played to the blow, the lunge, the flash, knockback, particles and the floating
+ * number on the victim, the fall and dissolve of the dead. Cosmetic only: it reads the simulation and never changes
+ * it; its randomness (particles, shakes) is the delve's cosmetic Rng (`ctx.fx`).
+ *
+ * Strike frame and simulation tick: the simulation owns the attack's timeline (`Fighter.windup`, see
+ * `attack.ts`); the blow lands on the tick its wind-up runs out, whether or not anything is drawn and at any speed.
+ * `playWindup` starts the model's `attack` (or `cast`) action with its playback speed scaled so the frame tagged
+ * `hit` comes up on that same tick (the scene steps once per tick, after combat). A sprite's own `hit` event is
+ * therefore only a picture of the blow and is ignored, and so is the `swing` of held items. A model without the
+ * action, or without a `hit` frame, plays it at normal speed; the blow lands on time all the same.
+ */
+
+import { TICK_HZ, TWEEN_SLOT, addEffect, play, tween, type EmitterDef, type Id, type SpriteEffectDef, type SpriteInstance, type SpriteModel, type TweenPreset } from '@openascii/sdk';
+import type { Core } from '../core';
+import type { DamageTypeDef } from '../game/defs';
+import { LOOK } from '../look';
+import { t, localized } from '../strings';
+import type { DelveContext } from './context';
+
+/** Cosmetic timings and sizes, in ticks and cells. */
+const FX = Object.freeze({
+  /** How long a damage number floats. */
+  numberTicks: 45,
+  /** Screen shake of a critical hit, and of a blow that takes this share of the hero's life or more. */
+  shake: { amplitude: 1, ticks: 8, heroShare: 0.15 },
+  /** Most ticks a dead creature's fall may take before it dissolves anyway. */
+  fallTicks: 90,
+  /** Fastest and slowest a wind-up may be played, as a multiple of the model's own speed. */
+  windupSpeed: { min: 0.25, max: 6 },
+  /** A hit flash's colour on monsters and on the hero. */
+  flash: 0xf0e6d0,
+  heroFlash: 0xd04030,
+});
+
+const TWEEN = Object.freeze({ lunge: 'core:lunge' as Id, knockback: 'core:knockback' as Id });
+const EFFECT = Object.freeze({ flash: 'core:flash' as Id, dissolve: 'core:dissolve' as Id, fade: 'core:fade' as Id });
+const FORCE = Object.freeze({ force: true });
+const HIT_EVENT = 'hit';
+
+/** Frame index of the `hit` frame of each action of a model (-1: none), found once per model. */
+const hitFrames = new WeakMap<SpriteModel, Map<string, number>>();
+
+function hitFrameOf(model: SpriteModel, action: string): number {
+  let byAction = hitFrames.get(model);
+  if (byAction === undefined) hitFrames.set(model, (byAction = new Map()));
+  let f = byAction.get(action);
+  if (f === undefined) {
+    f = model.actions.get(action)?.frames.findIndex((fr) => fr.events.includes(HIT_EVENT)) ?? -1;
+    byAction.set(action, f);
+  }
+  return f;
+}
+
+/** Starts `action` on `sprite`, played so its `hit` frame shows `ticks` ticks from now. */
+export function playWindup(sprite: SpriteInstance, action: string, ticks: number): void {
+  play(sprite.anim, sprite.model, action, FORCE);
+  const a = sprite.model.actions.get(action);
+  const frame = hitFrameOf(sprite.model, action);
+  let speed = 1;
+  if (a !== undefined && frame > 0 && ticks > 0 && a.fps > 0) speed = (frame * TICK_HZ) / (a.fps * ticks);
+  sprite.anim.speed = Math.min(FX.windupSpeed.max, Math.max(FX.windupSpeed.min, speed));
+}
+
+/** Numbers as text, made once per value. */
+const numbers = new Map<number, string>();
+const crits = new Map<number, string>();
+function numberText(n: number, crit: boolean): string {
+  const cache = crit ? crits : numbers;
+  let s = cache.get(n);
+  if (s === undefined) cache.set(n, (s = crit ? `${n}!` : String(n)));
+  return s;
+}
+
+export interface Fx {
+  /** The attacker's blow: a lunge toward `dir`. */
+  lunge(sprite: SpriteInstance | null, dir: 1 | -1): void;
+  /**
+   * A blow taken by `sprite` from direction `dir` (+1: pushed right): flash, knockback, hurt (unless it is winding up
+   * an attack, which the hurt would hide), particles and the number. `hero`: the victim is the hero.
+   */
+  hit(sprite: SpriteInstance | null, dir: 1 | -1, amount: number, crit: boolean, blocked: boolean, type: Id, emitter: Id, hero: boolean, winding: boolean, share: number): void;
+  /** `sprite` falls (its `die` action); it dissolves once the fall ends. */
+  fall(sprite: SpriteInstance | null): void;
+  /** Advances the falls of the dead: each dissolves when its `die` ends. */
+  step(): void;
+  /** A burst of `emitter` at world column `x`, row `y`. */
+  burst(emitter: Id, x: number, y: number): void;
+  /** Plays `sprite`'s `die` action: the hero falling, an arrow stuck and quivering, a bolt bursting. */
+  die(sprite: SpriteInstance): void;
+  /** Walking and standing pictures (a wind-up's speed is put back to normal). */
+  walk(sprite: SpriteInstance): void;
+  idle(sprite: SpriteInstance): void;
+}
+
+export function createFx(c: Core, ctx: DelveContext): Fx {
+  const api = c.api;
+  const scene = ctx.scene;
+  const text = localized(c, () => ({ block: t(c, 'delve.block') }));
+  const effect = (id: Id): SpriteEffectDef | undefined => api.registries.get<SpriteEffectDef>('sprite_effects', id);
+  const preset = (id: Id): TweenPreset | undefined => api.registries.get<TweenPreset>('tweens', id);
+  const typeColor = (type: Id): number => api.registries.get<DamageTypeDef>('damage_types', type)?.color ?? LOOK.bone;
+
+  const burst = (emitter: Id, x: number, y: number): void => {
+    const def = api.registries.get<EmitterDef>('emitters', emitter);
+    if (def !== undefined) scene.particles.emit(def, x, y, ctx.fx);
+  };
+
+  return {
+    lunge(sprite, dir) {
+      const p = preset(TWEEN.lunge);
+      if (sprite !== null && p !== undefined) tween(sprite, TWEEN_SLOT.motion, p, dir);
+    },
+    hit(sprite, dir, amount, crit, blocked, type, emitter, hero, winding, share) {
+      if (sprite === null) return;
+      const top = sprite.y - sprite.model.h;
+      const mid = sprite.y - (sprite.model.h >> 1);
+      if (blocked) {
+        const s = text().block;
+        scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), top, LOOK.bone, FX.numberTicks);
+        burst('core:hit_spark' as Id, sprite.x, mid);
+        return;
+      }
+      const flash = effect(EFFECT.flash);
+      if (flash !== undefined) addEffect(sprite, flash, hero ? FX.heroFlash : FX.flash);
+      const knock = preset(TWEEN.knockback);
+      if (knock !== undefined) tween(sprite, TWEEN_SLOT.motion, knock, dir);
+      if (!winding) play(sprite.anim, sprite.model, 'hurt');
+      burst(emitter, sprite.x, mid);
+      const s = numberText(amount, crit);
+      scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), top, hero ? LOOK.blood : typeColor(type), FX.numberTicks);
+      if (crit || (hero && share >= FX.shake.heroShare)) scene.shake(FX.shake.amplitude, FX.shake.ticks);
+    },
+    fall(sprite) {
+      if (sprite === null) return;
+      play(sprite.anim, sprite.model, 'die', FORCE);
+      sprite.anim.speed = 1;
+      const corpses = ctx.arena.corpses;
+      let slot: (typeof corpses)[number] | undefined;
+      for (let i = 0; i < corpses.length && slot === undefined; i++) if (corpses[i]!.sprite === null) slot = corpses[i];
+      if (slot === undefined) {
+        const dissolve = effect(EFFECT.dissolve);
+        if (dissolve !== undefined) scene.removeWith(sprite, dissolve, sprite.x | 0);
+        else scene.remove(sprite);
+        return;
+      }
+      slot.sprite = sprite;
+      slot.ticks = FX.fallTicks;
+    },
+    step() {
+      const corpses = ctx.arena.corpses;
+      for (let i = 0; i < corpses.length; i++) {
+        const k = corpses[i]!;
+        const sprite = k.sprite;
+        if (sprite === null) continue;
+        if (!sprite.anim.done && --k.ticks > 0) continue;
+        k.sprite = null;
+        const dissolve = effect(EFFECT.dissolve);
+        if (dissolve !== undefined) scene.removeWith(sprite, dissolve, sprite.x | 0);
+        else scene.remove(sprite);
+      }
+    },
+    burst,
+    die(sprite) {
+      play(sprite.anim, sprite.model, 'die', FORCE);
+      sprite.anim.speed = 1;
+    },
+    walk(sprite) {
+      sprite.anim.speed = 1;
+      play(sprite.anim, sprite.model, 'walk');
+    },
+    idle(sprite) {
+      sprite.anim.speed = 1;
+      play(sprite.anim, sprite.model, 'idle', FORCE);
+    },
+  };
+}

@@ -40,6 +40,7 @@ interface Numbers {
   gold: number;
   speed: number;
   life: number;
+  maxLife: number;
   mana: number;
   charges: number;
 }
@@ -58,7 +59,7 @@ export function createHud(c: Core): Hud {
     skills: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(t(c, 'delve.skill_empty', { n: i + 1 }), SKILL_W - 1)),
     doors: Object.fromEntries(ROOM_KINDS.map((k) => [k, codes(t(c, `door.${k}`), LABEL_W - 2)])) as Record<RoomKind, number[]>,
   }));
-  const last: Numbers = { revision: NaN, dungeon: '', depth: NaN, step: NaN, steps: NaN, gold: NaN, speed: NaN, life: NaN, mana: NaN, charges: NaN };
+  const last: Numbers = { revision: NaN, dungeon: '', depth: NaN, step: NaN, steps: NaN, gold: NaN, speed: NaN, life: NaN, maxLife: NaN, mana: NaN, charges: NaN };
   let left: number[] = [];
   let right: number[] = [];
   let lifeText: number[] = [];
@@ -69,7 +70,7 @@ export function createHud(c: Core): Hud {
   let labelsFor = -1;
   let labelsRevision = NaN;
 
-  const rebuild = (s: DelveState, speed: number, life: number, mana: number, charges: number): void => {
+  const rebuild = (s: DelveState, speed: number, life: number, maxLife: number, mana: number, charges: number): void => {
     last.revision = api.lang.revision();
     last.dungeon = s.dungeon;
     last.depth = s.depth;
@@ -78,13 +79,14 @@ export function createHud(c: Core): Hud {
     last.gold = s.found.gold;
     last.speed = speed;
     last.life = life;
+    last.maxLife = maxLife;
     last.mana = mana;
     last.charges = charges;
     const def = api.registries.get<DungeonDef>('dungeons', s.dungeon as Id);
     const name = def === undefined ? s.dungeon : contentText(c, 'dungeons', s.dungeon, 'name', def.name);
     left = codes(` ${t(c, 'delve.where', { dungeon: name, depth: s.depth, step: s.step, steps: s.steps })}`, TOP_W);
     right = codes(`${t(c, 'delve.found', { gold: s.found.gold })}   ${t(c, 'delve.speed', { n: speed })} `, TOP_W);
-    lifeText = codes(`${Math.round(life)}/${Math.round(life)}`, SKILLS_X - BAR.numbersX - 1);
+    lifeText = codes(`${Math.ceil(life)}/${Math.round(maxLife)}`, SKILLS_X - BAR.numbersX - 1);
     manaText = codes(`${Math.round(mana)}/${Math.round(mana)}`, SKILLS_X - BAR.numbersX - 1);
     potion = codes(t(c, 'delve.potion', { n: charges }), TOP_W - SKILLS_X);
   };
@@ -98,7 +100,9 @@ export function createHud(c: Core): Hud {
     draw(g, s) {
       const f = fixed();
       const stats = ctx.hero !== 0 ? api.world.stats(ctx.hero) : null;
-      const life = stats?.get(STATS.life) ?? 0;
+      const hf = ctx.fighters.get(ctx.hero);
+      const maxLife = hf?.maxLife ?? 0;
+      const life = Math.max(0, hf?.life ?? 0);
       const mana = stats?.get(STATS.mana) ?? 0;
       const charges = ctx.heroSave?.potion.charges ?? 0;
       const speed = chosenSpeed(ctx);
@@ -111,10 +115,11 @@ export function createHud(c: Core): Hud {
         last.gold !== s.found.gold ||
         last.speed !== speed ||
         last.life !== life ||
+        last.maxLife !== maxLife ||
         last.mana !== mana ||
         last.charges !== charges
       )
-        rebuild(s, speed, life, mana, charges);
+        rebuild(s, speed, life, maxLife, mana, charges);
 
       // Top line.
       put(g, 0, 0, left, LOOK.bone);
@@ -149,7 +154,7 @@ export function createHud(c: Core): Hud {
       box(g, 0, PANEL.top, g.cols, PANEL.h, undefined, LOOK.rust);
       const row = PANEL.top + 1;
       put(g, 2, row, f.life, LOOK.ash);
-      bar(g, row, life > 0 ? 1 : 0, LOOK.blood);
+      bar(g, row, maxLife > 0 ? life / maxLife : 0, LOOK.blood);
       put(g, BAR.numbersX, row, lifeText, LOOK.bone);
       put(g, 2, row + 1, f.mana, LOOK.ash);
       bar(g, row + 1, mana > 0 ? 1 : 0, LOOK.magic);
