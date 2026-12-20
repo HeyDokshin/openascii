@@ -21,7 +21,7 @@ export const BiomeDefSchema = z.object({
   length: z.number().finite().positive(),
   /** Tag of the segments this biome is built from. */
   segments: TagSchema,
-  /** The biome's boss (bosses arrive in a later version; not validated here). */
+  /** The `bosses` entry fought once `length` cells are travelled (an unknown id: the biome is cleared without a fight). */
   boss: IdSchema,
   /** Role → colour, e.g. `enemy`, `hazard`, `projectile`, `xp`, `coin`, `heal`. */
   palette: z.record(z.string(), ColorSchema),
@@ -29,6 +29,40 @@ export const BiomeDefSchema = z.object({
   difficulty: z.tuple([z.number().finite(), z.number().finite()]),
 });
 export type BiomeDef = z.infer<typeof BiomeDefSchema>;
+
+/** A boss: multi-cell art fought at the end of a biome, whose behaviour changes with its hp. */
+export const BossDefSchema = z.object({
+  name: z.string().min(1),
+  /** Art rows, drawn from its lane's row downward; spaces are transparent. */
+  glyphs: z.array(z.string().min(1)).min(1),
+  /** Colour; default: the biome palette's `boss`. */
+  fg: ColorSchema.optional(),
+  hp: z.number().finite().positive(),
+  /** Lane its art starts on. */
+  lane: z.number().int().min(0).default(0),
+  /** Lanes it occupies for collisions, as offsets from `lane`. */
+  lanes: z.array(z.number().int()).min(1).default([0]),
+  /** XP in each shard of the burst it drops on death, one shard per lane. */
+  xp: z.number().finite().min(0).default(0),
+  /** Enemies `core:summon` calls (an id or a tag). */
+  summon: RefSchema.optional(),
+  /**
+   * `behavior` (a `behaviors` entry) runs while hp / max hp is below `below`; the deepest such phase wins,
+   * the first one applies before any does. Kept sorted by `below`, highest first.
+   */
+  phases: z
+    .array(z.object({ below: z.number().finite().gt(0).max(1), behavior: IdSchema }))
+    .min(1)
+    .transform((ps) => [...ps].sort((a, b) => b.below - a.below)),
+});
+export type BossDef = z.infer<typeof BossDefSchema>;
+
+/** A run: the biomes played in order, each ending with its boss. */
+export const RunDefSchema = z.object({
+  name: z.string().min(1),
+  biomes: z.array(IdSchema).min(1),
+});
+export type RunDef = z.infer<typeof RunDefSchema>;
 
 export const ClassDefSchema = z.object({
   name: z.string().min(1),

@@ -1,10 +1,16 @@
 import type { GridBuffer, Id, World } from '@openascii/sdk';
-import { runEntity, type Core } from './context';
-import type { BiomeDef } from './defs';
+import { paletteColor, runEntity, type Core } from './context';
+import type { BiomeDef, BossDef } from './defs';
 import { xpForLevel } from './xp';
 
 const HUD_ROW = 0;
 const XP_ROW = 1;
+const BOSS_ROW = 2;
+const BOSS_BAR_WIDTH = 30;
+const BOSS_NAME_FG = 0xf0d080;
+const BOSS_HP_FG = 0xc04040;
+const DEFAULT_BOSS_FG = 0xe06050;
+const SPACE = 32;
 const HUD_FG = 0xe0e0e0;
 const HP_FG = 0xd04848;
 const XP_FG = 0x58b0e0;
@@ -16,22 +22,30 @@ const SEPARATOR = 0x2500; // ─
 const SEPARATOR_FG = 0x505050;
 const CHARGE_FULL = '●';
 const CHARGE_EMPTY = '○';
+const NO_PALETTE: Readonly<Record<string, number>> = Object.freeze({});
 
 /** Writes `s` one UTF-16 unit per cell (the HUD uses BMP characters only); does not allocate. */
 function writeText(g: GridBuffer, x: number, y: number, s: string, fg: number): void {
   for (let i = 0; i < s.length; i++) g.set(x + i, y, s.charCodeAt(i), fg);
 }
 
-/** A BAR_WIDTH-cell bar, `frac` (0..1) of it full. */
-function writeBar(g: GridBuffer, x: number, y: number, frac: number, fg: number): void {
-  const full = Math.round(Math.min(1, Math.max(0, frac)) * BAR_WIDTH);
-  for (let i = 0; i < BAR_WIDTH; i++) g.set(x + i, y, i < full ? BAR_FULL : BAR_EMPTY, i < full ? fg : BAR_EMPTY_FG);
+/** A `width`-cell bar, `frac` (0..1) of it full. */
+function writeBar(g: GridBuffer, x: number, y: number, frac: number, fg: number, width = BAR_WIDTH): void {
+  const full = Math.round(Math.min(1, Math.max(0, frac)) * width);
+  for (let i = 0; i < width; i++) g.set(x + i, y, i < full ? BAR_FULL : BAR_EMPTY, i < full ? fg : BAR_EMPTY_FG);
+}
+
+/** A boss def's art and name as code points, split once per def. */
+interface BossArt {
+  rows: number[][];
+  name: number[];
 }
 
 /**
  * `core:draw`: while a run exists (ended ones too), redraws the HUD — row 0 `HP <bar> hp  LV n  ✦ coins`
- * with the biome's `name pct%` right-aligned, row 1 the xp bar and dash charges — the field
- * separator and every `pos` + `glyph` entity, the hero last. Strings are rebuilt only when their values change.
+ * with the biome's `name pct%` (of its own distance) right-aligned, row 1 the xp bar and dash charges — the field
+ * separator (row 2, where a living boss's name and hp bar go instead), every `pos` + `glyph` entity,
+ * each boss's art from its lane's row down (spaces transparent), the hero last. Strings are rebuilt only when their values change.
  */
 export function drawSystem(c: Core): (w: World) => void {
   let statusText = '';
@@ -44,6 +58,15 @@ export function drawSystem(c: Core): (w: World) => void {
   let dashText = '';
   let lastCharges = -1;
   let lastMax = -1;
+  const arts = new Map<Id, BossArt>();
+  const artOf = (id: Id, def: BossDef): BossArt => {
+    let art = arts.get(id);
+    if (art === undefined) {
+      art = { rows: def.glyphs.map((r) => [...r].map((ch) => ch.codePointAt(0)!)), name: [...def.name].map((ch) => ch.codePointAt(0)!) };
+      arts.set(id, art);
+    }
+    return art;
+  };
 
   return (w) => {
     const runE = runEntity(c);
@@ -81,7 +104,7 @@ export function drawSystem(c: Core): (w: World) => void {
 
     const biome = w.registries.get<BiomeDef>('biomes', run.biome);
     if (biome !== undefined) {
-      const pct = Math.floor(Math.min(1, run.distance / biome.length) * 100);
+      const pct = Math.floor(Math.min(1, run.biomeDistance / biome.length) * 100);
       if (pct !== lastPct || biome.name !== lastBiome) {
         lastPct = pct;
         lastBiome = biome.name;
@@ -94,6 +117,26 @@ export function drawSystem(c: Core): (w: World) => void {
     if (sepRow > XP_ROW) for (let x = 0; x < g.cols; x++) g.set(x, sepRow, SEPARATOR, SEPARATOR_FG);
 
     const mid = Math.floor(cfg.laneHeight / 2);
+    const bosses = c.bosses.ids;
+    for (let i = 0; i < bosses.length; i++) {
+      const e = bosses[i]!;
+      const b = c.boss.get(e)!;
+      const def = w.registries.get<BossDef>('bosses', b.def);
+      if (def === undefined) continue;
+      const art = artOf(b.def, def);
+      const pos = c.pos.get(e)!;
+      const fg = def.fg ?? paletteColor(biome?.palette ?? NO_PALETTE, 'boss', DEFAULT_BOSS_FG);
+      const x0 = Math.round(pos.x);
+      const y0 = cfg.fieldTop + pos.lane * cfg.laneHeight + mid;
+      for (let r = 0; r < art.rows.length; r++) {
+        const row = art.rows[r]!;
+        for (let col = 0; col < row.length; col++) if (row[col] !== SPACE) g.set(x0 + col, y0 + r, row[col]!, fg);
+      }
+      if (e !== run.boss) continue;
+      for (let x = 0; x < g.cols; x++) g.set(x, BOSS_ROW, SPACE);
+      for (let k = 0; k < art.name.length; k++) g.set(1 + k, BOSS_ROW, art.name[k]!, BOSS_NAME_FG);
+      writeBar(g, 2 + art.name.length, BOSS_ROW, c.health.get(e)!.hp / b.maxHp, BOSS_HP_FG, BOSS_BAR_WIDTH);
+    }
     const ids = c.drawn.ids;
     for (let i = 0; i < ids.length; i++) {
       const e = ids[i]!;

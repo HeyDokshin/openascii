@@ -18,7 +18,7 @@ import {
 } from '../../../src/sdk/index';
 import { Simulation } from '../../../src/engine/sim';
 import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
-import { newAccount } from '../../../src/engine/save/schema';
+import { createSlot, newAccount } from '../../../src/engine/save/schema';
 import { TICK_HZ as ENGINE_TICK_HZ } from '../../../src/engine/loop';
 import { Rng } from '../../../src/engine/rng';
 import { GridBuffer } from '../../../src/engine/grid';
@@ -297,8 +297,25 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['config', 'effects', 'events', 'log', 'modId', 'registries', 'rng', 'save', 'sdkVersion', 'systems', 'ui', 'world'].sort(),
+      ['account', 'config', 'effects', 'events', 'log', 'modId', 'registries', 'rng', 'save', 'sdkVersion', 'systems', 'ui', 'world'].sort(),
     );
+  });
+
+  it('account.activeSlot returns the live active slot object or null; requestSave emits host:save_requested', () => {
+    const { sim, account, api } = setup();
+    const a = api('m');
+    expect(a.account.activeSlot()).toBeNull();
+    createSlot(account, 3, 'Ash', 'core:wanderer' as Id);
+    const slot = a.account.activeSlot()!;
+    expect(slot).toBe(account.slots[3]);
+    slot.metaCurrency += 7;
+    expect(account.slots[3]!.metaCurrency).toBe(7);
+    account.activeSlot = null;
+    expect(a.account.activeSlot()).toBeNull();
+    const seen: unknown[] = [];
+    sim.events.on('host:save_requested', (p) => seen.push(p), 'host');
+    a.account.requestSave();
+    expect(seen).toEqual([{ by: 'm' }]);
   });
 
   it('api.world is the shared World, usable at load time', () => {

@@ -1,12 +1,13 @@
 import { TICK_HZ, type Id, type World } from '@openascii/sdk';
 import type { Run } from './components';
-import { activeRun, paletteColor, warnOnce, type Core } from './context';
+import { activeRun, inLane, paletteColor, warnOnce, type Core } from './context';
 import type { BiomeDef, WeaponDef } from './defs';
 import { spawnPickup } from './pickups';
+import type { RunResult } from './summary';
 
 const DEFAULT_PROJECTILE_FG = 0xf0e080;
 const NO_PALETTE: Readonly<Record<string, number>> = Object.freeze({});
-const XP_DROPS = '#core:xp_drops' as const;
+export const XP_DROPS = '#core:xp_drops' as const;
 const COIN_DROPS = '#core:coin_drops' as const;
 
 /** Creates a projectile at screen x / lane; it does not scroll. */
@@ -38,11 +39,20 @@ export function spawnProjectile(
   return e;
 }
 
-/** Emits `core:run_ended` and flags the run ended, once. */
+/** Flags the run ended and emits `core:run_ended` with its {@link RunResult}, once. */
 export function endRun(w: World, run: Run, won: boolean): void {
   if (run.ended) return;
   run.ended = true;
-  w.events.emit('core:run_ended', { won, distance: run.distance, kills: run.kills, coins: run.coins });
+  const result: RunResult = {
+    won,
+    distance: run.distance,
+    kills: run.kills,
+    coins: run.coins,
+    level: run.level,
+    biome: run.biome,
+    biomeIndex: run.biomeIndex,
+  };
+  w.events.emit('core:run_ended', result);
 }
 
 /** Deals `amount` to the hero unless it is invulnerable; ends the run at hp ≤ 0. Returns whether it landed. */
@@ -56,7 +66,8 @@ export function damageHero(c: Core, w: World, run: Run, amount: number): boolean
   return true;
 }
 
-function dropFrom(c: Core, w: World, tag: typeof XP_DROPS | typeof COIN_DROPS, x: number, lane: number, amount: number): void {
+/** Drops one pickup tagged `tag` (picked with the run Rng) carrying `amount`. */
+export function dropFrom(c: Core, w: World, tag: typeof XP_DROPS | typeof COIN_DROPS, x: number, lane: number, amount: number): void {
   const ids = w.registries.resolve('pickups', tag);
   if (ids.length === 0) {
     warnOnce(c, tag, `no pickups tagged ${tag}; nothing dropped`);
@@ -76,10 +87,18 @@ export function killEnemy(c: Core, w: World, run: Run, e: number): void {
   w.entities.destroy(e);
 }
 
+/** The lane `e` occupies that is nearest to `lane` (a boss spans several). */
+function nearestLaneOf(c: Core, e: number, lane: number): number {
+  if (!c.boss.has(e)) return c.pos.get(e)!.lane;
+  let best = -1;
+  for (let l = 0; l < c.cfg().lanes; l++) if (inLane(c, e, l) && (best < 0 || Math.abs(l - lane) < Math.abs(best - lane))) best = l;
+  return best < 0 ? c.pos.get(e)!.lane : best;
+}
+
 /**
  * `core:weapons`: each hero weapon counts down `cooldownTicks / core:attack_rate`; when ready and a
  * target is on screen ahead of the hero (`lane`: in the hero's lane; `nearest`: nearest by
- * dx + lane gap × laneHeight), fires a projectile from the hero down the target's lane.
+ * dx + lane gap × laneHeight; a boss counts in each lane it occupies), fires a projectile from the hero down the target's lane.
  * Damage is the weapon's × `core:damage` / `damageStatUnit`.
  */
 export function weaponsSystem(c: Core): (w: World) => void {
@@ -110,18 +129,20 @@ export function weaponsSystem(c: Core): (w: World) => void {
       let lane = -1;
       let best = Infinity;
       for (let i = 0; i < enemies.length; i++) {
-        const p = c.pos.get(enemies[i]!)!;
+        const e = enemies[i]!;
+        const p = c.pos.get(e)!;
         if (p.x < heroPos.x || p.x >= cols) continue;
         if (def.targeting === 'lane') {
-          if (p.lane === heroPos.lane) {
-            lane = p.lane;
+          if (inLane(c, e, heroPos.lane)) {
+            lane = heroPos.lane;
             break;
           }
         } else {
-          const d = p.x - heroPos.x + Math.abs(p.lane - heroPos.lane) * cfg.laneHeight;
+          const l = nearestLaneOf(c, e, heroPos.lane);
+          const d = p.x - heroPos.x + Math.abs(l - heroPos.lane) * cfg.laneHeight;
           if (d < best) {
             best = d;
-            lane = p.lane;
+            lane = l;
           }
         }
       }
@@ -167,6 +188,8 @@ function touches(aLast: number, aX: number, bLast: number, bX: number, r: number
  * Hero projectiles damage enemies (each once; `pierce` extra hits), enemies at hp ≤ 0 die;
  * hostile projectiles and enemies touching the hero deal their damage and are destroyed
  * (they pass through while it is invulnerable); a hazard hurts the hero once.
+ * A boss is hit in every lane it occupies; at hp ≤ 0 it is left for `core:boss` (and no longer hit),
+ * and it never touches the hero.
  */
 export function collideSystem(c: Core): (w: World) => void {
   return (w) => {
@@ -194,11 +217,11 @@ export function collideSystem(c: Core): (w: World) => void {
         const ee = enemies[j]!;
         if (!entities.alive(ee)) continue;
         const ep = c.pos.get(ee)!;
-        if (ep.lane !== pp.lane || p.hits.includes(ee) || !touches(pl, pp.x, c.body.get(ee)!.lastX, ep.x, r)) continue;
-        p.hits.push(ee);
         const health = c.health.get(ee)!;
+        if (health.hp <= 0 || !inLane(c, ee, pp.lane) || p.hits.includes(ee) || !touches(pl, pp.x, c.body.get(ee)!.lastX, ep.x, r)) continue;
+        p.hits.push(ee);
         health.hp -= p.damage;
-        if (health.hp <= 0) killEnemy(c, w, run, ee);
+        if (health.hp <= 0 && !c.boss.has(ee)) killEnemy(c, w, run, ee);
         if (p.pierce === 0) {
           entities.destroy(pe);
           break;
@@ -210,7 +233,7 @@ export function collideSystem(c: Core): (w: World) => void {
     const enemies = c.enemies.ids;
     for (let i = 0; i < enemies.length && !run.ended; i++) {
       const e = enemies[i]!;
-      if (!entities.alive(e)) continue;
+      if (!entities.alive(e) || c.boss.has(e)) continue;
       const pos = c.pos.get(e)!;
       if (pos.lane !== heroPos.lane || !touches(c.body.get(e)!.lastX, pos.x, hx, hx, r)) continue;
       if (damageHero(c, w, run, c.enemy.get(e)!.contactDamage)) entities.destroy(e);

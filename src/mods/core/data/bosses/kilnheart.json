@@ -1,0 +1,21 @@
+{
+  "id": "kilnheart",
+  "name": "Kilnheart",
+  "hp": 900,
+  "lane": 1,
+  "lanes": [0, 1],
+  "xp": 8,
+  "summon": "#core:cinder_summons",
+  "glyphs": [
+    "  /\\_/\\  ",
+    " |[###]| ",
+    " |=(*)=| ",
+    " /|   |\\ ",
+    "/_|   |_\\"
+  ],
+  "phases": [
+    { "below": 1, "behavior": "core:lane_volley" },
+    { "below": 0.65, "behavior": "core:summon" },
+    { "below": 0.35, "behavior": "core:lane_volley" }
+  ]
+}

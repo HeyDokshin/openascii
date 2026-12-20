@@ -94,14 +94,15 @@ export function evaluateEvolutions(c: Core, w: World, hero: number): void {
 }
 
 /**
- * `core:levelup`: while level-ups are pending and the run is being played, rolls `offerCount` offers from
+ * `core:levelup`: while level-ups are pending, the run is being played and no level-up screen is open
+ * (`run.levelUpOpen`), rolls `offerCount` offers from
  * the run's `'offers'` Rng and opens the level-up screen (which pauses the run). With nothing to offer,
  * the level-up heals `emptyOfferHealPct` of max hp instead.
  */
 export function levelUpSystem(c: Core): (w: World) => void {
   return (w) => {
     const run = activeRun(c);
-    if (run === undefined || run.pendingLevelUps <= 0 || c.levelUpBlocked) return;
+    if (run === undefined || run.pendingLevelUps <= 0 || run.levelUpOpen || c.levelUpBlocked) return;
     const hero = run.hero;
     const u = c.upgrades.get(hero) ?? c.upgrades.add(hero);
     const cfg = c.cfg();

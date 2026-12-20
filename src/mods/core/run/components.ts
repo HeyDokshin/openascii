@@ -10,8 +10,9 @@ import type { PlannedSegment } from './segments';
  * - `health`: {@link Health}           - `scrolls`: {@link Scrolls}      - `run`: {@link Run}
  * - `enemy`: {@link Enemy}             - `body`: {@link Body}            - `projectile`: {@link Projectile}
  * - `pickup`: {@link Pickup}           - `hazard`: {@link Hazard}        - `arsenal`: {@link Arsenal}
- * - `upgrades`: {@link Upgrades}
+ * - `upgrades`: {@link Upgrades}       - `boss`: {@link Boss}
  *
+ * Hosts read `run.paused` / `run.ended` to decide whether to tick the simulation.
  * A `behaviors` entry `(w, enemy) => void` reads and moves its enemy through `pos` and `enemy`.
  * Changing a shape is a mod-facing change: bump core's version.
  */
@@ -117,14 +118,44 @@ export interface Upgrades {
   triggers: Trigger[];
 }
 
+/**
+ * A boss in the field (it also has `pos`, `health`, `enemy` and `body`; its art is drawn from its
+ * `bosses` entry, so it has no `glyph`). `enemy.behavior` is its current phase's behaviour.
+ */
+export interface Boss {
+  def: Id;
+  maxHp: number;
+  /** Index into the def's `phases`. */
+  phase: number;
+  /** Free for boss behaviours (`core:lane_volley`: shots fired in the current sweep). */
+  sweep: number;
+}
+
+/** `travel`: segments spawn; `boss`: the boss fight (no scrolling); `cleared`: boss down, next biome soon. */
+export type RunStage = 'travel' | 'boss' | 'cleared';
+
 /** The current run; held by a single entity so it lives in the simulation. */
 export interface Run {
+  /** The `runs` entry played, or `core:none` for a one-biome run. */
+  runDef: Id;
+  /** Biomes in play order; `biome` = `biomes[biomeIndex]`. */
+  biomes: Id[];
+  biomeIndex: number;
   biome: Id;
   classId: Id;
   seed: number;
   slot: number;
   /** Cells scrolled since the run started. */
   distance: number;
+  /** Cells scrolled since the current biome started; its boss comes at the biome's `length`. */
+  biomeDistance: number;
+  stage: RunStage;
+  /** Multiplies the biome's scroll speed (0 during a boss fight). */
+  scrollScale: number;
+  /** The boss entity while it lives, else 0. */
+  boss: number;
+  /** Ticks left in the `cleared` stage. */
+  transitionLeft: number;
   hero: number;
   level: number;
   /** XP toward the next level. */
@@ -137,13 +168,15 @@ export interface Run {
   paused: number;
   /** Level-ups whose upgrade has not been picked yet. */
   pendingLevelUps: number;
+  /** Set by core's screens in their enter / cleared in exit. */
+  levelUpOpen: boolean;
+  pauseOpen: boolean;
+  summaryOpen: boolean;
   /** Planned segments, in world x (distance) order. */
   plan: PlannedSegment[];
   /** Next plan entry / spawn within it that `core:spawn` has not created yet. */
   planIndex: number;
   spawnIndex: number;
-  /** World x where the plan ends; the next plan starts there. */
-  planEnd: number;
 }
 
 export const makePos = (): Pos => ({ x: 0, lane: 0 });
@@ -217,12 +250,28 @@ export const resetArsenal = (a: Arsenal): void => {
   a.slots.length = 0;
 };
 
+export const makeBoss = (): Boss => ({ def: 'core:none' as Id, maxHp: 0, phase: 0, sweep: 0 });
+export const resetBoss = (b: Boss): void => {
+  b.def = 'core:none' as Id;
+  b.maxHp = 0;
+  b.phase = 0;
+  b.sweep = 0;
+};
+
 export const makeRun = (): Run => ({
+  runDef: 'core:none' as Id,
+  biomes: [],
+  biomeIndex: 0,
   biome: 'core:none' as Id,
   classId: 'core:none' as Id,
   seed: 0,
   slot: 0,
   distance: 0,
+  biomeDistance: 0,
+  stage: 'travel',
+  scrollScale: 1,
+  boss: 0,
+  transitionLeft: 0,
   hero: 0,
   level: 1,
   xp: 0,
@@ -231,17 +280,27 @@ export const makeRun = (): Run => ({
   ended: false,
   paused: 0,
   pendingLevelUps: 0,
+  levelUpOpen: false,
+  pauseOpen: false,
+  summaryOpen: false,
   plan: [],
   planIndex: 0,
   spawnIndex: 0,
-  planEnd: 0,
 });
 export const resetRun = (r: Run): void => {
+  r.runDef = 'core:none' as Id;
+  r.biomes.length = 0;
+  r.biomeIndex = 0;
   r.biome = 'core:none' as Id;
   r.classId = 'core:none' as Id;
   r.seed = 0;
   r.slot = 0;
   r.distance = 0;
+  r.biomeDistance = 0;
+  r.stage = 'travel';
+  r.scrollScale = 1;
+  r.boss = 0;
+  r.transitionLeft = 0;
   r.hero = 0;
   r.level = 1;
   r.xp = 0;
@@ -250,10 +309,12 @@ export const resetRun = (r: Run): void => {
   r.ended = false;
   r.paused = 0;
   r.pendingLevelUps = 0;
+  r.levelUpOpen = false;
+  r.pauseOpen = false;
+  r.summaryOpen = false;
   r.plan.length = 0;
   r.planIndex = 0;
   r.spawnIndex = 0;
-  r.planEnd = 0;
 };
 
 export const makeUpgrades = (): Upgrades => ({ ids: [], stacks: [], synergies: [], triggers: [] });

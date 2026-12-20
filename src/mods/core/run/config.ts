@@ -42,7 +42,7 @@ export const CoreConfigSchema = z.object({
   /** Each further level needs this times the previous one (rounded). */
   xpGrowth: z.number().min(1).default(1.25),
   /** Upgrades offered per level-up. */
-  offerCount: z.number().int().min(1).default(3),
+  offerCount: z.number().int().min(1).max(5).default(3),
   /** Offer weight multiplier per rarity (× the upgrade's own weight). */
   rarityFactor: z
     .object({
@@ -55,6 +55,28 @@ export const CoreConfigSchema = z.object({
   luckScale: z.number().min(0).default(0.5),
   /** When no upgrade can be offered, the level-up heals this fraction of max hp instead. */
   emptyOfferHealPct: z.number().min(0).max(1).default(0.2),
+  /** Cells between a boss's art and the right edge of the grid. */
+  bossRightMargin: z.number().int().min(0).default(3),
+  /** Ticks between a boss's death and the next biome's start (or the run's win). The world scrolls meanwhile. */
+  biomeTransitionTicks: z.number().int().min(1).default(240),
+  /** `core:lane_volley`: ticks between shots; each shot goes down the next lane of a back-and-forth sweep. */
+  bossVolleyIntervalTicks: z.number().int().min(1).default(20),
+  /** Speed of a boss's shots, cells/second to the left. */
+  bossProjectileSpeed: z.number().positive().default(16),
+  bossProjectileDamage: z.number().min(0).default(10),
+  /** `core:summon`: ticks between summons. */
+  bossSummonIntervalTicks: z.number().int().min(1).default(150),
+  /** `core:summon` waits while this many other enemies are alive. */
+  bossSummonMax: z.number().int().min(0).default(4),
+  /** Meta-currency for a finished run: floor(distance × perDistance + kills × perKill + coins × perCoin + won × winBonus). */
+  reward: z
+    .object({
+      perDistance: z.number().min(0).default(0.1),
+      perKill: z.number().min(0).default(1),
+      perCoin: z.number().min(0).default(0.5),
+      winBonus: z.number().min(0).default(100),
+    })
+    .prefault({}),
 });
 
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

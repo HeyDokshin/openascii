@@ -5,7 +5,6 @@ import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
 import { loadMods } from '../../src/engine/mods/loader';
 import { newAccount, type AccountSave } from '../../src/engine/save/schema';
 import { coreMod } from '../../src/mods/core/index';
-import { isRunPaused } from '../../src/mods/core/run/context';
 import { ScreenStack } from '../../src/ui/screens';
 
 export interface CoreBoot {
@@ -38,6 +37,13 @@ export function bootCore(seed: number, extraMods: LoadedMod[] = []): CoreBoot {
   expect(result.dataErrors).toEqual([]);
   stack.push('core:run' as Id);
   const world = createModApi(sim, host, 'tests').world;
+  // Read the way a host does: through core's public `run` component.
+  const runs = world.entities.component<{ paused: number }>('run');
+  const runQuery = world.entities.defineQuery('run');
+  const paused = (): boolean => {
+    const e = runQuery.ids[0];
+    return e !== undefined && runs.get(e)!.paused > 0;
+  };
   return {
     sim,
     host,
@@ -48,7 +54,7 @@ export function bootCore(seed: number, extraMods: LoadedMod[] = []): CoreBoot {
     frame(n = 1) {
       for (let i = 0; i < n; i++) {
         stack.update(1 / 60);
-        if (!isRunPaused(world)) sim.tick();
+        if (!paused()) sim.tick();
         input.endFrame();
       }
     },

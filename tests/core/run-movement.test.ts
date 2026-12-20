@@ -207,7 +207,8 @@ describe('core run: draw', () => {
     a.run.coins = 12;
     a.run.level = 3;
     a.run.xp = 4; // of xpForLevel(3) = 8
-    a.run.distance = 37;
+    a.run.distance = 237; // the whole run's; the HUD shows the biome's own
+    a.run.biomeDistance = 37;
     a.step();
     expect(row(a, 0)).toMatch(/^ HP █{5}░{5} 50 {2}LV 3 {2}✦ 12 +Arena 37% $/);
     expect(row(a, 1)).toMatch(/^ XP █{5}░{5} /);

@@ -1,31 +1,49 @@
 import { IdSchema, createRng, z, type Id, type World } from '@openascii/sdk';
 import { coreOf } from './context';
-import type { BiomeDef, ClassDef, WeaponDef } from './defs';
-import { planRun } from './spawn';
+import { beginBiome } from './biome';
+import type { BiomeDef, ClassDef, RunDef, WeaponDef } from './defs';
 
-export const DEFAULT_BIOME = 'core:mire' as Id;
+export const DEFAULT_RUN = 'core:standard' as Id;
+const NONE = 'core:none' as Id;
 const HERO_FG = 0xffffff;
 
 export const StartRunOptsSchema = z.object({
   classId: IdSchema,
   seed: z.number().int(),
   slot: z.number().int().min(0),
+  /** The `runs` entry to play (default `core:standard`). */
+  run: IdSchema.optional(),
+  /** Play only this biome instead (a one-biome run; `run` is then ignored). */
   biome: IdSchema.optional(),
 });
 export type StartRunOpts = z.infer<typeof StartRunOptsSchema>;
 
+/** The run's biomes: `[biome]`, or the `runs` entry's list. Throws on an unknown run or biome. */
+function runBiomes(w: World, opts: StartRunOpts): { runDef: Id; biomes: readonly Id[] } {
+  let runDef = NONE;
+  let biomes: readonly Id[];
+  if (opts.biome !== undefined) biomes = [opts.biome];
+  else {
+    runDef = opts.run ?? DEFAULT_RUN;
+    const def = w.registries.get<RunDef>('runs', runDef);
+    if (def === undefined) throw new Error(`startRun: unknown run "${runDef}"`);
+    biomes = def.biomes;
+  }
+  for (const b of biomes) if (w.registries.get<BiomeDef>('biomes', b) === undefined) throw new Error(`startRun: unknown biome "${b}"`);
+  return { runDef, biomes };
+}
+
 /**
  * Ends any current run (destroys the run entity and everything positioned in the field)
  * and starts a new one: a run singleton and the hero, built from the class's data, armed with
- * its starting weapons; the run's Rng is seeded from `seed` and its segments are planned.
- * Emits `core:run_started` with the run's fields.
+ * its starting weapons; the run's Rng is seeded from `seed`. Emits `core:run_started` with the
+ * run's fields, then begins its first biome (`core:biome_started`).
  */
 export function startRun(w: World, opts: StartRunOpts): void {
   const c = coreOf(w);
-  const biome = opts.biome ?? DEFAULT_BIOME;
   const cls = w.registries.get<ClassDef>('classes', opts.classId);
   if (cls === undefined) throw new Error(`startRun: unknown class "${opts.classId}"`);
-  if (w.registries.get<BiomeDef>('biomes', biome) === undefined) throw new Error(`startRun: unknown biome "${biome}"`);
+  const { runDef, biomes } = runBiomes(w, opts);
   const cfg = c.cfg();
   const entities = w.entities;
 
@@ -54,7 +72,9 @@ export function startRun(w: World, opts: StartRunOpts): void {
 
   const runE = entities.create();
   const run = c.run.add(runE);
-  run.biome = biome;
+  run.runDef = runDef;
+  for (const b of biomes) run.biomes.push(b);
+  run.biome = biomes[0]!;
   run.classId = opts.classId;
   run.seed = opts.seed;
   run.slot = opts.slot;
@@ -63,7 +83,8 @@ export function startRun(w: World, opts: StartRunOpts): void {
   c.runRng = createRng(opts.seed);
   c.offersRng = c.runRng.fork('offers');
   c.levelUpBlocked = false;
-  planRun(c, w, run, 0);
+  c.pauseClosedTick = -1;
 
-  w.events.emit('core:run_started', { classId: opts.classId, seed: opts.seed, slot: opts.slot, biome, hero });
+  w.events.emit('core:run_started', { classId: opts.classId, seed: opts.seed, slot: opts.slot, run: runDef, biome: run.biome, hero });
+  beginBiome(c, w, run, 0);
 }

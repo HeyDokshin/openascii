@@ -7,6 +7,7 @@ import { createRng, type ComponentStore, type ModApi, type Query, type Rng, type
 import {
   makeArsenal,
   makeBody,
+  makeBoss,
   makeEnemy,
   makeGlyph,
   makeHazard,
@@ -20,6 +21,7 @@ import {
   makeUpgrades,
   resetArsenal,
   resetBody,
+  resetBoss,
   resetEnemy,
   resetGlyph,
   resetHazard,
@@ -33,6 +35,7 @@ import {
   resetUpgrades,
   type Arsenal,
   type Body,
+  type Boss,
   type Enemy,
   type Glyph,
   type Hazard,
@@ -49,14 +52,17 @@ import { CoreConfigSchema, type CoreConfig } from './config';
 import {
   BehaviorSchema,
   BiomeDefSchema,
+  BossDefSchema,
   ClassDefSchema,
   EnemyDefSchema,
   HazardDefSchema,
   PickupDefSchema,
+  RunDefSchema,
   SegmentDefSchema,
   SynergyDefSchema,
   UpgradeDefSchema,
   WeaponDefSchema,
+  type BossDef,
   type UpgradeDef,
 } from './defs';
 import type { UpgradePool } from './offers';
@@ -77,6 +83,7 @@ export interface Core {
   readonly hazard: ComponentStore<Hazard>;
   readonly arsenal: ComponentStore<Arsenal>;
   readonly upgrades: ComponentStore<Upgrades>;
+  readonly boss: ComponentStore<Boss>;
   /** The `upgrades` registry, for `rollOffers`. */
   readonly upgradePool: UpgradePool;
   /** Entities with `hero` + `pos`. */
@@ -96,12 +103,16 @@ export interface Core {
   /** `hazard` + `pos` + `body`. */
   readonly hazards: Query;
   readonly bodies: Query;
+  /** `boss` + `pos` + `health` + `enemy`. */
+  readonly bosses: Query;
   /** The current run's Rng (from its seed); replaced by `startRun`. */
   runRng: Rng;
   /** The run Rng's `'offers'` fork, which level-up offers are rolled from; replaced by `startRun`. */
   offersRng: Rng;
   /** Set when a level-up screen could not be opened (no screen stack); cleared by `startRun`. */
   levelUpBlocked: boolean;
+  /** Tick count at which the pause screen last closed: the press that closed it must not reopen it. */
+  pauseClosedTick: number;
   /** Source that `core:stat_mod` modifiers are added under (see `applyFrom`). */
   effectSource: string;
   /** Event types that already have core's `core:on_event` listener. */
@@ -127,6 +138,8 @@ export function createCore(api: ModApi): Core {
   api.registries.define('hazards', HazardDefSchema);
   api.registries.define('upgrades', UpgradeDefSchema);
   api.registries.define('synergies', SynergyDefSchema);
+  api.registries.define('bosses', BossDefSchema);
+  api.registries.define('runs', RunDefSchema);
   const w = api.world;
   const core: Core = {
     api,
@@ -144,6 +157,7 @@ export function createCore(api: ModApi): Core {
     hazard: entities.defineComponent('hazard', makeHazard, resetHazard),
     arsenal: entities.defineComponent('arsenal', makeArsenal, resetArsenal),
     upgrades: entities.defineComponent('upgrades', makeUpgrades, resetUpgrades),
+    boss: entities.defineComponent('boss', makeBoss, resetBoss),
     upgradePool: { ids: () => w.registries.ids('upgrades'), get: (id) => w.registries.get<UpgradeDef>('upgrades', id) },
     heroes: entities.defineQuery('hero', 'pos'),
     runs: entities.defineQuery('run'),
@@ -155,9 +169,11 @@ export function createCore(api: ModApi): Core {
     pickups: entities.defineQuery('pickup', 'pos'),
     hazards: entities.defineQuery('hazard', 'pos', 'body'),
     bodies: entities.defineQuery('body', 'pos'),
+    bosses: entities.defineQuery('boss', 'pos', 'health', 'enemy'),
     runRng: createRng(0),
     offersRng: createRng(0),
     levelUpBlocked: false,
+    pauseClosedTick: -1,
     effectSource: 'effect',
     triggerEvents: new Set(),
     warned: new Set(),
@@ -178,19 +194,30 @@ export function runEntity(c: Core): number {
   return ids.length > 0 ? ids[0]! : 0;
 }
 
+/** The current run (also while paused or ended), else undefined. */
+export function currentRun(c: Core): Run | undefined {
+  const e = runEntity(c);
+  return e === 0 ? undefined : c.run.get(e);
+}
+
+/** Whether `e` (an enemy or a boss) occupies `lane`: its own lane, or for a boss each of its def's lane offsets. */
+export function inLane(c: Core, e: number, lane: number): boolean {
+  const p = c.pos.get(e)!;
+  const b = c.boss.get(e);
+  if (b === undefined) return p.lane === lane;
+  const def = c.api.registries.get<BossDef>('bosses', b.def);
+  if (def === undefined) return p.lane === lane;
+  const lanes = def.lanes;
+  for (let i = 0; i < lanes.length; i++) if (p.lane + lanes[i]! === lane) return true;
+  return false;
+}
+
 /** The current run while it is being played (started, not ended, not paused), else undefined. */
 export function activeRun(c: Core): Run | undefined {
   const e = runEntity(c);
   if (e === 0) return undefined;
   const run = c.run.get(e)!;
   return run.ended || run.paused > 0 ? undefined : run;
-}
-
-/** Whether core's current run is paused (e.g. a level-up screen is open); hosts skip simulation ticks meanwhile. */
-export function isRunPaused(w: World): boolean {
-  const c = coreOf(w);
-  const e = runEntity(c);
-  return e !== 0 && c.run.get(e)!.paused > 0;
 }
 
 /** Logs `message` once per `key` for this simulation. */

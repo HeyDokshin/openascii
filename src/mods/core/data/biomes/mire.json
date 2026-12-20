@@ -4,7 +4,7 @@
   "scrollSpeed": 6,
   "length": 600,
   "segments": "#core:mire_segments",
-  "boss": "core:mire_boss",
+  "boss": "core:bogmaw",
   "palette": {
     "enemy": "#c8584a",
     "hazard": "#7a8a3a",
@@ -12,7 +12,8 @@
     "hostile_projectile": "#ff8c42",
     "xp": "#58c0f0",
     "coin": "#f2c94c",
-    "heal": "#6fdc7a"
+    "heal": "#6fdc7a",
+    "boss": "#9ad06a"
   },
   "difficulty": [0, 1]
 }

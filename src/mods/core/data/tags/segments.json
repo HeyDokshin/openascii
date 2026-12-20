@@ -1,1 +1,4 @@
-{ "#mire_segments": ["mire_trickle", "reed_rows", "bramble_path", "spitter_nest", "stalker_pack", "brute_march"] }
+{
+  "#mire_segments": ["mire_trickle", "reed_rows", "bramble_path", "spitter_nest", "stalker_pack", "brute_march"],
+  "#cinder_segments": ["ash_drift", "vent_field", "slag_line", "golem_walk", "ember_storm"]
+}

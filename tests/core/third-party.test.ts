@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Id, LoadedMod, Tag, World } from '../../src/sdk/index';
 import { coreOf } from '../../src/mods/core/run/context';
 import { spawnEnemy } from '../../src/mods/core/run/spawn';
-import { takeUpgrade } from '../../src/mods/core/run/upgrades';
 import type { Enemy, Pos } from '../../src/mods/core/run/components';
 import { bootCore } from './boot';
 
@@ -61,20 +60,22 @@ function upgradeMod(bursts: [number, number, number][]): LoadedMod {
 }
 
 describe('third-party mods against core', () => {
-  it('a data-only upgrade and synergy on its own tag, and an upgrade using a script effect, all work through takeUpgrade', () => {
+  it('a data-only upgrade and synergy on its own tag, and an upgrade using a script effect, all work through core:take_upgrade', () => {
     const bursts: [number, number, number][] = [];
     const b = bootCore(1, [upgradeMod(bursts)]);
     b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
     const hero = coreOf(b.world).heroes.ids[0]!;
     const stats = b.world.stats(hero);
-    takeUpgrade(b.world, hero, 'testmod:tough' as Id);
-    takeUpgrade(b.world, hero, 'testmod:tough' as Id);
+    // Granted the way a script mod would: through core's public event.
+    const take = (id: string): void => b.sim.events.emit('core:take_upgrade', { id });
+    take('testmod:tough');
+    take('testmod:tough');
     expect(stats.get('core:max_hp' as Id)).toBe(110);
     expect(stats.get('core:luck' as Id)).toBe(0);
-    takeUpgrade(b.world, hero, 'testmod:kin' as Id);
+    take('testmod:kin');
     expect(stats.get('core:luck' as Id)).toBe(1);
-    takeUpgrade(b.world, hero, 'testmod:boom' as Id);
-    takeUpgrade(b.world, hero, 'testmod:boom' as Id);
+    take('testmod:boom');
+    take('testmod:boom');
     expect(bursts).toEqual([[hero, 4, 1], [hero, 4, 2]]);
   });
 

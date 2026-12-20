@@ -1,0 +1,70 @@
+[
+  {
+    "id": "ash_drift",
+    "length": 40,
+    "weight": 3,
+    "minDifficulty": 0.3,
+    "spawns": [
+      { "at": 0, "lane": "any", "ref": "core:ember_mote", "kind": "enemy" },
+      { "at": 12, "lane": "any", "ref": "#core:cinder_swarm", "kind": "enemy" },
+      { "at": 24, "lane": "any", "ref": "core:ember_mote", "kind": "enemy" },
+      { "at": 34, "lane": "any", "ref": "core:coin", "kind": "pickup" }
+    ]
+  },
+  {
+    "id": "vent_field",
+    "length": 45,
+    "weight": 2,
+    "minDifficulty": 0.4,
+    "spawns": [
+      { "at": 0, "lane": 0, "ref": "core:ember_vent", "kind": "hazard" },
+      { "at": 0, "lane": 4, "ref": "core:ember_vent", "kind": "hazard" },
+      { "at": 10, "lane": "any", "ref": "#core:cinder_hazards", "kind": "hazard" },
+      { "at": 18, "lane": "any", "ref": "#core:cinder_swarm", "kind": "enemy" },
+      { "at": 30, "lane": "any", "ref": "#core:cinder_hazards", "kind": "hazard" },
+      { "at": 38, "lane": "any", "ref": "core:ember_mote", "kind": "enemy" }
+    ]
+  },
+  {
+    "id": "slag_line",
+    "length": 50,
+    "weight": 2,
+    "minDifficulty": 0.55,
+    "spawns": [
+      { "at": 0, "lane": 1, "ref": "core:slag_spitter", "kind": "enemy" },
+      { "at": 0, "lane": 3, "ref": "core:slag_spitter", "kind": "enemy" },
+      { "at": 14, "lane": "any", "ref": "#core:cinder_swarm", "kind": "enemy" },
+      { "at": 26, "lane": "any", "ref": "core:heal_herb", "kind": "pickup" },
+      { "at": 34, "lane": "any", "ref": "#core:cinder_swarm", "kind": "enemy" },
+      { "at": 44, "lane": "any", "ref": "core:ember_mote", "kind": "enemy" }
+    ]
+  },
+  {
+    "id": "golem_walk",
+    "length": 55,
+    "weight": 1,
+    "minDifficulty": 0.75,
+    "spawns": [
+      { "at": 0, "lane": "any", "ref": "core:ash_golem", "kind": "enemy" },
+      { "at": 8, "lane": "any", "ref": "core:ember_mote", "kind": "enemy" },
+      { "at": 18, "lane": "any", "ref": "core:slag_spitter", "kind": "enemy" },
+      { "at": 30, "lane": "any", "ref": "#core:cinder_hazards", "kind": "hazard" },
+      { "at": 40, "lane": "any", "ref": "core:ash_golem", "kind": "enemy" },
+      { "at": 50, "lane": "any", "ref": "core:coin", "kind": "pickup" }
+    ]
+  },
+  {
+    "id": "ember_storm",
+    "length": 45,
+    "weight": 1,
+    "minDifficulty": 0.9,
+    "spawns": [
+      { "at": 0, "lane": 0, "ref": "core:ember_mote", "kind": "enemy" },
+      { "at": 0, "lane": 2, "ref": "core:ember_mote", "kind": "enemy" },
+      { "at": 0, "lane": 4, "ref": "core:ember_mote", "kind": "enemy" },
+      { "at": 15, "lane": "any", "ref": "core:slag_spitter", "kind": "enemy" },
+      { "at": 25, "lane": "any", "ref": "#core:cinder_swarm", "kind": "enemy" },
+      { "at": 35, "lane": "any", "ref": "#core:cinder_swarm", "kind": "enemy" }
+    ]
+  }
+]

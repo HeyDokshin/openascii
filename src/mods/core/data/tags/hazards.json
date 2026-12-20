@@ -1,1 +1,1 @@
-{ "#mire_hazards": ["bramble", "sinkhole"] }
+{ "#mire_hazards": ["bramble", "sinkhole"], "#cinder_hazards": ["ember_vent", "sinkhole"] }

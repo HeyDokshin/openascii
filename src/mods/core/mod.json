@@ -1,7 +1,7 @@
 {
   "id": "core",
   "name": "OpenASCII Core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "sdk": "^0.1.0",
-  "description": "The base game: runs, the hero, lanes, enemies, weapons, pickups, levels and in-run upgrades."
+  "description": "The base game: runs through biomes and their bosses, the hero, lanes, enemies, weapons, pickups, levels, in-run upgrades and the run summary with its meta-currency reward."
 }

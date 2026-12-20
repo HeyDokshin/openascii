@@ -1,0 +1,19 @@
+{
+  "id": "cinder",
+  "name": "The Cinder Flats",
+  "scrollSpeed": 7,
+  "length": 700,
+  "segments": "#core:cinder_segments",
+  "boss": "core:kilnheart",
+  "palette": {
+    "enemy": "#e07a3a",
+    "hazard": "#b04a2a",
+    "projectile": "#fff0b0",
+    "hostile_projectile": "#ff5a3a",
+    "xp": "#7ad0ff",
+    "coin": "#ffd75a",
+    "heal": "#8af0a0",
+    "boss": "#ff9a4a"
+  },
+  "difficulty": [0.3, 1.2]
+}

@@ -9,7 +9,6 @@ import { Registry } from '../engine/registry';
 import { newAccount } from '../engine/save/schema';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { isRunPaused } from '../mods/core/run/context';
 import { createModApi, createModHost, type Id } from '../sdk/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
@@ -18,7 +17,13 @@ import { MenuList, bar, box } from '../ui/widgets';
 
 declare global {
   interface Window {
-    __openascii?: { readonly backend: string | null; readonly notice?: string };
+    __openascii?: {
+      readonly backend: string | null;
+      readonly notice?: string;
+      /** `?run`: the top screen and the run's stage, for automated checks. */
+      readonly screen?: string;
+      readonly stage?: string;
+    };
   }
 }
 
@@ -91,13 +96,21 @@ const intParam = (name: string, fallback: number): number => {
   return Number.isFinite(v) ? v : fallback;
 };
 
+/** `?debug&god`: the hero's damage and max hp are multiplied by this. */
+const GOD_FACTOR = 1000;
+/** `?debug&god`: dash ticks left, i.e. invulnerable for the whole run (until a dash restarts the timer). */
+const GOD_DASH_TICKS = 1e9;
+
 /**
  * `?run`: core loaded through the mod loader, a run started for the wanderer on core's `core:run`
  * screen. Each frame: the screen stack updates, the simulation ticks at a fixed rate unless the run is
- * paused (e.g. the level-up screen is open), then the stack draws. `?debug&xp=<n>` grants starting xp.
+ * paused (read from core's public `run` component: e.g. the level-up or pause screen is open), then the
+ * stack draws. Debug only (`?debug`): `xp=<n>` grants starting xp, `biomeLength=<n>` shortens every
+ * biome to n cells, `god` makes each run's hero invulnerable and very strong.
  */
-function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): void } {
+function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): void; screen(): string; stage(): string } {
   const seed = intParam('seed', 1);
+  const debug = params.has('debug');
   const account = newAccount();
   const sim = new Simulation({ seed });
   const host = createModHost(account, input);
@@ -107,19 +120,53 @@ function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): vo
   for (const f of result.failed) console.error(`mod "${f.id}" failed: ${f.reason}`);
   for (const d of result.dataErrors) console.error(`mod "${d.mod}" ${d.file}: ${d.message}`);
   const world = createModApi(sim, host, 'app').world;
+  // The dev account is a throwaway (no slot is active, so core never asks); a stored account is saved by the menu boot.
+  sim.events.on('host:save_requested', () => console.info('[app] save requested: the ?run dev account is not persisted'), 'app');
+  const biomeLength = intParam('biomeLength', 0);
+  if (debug && biomeLength > 0)
+    for (const id of world.registries.ids('biomes')) {
+      const biome = world.registries.get<{ length: number }>('biomes', id);
+      if (biome !== undefined) biome.length = biomeLength;
+    }
+  if (debug && params.has('god')) {
+    const heroes = world.entities.component<{ dashLeft: number }>('hero');
+    const health = world.entities.component<{ hp: number }>('health');
+    sim.events.on(
+      'core:run_started',
+      (payload) => {
+        const hero = (payload as { hero: number }).hero;
+        const stats = world.stats(hero);
+        for (const stat of ['core:damage', 'core:max_hp'] as Id[]) stats.add({ stat, op: 'mul', value: GOD_FACTOR, source: 'debug:god' });
+        health.get(hero)!.hp = stats.get('core:max_hp' as Id);
+        heroes.get(hero)!.dashLeft = GOD_DASH_TICKS;
+      },
+      'app',
+    );
+  }
   stack.push('core:run' as Id);
   sim.events.emit('core:start_run', { classId: 'core:wanderer', seed, slot: 0 });
+  const runQuery = world.entities.defineQuery('run');
+  const runs = world.entities.component<{ xp: number; paused: number; stage: string }>('run');
   const xp = intParam('xp', 0);
-  if (params.has('debug') && xp > 0) {
-    const runE = world.entities.query('run')[0];
-    if (runE !== undefined) world.entities.component<{ xp: number }>('run').get(runE)!.xp += xp;
+  if (debug && xp > 0) {
+    const runE = runQuery.ids[0];
+    if (runE !== undefined) runs.get(runE)!.xp += xp;
   }
+  const paused = (): boolean => {
+    const runE = runQuery.ids[0];
+    return runE !== undefined && runs.get(runE)!.paused > 0;
+  };
   const loop = new FixedLoop(() => {
-    if (!isRunPaused(world)) sim.tick();
+    if (!paused()) sim.tick();
     input.endFrame();
   });
   return {
     grid: sim.grid,
+    screen: () => stack.top() ?? '',
+    stage: () => {
+      const runE = runQuery.ids[0];
+      return runE === undefined ? '' : runs.get(runE)!.stage;
+    },
     frame(dt) {
       stack.update(dt);
       loop.advance(dt);
@@ -183,6 +230,12 @@ async function boot(): Promise<void> {
       },
       get notice() {
         return renderer.notice;
+      },
+      get screen() {
+        return run?.screen();
+      },
+      get stage() {
+        return run?.stage();
       },
     };
   }

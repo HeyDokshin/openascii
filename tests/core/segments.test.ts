@@ -86,8 +86,9 @@ describe('core content: the mire', () => {
   it('has a length, segment tag, boss id, palette and difficulty ramp', () => {
     const b = bootCore(1);
     const mire = b.world.registries.get<BiomeDef>('biomes', 'core:mire' as Id)!;
-    expect(mire).toMatchObject({ name: 'The Mire', scrollSpeed: 6, segments: '#core:mire_segments', boss: 'core:mire_boss', difficulty: [0, 1] });
+    expect(mire).toMatchObject({ name: 'The Mire', scrollSpeed: 6, segments: '#core:mire_segments', boss: 'core:bogmaw', difficulty: [0, 1] });
     expect(mire.length).toBeGreaterThan(0);
+    expect(b.world.registries.get('bosses', mire.boss)).toBeDefined();
   });
 
   it('ships at least 6 mire segments with rising minDifficulty whose spawn refs all resolve', () => {
@@ -162,15 +163,18 @@ describe('core:spawn', () => {
     expect(a.c.health.get(a.c.enemies.ids[0]!)!.hp).toBe(10);
   });
 
-  it('keeps spawning after the plan runs out (the run is endless until a boss exists)', () => {
+  it('plans the biome once: after its plan nothing more spawns (the boss comes instead)', () => {
     const a = arena(1, one([{ at: 0, lane: 0, ref: 'arena:wall', kind: 'enemy' }], 30), 'arena:plain' as Id);
+    a.c.hero.get(a.hero)!.dashLeft = 1e9;
+    a.host.log = () => {}; // 'arena:none' is no boss: one warning, the biome is simply cleared
     const seen = new Set<number>();
-    for (let i = 0; i < 60 * 20; i++) {
+    for (let i = 0; i < 60 * 4; i++) {
       a.step();
       for (const e of a.c.enemies.ids) seen.add(e);
     }
-    // 20 s × 6 cells/s = 120 cells of 30-cell segments: one wall each.
-    expect(seen.size).toBeGreaterThanOrEqual(4);
+    // 4 s × 6 cells/s = 24 cells of the one 30-cell segment: its single wall.
+    expect(seen.size).toBe(1);
+    expect(a.run.planIndex).toBe(1);
   });
 
   it("lane 'any' picks a lane with the run's seeded Rng", () => {

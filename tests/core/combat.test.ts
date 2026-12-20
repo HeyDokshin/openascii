@@ -199,7 +199,7 @@ describe('core:run_ended', () => {
     a.enemy('arena:wall', a.heroX + 4, a.heroLane);
     const late = a.enemy('arena:wall', 60, 0);
     a.step(120);
-    expect(ended).toEqual([{ won: false, distance: a.run.distance, kills: 0, coins: 0 }]);
+    expect(ended).toEqual([{ won: false, distance: a.run.distance, kills: 0, coins: 0, level: 1, biome: 'arena:arena', biomeIndex: 0 }]);
     expect(a.run.ended).toBe(true);
     const distance = a.run.distance;
     const x = a.c.pos.get(late)!.x;

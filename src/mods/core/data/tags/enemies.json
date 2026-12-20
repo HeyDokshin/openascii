@@ -1,4 +1,7 @@
 {
-  "#enemies": ["bog_imp", "reed_stalker", "spore_spitter", "mire_brute"],
-  "#mire_swarm": ["bog_imp", "reed_stalker"]
+  "#enemies": ["bog_imp", "reed_stalker", "spore_spitter", "mire_brute", "ember_mote", "slag_spitter", "ash_golem"],
+  "#mire_swarm": ["bog_imp", "reed_stalker"],
+  "#mire_summons": ["reed_stalker"],
+  "#cinder_swarm": ["ember_mote", "reed_stalker"],
+  "#cinder_summons": ["ember_mote"]
 }

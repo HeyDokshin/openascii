@@ -15,7 +15,7 @@ import type { ModManifest } from '../engine/mods/manifest';
 import { Registry } from '../engine/registry';
 import { Rng } from '../engine/rng';
 import { decode, encode, type Versioned } from '../engine/save/codec';
-import type { AccountSave } from '../engine/save/schema';
+import type { AccountSave, SlotSave } from '../engine/save/schema';
 import type { Simulation } from '../engine/sim';
 import { StatBlock, StatDefSchema, type Modifier, type StatDef } from '../engine/stats';
 import type { Screen, ScreenCtx, ScreenStack } from '../ui/screens';
@@ -39,6 +39,7 @@ export type {
   Rng,
   Screen,
   ScreenCtx,
+  SlotSave,
   StatBlock,
   Tag,
   Versioned,
@@ -122,6 +123,13 @@ export interface ModApi {
   /** Getter reads current values; the schema is shown in Settings. */
   config: { define<T>(schema: z.ZodType<T>): () => T };
   save: { define<T>(def: Versioned<T>, initial: () => T): { get(): T; set(v: T): void } };
+  /** The player's character slots (mod sections live in `save`). */
+  account: {
+    /** The live active slot object (changes to it are saved with the account), or null when none is active. */
+    activeSlot(): SlotSave | null;
+    /** Asks the host to write the account to storage: emits `host:save_requested` `{ by: modId }`. */
+    requestSave(): void;
+  };
   rng(label: string): Rng;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
 }
@@ -362,6 +370,15 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
             host.account.modData[modId] = encode(def, v);
           },
         };
+      },
+    },
+    account: {
+      activeSlot() {
+        const i = host.account.activeSlot;
+        return i === null ? null : (host.account.slots[i] ?? null);
+      },
+      requestSave() {
+        sim.events.emit('host:save_requested', { by: modId });
       },
     },
     rng: (label) => sim.rng.fork(`${modId}:${label}`),

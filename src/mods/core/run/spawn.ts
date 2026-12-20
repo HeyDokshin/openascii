@@ -74,9 +74,8 @@ export function segmentSource(w: World): SegmentSource {
 }
 
 /**
- * Replaces the run's plan with a fresh one for its biome starting at world x `from`
+ * Replaces the run's plan with a fresh one for its current biome starting at world x `from`
  * (a fork of the run Rng per plan, so plans are deterministic per seed).
- * An empty plan ends planning (`planEnd` = ∞).
  */
 export function planRun(c: Core, w: World, run: Run, from: number): void {
   const biome = w.registries.get<BiomeDef>('biomes', run.biome);
@@ -84,19 +83,14 @@ export function planRun(c: Core, w: World, run: Run, from: number): void {
   run.plan.length = 0;
   run.planIndex = 0;
   run.spawnIndex = 0;
-  let end = from;
-  for (const p of plan) {
-    run.plan.push({ id: p.id, startX: from + p.startX });
-    end = from + p.startX + w.registries.get<SegmentDef>('segments', p.id)!.length;
-  }
-  run.planEnd = plan.length === 0 ? Number.POSITIVE_INFINITY : end;
+  for (const p of plan) run.plan.push({ id: p.id, startX: from + p.startX });
 }
 
 /**
  * `core:spawn`: creates each planned spawn once its world x (segment start + `at`) is within
  * `spawnLead` cells past the grid's right edge, at screen x = cols + (world x − distance).
- * Tag refs pick one id uniformly with the run Rng, `lane: 'any'` a lane. When the plan is used
- * up the biome is planned again from where it ended (an endless run until bosses exist).
+ * Tag refs pick one id uniformly with the run Rng, `lane: 'any'` a lane. A used-up plan spawns
+ * nothing more (`core:biome` drops what is left of it when the boss arrives and plans the next biome).
  */
 export function spawnSystem(c: Core): (w: World) => void {
   return (w) => {
@@ -105,12 +99,7 @@ export function spawnSystem(c: Core): (w: World) => void {
     const cfg = c.cfg();
     const lead = cfg.spawnLead;
     const cols = w.grid.cols;
-    for (;;) {
-      if (run.planIndex >= run.plan.length) {
-        if (run.planEnd - run.distance > lead) return;
-        planRun(c, w, run, run.planEnd);
-        if (run.plan.length === 0) return;
-      }
+    while (run.planIndex < run.plan.length) {
       const planned = run.plan[run.planIndex]!;
       const seg = w.registries.get<SegmentDef>('segments', planned.id);
       if (seg === undefined || run.spawnIndex >= seg.spawns.length) {
