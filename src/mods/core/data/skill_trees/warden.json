@@ -1,0 +1,409 @@
+[
+  {
+    "id": "warden_tree",
+    "class": "core:warden",
+    "nodes": [
+      {
+        "id": "core:warden_sweep",
+        "name": "Wider Sweep",
+        "desc": "Each rank lengthens the arc of Gate Sweep and drives it harder.",
+        "pos": [
+          0,
+          0
+        ],
+        "max": 4,
+        "grants": {
+          "skill": "core:gate_sweep"
+        }
+      },
+      {
+        "id": "core:warden_whetstone",
+        "name": "Whetstone Rite",
+        "desc": "An hour at the stone before every watch: the blade bites deeper.",
+        "pos": [
+          1,
+          0
+        ],
+        "max": 5,
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:damage_physical",
+              "op": "add_pct",
+              "value": 0.08
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_lance",
+        "name": "Lancer's Oath",
+        "desc": "Learn to throw Iron Lance; each further rank throws it harder.",
+        "pos": [
+          0,
+          1
+        ],
+        "max": 5,
+        "requires": [
+          "core:warden_whetstone"
+        ],
+        "minLevel": 3,
+        "grants": {
+          "skill": "core:iron_lance"
+        }
+      },
+      {
+        "id": "core:warden_grip",
+        "name": "Gauntlet Grip",
+        "desc": "A surer hold on the hilt: quicker blows.",
+        "pos": [
+          1,
+          1
+        ],
+        "max": 4,
+        "requires": [
+          "core:warden_whetstone"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:attack_speed",
+              "op": "add_pct",
+              "value": 0.05
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_eye",
+        "name": "Watcher's Eye",
+        "desc": "Years of watching the dark teach where it is soft.",
+        "pos": [
+          0,
+          2
+        ],
+        "max": 5,
+        "requires": [
+          "core:warden_grip"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:crit_chance",
+              "op": "flat",
+              "value": 0.02
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_reaping",
+        "name": "Reaping Stroke",
+        "desc": "Every foe felled gives back a little of the warden's strength.",
+        "pos": [
+          1,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:warden_grip"
+        ],
+        "minLevel": 5,
+        "grants": {
+          "onKill": [
+            {
+              "effect": "core:restore",
+              "params": {
+                "life": 0.02
+              }
+            }
+          ],
+          "perRank": {
+            "life": 0.01
+          }
+        }
+      },
+      {
+        "id": "core:warden_rally",
+        "name": "Barrow Cry",
+        "desc": "Learn Grave Rally; each further rank makes it last.",
+        "pos": [
+          0,
+          3
+        ],
+        "max": 5,
+        "requires": [
+          "core:warden_eye"
+        ],
+        "minLevel": 6,
+        "grants": {
+          "skill": "core:grave_rally"
+        }
+      },
+      {
+        "id": "core:warden_heavy",
+        "name": "Headsman's Weight",
+        "desc": "A critical blow lands with the whole weight of the gate behind it.",
+        "pos": [
+          1,
+          3
+        ],
+        "max": 3,
+        "requires": [
+          "core:warden_eye"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:crit_mult",
+              "op": "flat",
+              "value": 0.1
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_oath",
+        "name": "Deeper Oath",
+        "desc": "Each rank lets Bulwark Oath take more before it breaks.",
+        "pos": [
+          2,
+          0
+        ],
+        "max": 4,
+        "grants": {
+          "skill": "core:bulwark_oath"
+        }
+      },
+      {
+        "id": "core:warden_hide",
+        "name": "Barrow Hide",
+        "desc": "Skin grown thick in the cold below: more life.",
+        "pos": [
+          3,
+          0
+        ],
+        "max": 5,
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:life",
+              "op": "add_pct",
+              "value": 0.06
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_iron",
+        "name": "Gate Iron",
+        "desc": "Plates riveted from the old gate's hinges.",
+        "pos": [
+          2,
+          1
+        ],
+        "max": 5,
+        "requires": [
+          "core:warden_hide"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:armour",
+              "op": "flat",
+              "value": 6
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_shield",
+        "name": "Raised Rim",
+        "desc": "The shield comes up sooner and more often.",
+        "pos": [
+          3,
+          1
+        ],
+        "max": 4,
+        "requires": [
+          "core:warden_hide"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:block",
+              "op": "flat",
+              "value": 0.03
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_ward",
+        "name": "Grave Salt",
+        "desc": "Salt sewn into the cloak keeps the shadow off.",
+        "pos": [
+          2,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:warden_iron"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:resist_shadow",
+              "op": "flat",
+              "value": 0.05
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_shades",
+        "name": "Keeper of Names",
+        "desc": "Learn Call the Shades; each further rank keeps them longer.",
+        "pos": [
+          2,
+          3
+        ],
+        "max": 5,
+        "requires": [
+          "core:warden_ward"
+        ],
+        "minLevel": 8,
+        "grants": {
+          "skill": "core:call_shades"
+        }
+      },
+      {
+        "id": "core:warden_unbroken",
+        "name": "Unbroken",
+        "desc": "What the barrow could not break, nothing above it will.",
+        "pos": [
+          3,
+          3
+        ],
+        "max": 3,
+        "requires": [
+          "core:warden_shield"
+        ],
+        "minLevel": 10,
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:life",
+              "op": "flat",
+              "value": 15
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_slam",
+        "name": "Heavier Slam",
+        "desc": "Each rank leaves those struck by Barrow Slam dazed for longer.",
+        "pos": [
+          4,
+          0
+        ],
+        "max": 4,
+        "grants": {
+          "skill": "core:barrow_slam"
+        }
+      },
+      {
+        "id": "core:warden_breath",
+        "name": "Long Breath",
+        "desc": "Breath kept for the long watch: more mana.",
+        "pos": [
+          5,
+          0
+        ],
+        "max": 4,
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:mana",
+              "op": "flat",
+              "value": 5
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_pulse",
+        "name": "Steady Pulse",
+        "desc": "A slow heart, a steady hand: mana comes back faster.",
+        "pos": [
+          4,
+          1
+        ],
+        "max": 4,
+        "requires": [
+          "core:warden_breath"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:mana_regen",
+              "op": "flat",
+              "value": 0.3
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_vigil",
+        "name": "Old Vigil",
+        "desc": "Patience learnt at the gate: skills come back sooner.",
+        "pos": [
+          5,
+          1
+        ],
+        "max": 4,
+        "requires": [
+          "core:warden_breath"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:cooldown_rate",
+              "op": "flat",
+              "value": 0.04
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:warden_tremor",
+        "name": "Grave Tremor",
+        "desc": "Every blow shakes the ground under the foe and slows it.",
+        "pos": [
+          4,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:warden_pulse"
+        ],
+        "minLevel": 4,
+        "grants": {
+          "onHit": [
+            {
+              "effect": "core:chill",
+              "params": {
+                "slow": 0.1,
+                "seconds": 1.5
+              }
+            }
+          ],
+          "perRank": {
+            "slow": 0.05
+          }
+        }
+      }
+    ]
+  }
+]

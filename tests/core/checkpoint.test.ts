@@ -10,17 +10,17 @@ const IRON = 'core:iron' as Id;
 const found = (gold: number, xp = 0, materials: Record<Id, number> = {}, items = 0): Found => ({ gold, xp, materials: { ...materials }, items });
 
 describe('bankCheckpoint (a stairs room reached)', () => {
-  it('adds what was found since the last checkpoint to the hero and records the checkpoint', () => {
+  it('adds what was found since the last checkpoint to the hero and records the checkpoint (experience is already the hero\'s)', () => {
     const hero = { ...newHero(), gold: 10, xp: 5 };
     bankCheckpoint(hero, CRYPT, 1, found(30, 40, { [DUST]: 2 }, 1));
     expect(hero.gold).toBe(40);
-    expect(hero.xp).toBe(45);
+    expect(hero.xp).toBe(5);
     expect(hero.materials).toEqual({ [DUST]: 2 });
     expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 1, banked: found(30, 40, { [DUST]: 2 }, 1) });
     // The next stairs: only what is new is added.
     bankCheckpoint(hero, CRYPT, 2, found(50, 60, { [DUST]: 3, [IRON]: 1 }, 1));
     expect(hero.gold).toBe(60);
-    expect(hero.xp).toBe(65);
+    expect(hero.xp).toBe(5);
     expect(hero.materials).toEqual({ [DUST]: 3, [IRON]: 1 });
     expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 2, banked: found(50, 60, { [DUST]: 3, [IRON]: 1 }, 1) });
   });
@@ -60,7 +60,7 @@ describe('settleDelve (the one place a delve ends)', () => {
     const r = settleDelve(hero, found(20, 10), 'left', 0.5);
     expect(r).toEqual({ kept: found(20, 10), lost: newFound() });
     expect(hero.gold).toBe(120);
-    expect(hero.xp).toBe(10);
+    expect(hero.xp).toBe(0);
     expect(hero.checkpoint).toBeNull();
   });
 
@@ -72,13 +72,13 @@ describe('settleDelve (the one place a delve ends)', () => {
     expect(hero.materials).toEqual({ [DUST]: 1 });
   });
 
-  it('closed mid-floor: what was banked stays, what was found since the stairs is lost, no penalty', () => {
-    const hero = { ...newHero(), gold: 100 };
+  it('closed mid-floor (abandoned): what was banked stays, the gold and materials found since the stairs are lost, no penalty; all the experience is kept', () => {
+    const hero = { ...newHero(), gold: 100, xp: 7 };
     bankCheckpoint(hero, CRYPT, 1, found(20, 10));
     const r = settleDelve(hero, found(35, 25, { [DUST]: 2 }), 'closed', 0.5);
-    expect(r).toEqual({ kept: found(20, 10), lost: found(15, 15, { [DUST]: 2 }) });
+    expect(r).toEqual({ kept: found(20, 25), lost: found(15, 0, { [DUST]: 2 }) });
     expect(hero.gold).toBe(120);
-    expect(hero.xp).toBe(10);
+    expect(hero.xp).toBe(7);
     expect(hero.materials).toEqual({});
     expect(hero.checkpoint).toBeNull();
   });
@@ -91,7 +91,7 @@ describe('settleDelve (the one place a delve ends)', () => {
     expect(r.lost).toEqual(found(20, 0, { [DUST]: 2 }));
     expect(r.kept).toEqual(found(21, 30, { [DUST]: 3 }, 2));
     expect(hero.gold).toBe(121);
-    expect(hero.xp).toBe(30);
+    expect(hero.xp).toBe(0);
     expect(hero.materials).toEqual({ [DUST]: 3 });
   });
 
@@ -109,6 +109,17 @@ describe('settleDelve (the one place a delve ends)', () => {
     for (const [share, lost] of [[-1, 0], [NaN, 0], [2, 10]] as const) {
       const hero = newHero();
       expect(settleDelve(hero, found(10), 'died', share).lost.gold, String(share)).toBe(lost);
+    }
+  });
+
+  it('experience is never banked, kept or lost by how a delve ends: it went into the hero when it was earned (left, died or abandoned alike)', () => {
+    for (const reason of ['left', 'died', 'closed'] as const) {
+      const hero = { ...newHero(), level: 3, xp: 12 };
+      bankCheckpoint(hero, CRYPT, 1, found(0, 40));
+      const r = settleDelve(hero, found(0, 90), reason, 1);
+      expect([hero.level, hero.xp], reason).toEqual([3, 12]);
+      expect(r.kept.xp, reason).toBe(90);
+      expect(r.lost.xp, reason).toBe(0);
     }
   });
 });

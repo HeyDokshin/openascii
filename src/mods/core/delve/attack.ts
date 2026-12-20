@@ -14,7 +14,8 @@
  *     then the enemies' from the nearest out, then bosses' moves. A ranged blow looses its projectile, a caster's
  *     places its hazard.
  *  5. Poison pulses; chill, stun and shields count down. A boss still alive enters the phases its life fell to.
- *  6. Deaths, checked once: a fallen boss's summoned enemies fall with it; every enemy at 0 life dies (`core:killed`, its xp is found; an elite's `onDeath` effects
+ *  6. Deaths, checked once: a fallen boss's summoned enemies fall with it; every enemy at 0 life dies (`core:killed`; its xp is found and goes into the hero at once, a level
+ *     reached shows, see `progress.ts`; one the hero slew runs the tree's on-kill effects on it; an elite's `onDeath` effects
  *     run from it first, and its elite loot drops after its own, see `elites.ts`), then the hero, if at 0 life,
  *     falls (`heroDied`). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
  *     and a hero and an enemy can kill each other. A dead hero wins nothing: the delve is lost (`died`) even if the
@@ -40,6 +41,7 @@ import { endDelve, heroDied, warnOnce } from './flow';
 import { eliteDied, eliteLoot } from './elites';
 import type { BossPart } from './boss';
 import { createFx, playWindup, type Fx } from './fx';
+import { gainXp } from './progress';
 import { fireProjectile, placeHazard, stepHazards, stepProjectiles, type Deal } from './projectiles';
 import { admit, queueRoom } from './spawn';
 import { absorb, stepStatus } from './status';
@@ -270,6 +272,8 @@ export function createCombat(c: Core): Combat {
       p.x = ctx.pos.get(e)?.x ?? 0;
       p.summoned = f.summoner !== 0;
       s.found.xp += f.xp;
+      gainXp(c, f.xp);
+      if (p.by === ctx.hero && ctx.heroOnKill.length > 0) api.effects.apply(ctx.hero, ctx.heroOnKill);
       const elite = eliteDied(c, ctx, world, e, deadMods);
       if (combat.bosses?.fell(e, unit?.sprite ?? null, p.x) !== true) fx.fall(unit?.sprite ?? null);
       if (unit !== undefined) unit.sprite = null;

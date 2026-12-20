@@ -1,7 +1,8 @@
 /**
  * Starting a delve: the active character's hero goes into `dungeon` at `depth`. A checkpoint left by a delve that was
  * closed is resolved first. Creates the delve's entity and the hero's (its sprite from its class, its stats from the
- * class at its level, its attack from the class, full life; its skills and potion: `skills.ts`), builds the first floor, sends
+ * class at its level and its tree's passives: `progress.ts`; its attack from the class, full life; its skills and
+ * potion: `skills.ts`), builds the first floor, sends
  * `core:delve_start` and opens the delve screen. The `core:start_delve` event `{ dungeon, depth?, seed? }` does the
  * same (the dev path `?delve=` and other mods use it).
  */
@@ -18,6 +19,7 @@ import { activeDelve, applySpeed, delveContext } from './context';
 import { applyGear } from './gear';
 import { loadSlotHero } from '../hub/heroSlot';
 import { LAYER, buildFloor, writeHero } from './flow';
+import { setUpProgress } from './progress';
 
 /** A delve's seed is a whole number in `[0, SEED_RANGE)`. */
 const SEED_RANGE = 2 ** 32;
@@ -101,11 +103,8 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
   const unit = ctx.units.add(h);
   unit.team = 0;
   unit.sprite = sprite;
+  setUpProgress(c, ctx, hero, slot.classId, cls);
   const stats = world.stats(h);
-  for (const stat of new Set([...Object.keys(cls.base), ...Object.keys(cls.growth)] as Id[])) {
-    const base = cls.base[stat] ?? world.registries.get<{ base: number }>('stats', stat)?.base ?? 0;
-    stats.setBase(stat, base + (cls.growth[stat] ?? 0) * (hero.level - 1));
-  }
   const fighter = ctx.fighters.add(h);
   fighter.role = cls.attack.projectile !== undefined ? 'ranged' : 'melee';
   fighter.maxLife = fighter.life = Math.max(1, stats.get(STATS.life));

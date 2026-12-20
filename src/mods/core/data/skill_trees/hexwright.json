@@ -1,0 +1,419 @@
+[
+  {
+    "id": "hexwright_tree",
+    "class": "core:hexwright",
+    "nodes": [
+      {
+        "id": "core:hexwright_script",
+        "name": "Hotter Script",
+        "desc": "Each rank writes Cinder Script in a hotter hand.",
+        "pos": [
+          0,
+          0
+        ],
+        "max": 4,
+        "grants": {
+          "skill": "core:cinder_script"
+        }
+      },
+      {
+        "id": "core:hexwright_letters",
+        "name": "Dark Letters",
+        "desc": "Letters cut deeper into the air: more shadow damage.",
+        "pos": [
+          1,
+          0
+        ],
+        "max": 5,
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:damage_shadow",
+              "op": "add_pct",
+              "value": 0.08
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_sigil",
+        "name": "Rime Hand",
+        "desc": "Learn Rime Sigil; each further rank chills harder.",
+        "pos": [
+          0,
+          1
+        ],
+        "max": 5,
+        "requires": [
+          "core:hexwright_letters"
+        ],
+        "minLevel": 3,
+        "grants": {
+          "skill": "core:rime_sigil"
+        }
+      },
+      {
+        "id": "core:hexwright_quill",
+        "name": "Quick Quill",
+        "desc": "The hand that writes hexes learns to write them fast.",
+        "pos": [
+          1,
+          1
+        ],
+        "max": 4,
+        "requires": [
+          "core:hexwright_letters"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:attack_speed",
+              "op": "add_pct",
+              "value": 0.05
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_ash",
+        "name": "Lingering Ash",
+        "desc": "Each blow leaves ash that eats at the wound.",
+        "pos": [
+          0,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:hexwright_quill"
+        ],
+        "minLevel": 4,
+        "grants": {
+          "onHit": [
+            {
+              "effect": "core:poison",
+              "params": {
+                "dps": 2,
+                "seconds": 3
+              }
+            }
+          ],
+          "perRank": {
+            "dps": 2
+          }
+        }
+      },
+      {
+        "id": "core:hexwright_margin",
+        "name": "Wide Margin",
+        "desc": "Room in the margin for a crueller line.",
+        "pos": [
+          1,
+          2
+        ],
+        "max": 5,
+        "requires": [
+          "core:hexwright_quill"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:crit_chance",
+              "op": "flat",
+              "value": 0.02
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_wisps",
+        "name": "Lantern Words",
+        "desc": "Learn Raise Wisps; each further rank keeps them longer.",
+        "pos": [
+          0,
+          3
+        ],
+        "max": 5,
+        "requires": [
+          "core:hexwright_ash"
+        ],
+        "minLevel": 6,
+        "grants": {
+          "skill": "core:raise_wisp"
+        }
+      },
+      {
+        "id": "core:hexwright_cruel",
+        "name": "Cruel Hand",
+        "desc": "A critical hex cuts to the bone.",
+        "pos": [
+          1,
+          3
+        ],
+        "max": 3,
+        "requires": [
+          "core:hexwright_margin"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:crit_mult",
+              "op": "flat",
+              "value": 0.1
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_binding",
+        "name": "Tighter Binding",
+        "desc": "Each rank holds those caught by Hex of Binding longer.",
+        "pos": [
+          2,
+          0
+        ],
+        "max": 4,
+        "grants": {
+          "skill": "core:hex_binding"
+        }
+      },
+      {
+        "id": "core:hexwright_well",
+        "name": "Deep Well",
+        "desc": "A deeper well of ink: more mana.",
+        "pos": [
+          3,
+          0
+        ],
+        "max": 5,
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:mana",
+              "op": "flat",
+              "value": 8
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_tide",
+        "name": "Ink Tide",
+        "desc": "The well fills faster: mana comes back sooner.",
+        "pos": [
+          2,
+          1
+        ],
+        "max": 4,
+        "requires": [
+          "core:hexwright_well"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:mana_regen",
+              "op": "flat",
+              "value": 0.5
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_patience",
+        "name": "Patient Hand",
+        "desc": "A hex written slowly is ready sooner: skills come back faster.",
+        "pos": [
+          3,
+          1
+        ],
+        "max": 4,
+        "requires": [
+          "core:hexwright_well"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:cooldown_rate",
+              "op": "flat",
+              "value": 0.04
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_cold",
+        "name": "Cold Script",
+        "desc": "Every blow carries a line of frost that slows the foe.",
+        "pos": [
+          2,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:hexwright_tide"
+        ],
+        "minLevel": 4,
+        "grants": {
+          "onHit": [
+            {
+              "effect": "core:chill",
+              "params": {
+                "slow": 0.1,
+                "seconds": 1.5
+              }
+            }
+          ],
+          "perRank": {
+            "slow": 0.05
+          }
+        }
+      },
+      {
+        "id": "core:hexwright_drink",
+        "name": "Drink the Ash",
+        "desc": "Each foe felled gives its last breath back as mana.",
+        "pos": [
+          3,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:hexwright_patience"
+        ],
+        "minLevel": 5,
+        "grants": {
+          "onKill": [
+            {
+              "effect": "core:restore",
+              "params": {
+                "mana": 0.04
+              }
+            }
+          ],
+          "perRank": {
+            "mana": 0.03
+          }
+        }
+      },
+      {
+        "id": "core:hexwright_mend",
+        "name": "Deeper Mend",
+        "desc": "Each rank lets Ashen Mend close more of the wound.",
+        "pos": [
+          4,
+          0
+        ],
+        "max": 4,
+        "grants": {
+          "skill": "core:ashen_mend"
+        }
+      },
+      {
+        "id": "core:hexwright_flesh",
+        "name": "Ash-bound Flesh",
+        "desc": "Ash rubbed into old scars: more life.",
+        "pos": [
+          5,
+          0
+        ],
+        "max": 5,
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:life",
+              "op": "add_pct",
+              "value": 0.07
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_ward",
+        "name": "Hollow Word",
+        "desc": "Learn Hollow Ward; each further rank holds more.",
+        "pos": [
+          4,
+          1
+        ],
+        "max": 5,
+        "requires": [
+          "core:hexwright_flesh"
+        ],
+        "minLevel": 4,
+        "grants": {
+          "skill": "core:hollow_ward"
+        }
+      },
+      {
+        "id": "core:hexwright_ink",
+        "name": "Warding Ink",
+        "desc": "Wards inked on the skin turn a blade.",
+        "pos": [
+          5,
+          1
+        ],
+        "max": 5,
+        "requires": [
+          "core:hexwright_flesh"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:armour",
+              "op": "flat",
+              "value": 5
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_shroud",
+        "name": "Pale Shroud",
+        "desc": "A shroud of cold ash: frost bites less.",
+        "pos": [
+          4,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:hexwright_ink"
+        ],
+        "grants": {
+          "mods": [
+            {
+              "stat": "core:resist_cold",
+              "op": "flat",
+              "value": 0.06
+            }
+          ]
+        }
+      },
+      {
+        "id": "core:hexwright_thrift",
+        "name": "Grave Thrift",
+        "desc": "Nothing is wasted: each foe felled closes a little of the hexwright's wounds.",
+        "pos": [
+          5,
+          2
+        ],
+        "max": 3,
+        "requires": [
+          "core:hexwright_ink"
+        ],
+        "minLevel": 8,
+        "grants": {
+          "onKill": [
+            {
+              "effect": "core:restore",
+              "params": {
+                "life": 0.02
+              }
+            }
+          ],
+          "perRank": {
+            "life": 0.01
+          }
+        }
+      }
+    ]
+  }
+]

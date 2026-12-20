@@ -15,6 +15,7 @@ import type { DelveEndReason, Found } from '../game/checkpoint';
 import type { ClassDef } from '../game/defs';
 import { ELITE_LIMITS } from '../game/elites';
 import type { HeroSave } from '../game/hero';
+import type { ClassTree } from '../game/progression';
 import { Arena } from './arena';
 import { DungeonBackdrop } from './backdrop';
 import { FloorLoot } from './drops';
@@ -39,6 +40,8 @@ export interface DelvePayloads {
   bossPhase: { e: number; def: string; index: number };
   /** `won`: the hero lived through the tick (its spoils drop and the kill is kept); `first`: this hero had not slain it before. */
   bossKilled: { e: number; def: string; x: number; first: boolean; won: boolean };
+  /** The hero reached `level` (`levels` at once). */
+  levelUp: { level: number; levels: number };
 }
 
 /** Blessings and curses the hero can carry at once (`features.ts`). */
@@ -98,8 +101,14 @@ export interface DelveContext {
   heroAttack: ClassDef['attack'] | null;
   /** The worn weapon's damage roll (each blow rolls within `[min, max]` of `type`), or null. */
   heroWeapon: { type: Id; min: number; max: number } | null;
-  /** Effects the worn uniques put on whoever the hero's blow damages, or null. */
+  /** Effects the worn uniques and the tree put on whoever the hero's blow damages, or null. */
   heroOnHit: readonly EffectSpec[] | null;
+  /** The hero's class, and its tree (`game/progression.ts`), for the delve in progress. */
+  heroClass: ClassDef | null;
+  tree: ClassTree | null;
+  /** Effects the tree puts on whoever the hero's blow damages (`onHit`), and on the hero on every kill (`onKill`). */
+  treeOnHit: readonly EffectSpec[];
+  heroOnKill: readonly EffectSpec[];
   /** The models of the worn gear, pinned to the hero's sprite. */
   gear: SpriteInstance[];
   /** What lies on the floor of the room, and the Rng of drops (forked from the delve's seed, used by nothing else). */
@@ -163,6 +172,10 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     heroAttack: null,
     heroWeapon: null,
     heroOnHit: null,
+    heroClass: null,
+    tree: null,
+    treeOnHit: [],
+    heroOnKill: [],
     gear: [],
     loot: new FloorLoot(),
     lootRng: createRng(0),
@@ -206,6 +219,7 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
       bossSpawned: { e: 0, def: '' },
       bossPhase: { e: 0, def: '', index: 0 },
       bossKilled: { e: 0, def: '', x: 0, first: false, won: false },
+      levelUp: { level: 0, levels: 0 },
     },
   };
   ctx.scene.backdrop = ctx.backdrop;

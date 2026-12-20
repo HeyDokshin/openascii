@@ -1,8 +1,10 @@
 /**
- * `core:hub`: where a loaded character lands. Shows the active character's name, class, level and gold, and the
- * hub's posts; ←/→ (or ↑/↓) move between posts, confirm opens one, `back` returns to the main menu. For now there are
- * three posts: a way into the Ashen Crypt at depth 1 (until the portal lets the player choose), the hero's gear and
- * bag (`core:bag`; the `bag` key opens it too) and "Leave to menu"; the town's vendors come later.
+ * `core:hub`: where a loaded character lands. Shows the active character's name, class and level, its experience
+ * into the level (with a bar), its unspent skill points and gold, and the hub's posts; ←/→ (or ↑/↓) move between
+ * posts, confirm opens one, `back` returns to the main menu. For now there are four posts: a way into the Ashen Crypt
+ * at depth 1 (until the portal lets the player choose), the hero's gear and bag (`core:bag`; the `bag` key opens it
+ * too), the Mentor (`core:mentor`: the skill tree and the skill keys; the Mentor stands by his post, drawn with the
+ * `core:mentor` sprite) and "Leave to menu"; the town's other vendors come later.
  *
  * On enter, and again when a delve or the bag returns to it, it reads the slot's hero (`loadSlotHero`: a character not
  * played yet gets a new hero, a runner-era one is migrated; a hero saved mid-delve ends that delve as closed, keeping
@@ -11,24 +13,34 @@
  * told and the slot is left as it is.
  */
 
-import type { Id, Screen, ScreenCtx } from '@openascii/sdk';
+import type { Id, Screen, ScreenCtx, SpriteScene } from '@openascii/sdk';
 import type { Core } from '../core';
 import { startDelve } from '../delve/start';
 import type { ClassDef, DungeonDef } from '../game/defs';
 import type { HeroSave } from '../game/hero';
-import { BAG_SCREEN } from '../screens/ids';
+import { delveContext } from '../delve/context';
+import { classTree, unspentPoints } from '../game/progression';
+import { xpForLevel } from '../game/xp';
+import { LOOK } from '../look';
+import { BAG_SCREEN, MENTOR_SCREEN } from '../screens/ids';
 import { loadSlotHero } from './heroSlot';
-import { ACCENT_FG, CURSOR_BG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
+import { ACCENT_FG, CURSOR_BG, GOOD_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
 import { codes, highlight, put } from '../screens/text';
 import { contentText, t } from '../strings';
 
 const TITLE_W = 76;
 const INFO_X = 4;
-const INFO_Y = 3;
+const INFO_Y = 2;
+/** The experience bar, after the level line. */
+const XP_BAR = Object.freeze({ gap: 2, w: 20 });
+const FULL = '█'.codePointAt(0)!;
+const EMPTY = '░'.codePointAt(0)!;
 const POSTS_X = 4;
 const POSTS_Y = 7;
 const POST_GAP = 2;
-const POST_W = 30;
+const POST_W = 36;
+/** The Mentor stands by his post: his model, and the column of his feet. */
+const MENTOR = Object.freeze({ sprite: 'core:mentor' as Id, x: POSTS_X + POST_W + 4, post: 2 });
 
 /** The dungeon the hub's way down leads into, at its first depth, until the portal offers a choice. */
 const FIRST_DUNGEON = 'core:crypt' as Id;
@@ -49,6 +61,7 @@ const POSTS: readonly Post[] = [
     open: (c) => void startDelve(c, { dungeon: FIRST_DUNGEON, depth: FIRST_DEPTH }),
   },
   { label: (c) => t(c, 'hub.hero'), open: (_c, ctx) => ctx.stack.push(BAG_SCREEN) },
+  { label: (c) => t(c, 'hub.mentor'), open: (_c, ctx) => ctx.stack.push(MENTOR_SCREEN) },
   { label: (c) => t(c, 'hub.leave'), open: (_c, ctx) => ctx.stack.pop() },
 ];
 
@@ -63,8 +76,15 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
   let revision = NaN;
   let title: number[] = [];
   let info: number[] = [];
+  let progress: number[] = [];
+  let points: number[] = [];
+  /** Filled cells of the experience bar. */
+  let xpFill = 0;
   let hint: number[] = [];
   let labels: number[][] = [];
+  let scene: SpriteScene | null = null;
+  const rng = api.rng('hub');
+  const onEvent = (): void => {};
 
   /** The text of the hub, built on enter and again only after the language changes. */
   const build = (): void => {
@@ -73,6 +93,12 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
     const className = contentText(c, 'classes', classId, 'name', cls.name);
     title = codes(` ${t(c, 'hub.title', { name, class: className, level: hero.level })} `, TITLE_W);
     info = codes(t(c, 'hub.gold', { gold: hero.gold }), TITLE_W);
+    const cfg = delveContext(c).config().progression;
+    const need = xpForLevel(hero.level, cfg);
+    progress = codes(t(c, 'hub.progress', { level: hero.level, xp: need === Infinity ? t(c, 'hub.xp_max') : `${Math.floor(hero.xp)}/${need}` }), TITLE_W);
+    xpFill = need === Infinity ? XP_BAR.w : Math.floor((Math.min(hero.xp, need) / need) * XP_BAR.w);
+    const n = unspentPoints(hero, classTree(api.world.registries, classId), cfg);
+    points = n > 0 ? codes(t(c, 'hub.points', { n }), TITLE_W) : [];
     hint = codes(t(c, 'hub.hint'), TITLE_W);
     labels = POSTS.map((p) => codes(p.label(c), POST_W - 2));
   };
@@ -103,6 +129,14 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       leave(ctx, `the hero of "${name}" cannot be read; it is kept as stored`);
       return;
     }
+    if (scene === null) {
+      scene = api.sprites.scene({ instances: 1, particles: 1, maxInstances: 1 });
+      const model = api.sprites.model(MENTOR.sprite);
+      const mentor = scene.add(model, api.sprites.palette(model));
+      mentor.x = MENTOR.x;
+      mentor.y = POSTS_Y + MENTOR.post * POST_GAP + 1;
+      mentor.facing = -1;
+    }
     build();
   };
 
@@ -124,6 +158,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       const n = POSTS.length;
       if (input.pressed('left') || input.pressed('up')) selected = (selected + n - 1) % n;
       if (input.pressed('right') || input.pressed('down')) selected = (selected + 1) % n;
+      scene?.step(rng, onEvent);
       if (input.pressed('confirm')) POSTS[selected]!.open(c, ctx);
       else if (input.pressed('bag')) ctx.stack.push(BAG_SCREEN);
     },
@@ -131,7 +166,11 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       if (hero === null) return;
       if (api.lang.revision() !== revision) build();
       drawFrame(g, title, hint);
-      put(g, INFO_X, INFO_Y, info, ACCENT_FG);
+      put(g, INFO_X, INFO_Y, progress, TEXT_FG);
+      const bx = INFO_X + progress.length + XP_BAR.gap;
+      for (let i = 0; i < XP_BAR.w; i++) g.set(bx + i, INFO_Y, i < xpFill ? FULL : EMPTY, i < xpFill ? LOOK.torch : LOOK.stone);
+      put(g, INFO_X, INFO_Y + 1, info, ACCENT_FG);
+      put(g, INFO_X, INFO_Y + 2, points, GOOD_FG);
       for (let i = 0; i < labels.length; i++) {
         const y = POSTS_Y + i * POST_GAP;
         const sel = i === selected;
@@ -139,6 +178,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
         put(g, POSTS_X + 2, y, labels[i]!, sel ? ACCENT_FG : TEXT_FG);
         if (sel) highlight(g, POSTS_X - 1, y, POST_W, CURSOR_BG);
       }
+      scene?.draw(g);
     },
   };
 }

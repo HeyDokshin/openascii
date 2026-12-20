@@ -428,8 +428,21 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   optional `color` and an optional wind-up `emitter`. The HUD slot has room for 15–17 characters of a name (by its icon); a longer one is cut with "…". A skill is data: it composes effects, core's or other mods'.
   Core ships six per class: `core:gate_sweep`, `core:bulwark_oath`, `core:barrow_slam`, `core:grave_rally`,
   `core:iron_lance`, `core:call_shades` (Warden) and `core:cinder_script`, `core:hollow_ward`, `core:rime_sigil`,
-  `core:hex_binding`, `core:ashen_mend`, `core:raise_wisp` (Hexwright). A hero's rank in a skill is its skill-tree
-  rank (`tree[skill id]`, at least 1, at most 20).
+  `core:hex_binding`, `core:ashen_mend`, `core:raise_wisp` (Hexwright). A hero's rank in a skill is 1 plus the ranks of the
+  class's tree node that teaches it, at most 20 (the class's own `skills` are known at rank 1 without the node).
+- **`skill_trees`**: a class's skill tree, spent at the Mentor in the hub: `class` (an id or a tag of classes) and
+  `nodes` (at most 30 an entry, 120 a class). A node has `id`, `name`, `desc`, `pos` (`[col, row]` on a 6×5 grid; a
+  cell is held by the first node on it, later ones move to the next free cell, reported), `max` ranks (≤ 10), `cost`
+  points a rank (≤ 5), `requires` (node ids that must have a rank first, ≤ 4), `minLevel`, and `grants`: `skill` (a
+  `skills` id: rank 1 teaches it, more ranks raise its rank), `mods` (stat mods per rank, `flat` or `add_pct` only:
+  `add_pct` ≤ 1 and `flat` ≤ 1000 a rank), `onHit` / `onKill` (effects on the hero's blows / on each kill by the hero)
+  and `perRank` (numbers added per rank above 1 to the numeric params of those names in `onHit`/`onKill`). Several
+  entries of one class make one tree (a mod adds nodes to core's tree with its own entry, or patches core's). Untrusted
+  data is bounded: a node that requires itself, a cycle within an entry, two nodes with one id or one cell are refused
+  when the data loads; across entries a duplicate id, a node teaching a skill of another class or one another node
+  already teaches, an unknown `requires` (dropped) and a cycle (the edge that closes it is dropped) are warned once
+  and fixed. Core ships 20 nodes per class (`core:warden_*`, `core:hexwright_*`), six of them teaching the class's
+  skills.
 - **`stats`** (the SDK's kind): core adds `core:life`, `core:mana`, `core:mana_regen`, `core:attack_speed`,
   `core:armour`, `core:crit_chance`, `core:crit_mult`, `core:block`, `core:life_on_hit`, `core:move_speed`,
   `core:find_gold`, `core:find_items`, `core:cooldown_rate`, and a damage and a resistance stat per damage type.
@@ -546,6 +559,8 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   from its last spot in the room is walked in whatever its `ai` says and whether or not it has noticed the hero, and a
   fight in which for 60 seconds no blow lands, the hero does not move and no enemy comes closer draws every enemy of
   the room to the hero (warned once).
+- **`core:restore`** `{ life?, mana? }` gives the target those shares of its max life and mana (none to a fallen
+  hero); core's trees use it `onKill`.
 - **Effects** for `cast`: core adds `core:poison` (`{ dps, seconds }`, damage over time) and `core:chill`
   (`{ slow, seconds }`, a share off speed and attack pace, at most 0.75). Attack speed and chill change the time
   between attacks only; a wind-up always takes its own `windup`, so a blow lands as its animation shows it.
@@ -616,14 +631,35 @@ nouns and genitive phrases).
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 4): level, experience,
-gold, materials, skill points and tree ranks, the three skill slots (`skillSlots`, skill ids or null; a skill whose
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 5): level, experience
+(toward the next level), gold, materials, tree ranks (`tree`, node id → rank), the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
 plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), the potion, the deepest depth reached per dungeon, and `checkpoint`: the delve in
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves), and `bossKills`
 (boss id → times this hero slew it; version 4 added it, empty for older heroes). `hero: null` is a
 character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
+Version 5 dropped stored skill points: a version-4 hero keeps its level (1 if not a whole number ≥ 1) and its
+experience is then levelled up by the default curve.
+
+**Progression.** Each kill gives the hero the enemy's xp (scaled by depth) at once, in the simulation (the same at
+any game speed, drawn or not). Xp is never banked or lost: a delve that ends `left`, `died` or `closed` keeps every
+level and point earned; only a game closed mid-floor (storage holds the hero as of the last stairs) loses what came
+after those stairs. Reaching `xpForLevel(level)` = round(`xpBase` × level^`xpExponent`) (50, 1.25: 50, 119, 197, … 889
+at level 10; about a level a floor early, slower later) levels up, up to `maxLevel` (60), all in core's settings
+under `progression`. A level-up sets the class's stats for the new level at once and refills life and mana — unless
+the hero has already fallen (a level never lifts a fallen hero) — shows "LEVEL UP", and sends `core:level_up`. Points
+are not stored: a hero has (level − 1) × `pointsPerLevel` and has spent the ranks × cost of its tree. At the Mentor
+(`core:mentor`, the hub's third post) the player takes a rank (its `minLevel`, `requires` and points allowing),
+refunds one for `refundGoldPerLevel` × level gold (not the last rank of a node a taken node requires; a skill
+forgotten that way leaves its key), and puts the known skills on keys 1–3.
+
+*Loading a tree* (whenever the hero is loaded, one rule, the player told once): level and xp are pulled into range;
+a rank of a node whose mod is not loaded is set aside untouched in `tree` and counts 1 point a rank, and comes back
+with its mod; a rank of an unknown node of a loaded mod, or above a node's `max`, is refunded; then ranks whose
+`requires` or `minLevel` no longer hold are refunded, and while more points are spent than earned, set-aside ranks go
+first, then the latest nodes of the tree; a key holding a skill the hero no longer knows is emptied (a skill of a mod
+not loaded stays). Nothing is ever granted.
 
 A delve itself is not saved. At every stairs room what the delve has found goes into the hero, the checkpoint is
 recorded and the game saves. A depth unlocks as a starting depth when the hero arrives on it (`unlocked` is the
@@ -656,7 +692,8 @@ made 24 cells long, what does not fit set aside from the bag until there is room
 
 `core:hub` is where a loaded character lands (Play in the main menu, or creating a character); it returns to
 the main menu. Its first post goes down into `core:crypt` at depth 1 (until the portal offers a choice); the second
-opens `core:bag`.
+opens `core:bag`; the third opens `core:mentor` (the skill tree, see Progression above). The hub shows the hero's
+level, its xp toward the next level and its unspent points.
 
 `core:bag` (the `bag` key, B by default, from the hub or the delve; listed in Settings → Controls) shows the worn
 slots, the bag and the selected item: its name in its rarity's colour, its base numbers, its affixes with their
@@ -753,6 +790,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:loot_dropped` | `{ kind, id, amount, x }` | something lies on the floor at column `x`: `kind` `gold` (`id` empty), `material` or `item` (`id` its base) |
 | `core:loot_picked` | `{ kind, id, amount }` | the hero picked it up |
 | `core:hero_died` | `{ by }` | the hero fell; the delve is lost |
+| `core:level_up` | `{ level, levels }` | the hero reached `level` (`levels` gained at once) |
 | `core:feature_used` | `{ feature, x }` | a room's feature was used at column `x`: `feature` is the one whose use ran (the room's own, or the option the player chose); its handler runs right after |
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
@@ -766,7 +804,10 @@ reused from one event to the next: copy what you keep.
 
 A mod's strings are `lang/<locale>.json` files: `{ "menu.about": "Example pack" }`. In the mod,
 `api.t('menu.about')` finds its own key in the player's language, else English, else returns the key itself.
-`{name}` placeholders are filled from `api.t(key, { name })`. The player picks the language in Settings
+`{name}` placeholders are filled from `api.t(key, { name })`. A word that follows a number takes the
+plural form of the string's language: `{n} {n|one:point|other:points}` (forms `zero`, `one`, `two`, `few`, `many`,
+`other` as `Intl.PluralRules` names them; a missing form falls back to `other`), e.g. Russian
+`{n} {n|one:очко|few:очка|many:очков|other:очка}`. The player picks the language in Settings
 among every locale some loaded mod has strings for; the picker shows each language by its
 `core:language.name` string.
 
@@ -1259,6 +1300,35 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   icon: string
   color?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
   emitter?: id
+}
+```
+
+#### `skill_trees` (core)
+
+```
+{
+  class: id or tag
+  nodes: ({
+    id: id
+    name: string (min length 1)
+    desc?: string = ""
+    pos: [integer (>= 0, <= 5), integer (>= 0, <= 4)]
+    max: integer (>= 1, <= 10)
+    cost?: integer (>= 1, <= 5) = 1
+    requires?: id[] = []
+    minLevel?: integer (>= 1, <= 200) = 1
+    grants: {
+      skill?: id
+      mods?: ({
+        stat: id
+        op: "flat" | "add_pct"
+        value: number
+      })[]
+      onHit?: effect[]
+      onKill?: effect[]
+      perRank?: { [key: string]: number (>= -10000, <= 10000) }
+    }
+  })[] (at least 1)
 }
 ```
 

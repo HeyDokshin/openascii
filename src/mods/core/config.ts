@@ -4,6 +4,7 @@
  */
 
 import { SPEED_LIMITS, z } from '@openascii/sdk';
+import { PROGRESSION_DEFAULTS as PD, XP_LIMITS } from './game/xp';
 
 /** A rarity's relative chance among drops (before `core:find_items`). */
 const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt);
@@ -80,5 +81,18 @@ export const CoreConfigSchema = z.object({
       goldPerDepth: z.number().min(0).max(10).default(LOOT_DEFAULTS.goldPerDepth),
     })
     .default({ rarity: { ...RARITY_DEFAULTS }, ...LOOT_DEFAULTS }),
+  /**
+   * Experience and levels (`game/xp.ts`): from level `l` to the next takes `xpBase × l^xpExponent` xp; `maxLevel`; skill
+   * points per level above 1; gold one rank refunded at the Mentor costs, per hero level.
+   */
+  progression: z
+    .object({
+      xpBase: z.number().min(1).max(XP_LIMITS.maxBase).default(PD.xpBase),
+      xpExponent: z.number().min(0).max(XP_LIMITS.maxExponent).default(PD.xpExponent),
+      maxLevel: z.number().int().min(2).max(XP_LIMITS.maxLevel).default(PD.maxLevel),
+      pointsPerLevel: z.number().int().min(0).max(10).default(PD.pointsPerLevel),
+      refundGoldPerLevel: z.number().min(0).max(1000).default(PD.refundGoldPerLevel),
+    })
+    .default({ ...PD }),
 });
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

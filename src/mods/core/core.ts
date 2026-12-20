@@ -13,6 +13,7 @@ import { FeatureHandlerSchema } from './delve/features';
 import { BossMoveHandlerSchema } from './delve/boss';
 import { BossDefSchema } from './game/bosses';
 import { LootTableDefSchema } from './game/loot';
+import { SkillTreeSchema } from './game/progression';
 
 export interface Core {
   readonly api: ModApi;
@@ -20,7 +21,7 @@ export interface Core {
 
 /**
  * Defines core's registry kinds (`classes`, `damage_types`, `dungeons`, `rooms`, `room_features`, `backdrops`, `enemies`,
- * `enemy_modifiers`, `bosses`, `skills`, the loot's `items`, `affixes`, `uniques`, `materials` and `loot_tables`, and `ai`,
+ * `enemy_modifiers`, `bosses`, `skills`, `skill_trees`, the loot's `items`, `affixes`, `uniques`, `materials` and `loot_tables`, and `ai`,
  * `feature_handlers` and `boss_moves`, whose entries are functions; stats go into the SDK's `stats`), its settings, and the delve's
  * components and context on the api's simulation.
  */
@@ -34,6 +35,7 @@ export function createCore(api: ModApi): Core {
   api.registries.define('enemies', EnemyDefSchema);
   api.registries.define('enemy_modifiers', EnemyModifierDefSchema);
   api.registries.define('skills', SkillDefSchema);
+  api.registries.define('skill_trees', SkillTreeSchema);
   api.registries.define('items', ItemBaseSchema);
   api.registries.define('affixes', AffixDefSchema);
   api.registries.define('uniques', UniqueDefSchema);

@@ -44,7 +44,8 @@ import {
 import type { Core } from '../core';
 import type { SkillDef } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
-import { scaleEffects, skillRank } from '../game/skills';
+import { skillRank } from '../game/progression';
+import { scaleEffects } from '../game/skills';
 import { STATS } from '../game/stats';
 import { t } from '../strings';
 import type { Combat } from './attack';
@@ -85,7 +86,7 @@ export function createSkills(c: Core, combat: Combat): void {
     const def = slot.id === null ? undefined : api.registries.get<SkillDef>('skills', slot.id);
     if ((def ?? null) === slot.def) return;
     slot.def = def ?? null;
-    slot.effects = def === undefined || ctx.heroSave === null ? NO_EFFECTS : scaleEffects(def, skillRank(ctx.heroSave, slot.id!));
+    slot.effects = def === undefined || ctx.heroSave === null || ctx.tree === null ? NO_EFFECTS : scaleEffects(def, Math.max(1, skillRank(ctx.heroSave, ctx.tree, slot.id!)));
     slot.healOnly = slot.effects.length > 0 && slot.effects.every((spec) => spec.effect === HEAL);
   };
 

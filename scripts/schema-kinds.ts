@@ -11,6 +11,7 @@ import { EnemyModifierDefSchema } from '../src/mods/core/game/elites';
 import { RoomFeatureDefSchema } from '../src/mods/core/game/features';
 import { AffixDefSchema, ItemBaseSchema, MaterialDefSchema, UniqueDefSchema } from '../src/mods/core/game/items';
 import { LootTableDefSchema } from '../src/mods/core/game/loot';
+import { SkillTreeSchema } from '../src/mods/core/game/progression';
 import { EffectSpecSchema, EmitterDefSchema, IdSchema, PaletteDefSchema, RefSchema, TagSchema, TweenPresetSchema, type z } from '../src/sdk/index';
 
 export interface SchemaKind {
@@ -63,6 +64,7 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'enemy_modifiers', owner: 'core', schema: EnemyModifierDefSchema },
   { kind: 'bosses', owner: 'core', schema: BossDefSchema },
   { kind: 'skills', owner: 'core', schema: SkillDefSchema },
+  { kind: 'skill_trees', owner: 'core', schema: SkillTreeSchema },
   { kind: 'items', owner: 'core', schema: ItemBaseSchema },
   { kind: 'affixes', owner: 'core', schema: AffixDefSchema },
   { kind: 'uniques', owner: 'core', schema: UniqueDefSchema },

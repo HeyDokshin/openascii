@@ -152,7 +152,7 @@ describe('title and main menu', () => {
     expect(hub).toContain('Ada the Warden, level 1');
     expect(hub).toMatch(/> Enter the Ashen Crypt/);
     expect(hub).toContain('Hero: gear and bag');
-    go(b, 'right', 'right', 'confirm'); // Leave to menu
+    go(b, 'right', 'right', 'right', 'confirm'); // Leave to menu (after the delve, the Hero and the Mentor)
     expect(b.stack.top()).toBe('core:main_menu');
   });
 });

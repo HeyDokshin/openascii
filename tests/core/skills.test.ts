@@ -12,7 +12,8 @@ import { slotNameRoom } from '../../src/mods/core/delve/hud';
 import { coreMod } from '../../src/mods/core/index';
 import { SKILL_LIMITS, SkillDefSchema, type ClassDef, type SkillDef } from '../../src/mods/core/game/defs';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
-import { scaleEffects, skillRank, skillsOfClass, slotClassSkills } from '../../src/mods/core/game/skills';
+import { scaleEffects, skillsOfClass, slotClassSkills } from '../../src/mods/core/game/skills';
+import { classTree, skillRank } from '../../src/mods/core/game/progression';
 import { STATS } from '../../src/mods/core/game/stats';
 import { MOD_FAILED_EVENT, TICK_HZ, addEffect, type Id, type SpriteEffectDef, type LoadedMod, type ModApi } from '../../src/sdk/index';
 import { bootCore, type CoreBoot } from './boot';
@@ -59,8 +60,12 @@ interface Pack {
 
 const one = (at = 0.5, n = 1): Pack[] => [{ enemies: '#arena:foes', count: [n, n], at: [at, at] }];
 
-/** A mod with one dungeon `arena:hall` (a fight room, then the stairs), `skills` and an optional script. */
+/**
+ * A mod with one dungeon `arena:hall` (a fight room, then the stairs), `skills` and an optional script. Its skills
+ * (the first three) are the ones both core classes start with, so a hero knows them and may slot them.
+ */
 function arena(enemies: Data[], packs: Pack[], skills: Data[] = [zap()], extra: Partial<LoadedMod> = {}): LoadedMod {
+  const own = skills.slice(0, 3).map((sk) => `arena:${String(sk.id)}`);
   return {
     manifest: { id: 'arena', name: 'Arena', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
     data: {
@@ -71,6 +76,10 @@ function arena(enemies: Data[], packs: Pack[], skills: Data[] = [zap()], extra: 
       ],
       'data/enemies/foes.json': enemies,
       'data/skills/test.json': skills,
+      'data/classes/patch.json': [
+        { patch: 'core:warden', set: { skills: own } },
+        { patch: 'core:hexwright', set: { skills: own } },
+      ],
     },
     builtIn: false,
     ...extra,
@@ -202,7 +211,7 @@ describe('skill data', () => {
     expect(SkillDefSchema.safeParse({ ...base, effects: [{ effect: 'other:thing', params: { anything: 1e9 } }] }).success).toBe(true);
   });
 
-  it('ranks scale the named params of every effect; rank comes from the hero tree, at least 1, at most maxRank', () => {
+  it('ranks scale the named params of every effect; rank comes from the hero tree, at most maxRank', () => {
     const def = SkillDefSchema.parse({
       ...zap(),
       effects: [
@@ -216,12 +225,17 @@ describe('skill data', () => {
       { effect: 'core:damage_area', params: { range: 4, damage: 2, type: 'core:fire' } },
       { effect: 'core:shield', params: { amount: 0.2, seconds: 5 } },
     ]);
+    // The rank: a skill the class starts with is 1 + its tree node's rank; a learnt one its node's rank.
+    const tree = classTree(bootCore(1).world.registries, WARDEN);
     const hero = newHero();
-    expect(skillRank(hero, 'core:x' as Id)).toBe(1);
-    hero.tree['core:x' as Id] = 4;
-    expect(skillRank(hero, 'core:x' as Id)).toBe(4);
-    hero.tree['core:x' as Id] = 1e9;
-    expect(skillRank(hero, 'core:x' as Id)).toBe(SKILL_LIMITS.maxRank);
+    expect(skillRank(hero, tree, 'core:gate_sweep' as Id)).toBe(1);
+    expect(skillRank(hero, tree, 'core:iron_lance' as Id)).toBe(0);
+    hero.tree['core:warden_sweep' as Id] = 3;
+    hero.tree['core:warden_lance' as Id] = 2;
+    expect(skillRank(hero, tree, 'core:gate_sweep' as Id)).toBe(4);
+    expect(skillRank(hero, tree, 'core:iron_lance' as Id)).toBe(2);
+    hero.tree['core:warden_sweep' as Id] = 1e9;
+    expect(skillRank(hero, tree, 'core:gate_sweep' as Id)).toBe(SKILL_LIMITS.maxRank);
   });
 });
 

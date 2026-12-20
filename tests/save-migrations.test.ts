@@ -162,8 +162,8 @@ describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes
 });
 
 describe("HeroSaveDef (core's hero in a slot)", () => {
-  it('is at version 4 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
-    expect(HeroSaveDef.version).toBe(4);
+  it('is at version 5 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
+    expect(HeroSaveDef.version).toBe(5);
     const h = newHero();
     expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
     h.checkpoint = { dungeon: 'core:crypt' as Id, depth: 3, banked: { gold: 40, materials: { ['core:bone_dust' as Id]: 2 }, items: 1, xp: 90 } };
@@ -211,7 +211,49 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
   });
 
   it('a hero from a newer version is refused', () => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 5, data: newHero() })).code).toBe('future');
+    expect(saveError(() => decode(HeroSaveDef, { v: 6, data: newHero() })).code).toBe('future');
+  });
+});
+
+describe('HeroSaveDef v4 → v5 (progression: levels from experience, skill points from the level)', () => {
+  // A stored version 4 hero, frozen as written by the game before levels existed: its xp is all it ever banked.
+  const stored = (): { v: number; data: Record<string, unknown> } =>
+    JSON.parse(`{
+      "v": 4,
+      "data": {
+        "level": 1, "xp": 400, "gold": 57, "materials": { "core:bone_dust": 2 }, "skillPoints": 0,
+        "tree": {}, "skillSlots": ["core:gate_sweep", "core:bulwark_oath", "core:barrow_slam"], "skillsSlotted": true,
+        "equipped": { "weapon": { "base": "core:barrow_blade", "ilvl": 3, "rarity": "magic", "affixes": [{ "id": "core:keen", "rolls": [4] }], "upgrade": 0 } },
+        "bag": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "potion": { "heal": 0.35, "charges": 2 },
+        "unlocked": { "core:crypt": 4 },
+        "checkpoint": null,
+        "bossKills": {}
+      }
+    }`);
+
+  it('turns the experience it banked into levels (by the default curve), keeps the rest of the level as xp, and drops the stored points', () => {
+    const h = decode(HeroSaveDef, stored());
+    // 400 xp from level 1: 50 to level 2, 119 to 3, 197 to 4 (366), 34 left.
+    expect([h.level, h.xp]).toEqual([4, 34]);
+    expect('skillPoints' in h).toBe(false);
+    const { skillPoints: _, level: _l, xp: _x, ...rest } = stored().data;
+    expect(h).toMatchObject(rest);
+  });
+
+  it('a version 4 hero of a level above 1 (the dev path) counts its xp from that level; a level that is not a whole number from 1 starts from 1', () => {
+    const s = stored();
+    s.data.level = 3;
+    s.data.xp = 200;
+    expect(decode(HeroSaveDef, s)).toMatchObject({ level: 4, xp: 3 });
+    s.data.level = 0;
+    s.data.xp = 10;
+    expect(decode(HeroSaveDef, s)).toMatchObject({ level: 1, xp: 10 });
+  });
+
+  it('reads ranks and levels that are out of range instead of refusing the hero (the hub makes them fit and says so)', () => {
+    const h = { ...newHero(), level: -2, xp: -5, tree: { 'core:tough': -1, nonsense: 3 } };
+    expect(decode(HeroSaveDef, { v: 5, data: h })).toEqual(h);
   });
 });
 
@@ -244,8 +286,10 @@ describe("core's items set aside and stored (ParkedItemDef, StoredItemDef)", () 
         "checkpoint": { "dungeon": "core:crypt", "depth": 2, "banked": { "gold": 40, "materials": {}, "items": 1, "xp": 12 } }
       }
     }`);
-    // Version 4 added the bosses slain; a version 3 hero has slain none.
-    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual({ ...stored.data, bossKills: {} });
+    // Version 4 added the bosses slain (a version 3 hero has slain none); version 5 dropped the stored skill points
+    // (37 xp at level 4 stays level 4).
+    const { skillPoints: _, ...rest } = stored.data;
+    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual({ ...rest, bossKills: {} });
   });
 
   it('a version 3 hero (before bosses) has slain none; a count that is not a whole number from 0 or a key that is not an id is a SaveError(schema)', () => {

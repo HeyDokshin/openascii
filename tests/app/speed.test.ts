@@ -135,7 +135,7 @@ interface DelveGame {
   tap(action: string): void;
   snapshots: Map<number, string>;
   phase(): string;
-  /** `core:hit`, `core:killed`, `core:hero_died`, `core:delve_end`, `core:skill_cast`, `core:potion`, `core:loot_dropped` and `core:loot_picked`, with the tick each came on. */
+  /** `core:hit`, `core:killed`, `core:hero_died`, `core:delve_end`, `core:skill_cast`, `core:potion`, `core:loot_dropped`, `core:loot_picked` and `core:level_up`, with the tick each came on. */
   log: string[];
   /** Takes the hero's life down to `share` of its maximum. */
   hurt(share: number): void;
@@ -188,7 +188,7 @@ function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGam
     snapshots.set(w.tickCount, JSON.stringify({ state, pos, fights }));
   });
   const log: string[] = [];
-  for (const type of ['core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'core:potion', 'core:loot_dropped', 'core:loot_picked']) api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
+  for (const type of ['core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'core:potion', 'core:loot_dropped', 'core:loot_picked', 'core:level_up']) api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
   const phase = (): string => {
     const d = delves.ids[0];
     return d === undefined ? '' : api.world.entities.component<{ phase: string }>('core:delve').get(d)!.phase;
@@ -224,7 +224,7 @@ const RUNS = [
 ] as const;
 
 describe('a delve at game speed', () => {
-  it('fights and drops the same at 1× and 3×, drawn or not: the same seed and choices give the same delve at the same tick', () => {
+  it('fights, drops and levels up the same at 1× and 3×, drawn or not: the same seed and choices give the same delve at the same tick', () => {
     const END = 60 * 90;
     const runs = RUNS.map(({ speed, draw }) => {
       const r = delveGame(7, { value: 1e9 });
@@ -243,6 +243,8 @@ describe('a delve at game speed', () => {
     // And drops: items among them, picked up (the snapshots hold what was found, the items included).
     expect(one!.log.filter((l) => l.includes('core:loot_dropped') && l.includes('"kind":"item"')).length).toBeGreaterThan(0);
     expect(one!.log.filter((l) => l.includes('core:loot_picked')).length).toBeGreaterThan(2);
+    // And experience: the hero reached a level on a tick (the same tick in every run, with the log below).
+    expect(one!.log.filter((l) => l.includes('core:level_up')).length).toBeGreaterThan(0);
     const ticks = [...one!.snapshots.keys()].filter((t) => t <= END);
     expect(ticks.length).toBeGreaterThan(END / 50 - 2);
     for (const r of runs.slice(1)) {
@@ -343,7 +345,7 @@ describe('a delve with room features and elites at game speed', () => {
   const PREFER = ['cursed', 'treasure', 'shrine', 'elite', 'rest', 'fight'];
 
   /** Ada in her hub, a crypt delve started at `depth` with `seed`; the hero is kept alive; doors taken by `PREFER`. */
-  /** `dungeon` (the crypt by default); `damage`: the hero's physical damage is set to it once, at the start. */
+  /** `dungeon` (the crypt by default); `damage`: the hero's physical damage is set to it (every tick). */
   function featureGame(seed: number, depth: number, opts: { dungeon?: string; damage?: number } = {}) {
     const account = newAccount();
     createSlot(account, 0, 'Ada', 'core:warden' as never);
@@ -366,13 +368,12 @@ describe('a delve with room features and elites at game speed', () => {
       const d = delves.ids[0];
       return d === undefined ? undefined : api.world.entities.component<{ phase: string; feature: string; room: number; floor: { rooms: { doors: { label: string }[] }[] } }>('core:delve').get(d)!;
     };
-    let strong = false;
+    // Every tick: a level reached sets the class's stats of the new level again.
     api.systems.add('life', 11, (w) => {
       for (const e of fighters.ids)
         if (api.world.entities.component<{ team: number }>('core:unit').get(e)!.team === 0) {
           api.world.entities.component<{ life: number }>('core:fighter').get(e)!.life = 1e9;
-          if (!strong && opts.damage !== undefined) w.stats(e).setBase('core:damage_physical' as never, opts.damage);
-          strong = true;
+          if (opts.damage !== undefined) w.stats(e).setBase('core:damage_physical' as never, opts.damage);
         }
     });
     const log: string[] = [];

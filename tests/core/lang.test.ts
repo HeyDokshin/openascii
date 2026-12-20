@@ -7,7 +7,10 @@ import type { Id } from '../../src/sdk/index';
 
 const lang = coreMod.lang!;
 const en = lang.en!;
-const placeholders = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+/** The names a string fills in, plain (`{n}`) and plural (`{n|one:…|other:…}`), each once. */
+const placeholders = (s: string): string[] => [...new Set([...s.matchAll(/\{(\w+)(?:\|[^{}]*)?\}/g)].map((m) => m[1]!))].sort();
+/** The plural forms of each plural in a string. */
+const pluralForms = (s: string): string[][] => [...s.matchAll(/\{\w+((?:\|[a-z]+:[^|{}]*)+)\}/g)].map((m) => [...m[1]!.matchAll(/\|([a-z]+):/g)].map((f) => f[1]!));
 
 describe("core's language files", () => {
   it('ships English and Russian', () => {
@@ -33,6 +36,14 @@ describe("core's language files", () => {
         const [head, ...rest] = key.split('.');
         if (head === 'action') {
           if (!(rest.join('.') in DEFAULT_BINDINGS)) stale.push(key);
+        } else if (head === 'skill_nodes') {
+          // A node of a skill tree: `skill_nodes.<name>.<field>` (nodes live inside their tree's entry).
+          const [name, field] = rest;
+          const node = registries
+            .ids('skill_trees')
+            .flatMap((id) => registries.get<{ nodes: Record<string, unknown>[] }>('skill_trees', id)!.nodes)
+            .find((n) => n.id === `core:${name}`);
+          if (typeof node?.[field!] !== 'string') stale.push(key);
         } else {
           const field = rest.pop()!;
           const def = registries.get<Record<string, unknown>>(head!, `core:${rest.join('.')}` as Id);
@@ -42,6 +53,18 @@ describe("core's language files", () => {
       expect(stale).toEqual([]);
     });
   }
+
+  it('every plural names an "other" form; a Russian one also its one, few and many forms', () => {
+    const bad: string[] = [];
+    for (const [locale, table] of Object.entries(lang))
+      for (const [key, s] of Object.entries(table)) {
+        for (const forms of pluralForms(s)) {
+          const need = locale === 'ru' ? ['one', 'few', 'many', 'other'] : ['other'];
+          if (!need.every((f) => forms.includes(f))) bad.push(`${locale} ${key}`);
+        }
+      }
+    expect(bad).toEqual([]);
+  });
 
   it('the hub follows the language, also when it changes while the hub is open', () => {
     const b = bootCore(1, [], 'core:title' as Id, { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } });

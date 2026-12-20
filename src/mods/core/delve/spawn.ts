@@ -9,12 +9,12 @@
  * seed of its own (so the plain enemies of a room come the same whether or not modifiers are loaded), and every enemy
  * of it is an elite with them (`elites.ts`). A cursed chest's guardians come the same way (`releaseGuardians`).
  *
- * An enemy's numbers are its data at depth 1 grown by the dungeon's `scaling` (`depthScale`): life, damage, xp.
+ * An enemy's numbers are its data at depth 1 grown by the dungeon's `scaling` (`scaleEnemy`): life, damage, xp.
  */
 
 import { TICK_HZ, createRng, type EmitterDef, type Id, type Rng, type SpriteModel } from '@openascii/sdk';
 import type { Core } from '../core';
-import { depthScale } from '../game/damage';
+import { scaleEnemy, type ScaledEnemy } from '../game/progression';
 import { DEFAULT_AI, DEFAULT_ELITE_MODIFIERS, PACK_LIMITS, type DungeonDef, type EnemyAttack, type EnemyDef, type RoomPack } from '../game/defs';
 import { ELITE_LIMITS, pickModifiers, type EnemyModifierDef } from '../game/elites';
 import { FEATURE_LIMITS } from '../game/features';
@@ -182,7 +182,7 @@ export function spawnEnemy(c: Core, ctx: DelveContext, s: DelveState, id: Id, x:
     warnOnce(c, ctx, `enemy:${id}`, `enemy ${id} is not loaded; it does not appear`);
     return 0;
   }
-  const scaling = api.registries.get<DungeonDef>('dungeons', s.dungeon)?.scaling;
+  const scaled = scaleEnemy(def, api.registries.get<DungeonDef>('dungeons', s.dungeon), s.depth, SCALED);
   const entities = api.world.entities;
   const e = entities.create();
   const model = api.sprites.model(def.sprite);
@@ -203,14 +203,14 @@ export function spawnEnemy(c: Core, ctx: DelveContext, s: DelveState, id: Id, x:
   f.role = roleOf(def);
   f.ai = api.registries.get('ai', def.ai) !== undefined ? def.ai : DEFAULT_AI[f.role];
   if (f.ai !== def.ai) warnOnce(c, ctx, `ai:${def.ai}`, `enemy behaviour "${def.ai}" is not loaded; enemies with it use ${f.ai}`);
-  f.maxLife = f.life = Math.max(1, Math.round(def.life * depthScale(scaling?.life ?? 0, s.depth)));
+  f.maxLife = f.life = scaled.life;
   f.attack = a;
-  f.damage = a.damage * depthScale(scaling?.damage ?? 0, s.depth);
+  f.damage = scaled.damage;
   f.range = a.range;
   f.interval = Math.max(1, Math.round(a.interval * TICK_HZ));
   f.windupTicks = Math.max(1, Math.round(a.windup * TICK_HZ));
   f.speed = def.speed / TICK_HZ;
-  f.xp = def.xp * depthScale(scaling?.xp ?? 0, s.depth);
+  f.xp = scaled.xp;
   f.hitEmitter = def.hitEmitter;
   const stats = api.world.stats(e);
   stats.setBase(STATS.life, f.maxLife);
@@ -221,3 +221,5 @@ export function spawnEnemy(c: Core, ctx: DelveContext, s: DelveState, id: Id, x:
 }
 
 const NO_MODS: readonly Id[] = Object.freeze([]);
+/** An entering enemy's numbers at the depth, reused. */
+const SCALED: ScaledEnemy = { life: 0, damage: 0, xp: 0, ilvl: 0 };

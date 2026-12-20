@@ -11,9 +11,11 @@ import { flowSystem } from './delve/flow';
 import { createLoot } from './delve/loot';
 import { startDelve, type DelveRequest } from './delve/start';
 import { createSkills } from './delve/skills';
+import { registerProgressEffects } from './delve/progress';
 import { registerStatusEffects } from './delve/status';
 import { sceneSystem, walkSystem } from './delve/walk';
 import { hubScreen } from './hub/hub';
+import { mentorScreen } from './hub/mentor';
 import { bagScreen } from './screens/bag';
 import { delveScreen } from './screens/delve';
 import { forkScreen } from './screens/fork';
@@ -62,6 +64,7 @@ function registerDelve(c: Core): void {
   const ctx = delveContext(c);
   for (const [name, fn] of Object.entries(coreAis())) api.registries.add('ai', name, fn);
   registerStatusEffects(api);
+  registerProgressEffects(api);
   const combat = createCombat(c);
   createSkills(c, combat);
   combat.bosses = createBosses(c, combat);
@@ -93,4 +96,5 @@ export default function main(api: ModApi): void {
   registerMenus(core);
   registerDelve(core);
   api.ui.screen('hub', hubScreen(core));
+  api.ui.screen('mentor', mentorScreen(core));
 }

@@ -5,10 +5,15 @@
  * it (`bankCheckpoint`) and the hero records the checkpoint, so a game closed later returns the hero to the hub with
  * everything up to those stairs. `settleDelve` is the one place a delve's outcome is applied:
  * - `left` (by the stairs): everything found is kept;
- * - `closed` (the game was closed, or the delve abandoned): what was banked stays, what was found since is lost,
- *   with no other penalty;
+ * - `closed` (the game was closed, or the delve abandoned): what was banked stays, the gold and materials found since
+ *   are lost, with no other penalty;
  * - `died`: a share of the gold and materials found during the whole delve is lost (rounded down per amount),
- *   experience and items are kept.
+ *   items are kept.
+ *
+ * Experience is not banked here: it goes into the hero (levels included) the moment it is earned, inside the
+ * simulation (`delve/progress.ts`), and no end of a delve takes it back — left, died or abandoned. `found.xp` only
+ * counts it for the summary (always kept, never lost). Only a game closed mid-floor loses the experience earned since
+ * the stairs, as it loses everything else since then: storage holds the hero as written at the last stairs.
  */
 
 import type { Id } from '@openascii/sdk';
@@ -39,10 +44,12 @@ function minus(a: Found, b: Found): Found {
   return { gold: Math.max(0, a.gold - b.gold), materials, items: Math.max(0, a.items - b.items), xp: Math.max(0, a.xp - b.xp) };
 }
 
-/** Changes the hero by `kept − banked` (what it should hold from this delve minus what it holds already), never below zero. */
+/**
+ * Changes the hero's gold and materials by `kept − banked` (what it should hold from this delve minus what it holds
+ * already), never below zero. Experience is the hero's already.
+ */
 function applyDelta(hero: HeroSave, kept: Found, banked: Found): void {
   hero.gold = Math.max(0, hero.gold + kept.gold - banked.gold);
-  hero.xp = Math.max(0, hero.xp + kept.xp - banked.xp);
   const ids = new Set([...Object.keys(kept.materials), ...Object.keys(banked.materials)] as Id[]);
   for (const id of ids) {
     const n = (hero.materials[id] ?? 0) + (kept.materials[id] ?? 0) - (banked.materials[id] ?? 0);
@@ -99,6 +106,8 @@ export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason
   } else if (reason === 'closed') {
     kept = copyFound(banked);
     lost = minus(found, banked);
+    kept.xp = found.xp;
+    lost.xp = 0;
   } else {
     lost = newFound();
     lost.gold = lossOf(found.gold, deathLossShare);

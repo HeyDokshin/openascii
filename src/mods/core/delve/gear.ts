@@ -1,7 +1,7 @@
 /**
  * The hero's worn gear in a delve: its stats (each slot a modifier source, `applyEquipment`), the attack it fights
  * with (a weapon's reach, pace, damage roll and projectile; its class's own without one; the class's wind-up, never
- * longer than the pace), the on-hit effects of worn uniques, its life (kept, but never above the new maximum), and
+ * longer than the pace), the on-hit effects of the tree and of worn uniques, its life (kept, but never above the new maximum), and
  * the models drawn on its sprite: a weapon at `hand`, an off-hand at `offhand`, a helm at `head`. A base without a
  * model (or whose model is not loaded) shows nothing. Run when a delve starts and whenever the gear changes (the bag
  * screen); not per tick.
@@ -48,7 +48,7 @@ export function applyGear(c: Core, ctx: DelveContext): void {
   ctx.heroAttack = attack;
   ctx.heroWeapon = weapon === undefined ? null : { type: weapon.type, min: weapon.damage[0], max: weapon.damage[1] };
 
-  const onHit: EffectSpec[] = [];
+  const onHit: EffectSpec[] = [...ctx.treeOnHit];
   for (const slot of EQUIP_SLOTS) {
     const it = usable(slot);
     const u = it?.unique === undefined ? undefined : regs.get<UniqueDef>('uniques', it.unique);

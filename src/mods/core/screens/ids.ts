@@ -15,3 +15,4 @@ export const DELVE_SCREEN = 'core:delve' as Id;
 export const FORK_SCREEN = 'core:fork' as Id;
 export const PAUSE_SCREEN = 'core:pause' as Id;
 export const BAG_SCREEN = 'core:bag' as Id;
+export const MENTOR_SCREEN = 'core:mentor' as Id;

@@ -37,7 +37,6 @@ describe('newHero', () => {
       xp: 0,
       gold: 0,
       materials: {},
-      skillPoints: 0,
       tree: {},
       skillSlots: Array.from({ length: SKILL_SLOTS }, () => null),
       skillsSlotted: false,
@@ -76,7 +75,6 @@ describe('newHero', () => {
   });
 
   it.each([
-    ['a level below 1', { level: 0 }],
     ['negative gold', { gold: -1 }],
     ['an unknown equip slot', { equipped: { belt: { base: 'core:x', ilvl: 1, rarity: 'common', affixes: [], upgrade: 0 } } }],
     ['a bad rarity', { bag: [{ base: 'core:x', ilvl: 1, rarity: 'legendary', affixes: [], upgrade: 0 }] }],
@@ -190,7 +188,7 @@ describe('from boot to the hub', () => {
     expect(hub).toMatch(/Gold 0/);
     expect(hub).toMatch(/> Enter the Ashen Crypt/);
     expect(hub).toContain('Leave to menu');
-    go(b, 'right', 'right', 'confirm');
+    go(b, 'right', 'right', 'right', 'confirm');
     expect(b.stack.top()).toBe('core:main_menu');
     go(b, 'confirm'); // Play again: straight to the hub
     expect(b.stack.top()).toBe('core:hub');

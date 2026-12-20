@@ -1,7 +1,7 @@
-/** Skills as the hero holds them: which a class teaches, a skill's rank, its effects at that rank, the class's defaults. Pure. */
+/** Skills as the hero holds them: which a class teaches, a skill's effects at a rank, the class's defaults (ranks: `progression.ts`). Pure. */
 
 import type { EffectSpec, Id, RegistryView } from '@openascii/sdk';
-import { SKILL_LIMITS, type ClassDef, type SkillDef } from './defs';
+import type { ClassDef, SkillDef } from './defs';
 import { SKILL_SLOTS, type HeroSave } from './hero';
 import { CAST_DEPTH, castOf, isRecord } from './skillParams';
 
@@ -15,13 +15,11 @@ export function skillsOfClass(registries: RegistryView, cls: Id): Id[] {
   return out;
 }
 
-/** The hero's rank in skill `id` (its skill-tree rank), from 1 to `SKILL_LIMITS.maxRank`. */
-export function skillRank(hero: HeroSave, id: Id): number {
-  const r = hero.tree[id];
-  return typeof r === 'number' && Number.isFinite(r) ? Math.min(SKILL_LIMITS.maxRank, Math.max(1, Math.floor(r))) : 1;
-}
-
-function scaleList(specs: readonly EffectSpec[], per: Readonly<Record<string, number>>, steps: number, depth: number): readonly EffectSpec[] {
+/**
+ * `specs` with each numeric param named in `per` grown by that much `steps` times, in every effect that has it and in
+ * the effects those cast (to `depth` levels). New arrays and params; `specs` is not changed.
+ */
+export function scaleSpecs(specs: readonly EffectSpec[], per: Readonly<Record<string, number>>, steps: number, depth = CAST_DEPTH): readonly EffectSpec[] {
   return specs.map((spec) => {
     const params = spec.params;
     if (!isRecord(params)) return spec;
@@ -31,7 +29,7 @@ function scaleList(specs: readonly EffectSpec[], per: Readonly<Record<string, nu
       if (typeof v === 'number') scaled[key] = v + add * steps;
     }
     const cast = depth > 0 ? castOf(params) : null;
-    if (cast !== null) scaled.cast = scaleList(cast, per, steps, depth - 1);
+    if (cast !== null) scaled.cast = scaleSpecs(cast, per, steps, depth - 1);
     return { ...spec, params: scaled };
   });
 }
@@ -45,7 +43,7 @@ function scaleList(specs: readonly EffectSpec[], per: Readonly<Record<string, nu
 export function scaleEffects(def: SkillDef, rank: number): readonly EffectSpec[] {
   const per = def.ranks?.perRank;
   if (per === undefined || rank <= 1) return def.effects;
-  return scaleList(def.effects, per, rank - 1, CAST_DEPTH);
+  return scaleSpecs(def.effects, per, rank - 1);
 }
 
 /** Fills the hero's skill slots with its class's defaults, once (a hero not played yet, or from before skills); true if it did. */

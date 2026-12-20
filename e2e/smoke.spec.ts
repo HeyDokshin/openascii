@@ -103,7 +103,8 @@ test('from the hub the hero walks a crypt floor, taking doors at forks, to the s
   expect(await grid(page)).toMatch(/> Return to hub/);
   await press(page, 'Enter');
   await waitForScreen(page, 'core:hub');
-  expect(await grid(page)).toContain('Rook the Warden, level 1');
+  // The first floor's kills are worth about a level (see PROGRESSION_DEFAULTS).
+  expect(await grid(page)).toContain('Rook the Warden, level 2');
 });
 
 test('a data mod dropped on the page installs and is listed as enabled after the reload', async ({ page }) => {

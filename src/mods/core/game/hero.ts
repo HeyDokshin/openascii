@@ -5,6 +5,7 @@
  */
 
 import { IdSchema, SaveError, decode, z, type Id, type Versioned } from '@openascii/sdk';
+import { PROGRESSION_DEFAULTS, grantXp } from './xp';
 
 /** Equipment slots, in the order screens list them. */
 export const EQUIP_SLOTS = ['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2'] as const;
@@ -58,15 +59,17 @@ export interface DelveCheckpoint {
 }
 
 export interface HeroSave {
+  /** Level, from 1 (see `game/xp.ts`); read as any number and made to fit when the hero is loaded (`reconcileTree`). */
   level: number;
   /** Experience into the current level. */
   xp: number;
   gold: number;
   /** Material id → amount. */
   materials: Record<Id, number>;
-  /** Unspent skill points. */
-  skillPoints: number;
-  /** Skill-tree node id → rank. */
+  /**
+   * Skill-tree node id → rank (see `game/progression.ts`). Skill points are not stored: the level gives them and the
+   * tree holds what is spent. Read as any record and made to fit when the hero is loaded (`reconcileTree`).
+   */
   tree: Record<Id, number>;
   /**
    * Active skill in each of the `SKILL_SLOTS` slots (keys 1–3), or null. A skill whose mod is not loaded stays here
@@ -118,12 +121,11 @@ const CheckpointSchema: z.ZodType<DelveCheckpoint> = z.object({
 });
 
 const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
-  level: z.number().int().min(1),
-  xp: z.number().finite().min(0),
+  level: z.number(),
+  xp: z.number(),
   gold: count,
   materials: idRecord(count),
-  skillPoints: count,
-  tree: idRecord(count),
+  tree: z.record(z.string(), z.unknown()),
   skillSlots: z.array(IdSchema.nullable()).length(SKILL_SLOTS),
   skillsSlotted: z.boolean(),
   equipped: z.partialRecord(z.enum(EQUIP_SLOTS), ItemInstanceSchema),
@@ -141,7 +143,6 @@ export function newHero(): HeroSave {
     xp: 0,
     gold: 0,
     materials: {},
-    skillPoints: 0,
     tree: {},
     skillSlots: Array.from({ length: SKILL_SLOTS }, () => null),
     skillsSlotted: false,
@@ -161,7 +162,7 @@ const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 4,
+  version: 5,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -176,6 +177,16 @@ export const HeroSaveDef: Versioned<HeroSave> = {
     2: (old: unknown) => (isRecord(old) ? { ...old, skillsSlotted: Array.isArray(old.skillSlots) && old.skillSlots.some((s) => s !== null) } : old),
     // v4: bosses; a v3 hero has slain none.
     3: (old: unknown) => (isRecord(old) ? { ...old, bossKills: {} } : old),
+    // v5: levels. A v4 hero's xp is all it ever banked (nothing levelled): it becomes levels from its level by the
+    // default curve, the rest xp into the level. Skill points are no longer stored (the level gives them).
+    4: (old: unknown) => {
+      if (!isRecord(old)) return old;
+      const { skillPoints: _, ...rest } = old;
+      const level = typeof old.level === 'number' && Number.isInteger(old.level) && old.level >= 1 ? old.level : 1;
+      const h = { level, xp: 0 };
+      grantXp(h, typeof old.xp === 'number' ? old.xp : 0, PROGRESSION_DEFAULTS);
+      return { ...rest, level: h.level, xp: h.xp };
+    },
   },
 };
 

@@ -378,7 +378,9 @@ describe('the hero dies', () => {
   it('a killing blow plays the death, then the delve ends as died: a share of gold lost, xp and items kept, back in the hub', () => {
     const f = fight(arena([grunt({ attack: { damage: 500, type: 'core:physical', interval: 1, range: 1, windup: 0.3 } })], one(0.3)), { immortal: false });
     f.state()!.found.gold = 41;
+    // Experience earned goes into the hero at once; `found.xp` counts it for the delve's summary.
     f.state()!.found.xp = 7;
+    delveContext(f.core).heroSave!.xp = 7;
     f.until(() => f.ofType('core:hero_died').length > 0);
     const died = f.sim.tickCount;
     expect(f.state()!.phase).toBe('dying');
