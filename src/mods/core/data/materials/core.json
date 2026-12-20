@@ -1,0 +1,20 @@
+[
+  {
+    "id": "bone_dust",
+    "name": "Bone Dust",
+    "icon": "%",
+    "color": "#c8c0a8"
+  },
+  {
+    "id": "iron_scrap",
+    "name": "Iron Scrap",
+    "icon": "*",
+    "color": "#8a8a90"
+  },
+  {
+    "id": "ember_shard",
+    "name": "Ember Shard",
+    "icon": "♦",
+    "color": "#c86a3a"
+  }
+]

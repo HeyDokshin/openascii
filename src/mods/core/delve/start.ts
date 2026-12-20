@@ -9,14 +9,15 @@
 import { IdSchema, TICK_HZ, createRng, z, type Id } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { ClassDef, DungeonDef } from '../game/defs';
-import { readHero } from '../game/hero';
 import { slotClassSkills } from '../game/skills';
 import { STATS } from '../game/stats';
 import { DELVE_SCREEN } from '../screens/ids';
 import { t } from '../strings';
 import { SCENE_ROWS } from './backdrop';
 import { activeDelve, applySpeed, delveContext } from './context';
-import { LAYER, buildFloor, resolveStaleCheckpoint, writeHero } from './flow';
+import { applyGear } from './gear';
+import { loadSlotHero } from '../hub/heroSlot';
+import { LAYER, buildFloor, writeHero } from './flow';
 
 /** A delve's seed is a whole number in `[0, SEED_RANGE)`. */
 const SEED_RANGE = 2 ** 32;
@@ -55,14 +56,14 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
     return false;
   }
   const cls = api.registries.get<ClassDef>('classes', slot.classId);
-  const hero = readHero(slot.hero);
+  const hero = cls === undefined ? null : loadSlotHero(c, slot);
   if (cls === undefined || hero === null) {
     api.ui.notice(t(c, 'hub.unreadable', { name: slot.name }));
     api.log.warn(`a delve cannot start: the hero of "${slot.name}" cannot be played`);
     return false;
   }
-  // A checkpoint left by a delve that was closed is resolved first, so its banked finds never meet this delve's.
-  if (resolveStaleCheckpoint(c, hero)) writeHero(c, index, hero);
+  // `loadSlotHero` resolved a checkpoint left by a delve that was closed first, so its banked finds never meet this
+  // delve's, and fitted the hero's items to the content loaded now.
   // A hero not played yet, or from before skills, gets its class's skills in its slots.
   if (slotClassSkills(hero, cls)) writeHero(c, index, hero);
   const world = api.world;
@@ -72,7 +73,12 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
   ctx.heroSave = hero;
   ctx.fx = createRng(seed).fork('fx');
   ctx.rolls = createRng(seed).fork('rolls');
+  ctx.lootRng = createRng(seed).fork('loot');
+  ctx.classAttack = cls.attack;
   ctx.heroAttack = cls.attack;
+  ctx.heroWeapon = null;
+  ctx.heroOnHit = null;
+  ctx.gear.length = 0;
   ctx.deathEnd = null;
   ctx.holds = 0;
   ctx.choiceOpen = false;
@@ -107,6 +113,9 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
   fighter.interval = Math.max(1, Math.round(cls.attack.interval * TICK_HZ));
   fighter.windupTicks = Math.max(1, Math.round(cls.attack.windup * TICK_HZ));
   fighter.hitEmitter = 'core:blood' as Id;
+  // Worn gear: its stats, the attack it fights with, its models; then full life.
+  applyGear(c, ctx);
+  fighter.life = fighter.maxLife;
 
   const start = ctx.payloads.start;
   start.slot = index;

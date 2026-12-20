@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SaveError, decode, encode, type Versioned } from '../src/engine/save/codec';
 import { AccountSaveDef, MIGRATED_CLASS_ID, SlotExportDef, createSlot, newAccount } from '../src/engine/save/schema';
-import { HeroSaveDef, MIGRATED_GOLD_CAP, newHero } from '../src/mods/core/game/hero';
+import { HeroSaveDef, MIGRATED_GOLD_CAP, newHero, type ItemInstance } from '../src/mods/core/game/hero';
+import { ParkedItemDef, StoredItemDef, type ParkedItem } from '../src/mods/core/game/parking';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
 import { StoredModDef } from '../src/engine/mods/store';
@@ -210,6 +211,29 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
 
   it('a hero from a newer version is refused', () => {
     expect(saveError(() => decode(HeroSaveDef, { v: 4, data: newHero() })).code).toBe('future');
+  });
+});
+
+describe("core's items set aside and stored (ParkedItemDef, StoredItemDef)", () => {
+  const item: ItemInstance = { base: 'gone:hammer' as Id, ilvl: 7, rarity: 'rare', affixes: [{ id: 'gone:tempered' as Id, rolls: [3.5] }], upgrade: 0 };
+
+  it('are at version 1 and round-trip through JSON, every roll kept', () => {
+    expect(ParkedItemDef.version).toBe(1);
+    expect(StoredItemDef.version).toBe(1);
+    const parked: ParkedItem = { kind: 'core:item', from: 'weapon', item };
+    expect(decode(ParkedItemDef, JSON.parse(JSON.stringify(encode(ParkedItemDef, structuredClone(parked)))))).toEqual(parked);
+    expect(decode(StoredItemDef, JSON.parse(JSON.stringify(encode(StoredItemDef, structuredClone(item)))))).toEqual(item);
+  });
+
+  it('a version 3 hero wearing and carrying items (the shape items had before they dropped) reads unchanged', () => {
+    const v3 = { ...newHero(), equipped: { weapon: item }, bag: [null, item, ...Array.from({ length: 22 }, () => null)] };
+    expect(decode(HeroSaveDef, { v: 3, data: structuredClone(v3) })).toEqual(v3);
+  });
+
+  it('refuses entries that are not of their shape, and newer versions', () => {
+    expect(saveError(() => decode(ParkedItemDef, { v: 1, data: { kind: 'core:item', from: 'pocket', item } })).code).toBe('schema');
+    expect(saveError(() => decode(StoredItemDef, { v: 1, data: { ...item, ilvl: 0 } })).code).toBe('schema');
+    expect(saveError(() => decode(ParkedItemDef, { v: 2, data: {} })).code).toBe('future');
   });
 });
 

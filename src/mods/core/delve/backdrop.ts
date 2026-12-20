@@ -46,6 +46,8 @@ const isJoint = (wx: number, k: number, brick: number): boolean => mod(wx + (mod
 
 export class DungeonBackdrop implements Backdrop {
   def: BackdropDef = PLAIN_BACKDROP;
+  /** Drawn over the backdrop and behind every sprite (the loot lying on the floor). */
+  overlay: Backdrop | null = null;
   private seed = 0;
   private ceiling = cps(PLAIN_BACKDROP.ceiling);
   private wallMarks = cps(PLAIN_BACKDROP.wallMarks);
@@ -86,6 +88,7 @@ export class DungeonBackdrop implements Backdrop {
         } else if (r < d.groundDensity) g.set(sx, y, pick(this.groundMarks, r2), c.ground);
       }
     }
+    this.overlay?.draw(g, camX, clip);
   }
 
   /** A mortar line, a joint between bricks, or nothing, at world column `wx` and row `y` of the wall. */

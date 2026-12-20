@@ -14,7 +14,7 @@ import type { EffectSpec, Id, SpriteInstance, WorldEntities } from '@openascii/s
 import type { SkillDef } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
 import type { EnemyAttack } from '../game/defs';
-import type { DelveCheckpoint, Found } from '../game/hero';
+import type { DelveCheckpoint, Found, ItemInstance } from '../game/hero';
 import type { FloorPlan } from '../game/generate';
 
 export const POS = 'core:pos';
@@ -176,6 +176,11 @@ export interface DelveState {
   phase: DelvePhase;
   /** Everything found since the delve began (what of it is already in the hero: `checkpoint.banked`). */
   found: Found;
+  /**
+   * The items picked up since the delve began, in order (`found.items` counts them); they are in the hero (bag or
+   * worn). The first `checkpoint.banked.items` are banked; a delve that ends `closed` takes the others back out.
+   */
+  foundItems: ItemInstance[];
   /** Stairs rooms reached during this delve. */
   stairsReached: number;
   /** The last checkpoint written (also in the hero's save), or null before the first stairs. */
@@ -248,6 +253,7 @@ const newDelve = (): DelveState => ({
   doorX: 0,
   phase: 'walk',
   found: { gold: 0, materials: {}, items: 0, xp: 0 },
+  foundItems: [],
   stairsReached: 0,
   checkpoint: null,
 });

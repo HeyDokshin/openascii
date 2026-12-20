@@ -6,6 +6,8 @@
 
 import { StatDefSchema } from '../src/engine/stats';
 import { BackdropDefSchema, ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, EnemyDefSchema, RoomDefSchema, SkillDefSchema } from '../src/mods/core/game/defs';
+import { AffixDefSchema, ItemBaseSchema, MaterialDefSchema, UniqueDefSchema } from '../src/mods/core/game/items';
+import { LootTableDefSchema } from '../src/mods/core/game/loot';
 import { EffectSpecSchema, EmitterDefSchema, IdSchema, PaletteDefSchema, RefSchema, TagSchema, TweenPresetSchema, type z } from '../src/sdk/index';
 
 export interface SchemaKind {
@@ -55,5 +57,10 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'backdrops', owner: 'core', schema: BackdropDefSchema },
   { kind: 'enemies', owner: 'core', schema: EnemyDefSchema },
   { kind: 'skills', owner: 'core', schema: SkillDefSchema },
+  { kind: 'items', owner: 'core', schema: ItemBaseSchema },
+  { kind: 'affixes', owner: 'core', schema: AffixDefSchema },
+  { kind: 'uniques', owner: 'core', schema: UniqueDefSchema },
+  { kind: 'materials', owner: 'core', schema: MaterialDefSchema },
+  { kind: 'loot_tables', owner: 'core', schema: LootTableDefSchema },
   { kind: 'ai', owner: 'core', schema: null, fn: '(world, entity) => void' },
 ];

@@ -1,7 +1,7 @@
 /**
  * `core:fork`: the choice the hero waits for, as an overlay over the delve. At a fork it lists the room's doors by
  * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub. ←/→ (or ↑/↓) move the
- * cursor (the delve marks the door under it), confirm takes it, `pause` opens the pause screen over it. While open it
+ * cursor (the delve marks the door under it), confirm takes it, `pause` opens the pause screen over it and `bag` the bag. While open it
  * holds the simulation (`core:pause`, then `core:resume` on exit).
  */
 
@@ -12,7 +12,7 @@ import { chooseDoor, descend, endDelve } from '../delve/flow';
 import { LOOK } from '../look';
 import { t } from '../strings';
 import { MARKER } from './frame';
-import { PAUSE_SCREEN } from './ids';
+import { BAG_SCREEN, PAUSE_SCREEN } from './ids';
 import { blank, codes, highlight, put, putCentered } from './text';
 
 const BOX = Object.freeze({ y: 3, h: 7, w: 64 });
@@ -57,6 +57,10 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       }
       if (input.pressed('pause')) {
         sc.stack.push(PAUSE_SCREEN);
+        return;
+      }
+      if (input.pressed('bag')) {
+        sc.stack.push(BAG_SCREEN);
         return;
       }
       if (input.pressed('left') || input.pressed('up')) ctx.choiceCursor = (ctx.choiceCursor + n - 1) % n;

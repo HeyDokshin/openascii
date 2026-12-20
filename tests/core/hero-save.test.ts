@@ -189,7 +189,7 @@ describe('from boot to the hub', () => {
     expect(hub).toMatch(/Gold 0/);
     expect(hub).toMatch(/> Enter the Ashen Crypt/);
     expect(hub).toContain('Leave to menu');
-    go(b, 'right', 'confirm');
+    go(b, 'right', 'right', 'confirm');
     expect(b.stack.top()).toBe('core:main_menu');
     go(b, 'confirm'); // Play again: straight to the hub
     expect(b.stack.top()).toBe('core:hub');

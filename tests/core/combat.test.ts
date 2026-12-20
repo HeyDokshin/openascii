@@ -176,9 +176,15 @@ describe('enemies come at the hero and attack', () => {
     const e = f.enemies()[0]!;
     f.until(() => f.heroFighter().windup >= 0);
     const x = f.pos(f.hero()).x;
-    f.until(() => f.ofType('core:killed').length === 1);
+    let at = 0;
+    f.until(() => {
+      if (f.ofType('core:killed').length === 1) return true;
+      at = f.pos(e).x;
+      return false;
+    });
     expect(f.pos(f.hero()).x).toBe(x);
-    expect(f.ofType('core:killed')[0]).toEqual({ e, def: 'arena:grunt', by: f.hero() });
+    // Where it fell (its drops lie there).
+    expect(f.ofType('core:killed')[0]).toEqual({ e, def: 'arena:grunt', by: f.hero(), x: at });
     expect(f.state()!.found.xp).toBe(3);
     expect(f.ofType('core:room_cleared')).toHaveLength(1);
     f.step(30);

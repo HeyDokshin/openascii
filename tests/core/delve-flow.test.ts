@@ -3,6 +3,7 @@ import { decode, encode } from '../../src/engine/save/codec';
 import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
 import type { DelveState } from '../../src/mods/core/delve/components';
 import { DELVE, FIGHTER, POS, UNIT, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
+import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import type { Id, LoadedMod } from '../../src/sdk/index';
@@ -36,11 +37,17 @@ function account(hero?: HeroSave): AccountSave {
 
 /**
  * Core booted to its title with Ada's hub opened over it; `enter` (default) opens the delve post. The rooms fight, so
- * unless `mortal`, a test system keeps the hero's life full (these tests are about the room flow, not the fights).
+ * unless `mortal`, a test system keeps the hero's life full (these tests are about the room flow, not the fights);
+ * and unless `loot`, another sweeps the drops off the floor before the hero reaches them (nor about drops:
+ * `delve-loot.test.ts`), so what is found is what a test sets.
  */
-function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean; seed?: number; hub?: boolean; mortal?: boolean } = {}): Delve {
+function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean; seed?: number; hub?: boolean; mortal?: boolean; loot?: boolean } = {}): Delve {
   const acc = opts.account ?? account();
   const b = bootCore(opts.seed ?? 1, opts.mods ?? [], 'core:title' as Id, {}, {}, acc);
+  if (opts.loot !== true) {
+    const floor = delveContext(b.core).loot;
+    b.sim.addSystem({ id: 'tests:no_loot' as Id, order: 16, owner: 'tests', tick: () => floor.clear() });
+  }
   if (opts.mortal !== true) {
     const fighters = b.world.entities.component<Fighter>(FIGHTER);
     const units = b.world.entities.component<Unit>(UNIT);

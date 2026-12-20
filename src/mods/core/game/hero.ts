@@ -92,7 +92,8 @@ const count = z.number().int().min(0);
 const idRecord = <T extends z.ZodType>(value: T) =>
   z.record(z.string(), value).refine((r) => Object.keys(r).every((k) => IdSchema.safeParse(k).success), 'keys must be qualified ids');
 
-const ItemInstanceSchema: z.ZodType<ItemInstance> = z.object({
+/** An item as stored (also inside parked and stash entries). */
+export const ItemInstanceSchema: z.ZodType<ItemInstance> = z.object({
   base: IdSchema,
   ilvl: z.number().int().min(1),
   rarity: z.enum(RARITIES),

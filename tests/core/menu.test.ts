@@ -151,7 +151,8 @@ describe('title and main menu', () => {
     const hub = b.screen();
     expect(hub).toContain('Ada the Warden, level 1');
     expect(hub).toMatch(/> Enter the Ashen Crypt/);
-    go(b, 'right', 'confirm'); // Leave to menu
+    expect(hub).toContain('Hero: gear and bag');
+    go(b, 'right', 'right', 'confirm'); // Leave to menu
     expect(b.stack.top()).toBe('core:main_menu');
   });
 });

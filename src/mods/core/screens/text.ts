@@ -7,6 +7,19 @@ const SPACE = 32;
 /** `s` as code points, cut to `max` cells. */
 export const codes = (s: string, max: number): number[] => [...s].slice(0, max).map((ch) => ch.codePointAt(0)!);
 
+/** The visible mark of a cut name. */
+const ELLIPSIS = '…'.codePointAt(0)!;
+
+/** `s` as code points in at most `max` cells; a longer `s` is cut with a visible "…" in its last cell. */
+export function ellipsize(s: string, max: number): number[] {
+  const all = [...s];
+  if (all.length <= max) return all.map((ch) => ch.codePointAt(0)!);
+  if (max <= 0) return [];
+  const out = all.slice(0, max - 1).map((ch) => ch.codePointAt(0)!);
+  out.push(ELLIPSIS);
+  return out;
+}
+
 /** Writes pre-split code points; does not allocate. */
 export function put(g: GridBuffer, x: number, y: number, cps: readonly number[], fg: number): void {
   for (let i = 0; i < cps.length; i++) g.set(x + i, y, cps[i]!, fg);

@@ -22,6 +22,7 @@ import { fallbackRoom, ROOM_KINDS, type BackdropDef, type DungeonDef, type RoomD
 import { bankCheckpoint, reachDepth, settleDelve, type DelveEndReason } from '../game/checkpoint';
 import { generateFloor, type RoomPlan } from '../game/generate';
 import { HeroSaveDef, type HeroSave } from '../game/hero';
+import { removeItem } from '../game/items';
 import { LOOK } from '../look';
 import { FORK_SCREEN } from '../screens/ids';
 import { PLAIN_BACKDROP, SCENE_ROWS } from './backdrop';
@@ -81,14 +82,17 @@ function addProp(c: Core, ctx: DelveContext, model: Id, x: number, y: number, pa
   return inst;
 }
 
-/** Writes the hero being played into its slot and asks for a save. */
+/**
+ * Writes the hero being played into its slot and asks for a save. What is stored is a copy: the live hero changes
+ * between writes (items picked up go into its bag at once) and storage must hold it as at this write.
+ */
 export function writeHero(c: Core, slot: number, hero: HeroSave): void {
   const s = c.api.account.slots()[slot];
   if (s === null || s === undefined) {
     c.api.log.warn(`the character in slot ${slot} is gone; its hero is not written`);
     return;
   }
-  s.hero = encode(HeroSaveDef, hero);
+  s.hero = encode(HeroSaveDef, structuredClone(hero));
   c.api.account.requestSave();
 }
 
@@ -291,6 +295,11 @@ export type { DelveEnd };
 function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReason): DelveEnd {
   const hero = ctx.heroSave;
   if (hero === null) return { reason, depth: s.depth, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } };
+  // Abandoned: the items picked up since the last checkpoint go, wherever they are now (bag or worn).
+  if (reason === 'closed') {
+    const banked = hero.checkpoint?.banked.items ?? 0;
+    for (let i = banked; i < s.foundItems.length; i++) removeItem(hero, s.foundItems[i]!);
+  }
   const end: DelveEnd = { reason, depth: s.depth, ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare) };
   writeHero(c, s.slot, hero);
   return end;

@@ -8,7 +8,7 @@
  * delve: the fork, the pause screen, core's install dialog and the Bestiary) until its `core:resume`.
  */
 
-import { createRng, type ComponentStore, type Query, type Rng, type SpriteInstance, type SpriteScene, type World } from '@openascii/sdk';
+import { createRng, type ComponentStore, type EffectSpec, type Id, type Query, type Rng, type SpriteInstance, type SpriteScene, type World } from '@openascii/sdk';
 import type { CoreConfig } from '../config';
 import type { Core } from '../core';
 import type { DelveEndReason, Found } from '../game/checkpoint';
@@ -16,6 +16,7 @@ import type { ClassDef } from '../game/defs';
 import type { HeroSave } from '../game/hero';
 import { Arena } from './arena';
 import { DungeonBackdrop } from './backdrop';
+import { FloorLoot } from './drops';
 import { DELVE, FIGHTER, POS, UNIT, type DelveState, type Fighter, type Pos, type Unit } from './components';
 
 /** The scene's pool: the hero, two rooms' props, a room's enemies, their projectiles, hazards and falling dead. */
@@ -29,7 +30,7 @@ export interface DelvePayloads {
   door: { door: number };
   floor: { depth: number };
   hit: { src: number; dst: number; amount: number; type: string; crit: boolean; blocked: boolean };
-  killed: { e: number; def: string; by: number };
+  killed: { e: number; def: string; by: number; x: number };
   heroDied: { by: number };
 }
 
@@ -54,8 +55,18 @@ export interface DelveContext {
   readonly fighterQuery: Query;
   /** The fight's pools: enemies waiting to enter, projectiles, hazards, the falling dead. */
   readonly arena: Arena;
-  /** The hero's attack (its class's), set when a delve starts. */
+  /** The hero's class's own attack, and the attack it fights with: its weapon's when it wears one (`gear.ts`). */
+  classAttack: ClassDef['attack'] | null;
   heroAttack: ClassDef['attack'] | null;
+  /** The worn weapon's damage roll (each blow rolls within `[min, max]` of `type`), or null. */
+  heroWeapon: { type: Id; min: number; max: number } | null;
+  /** Effects the worn uniques put on whoever the hero's blow damages, or null. */
+  heroOnHit: readonly EffectSpec[] | null;
+  /** The models of the worn gear, pinned to the hero's sprite. */
+  gear: SpriteInstance[];
+  /** What lies on the floor of the room, and the Rng of drops (forked from the delve's seed, used by nothing else). */
+  readonly loot: FloorLoot;
+  lootRng: Rng;
   /** The fight's rolls (block, crit): forked from the delve's seed, used by nothing else. */
   rolls: Rng;
   /** While the hero's death plays (`dying`): the ticks left of it, and the outcome already settled. */
@@ -101,7 +112,13 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     fighters: entities.component<Fighter>(FIGHTER),
     fighterQuery: entities.defineQuery(FIGHTER, UNIT, POS),
     arena: new Arena(),
+    classAttack: null,
     heroAttack: null,
+    heroWeapon: null,
+    heroOnHit: null,
+    gear: [],
+    loot: new FloorLoot(),
+    lootRng: createRng(0),
     rolls: createRng(0),
     dyingTicks: 0,
     deathEnd: null,
@@ -125,11 +142,12 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
       door: { door: 0 },
       floor: { depth: 0 },
       hit: { src: 0, dst: 0, amount: 0, type: '', crit: false, blocked: false },
-      killed: { e: 0, def: '', by: 0 },
+      killed: { e: 0, def: '', by: 0, x: 0 },
       heroDied: { by: 0 },
     },
   };
   ctx.scene.backdrop = ctx.backdrop;
+  ctx.backdrop.overlay = ctx.loot;
   contexts.set(world, ctx);
   return ctx;
 }

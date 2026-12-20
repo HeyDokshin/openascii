@@ -1,0 +1,194 @@
+/**
+ * Items set aside: an item whose base, unique or any affix is not loaded (its mod is missing), or that cannot be as
+ * stored (more affixes than its rarity has, …), is moved whole — every roll kept — out of the hero into its slot's
+ * `parked` list (`SlotSave.parked`), and out of the account's `stash` into `parkedStash`. It is never deleted and
+ * never shown as a broken row. When it can be read again (its mod is back), it returns exactly as it was: to the
+ * slot it was worn in when that slot is free (and the two-handed rule allows it), else to the first free bag cell,
+ * else it stays aside until there is room. Pure: no world access.
+ *
+ * Other saved item data is untrusted too: kept items have their level and rolls pulled into range
+ * (`sanitizeItem`); an item worn in a slot that does not fit its base, or an off-hand beside a two-handed weapon,
+ * goes to the bag; a bag of the wrong length is made `BAG_SIZE` cells long, and what does not fit is set aside
+ * (from the bag) until there is room — nothing is lost.
+ */
+
+import { SaveError, decode, encode, z, type Versioned } from '@openascii/sdk';
+import { BAG_SIZE, EQUIP_SLOTS, ItemInstanceSchema, type EquipSlot, type HeroSave, type ItemInstance } from './hero';
+import { itemState, sanitizeItem, type ItemBase, type ItemRegs } from './items';
+
+/** Marks core's parked items among whatever else a slot may hold aside. */
+export const PARKED_ITEM_KIND = 'core:item';
+
+/** Where a parked item was. */
+export type ParkedFrom = 'bag' | EquipSlot;
+
+/** An item set aside from a hero. */
+export interface ParkedItem {
+  kind: typeof PARKED_ITEM_KIND;
+  from: ParkedFrom;
+  item: ItemInstance;
+}
+
+/** Persisted shape of a `SlotSave.parked` entry holding one of core's items, `{ v, data }`. */
+export const ParkedItemDef: Versioned<ParkedItem> = {
+  version: 1,
+  schema: z.object({ kind: z.literal(PARKED_ITEM_KIND), from: z.enum(['bag', ...EQUIP_SLOTS]), item: ItemInstanceSchema }) as z.ZodType<ParkedItem>,
+  migrate: {},
+};
+
+/** Persisted shape of an `AccountSave.stash` (and `parkedStash`) entry: one item, `{ v, data }`. */
+export const StoredItemDef: Versioned<ItemInstance> = { version: 1, schema: ItemInstanceSchema, migrate: {} };
+
+/** What a reconcile did: items set aside, items returned, and whether anything changed. */
+export interface ItemsReconciled {
+  parked: number;
+  restored: number;
+  changed: boolean;
+}
+
+/** `decode`, or undefined when the value is not one (a `SaveError`). */
+function tryDecode<T>(def: Versioned<T>, raw: unknown): T | undefined {
+  try {
+    return decode(def, raw);
+  } catch (err) {
+    if (err instanceof SaveError) return undefined;
+    throw err;
+  }
+}
+
+/** The equip slots an item of slot `slot` may be worn in. */
+const fits = (equip: EquipSlot, slot: ItemBase['slot']): boolean => (slot === 'ring' ? equip === 'ring1' || equip === 'ring2' : equip === slot);
+
+const baseOf = (regs: ItemRegs, it: ItemInstance): ItemBase | undefined => regs.get<ItemBase>('items', it.base);
+
+/**
+ * Whether `it` may be worn in `slot` of `h` now: the slot is free and fits, and no two-handed weapon is in the way
+ * (`keepWeapon`: a two-handed weapon wins over a worn off-hand, which is then moved instead).
+ */
+function canWear(h: HeroSave, slot: EquipSlot, it: ItemInstance, regs: ItemRegs, keepWeapon = false): boolean {
+  const base = baseOf(regs, it);
+  if (base === undefined || h.equipped[slot] !== undefined || !fits(slot, base.slot)) return false;
+  if (slot === 'offhand') {
+    const w = h.equipped.weapon;
+    return w === undefined || baseOf(regs, w)?.twoHanded !== true;
+  }
+  return keepWeapon || !(slot === 'weapon' && base.twoHanded && h.equipped.offhand !== undefined);
+}
+
+/**
+ * Fits hero `h` to the content loaded now (`regs`), in place: sets aside into `parked` what cannot be read, keeps
+ * the rest in shape, and returns what `parked` holds that can be read again. Entries of `parked` that are not core's
+ * items are left as they are.
+ */
+export function reconcileHeroItems(h: HeroSave, parked: unknown[], regs: ItemRegs): ItemsReconciled {
+  const r: ItemsReconciled = { parked: 0, restored: 0, changed: false };
+  const park = (item: ItemInstance, from: ParkedFrom): void => {
+    parked.push(encode(ParkedItemDef, { kind: PARKED_ITEM_KIND, from, item }));
+    r.parked++;
+    r.changed = true;
+  };
+  /** Into the first free cell, else aside (from the bag). */
+  const stow = (item: ItemInstance): void => {
+    const i = h.bag.indexOf(null);
+    if (i >= 0) h.bag[i] = item;
+    else park(item, 'bag');
+    r.changed = true;
+  };
+
+  // The bag is BAG_SIZE cells: extra cells' items move into free cells (or aside).
+  if (h.bag.length !== BAG_SIZE) {
+    const extra = h.bag.slice(BAG_SIZE);
+    h.bag.length = Math.min(h.bag.length, BAG_SIZE);
+    while (h.bag.length < BAG_SIZE) h.bag.push(null);
+    r.changed = true;
+    for (const it of extra) if (it !== null) stow(it);
+  }
+  for (const slot of EQUIP_SLOTS) {
+    const it = h.equipped[slot];
+    if (it === undefined) continue;
+    if (itemState(it, regs) !== 'ok') {
+      delete h.equipped[slot];
+      park(it, slot);
+      continue;
+    }
+    if (sanitizeItem(it, regs)) r.changed = true;
+  }
+  for (const slot of EQUIP_SLOTS) {
+    const it = h.equipped[slot];
+    if (it === undefined) continue;
+    delete h.equipped[slot];
+    if (canWear(h, slot, it, regs, true)) h.equipped[slot] = it;
+    else stow(it);
+  }
+  for (let i = 0; i < h.bag.length; i++) {
+    const it = h.bag[i];
+    if (it === null || it === undefined) continue;
+    if (itemState(it, regs) !== 'ok') {
+      h.bag[i] = null;
+      park(it, 'bag');
+    } else if (sanitizeItem(it, regs)) r.changed = true;
+  }
+
+  // What can be read again comes back.
+  for (let k = 0; k < parked.length; ) {
+    const p = tryDecode(ParkedItemDef, parked[k]);
+    if (p === undefined || itemState(p.item, regs) !== 'ok') {
+      k++;
+      continue;
+    }
+    const cell = h.bag.indexOf(null);
+    if (p.from !== 'bag' && canWear(h, p.from, p.item, regs)) h.equipped[p.from] = p.item;
+    else if (cell >= 0) h.bag[cell] = p.item;
+    else {
+      k++;
+      continue;
+    }
+    sanitizeItem(p.item, regs);
+    parked.splice(k, 1);
+    r.restored++;
+    r.changed = true;
+  }
+  return r;
+}
+
+/**
+ * The account's stash, the same way: entries that are not readable items of loaded content (missing mods, or not
+ * items at all) move, untouched, to `parkedStash`; entries there that read as such items come back (at the end).
+ */
+export function reconcileStash(account: { stash: unknown[]; parkedStash: unknown[] }, regs: ItemRegs): ItemsReconciled {
+  const r: ItemsReconciled = { parked: 0, restored: 0, changed: false };
+  const usable = (raw: unknown): ItemInstance | undefined => {
+    const it = tryDecode(StoredItemDef, raw);
+    return it !== undefined && itemState(it, regs) === 'ok' ? it : undefined;
+  };
+  const back: unknown[] = [];
+  for (let k = 0; k < account.parkedStash.length; ) {
+    const it = usable(account.parkedStash[k]);
+    if (it === undefined) {
+      k++;
+      continue;
+    }
+    sanitizeItem(it, regs);
+    back.push(encode(StoredItemDef, it));
+    account.parkedStash.splice(k, 1);
+    r.restored++;
+  }
+  for (let k = 0; k < account.stash.length; ) {
+    const raw = account.stash[k];
+    const it = usable(raw);
+    if (it === undefined) {
+      account.parkedStash.push(raw);
+      account.stash.splice(k, 1);
+      r.parked++;
+      continue;
+    }
+    if (sanitizeItem(it, regs)) {
+      account.stash[k] = encode(StoredItemDef, it);
+      r.changed = true;
+    }
+    k++;
+  }
+  account.stash.push(...back);
+  if (r.parked > 0 || r.restored > 0) r.changed = true;
+  return r;
+}

@@ -21,7 +21,8 @@
     "resist": {
       "core:poison": 0.5
     },
-    "hitEmitter": "core:dust"
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
   },
   {
     "id": "rimebound_skeleton",
@@ -56,7 +57,8 @@
       "core:poison": 0.5,
       "core:cold": 0.5
     },
-    "hitEmitter": "core:dust"
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
   },
   {
     "id": "skeleton_archer",
@@ -84,7 +86,8 @@
     "resist": {
       "core:poison": 0.5
     },
-    "hitEmitter": "core:dust"
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
   },
   {
     "id": "corpse",
@@ -116,7 +119,8 @@
     "xp": 6,
     "resist": {
       "core:poison": 0.75
-    }
+    },
+    "loot": "core:foe"
   },
   {
     "id": "ghost",
@@ -150,7 +154,8 @@
       "core:physical": 0.5,
       "core:cold": 0.5
     },
-    "hitEmitter": "core:magic"
+    "hitEmitter": "core:magic",
+    "loot": "core:foe"
   },
   {
     "id": "rat_pack",
@@ -170,7 +175,8 @@
       "windup": 0.25
     },
     "speed": 10,
-    "xp": 2
+    "xp": 2,
+    "loot": "core:swarm"
   },
   {
     "id": "blighted_rats",
@@ -203,7 +209,8 @@
     "palette": "core:plague",
     "resist": {
       "core:poison": 0.5
-    }
+    },
+    "loot": "core:swarm"
   },
   {
     "id": "mimic",
@@ -225,6 +232,7 @@
     "speed": 5,
     "xp": 12,
     "armour": 20,
-    "hitEmitter": "core:hit_spark"
+    "hitEmitter": "core:hit_spark",
+    "loot": "core:strong_foe"
   }
 ]

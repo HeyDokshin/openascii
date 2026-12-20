@@ -60,6 +60,12 @@ export const BACKDROP_GLYPHS = Object.freeze({
   wallMarks: ".:'`",
 });
 
+/** Item names and glyphs by rarity: bone, a cold blue, old gold, and ember for the hand-made ones. */
+export const RARITY_FG = Object.freeze({ common: LOOK.bone, magic: 0x7f96d0, rare: 0xd0b45a, unique: 0xd0743a });
+
+/** The glyph of gold lying on the floor (in `torch`). */
+export const GOLD_GLYPH = '$';
+
 /** The look colours allowed to be strong; every other one stays under `NEON_LIMIT`. */
 export const LOOK_STRONG: readonly LookColor[] = Object.freeze(['blood', 'magic']);
 

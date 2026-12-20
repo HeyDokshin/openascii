@@ -532,6 +532,12 @@ export interface ModApi {
     deleteSlot(index: number): void;
     /** Makes a non-empty slot active, or none with null. Does not save. */
     setActiveSlot(index: number | null): void;
+    /**
+     * The account's shared stash, live: `stash` (entries a mod stores, each its own versioned value) and `parkedStash`
+     * (entries set aside because their mod is not loaded; the mod that owns them moves them back). Changes are saved
+     * with the account. Does not save.
+     */
+    stash(): { stash: unknown[]; parkedStash: unknown[] };
     /** Asks the host to write the account to storage: emits `host:save_requested` `{ by: modId }`. */
     requestSave(): void;
     /**
@@ -966,6 +972,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       createSlot: (index, name, classId) => createSlot(host.account, index, name, classId, Date.now()),
       deleteSlot: (index) => deleteSlot(host.account, index),
       setActiveSlot: (index) => setActiveSlot(host.account, index),
+      stash: () => host.account,
       requestSave() {
         sim.events.emit('host:save_requested', { by: modId });
       },

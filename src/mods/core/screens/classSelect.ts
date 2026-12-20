@@ -9,7 +9,7 @@ import type { Core } from '../core';
 import type { ClassDef } from '../game/defs';
 import { isShareStat } from '../game/stats';
 import { ACCENT_FG, CURSOR_BG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
-import { contentText, localized, t } from '../strings';
+import { contentText, localized, statName as statLabel, t } from '../strings';
 import { HUB_SCREEN } from './ids';
 import { codes, highlight, put, wrap } from './text';
 
@@ -24,14 +24,6 @@ const DETAIL_W = 46;
 const DETAIL_H = 18;
 const STAT_LABEL_W = 16;
 const PERCENT = 100;
-
-/** A stat id as a label: the `stat.<name>` string of its mod (`core:life` → core's `stat.life`), else the id. */
-const statLabel = (c: Core, stat: Id): string => {
-  const colon = stat.indexOf(':');
-  const ns = stat.slice(0, colon);
-  const key = `stat.${stat.slice(colon + 1)}`;
-  return c.api.lang.find(ns === c.api.modId ? key : `${ns}:${key}`) ?? stat;
-};
 
 const statValue = (stat: Id, v: number): string => (isShareStat(stat) ? `${Math.round(v * PERCENT)}%` : `${v}`);
 

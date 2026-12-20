@@ -35,3 +35,11 @@ export function contentText(c: Core, kind: string, id: Id, field: string, text: 
   const colon = id.indexOf(':');
   return c.api.lang.find(`${id.slice(0, colon)}:${kind}.${id.slice(colon + 1)}.${field}`) ?? text;
 }
+
+/** A stat id as a label: the `stat.<name>` string of its mod (`core:life` → core's `stat.life`), else the id. */
+export function statName(c: Core, stat: Id): string {
+  const colon = stat.indexOf(':');
+  const ns = stat.slice(0, colon);
+  const key = `stat.${stat.slice(colon + 1)}`;
+  return c.api.lang.find(ns === c.api.modId ? key : `${ns}:${key}`) ?? stat;
+}

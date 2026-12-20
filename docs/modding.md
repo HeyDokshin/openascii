@@ -452,7 +452,8 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
 - **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
   and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
   a type adds those two stats too.
-- **`enemies`**: a monster: `name`, `sprite` (and an optional `palette`), `tags`, `life`, `ai`, `attack` (`damage`,
+- **`enemies`**: a monster: `name`, `sprite` (and an optional `palette`), `tags`, `loot` (a loot table, an id or a
+  tag, rolled when it dies), `life`, `ai`, `attack` (`damage`,
   its damage `type`, `interval` and `windup` in seconds, `range` in columns, and optionally a `projectile` it looses
   (`sprite`, `speed` in columns per second), a `hazard` it calls down on the hero's spot instead (`warn` seconds of
   telegraph, its `width` in columns marked on the ground with `core:hazard_mark`), and `cast`: effects its blows put on the hero), `speed` (columns per second), `xp`,
@@ -487,6 +488,49 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   stacked) and `core:stun` `{ seconds }` (no step, no attack, no skill; the wind-up in progress is lost). Their params
   are bounded (`SKILL_LIMITS` in `src/mods/core/game/defs.ts`): a skill whose core effect params are out of bounds is
   refused when it loads, and after rank scaling they are pulled back into bounds.
+- **`items`**: an item base: `name`, `slot` (`weapon`, `offhand`, `helm`, `armour`, `amulet` or `ring`), `twoHanded`
+  (a two-handed weapon takes the off-hand slot too), `implicit` (modifiers every item of the base has: `{ stat, op,
+  value }`, `op` `flat`, `add_pct` or `mul`), `icon` (one glyph: in the bag and on the floor), an optional `sprite` (a
+  model drawn on the hero: a weapon at its `hand` point, an off-hand at `offhand`, a helm at `head`; held items play
+  the hero's actions frame for frame, see [Sprites](#sprites); a base without a model shows nothing) and `palette`,
+  `minIlvl`, `weight` (how often it drops) and, for a weapon, `weapon`: `damage` `[min, max]` of a damage `type`
+  (each blow rolls within it), `interval` and `range`, and an optional `projectile`. A weapon replaces the class's
+  attack (its wind-up stays the class's, never longer than the weapon's interval). Put a base in `#core:items` to
+  let core's tables drop it. Core ships 18 bases.
+- **`affixes`**: a rolled modifier: `name` (prefixes are named as titles, "Bonebiter"; suffixes as "of …" phrases,
+  "of Embers": see names below), `kind` (`prefix` or `suffix`), `slots` it may roll on, optional `itemTags` (only
+  bases in one of these tags), `minIlvl`, `weight` and `mods` (`{ stat, op, range: [min, max] }`; whole-number
+  ranges roll whole numbers, others to hundredths). Magic items have 1–2 affixes (at most one of each kind), rare
+  3–4 (at most two of each kind). Core ships 30.
+- **`uniques`**: a hand-made item: `name`, `base` (an id or tag of bases it can be), `minIlvl`, `weight`, fixed
+  `mods` (`{ stat, op, value }`), optional `onHit` (effect specs put on whoever the wearer's blow damages, like a
+  skill's), `flavour` and `palette` (recolours the base's model). Core ships 8.
+- **`materials`**: crafting materials that drop: `name`, `icon` and `color`. Core ships `core:bone_dust`,
+  `core:iron_scrap` and `core:ember_shard`.
+- **`loot_tables`**: what a slain enemy drops (its `loot` names a table or a tag of tables; every table in a tag
+  rolls). `chance` (0..1) that it drops anything, `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
+  (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
+  optional `minRarity`; `ilvlBonus`), `table` (another table's rolls) or `nothing`. Tables are bounded
+  (`LOOT_LIMITS` in `src/mods/core/game/loot.ts`): at most 32 entries, 6 draws, 12 drops per roll, and a table may
+  name tables (itself included) only 4 deep. Core ships `core:gear`, `core:foe`, `core:swarm` and `core:strong_foe`.
+
+**Items.** An item is stored as ids plus what was rolled for it: its base, item level, rarity, a unique's id, its
+affixes' ids and rolled values, and its upgrade level — never a copy of the definitions. A drop's item level is the
+depth times the dungeon's `scaling.ilvlPerDepth` (plus the entry's `ilvlBonus`, 1..100); the base, the affixes and
+the unique must have `minIlvl` at most that. Rarity is weighted by core's settings (`loot.rarity`), the non-common
+weights growing with the finder's `core:find_items`; gold grows by `loot.goldPerDepth` per depth below the first and
+by `core:find_gold`. The roll order is fixed and part of the deterministic simulation: a table's `chance`, its number
+of draws, per draw the entry and then that entry's own rolls (gold: its amount; a material: its amount; an item: its
+base, rarity, then a unique's entry or the number of affixes, each affix and its values in order; a table: its own
+rolls, depth first). Worn items apply their modifiers through the stats system, each slot its own source
+(`equip:<slot>`), so taking an item off leaves nothing behind.
+
+Names read naturally in every language because no word has to agree with another: a common item is its base's
+name; a unique its own; a rare item with a prefix is its base followed by the prefix as a title in quotes
+(`item.titled`: Barrow Blade “Bonebiter”, Курганный клинок «Костогрыз»); otherwise a suffix's "of …" phrase follows
+the base (`item.of`: Pot Helm of the Owl, Шлем-котелок совы — a genitive fits any noun); a magic item with only a
+prefix uses the title. Name your prefixes as titles and your suffixes as "of …" phrases (and their translations as
+nouns and genitive phrases).
 
 ### The hero in a character slot
 
@@ -495,7 +539,7 @@ versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, ve
 gold, materials, skill points and tree ranks, the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
-plus their rolled numbers), the potion, the deepest depth reached per dungeon, and `checkpoint`: the delve in
+plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), the potion, the deepest depth reached per dungeon, and `checkpoint`: the delve in
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves). `hero: null` is a
 character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
 
@@ -505,16 +549,52 @@ deepest depth reached), and the hero is written then. A hero loaded with a check
 or the start of the next delve, ends that delve as `closed` — it keeps what was banked, what was found after those
 stairs is gone, and nothing else is lost (the checkpoint's dungeon need not be loaded).
 
+Items picked up go into the bag at once, and `found.items` counts them; like the rest, they reach storage at the
+next stairs room or at the end. Leaving by the stairs or dying keeps them; abandoning (or closing the game) loses
+the items picked up since the last stairs, wherever they are by then (bag or worn).
+
+**Items set aside.** Whenever a hero is loaded for play (the hub, the bag from the hub, the start of a delve), its
+items are fitted to the content loaded now. An item whose base, unique or any one affix is not loaded, or that
+cannot be as stored (more affixes than its rarity has), is moved whole — every roll kept — into the slot's
+`parked` list as `{ v, data: { kind: 'core:item', from, item } }` (`ParkedItemDef`, version 1; `from` is `bag` or
+the slot it was worn in); it is never deleted and never shown as a broken row. Once it can be read again (its mod
+is back) it returns exactly as it was: to the slot it was worn in when that is free (and the two-handed rule allows
+it), else to the first free bag cell, else it stays aside until there is room. The account's `stash` is fitted the
+same way: its entries (`StoredItemDef`, version 1: one item each) that cannot be read move untouched to
+`parkedStash` and come back with their mod. The player is told how many items were set aside or came back. Kept
+items are untrusted too: their level and rolls are pulled into range and extra rolls dropped, an item worn in a slot
+that does not fit it (or an off-hand beside a two-handed weapon) goes to the bag, and a bag of the wrong length is
+made 24 cells long, what does not fit set aside from the bag until there is room — nothing is lost. Entries of
+`parked` that are not core's items are left alone; an exported character carries what it has set aside.
+
 ### Screens and events
 
 `core:hub` is where a loaded character lands (Play in the main menu, or creating a character); it returns to
-the main menu. Its first post goes down into `core:crypt` at depth 1 (until the portal offers a choice).
+the main menu. Its first post goes down into `core:crypt` at depth 1 (until the portal offers a choice); the second
+opens `core:bag`.
+
+`core:bag` (the `bag` key, B by default, from the hub or the delve; listed in Settings → Controls) shows the worn
+slots, the bag and the selected item: its name in its rarity's colour, its base numbers, its affixes with their
+rolled values, on-hit effects and flavour, and for an item in the bag how wearing it would change the stats against
+what is worn there. Confirm wears or takes off; X twice throws an item away. Opened over a delve it holds the
+simulation; what changes there applies to the hero at once (stats, attack, the models it wears) and is written at the
+next stairs or at the end. In the hub every change is written and saved at once.
+
+**Drops.** A slain enemy rolls its `loot` with the delve's own drop Rng (forked from the delve's seed and used by
+nothing else: the same seed and choices drop the same things at any game speed, drawn or not). What it drops lies
+on the floor where it fell, one column apart, never past where the hero stops in that room. The hero picks up what it
+reaches (core's `core:loot` system, order 17: after the fight, before the room flow), in the order dropped. Gold and
+materials count as found; an item goes into the first free bag cell. A full bag leaves the item on the floor with
+one notice naming it (freeing a cell while still in the room picks it up); of two items reached on one tick with one
+free cell, the one dropped first goes in; a hero who falls on the tick it reaches a drop picks nothing up; what lies
+where the hero stops at the stairs is picked up on that tick and counts as found by those stairs. Whatever is still on
+the floor when the hero enters the next room is gone.
 
 `core:delve` is the delve being played: the hero walks right through the rooms of a floor on its own; at a fork
 `core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
 to the hub; `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
 game speeds of core's settings (`speeds`, default 1×, 2×, 3×); `skill1`–`skill3` (keys 1, 2, 3) cast the slotted
-skills and `potion` (Q) drinks the potion (`potion.heal` of max life; `potion.charges` per delve, at most one every
+skills and `potion` (Q) drinks the potion; `bag` (B) opens the bag (`potion.heal` of max life; `potion.charges` per delve, at most one every
 `potionCooldown` seconds, refused at full life). A key does something only while the delve is walked: pressed while
 paused, at a fork or the stairs, or while the hero falls, it does nothing and is not kept for later. A skill starts
 when the hero has its cost in mana (exactly the cost is enough; mana regenerates by `core:mana_regen` per second up to
@@ -527,7 +607,8 @@ refused key blinks its slot in the HUD. Core's settings also hold `heroScreenX`,
 `meleeSlots` (how many enemies strike the hero at once up close; the rest queue behind), `queueGap` (columns between
 queued enemies), `maxEnemiesOnScreen` (the rest of a room wait and come in as others fall), `aggroRange`,
 `armourScale` (armour `a` keeps `armourScale / (armourScale + a)` of physical damage) and `deathPause` (seconds the
-hero's death plays before the delve ends).
+hero's death plays before the delve ends), and for drops `loot.rarity` (each rarity's weight: common 100, magic 30,
+rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 
 **Components** (core's public contract; reach them with `world.entities.component(name)`):
 
@@ -537,7 +618,7 @@ hero's death plays before the delve ends).
 | `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side, 1 the monsters'; its scene instance (or null); whether it stands and fights |
 | `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, and the line fields an `ai` reads and writes |
 | `core:skills` | `HeroSkills` (`src/mods/core/delve/components.ts`) | on the hero during a delve: `mana`, the `slots` (each its skill, `cooldown` in ticks, and the last refusal), `casting` (the slot winding up, -1: none) and `windup`, `potions` left and `potionCooldown` |
-| `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `dying`, `ended`), `found` (`{ gold, materials, items, xp }` since the delve began), `checkpoint` |
+| `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `dying`, `ended`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
 
 A room with a unit of team 1 in it is fought (`phase` `fight`) until none is left: the hero does not leave it, and
 stops while one is within `engageRange` columns. Add the gold, materials, items and experience a delve finds to
@@ -564,12 +645,14 @@ death plays for `deathPause` seconds, then `core:delve_end` is sent.
 | `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard, skill or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last; `amount` includes what a shield absorbed) |
 | `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
 | `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |
-| `core:killed` | `{ e, def, by }` | enemy `e` (of `enemies` entry `def`) died, last hurt by `by`; it is already destroyed when this is sent |
+| `core:killed` | `{ e, def, by, x }` | enemy `e` (of `enemies` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent |
+| `core:loot_dropped` | `{ kind, id, amount, x }` | something lies on the floor at column `x`: `kind` `gold` (`id` empty), `material` or `item` (`id` its base) |
+| `core:loot_picked` | `{ kind, id, amount }` | the hero picked it up |
 | `core:hero_died` | `{ by }` | the hero fell; the delve is lost |
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
 The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
-`core:hit`, `core:killed`, `core:hero_died`, `core:skill_cast` and `core:potion` are
+`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:skill_cast` and `core:potion` are
 reused from one event to the next: copy what you keep.
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
@@ -606,13 +689,14 @@ The account (characters, settings, installed-mod order) is stored in the browser
   migration) is kept unchanged — with a warning, `get()` returns `initial()` — until the mod calls `set`.
   `set(v)` updates the account in memory; `api.account.requestSave()` asks the game to write it.
 - **When a mod is missing**, its section is kept as it was, and so are the characters: a character whose
-  class's mod is missing is kept as it is but cannot play. `SlotSave.parked` and `AccountSave.parkedStash`
-  are reserved for setting aside the items of a missing mod instead of deleting them; nothing is parked
-  yet (item parking arrives with items). The player sees a notice listing the missing mods.
+  class's mod is missing is kept as it is but cannot play. Items of a missing mod are set aside whole into
+  `SlotSave.parked` (and the stash's into `AccountSave.parkedStash`) instead of being deleted, and come back with
+  the mod (see [Items set aside](#the-hero-in-a-character-slot)). The player sees a notice listing the missing mods.
 - **Characters**: `api.account.slots()` is the live array of all character slots (any mod can read and
   change any character). A slot holds `name`, `classId`, `hero` (the game's own versioned value, owned by the
   mod that plays it; null until the character is first played), `parked`, `counters` (lifetime counters by
-  name) and `createdAt`. The account also has a `stash` shared by all characters. `activeSlot()`,
+  name) and `createdAt`. The account also has a `stash` shared by all characters (`stash()` returns the live
+  `{ stash, parkedStash }`). `activeSlot()`,
   `activeSlotIndex()`, `createSlot`, `deleteSlot`, `setActiveSlot`, `exportSlot(index)` (JSON text, recording
   the mods loaded now) and `importSlot(index, json)` (into a free slot) act on them. None of them writes to
   storage by itself: call `requestSave()`.
@@ -929,6 +1013,93 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   icon: string
   color?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
   emitter?: id
+}
+```
+
+#### `items` (core)
+
+```
+{
+  name: string (min length 1)
+  slot: "weapon" | "offhand" | "helm" | "armour" | "amulet" | "ring"
+  twoHanded?: boolean = false
+  implicit?: ({
+    stat: id
+    op: "flat" | "add_pct" | "mul"
+    value: number (>= -100000, <= 100000)
+  })[] = []
+  icon: string
+  sprite?: id
+  palette?: string (min length 1)
+  minIlvl?: integer (>= 1, <= 100) = 1
+  weight?: number (>= 0, <= 1000000) = 1
+  weapon?: {
+    damage: [number (>= 0, <= 1000000), number (>= 0, <= 1000000)]
+    type: id
+    interval: number (>= 0.1, <= 30)
+    range: number (>= 0, <= 80)
+    projectile?: {
+      sprite: id
+      speed: number (>= 1, <= 120)
+    }
+  }
+}
+```
+
+#### `affixes` (core)
+
+```
+{
+  name: string (min length 1)
+  kind: "prefix" | "suffix"
+  slots: ("weapon" | "offhand" | "helm" | "armour" | "amulet" | "ring")[] (at least 1)
+  itemTags?: tag[] (at least 1)
+  minIlvl?: integer (>= 1, <= 100) = 1
+  weight?: number (>= 0, <= 1000000) = 1
+  mods: ({
+    stat: id
+    op: "flat" | "add_pct" | "mul"
+    range: [number (>= -100000, <= 100000), number (>= -100000, <= 100000)]
+  })[] (at least 1)
+}
+```
+
+#### `uniques` (core)
+
+```
+{
+  name: string (min length 1)
+  base: id | tag
+  minIlvl?: integer (>= 1, <= 100) = 1
+  weight?: number (>= 0, <= 1000000) = 1
+  mods?: ({
+    stat: id
+    op: "flat" | "add_pct" | "mul"
+    value: number (>= -100000, <= 100000)
+  })[] = []
+  onHit?: effect[]
+  flavour?: string = ""
+  palette?: string (min length 1)
+}
+```
+
+#### `materials` (core)
+
+```
+{
+  name: string (min length 1)
+  icon: string
+  color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+}
+```
+
+#### `loot_tables` (core)
+
+```
+{
+  chance?: number (>= 0, <= 1) = 1
+  rolls?: [integer (>= 0, <= 6), integer (>= 0, <= 6)] = [1,1]
+  entries: any[] (at least 1)
 }
 ```
 

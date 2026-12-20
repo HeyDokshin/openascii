@@ -6,11 +6,13 @@ import { coreAis } from './delve/ai';
 import { createCombat } from './delve/attack';
 import { applySpeed, delveContext } from './delve/context';
 import { flowSystem } from './delve/flow';
+import { createLoot } from './delve/loot';
 import { startDelve, type DelveRequest } from './delve/start';
 import { createSkills } from './delve/skills';
 import { registerStatusEffects } from './delve/status';
 import { sceneSystem, walkSystem } from './delve/walk';
 import { hubScreen } from './hub/hub';
+import { bagScreen } from './screens/bag';
 import { delveScreen } from './screens/delve';
 import { forkScreen } from './screens/fork';
 import { pauseScreen } from './screens/pause';
@@ -42,12 +44,12 @@ function registerSpriteDefaults(api: ModApi): void {
   });
 }
 
-/** System order: the hero walks, then the fight, then the room flow reacts, then the scene animates what all did. */
-const ORDER = Object.freeze({ walk: 10, combat: 15, flow: 20, scene: 90 });
+/** System order: the hero walks, then the fight, then it picks up what it reached, then the room flow reacts, then the scene animates what all did. */
+const ORDER = Object.freeze({ walk: 10, combat: 15, loot: 17, flow: 20, scene: 90 });
 
 /**
  * The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`; the fight: core's
- * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters; the player's
+ * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters; the drops of the slain; the player's
  * skills, their effects and the potion.
  */
 function registerDelve(c: Core): void {
@@ -60,9 +62,11 @@ function registerDelve(c: Core): void {
   api.ui.screen('delve', delveScreen(c));
   api.ui.screen('fork', forkScreen(c));
   api.ui.screen('pause', pauseScreen(c));
+  api.ui.screen('bag', bagScreen(c));
   api.systems.add('walk', ORDER.walk, walkSystem(c));
   api.systems.add('combat', ORDER.combat, combat.system);
   api.events.on('core:room_entered', () => combat.roomEntered());
+  api.systems.add('loot', ORDER.loot, createLoot(c));
   api.systems.add('flow', ORDER.flow, flowSystem(c));
   api.systems.add('scene', ORDER.scene, sceneSystem(c));
   api.events.on('core:pause', () => {

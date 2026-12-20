@@ -135,7 +135,7 @@ interface DelveGame {
   tap(action: string): void;
   snapshots: Map<number, string>;
   phase(): string;
-  /** `core:hit`, `core:killed`, `core:hero_died`, `core:delve_end`, `core:skill_cast` and `core:potion`, with the tick each came on. */
+  /** `core:hit`, `core:killed`, `core:hero_died`, `core:delve_end`, `core:skill_cast`, `core:potion`, `core:loot_dropped` and `core:loot_picked`, with the tick each came on. */
   log: string[];
   /** Takes the hero's life down to `share` of its maximum. */
   hurt(share: number): void;
@@ -188,7 +188,7 @@ function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGam
     snapshots.set(w.tickCount, JSON.stringify({ state, pos, fights }));
   });
   const log: string[] = [];
-  for (const type of ['core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'core:potion']) api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
+  for (const type of ['core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'core:potion', 'core:loot_dropped', 'core:loot_picked']) api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
   const phase = (): string => {
     const d = delves.ids[0];
     return d === undefined ? '' : api.world.entities.component<{ phase: string }>('core:delve').get(d)!.phase;
@@ -224,7 +224,7 @@ const RUNS = [
 ] as const;
 
 describe('a delve at game speed', () => {
-  it('fights the same at 1× and 3×, drawn or not: the same seed and choices give the same delve at the same tick', () => {
+  it('fights and drops the same at 1× and 3×, drawn or not: the same seed and choices give the same delve at the same tick', () => {
     const END = 60 * 90;
     const runs = RUNS.map(({ speed, draw }) => {
       const r = delveGame(7, { value: 1e9 });
@@ -240,6 +240,9 @@ describe('a delve at game speed', () => {
     }
     // There was fighting: blows both ways and enemies killed.
     expect(one!.log.filter((l) => l.includes('core:killed')).length).toBeGreaterThan(5);
+    // And drops: items among them, picked up (the snapshots hold what was found, the items included).
+    expect(one!.log.filter((l) => l.includes('core:loot_dropped') && l.includes('"kind":"item"')).length).toBeGreaterThan(0);
+    expect(one!.log.filter((l) => l.includes('core:loot_picked')).length).toBeGreaterThan(2);
     const ticks = [...one!.snapshots.keys()].filter((t) => t <= END);
     expect(ticks.length).toBeGreaterThan(END / 50 - 2);
     for (const r of runs.slice(1)) {

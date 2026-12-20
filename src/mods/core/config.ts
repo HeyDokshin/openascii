@@ -5,6 +5,11 @@
 
 import { SPEED_LIMITS, z } from '@openascii/sdk';
 
+/** A rarity's relative chance among drops (before `core:find_items`). */
+const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt);
+const RARITY_DEFAULTS = Object.freeze({ common: 100, magic: 30, rare: 8, unique: 1.5 });
+const LOOT_DEFAULTS = Object.freeze({ goldPerDepth: 0.15 });
+
 /** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
 export const MAX_ENEMIES_ON_SCREEN = 16;
 
@@ -37,5 +42,19 @@ export const CoreConfigSchema = z.object({
   doorLead: z.number().int().min(4).max(40).default(12),
   /** Seconds after a potion before the next can be drunk (two presses never drink two by accident). */
   potionCooldown: z.number().min(0).max(30).default(1.5),
+  /** Drops: each rarity's relative chance, and the share of gold added per depth below the first. */
+  loot: z
+    .object({
+      rarity: z
+        .object({
+          common: rarityWeight(RARITY_DEFAULTS.common),
+          magic: rarityWeight(RARITY_DEFAULTS.magic),
+          rare: rarityWeight(RARITY_DEFAULTS.rare),
+          unique: rarityWeight(RARITY_DEFAULTS.unique),
+        })
+        .default({ ...RARITY_DEFAULTS }),
+      goldPerDepth: z.number().min(0).max(10).default(LOOT_DEFAULTS.goldPerDepth),
+    })
+    .default({ rarity: { ...RARITY_DEFAULTS }, ...LOOT_DEFAULTS }),
 });
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

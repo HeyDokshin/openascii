@@ -92,7 +92,7 @@ export function createCombat(c: Core): Combat {
     resist: (type) => world.stats(defender).get(cached(resistIds, type, resistStat)),
   };
 
-  /** The hero's blow now: its damage stats by type, its crit. */
+  /** The hero's blow now: its damage stats by type (the weapon's part rolled), its crit, its gear's on-hit effects. */
   const heroBlow = (out: HitSnapshot): void => {
     clearSnapshot(out);
     const stats = world.stats(ctx.hero);
@@ -101,8 +101,16 @@ export function createCombat(c: Core): Combat {
       const v = stats.get(cached(damageIds, types[i]!, damageStat));
       if (v > 0) addPart(out, types[i]!, v);
     }
+    // The worn weapon's blow is rolled within its range (its stat holds the middle of it), from the combat Rng.
+    const w = ctx.heroWeapon;
+    if (w !== null && w.max > w.min)
+      for (let i = 0; i < out.parts.length; i++) {
+        const part = out.parts[i]!;
+        if (part.type === w.type) part.amount = Math.max(0, part.amount + w.min + ctx.rolls.next() * (w.max - w.min) - (w.min + w.max) / 2);
+      }
     out.critChance = stats.get(STATS.critChance);
     out.critMult = stats.get(STATS.critMult);
+    out.cast = ctx.heroOnHit;
   };
   /** Enemy `e`'s blow now. */
   const enemyBlow = (e: number, f: Fighter, out: HitSnapshot): void => {
@@ -233,6 +241,7 @@ export function createCombat(c: Core): Combat {
       p.e = e;
       p.def = f.def;
       p.by = f.lastHitBy;
+      p.x = ctx.pos.get(e)?.x ?? 0;
       s.found.xp += f.xp;
       fx.fall(unit?.sprite ?? null);
       if (unit !== undefined) unit.sprite = null;

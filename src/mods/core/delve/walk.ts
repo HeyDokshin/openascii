@@ -12,6 +12,7 @@ import { TICK_HZ, play, type SpriteInstance, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { gapBetween, leftOf } from './ai';
 import { activeDelve, currentDelve, delveContext } from './context';
+import { syncGear } from './gear';
 
 const FORCE = Object.freeze({ force: true });
 
@@ -60,11 +61,12 @@ export function walkSystem(c: Core): (w: World) => void {
  */
 const NO_EVENTS = (): void => {};
 
-/** Advances the delve's sprites, tweens and particles by one tick. */
+/** Advances the delve's sprites, tweens and particles by one tick (the held gear first follows the hero). */
 export function sceneSystem(c: Core): (w: World) => void {
   const ctx = delveContext(c);
   return () => {
     if (currentDelve(ctx) === undefined) return;
+    syncGear(ctx);
     ctx.scene.step(ctx.fx, NO_EVENTS);
   };
 }

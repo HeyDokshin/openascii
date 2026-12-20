@@ -1,22 +1,23 @@
 /**
  * `core:hub`: where a loaded character lands. Shows the active character's name, class, level and gold, and the
  * hub's posts; ←/→ (or ↑/↓) move between posts, confirm opens one, `back` returns to the main menu. For now there are
- * two posts: a way into the Ashen Crypt at depth 1 (until the portal lets the player choose) and "Leave to menu"; the
- * town's vendors come later.
+ * three posts: a way into the Ashen Crypt at depth 1 (until the portal lets the player choose), the hero's gear and
+ * bag (`core:bag`; the `bag` key opens it too) and "Leave to menu"; the town's vendors come later.
  *
- * On enter, and again when a delve returns to it, it reads the slot's hero (`readHero`: a character not played yet
- * gets a new hero, a runner-era one is migrated; a hero saved mid-delve ends that delve as closed, keeping what was
- * banked at its last stairs) and, when that changed what is stored, writes it back at the current version and asks for
- * a save. A character whose class is not loaded, or whose hero cannot be read, does not open the hub: the player is
+ * On enter, and again when a delve or the bag returns to it, it reads the slot's hero (`loadSlotHero`: a character not
+ * played yet gets a new hero, a runner-era one is migrated; a hero saved mid-delve ends that delve as closed, keeping
+ * what was banked at its last stairs; items of mods that are not loaded are set aside, those whose mod is back
+ * return) and, when that changed what is stored, writes it back at the current version and asks for a save. A character whose class is not loaded, or whose hero cannot be read, does not open the hub: the player is
  * told and the slot is left as it is.
  */
 
-import { encode, type Id, type Screen, type ScreenCtx } from '@openascii/sdk';
+import type { Id, Screen, ScreenCtx } from '@openascii/sdk';
 import type { Core } from '../core';
-import { resolveStaleCheckpoint } from '../delve/flow';
 import { startDelve } from '../delve/start';
 import type { ClassDef, DungeonDef } from '../game/defs';
-import { HeroSaveDef, readHero, type HeroSave } from '../game/hero';
+import type { HeroSave } from '../game/hero';
+import { BAG_SCREEN } from '../screens/ids';
+import { loadSlotHero } from './heroSlot';
 import { ACCENT_FG, CURSOR_BG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
 import { codes, highlight, put } from '../screens/text';
 import { contentText, t } from '../strings';
@@ -47,6 +48,7 @@ const POSTS: readonly Post[] = [
     },
     open: (c) => void startDelve(c, { dungeon: FIRST_DUNGEON, depth: FIRST_DEPTH }),
   },
+  { label: (c) => t(c, 'hub.hero'), open: (_c, ctx) => ctx.stack.push(BAG_SCREEN) },
   { label: (c) => t(c, 'hub.leave'), open: (_c, ctx) => ctx.stack.pop() },
 ];
 
@@ -95,17 +97,11 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       leave(ctx, `the class "${classId}" of "${name}" is not loaded`);
       return;
     }
-    hero = readHero(slot.hero);
+    hero = loadSlotHero(c, slot);
     if (hero === null) {
       api.ui.notice(t(c, 'hub.unreadable', { name }));
       leave(ctx, `the hero of "${name}" cannot be read; it is kept as stored`);
       return;
-    }
-    resolveStaleCheckpoint(c, hero);
-    const stored = encode(HeroSaveDef, hero);
-    if (JSON.stringify(stored) !== JSON.stringify(slot.hero)) {
-      slot.hero = stored;
-      api.account.requestSave();
     }
     build();
   };
@@ -129,6 +125,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       if (input.pressed('left') || input.pressed('up')) selected = (selected + n - 1) % n;
       if (input.pressed('right') || input.pressed('down')) selected = (selected + 1) % n;
       if (input.pressed('confirm')) POSTS[selected]!.open(c, ctx);
+      else if (input.pressed('bag')) ctx.stack.push(BAG_SCREEN);
     },
     draw(_ctx, g) {
       if (hero === null) return;
