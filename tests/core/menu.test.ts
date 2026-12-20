@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
+import { menuLabel, z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
 import { SLOT_COUNT, createSlot } from '../../src/engine/save/schema';
 import { coreOf, runEntity } from '../../src/mods/core/run/context';
 import { bootCore, type CoreBoot } from './boot';
@@ -100,7 +100,7 @@ describe('title and main menu', () => {
   it('Play and Upgrades are disabled until a playable slot is active; Play with no slots at all is allowed', () => {
     const b = boot();
     const api = coreOf(b.world).api;
-    const enabled = (label: string): boolean => api.ui.menuEntries().find((e) => e.label === label)!.enabled!();
+    const enabled = (label: string): boolean => api.ui.menuEntries().find((e) => menuLabel(e) === label)!.enabled!();
     expect([enabled('Play'), enabled('Upgrades')]).toEqual([true, false]);
     createSlot(b.account, 0, 'Ada', WANDERER);
     b.account.activeSlot = null;
@@ -472,9 +472,37 @@ describe('settings', () => {
     expect(text).toMatch(/Renderer\s+auto/);
     expect(text).toMatch(/reload/i);
     go(b, 'right');
-    expect(b.account.settings.$display).toEqual({ v: 1, data: { backend: 'webgpu', reducedMotion: false } });
+    expect(b.account.settings.$display).toEqual({ v: 2, data: { backend: 'webgpu', reducedMotion: false, language: 'en' } });
     go(b, 'down', 'confirm');
-    expect(b.account.settings.$display).toEqual({ v: 1, data: { backend: 'webgpu', reducedMotion: true } });
+    expect(b.account.settings.$display).toEqual({ v: 2, data: { backend: 'webgpu', reducedMotion: true, language: 'en' } });
+  });
+
+  it('Display: Language lists the shipped languages by their own names and switches every screen at once', () => {
+    const b = boot();
+    section(b, 'Display');
+    expect(b.screen()).toMatch(/Language\s+English/);
+    go(b, 'down', 'down', 'right');
+    expect(b.account.settings.$display).toEqual({ v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } });
+    expect(b.saves.length).toBeGreaterThan(0);
+    const text = b.screen();
+    expect(text).toMatch(/Язык\s+Русский/);
+    expect(text).toContain('Настройки');
+    expect(text).toContain('Управление');
+    go(b, 'back', 'back');
+    expect(b.stack.top()).toBe('core:main_menu');
+    const menu = b.screen();
+    for (const label of ['Играть', 'Персонажи', 'Улучшения', 'Моды', 'Настройки', 'Титры']) expect(menu).toContain(label);
+    expect(menu).not.toContain('Characters');
+    go(b, 'back');
+    expect(b.screen()).toContain('Нажмите Enter');
+  });
+
+  it('boots in the language stored in $display', () => {
+    const b = bootCore(1, [], TITLE, { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } });
+    expect(b.screen()).toContain('Нажмите Enter');
+    toMenu(b);
+    open(b, 'Титры');
+    expect(b.screen()).toContain('Шрифт: DejaVu Sans Mono');
   });
 });
 

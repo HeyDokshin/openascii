@@ -9,6 +9,7 @@ import { box, z, type Id, type Screen } from '@openascii/sdk';
 import { currentRun, type Core } from '../run/context';
 import type { BiomeDef } from '../run/defs';
 import { RunResultSchema } from '../run/summary';
+import { contentText, localized, t } from '../strings';
 import { blank, codes, put } from './text';
 
 export const SUMMARY_SCREEN = 'core:summary' as Id;
@@ -16,8 +17,6 @@ const RUN_SCREEN = 'core:run' as Id;
 const BOX_W = 40;
 const BOX_H = 15;
 const LABEL_W = 10;
-const HINT = 'Enter continue';
-const UNSAVED = '(no character: not saved)';
 const WON_FG = 0x6fdc7a;
 const LOST_FG = 0xd04848;
 const FRAME_FG = 0xa0a0a0;
@@ -35,8 +34,7 @@ const ParamsSchema = z.object({
 
 export function summaryScreen(c: Core): Omit<Screen, 'id'> {
   const inner = BOX_W - 4;
-  const hint = codes(HINT, inner);
-  const unsaved = codes(UNSAVED, inner);
+  const strings = localized(c, () => ({ hint: codes(t(c, 'summary.hint'), inner), unsaved: codes(t(c, 'summary.unsaved'), inner) }));
   let title: number[] = [];
   let titleFg = WON_FG;
   let labels: number[][] = [];
@@ -50,18 +48,19 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
       const { result, reward, applied: a } = ParamsSchema.parse(params);
       applied = a;
       won = result.won;
-      title = codes(result.won ? 'RUN COMPLETE' : 'YOU FELL', inner);
+      title = codes(t(c, result.won ? 'summary.won' : 'summary.lost'), inner);
       titleFg = result.won ? WON_FG : LOST_FG;
       const run = currentRun(c);
       const total = run?.biomes.length ?? 1;
-      const biomeName = c.api.registries.get<BiomeDef>('biomes', result.biome)?.name ?? result.biome;
+      const biome = c.api.registries.get<BiomeDef>('biomes', result.biome);
+      const biomeName = biome === undefined ? result.biome : contentText(c, 'biomes', result.biome, 'name', biome.name);
       const lines: [string, string][] = [
-        ['Biome', `${biomeName} (${result.biomeIndex + 1}/${total})`],
-        ['Distance', String(Math.floor(result.distance))],
-        ['Kills', String(result.kills)],
-        ['Coins', String(Math.floor(result.coins))],
-        ['Level', String(result.level)],
-        ['Reward', `+${reward} ✦`],
+        [t(c, 'summary.biome'), `${biomeName} (${result.biomeIndex + 1}/${total})`],
+        [t(c, 'summary.distance'), String(Math.floor(result.distance))],
+        [t(c, 'summary.kills'), String(result.kills)],
+        [t(c, 'summary.coins'), String(Math.floor(result.coins))],
+        [t(c, 'summary.level'), String(result.level)],
+        [t(c, 'summary.reward'), `+${reward} ✦`],
       ];
       labels = lines.map(([l]) => codes(l, LABEL_W));
       values = lines.map(([, v]) => codes(v, inner - LABEL_W));
@@ -83,6 +82,7 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
       });
     },
     draw(_ctx, g) {
+      const { hint, unsaved } = strings();
       const x = Math.floor((g.cols - BOX_W) / 2);
       const y = Math.floor((g.rows - BOX_H) / 2);
       blank(g, x, y, BOX_W, BOX_H);

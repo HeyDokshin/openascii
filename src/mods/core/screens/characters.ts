@@ -11,7 +11,8 @@
 import { MAX_NAME_LENGTH, SLOT_COUNT, box, type Screen, type SlotSave } from '@openascii/sdk';
 import type { Core } from '../run/context';
 import type { ClassDef } from '../run/defs';
-import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, t } from './frame';
+import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
+import { contentText, localized, t } from '../strings';
 import { CLASS_SELECT_SCREEN } from './ids';
 import { blank, codes, highlight, put, putCentered } from './text';
 
@@ -44,14 +45,16 @@ interface Card {
 }
 
 export function charactersScreen(c: Core): Omit<Screen, 'id'> {
-  const title = codes(` ${t('chars.title')} `, 40);
-  const hint = codes(t('chars.hint'), 76);
-  const active = codes(t('chars.active'), 12);
-  const newTitle = codes(` ${t('chars.new')} `, MODAL_W - 4);
-  const namePrompt = codes(t('chars.name_prompt'), 10);
-  const nameHint = codes(t('chars.name_hint'), MODAL_W - 4);
-  const warning = codes(t('chars.delete_warning'), MODAL_W - 4);
-  const options = [codes(t('chars.keep'), 10), codes(t('chars.delete'), 10)];
+  const strings = localized(c, () => ({
+    title: codes(` ${t(c, 'chars.title')} `, 40),
+    hint: codes(t(c, 'chars.hint'), 76),
+    active: codes(t(c, 'chars.active'), 12),
+    newTitle: codes(` ${t(c, 'chars.new')} `, MODAL_W - 4),
+    namePrompt: codes(t(c, 'chars.name_prompt'), 10),
+    nameHint: codes(t(c, 'chars.name_hint'), MODAL_W - 4),
+    warning: codes(t(c, 'chars.delete_warning'), MODAL_W - 4),
+    options: [codes(t(c, 'chars.keep'), 10), codes(t(c, 'chars.delete'), 10)],
+  }));
   let cards: Card[] = [];
   let cursor = 0;
   let mode: Mode = 'browse';
@@ -65,19 +68,22 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
 
   const cardOf = (slot: SlotSave | null, i: number): Card => {
     const w = CARD_W - 4;
-    if (slot === null) return { lines: [codes(`${i + 1}`, 2), codes(t('chars.empty'), w), [], codes(t('chars.empty_hint'), w)], fg: [DIM_FG, DIM_FG, DIM_FG, DIM_FG] };
+    if (slot === null) return { lines: [codes(`${i + 1}`, 2), codes(t(c, 'chars.empty'), w), [], codes(t(c, 'chars.empty_hint'), w)], fg: [DIM_FG, DIM_FG, DIM_FG, DIM_FG] };
     const cls = c.api.registries.get<ClassDef>('classes', slot.classId);
     const s = slot.stats;
     return {
       lines: [
         codes(`${i + 1}  ${slot.name}`, w),
-        codes(cls === undefined ? `${slot.classId} (not loaded)` : `${cls.glyph} ${cls.name}`, w - active.length - 1),
+        codes(
+          cls === undefined ? t(c, 'chars.not_loaded', { id: slot.classId }) : `${cls.glyph} ${contentText(c, 'classes', slot.classId, 'name', cls.name)}`,
+          w - strings().active.length - 1,
+        ),
         codes(`✦ ${slot.metaCurrency}`, w),
-        codes(`Runs ${s.runs}  Wins ${s.wins}  Best ${s.bestDistance}`, w),
+        codes(t(c, 'slot.stats', { runs: s.runs, wins: s.wins, best: s.bestDistance }), w),
         cls === undefined
-          ? codes(t('chars.unplayable'), w)
+          ? codes(t(c, 'chars.unplayable'), w)
           : slot.parkedNodes.length > 0
-            ? codes(t('chars.parked').replace('{n}', String(slot.parkedNodes.length)), w)
+            ? codes(t(c, 'chars.parked', { n: slot.parkedNodes.length }), w)
             : [],
       ],
       fg: [TEXT_FG, cls === undefined ? BAD_FG : LABEL_FG, ACCENT_FG, LABEL_FG, cls === undefined ? BAD_FG : DIM_FG],
@@ -102,9 +108,9 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
     try {
       const file = exportFileName(slot.name);
       c.api.files.save(file, c.api.account.exportSlot(index));
-      c.api.ui.notice(t('chars.exported').replace('{name}', slot.name).replace('{file}', file));
+      c.api.ui.notice(t(c, 'chars.exported', { name: slot.name, file }));
     } catch (err) {
-      c.api.ui.notice(t('chars.export_failed').replace('{why}', message(err)));
+      c.api.ui.notice(t(c, 'chars.export_failed', { why: message(err) }));
     }
   };
 
@@ -113,7 +119,7 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
   const importAt = (index: number): void => {
     if (importing) return;
     importing = true;
-    const fail = (err: unknown): void => c.api.ui.notice(t('chars.import_failed').replace('{why}', message(err)));
+    const fail = (err: unknown): void => c.api.ui.notice(t(c, 'chars.import_failed', { why: message(err) }));
     c.api.files
       .open()
       .then((text) => {
@@ -123,7 +129,7 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
           for (const w of warnings) c.api.log.warn(`import: ${w}`);
           c.api.account.requestSave();
           const name = c.api.account.slots()[index]!.name;
-          c.api.ui.notice(t(warnings.length > 0 ? 'chars.imported_parked' : 'chars.imported').replace('{name}', name));
+          c.api.ui.notice(t(c, warnings.length > 0 ? 'chars.imported_parked' : 'chars.imported', { name }));
           refresh();
         } catch (err) {
           fail(err);
@@ -215,17 +221,19 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
         if (slot !== null) exportAt(cursor, slot);
       } else if (input.pressed('import')) {
         if (slot === null) importAt(cursor);
-        else c.api.ui.notice(t('chars.import_empty'));
+        else c.api.ui.notice(t(c, 'chars.import_empty'));
       } else if (input.pressed('delete') && slot !== null) {
         mode = 'confirm';
         choice = 0;
-        const whole = `Delete ${slot.name}? ${t('chars.delete_warning')}`;
+        const ask = t(c, 'chars.delete_q', { name: slot.name });
+        const whole = `${ask} ${t(c, 'chars.delete_warning')}`;
         const fits = [...whole].length <= MODAL_W - 4;
-        question = codes(fits ? whole : `Delete ${slot.name}?`, MODAL_W - 4);
-        question2 = fits ? [] : warning;
+        question = codes(fits ? whole : ask, MODAL_W - 4);
+        question2 = fits ? [] : strings().warning;
       }
     },
     draw(_ctx, g) {
+      const { title, hint, active, newTitle, namePrompt, nameHint, options } = strings();
       drawFrame(g, title, hint);
       const activeIndex = c.api.account.activeSlotIndex();
       for (let i = 0; i < cards.length; i++) {

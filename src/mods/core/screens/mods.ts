@@ -8,7 +8,8 @@
 
 import { box, type GridBuffer, type ModListing, type ModManager, type Screen } from '@openascii/sdk';
 import type { Core } from '../run/context';
-import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, GOOD_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, t } from './frame';
+import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, GOOD_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
+import { localized, t, type CoreKey } from '../strings';
 import { blank, codes, highlight, put, wrap } from './text';
 
 const X = 3;
@@ -36,7 +37,12 @@ const STATUS_FG: Record<ModListing['status'], number> = { loaded: TEXT_FG, faile
 type MenuAction = 'toggle' | 'up' | 'down' | 'remove' | 'back';
 const MENU: readonly MenuAction[] = ['toggle', 'up', 'down', 'remove', 'back'];
 
-const fill = (s: string, vars: Record<string, string>): string => s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+const STATUS_KEY: Record<ModListing['status'], CoreKey> = {
+  loaded: 'mods.status_loaded',
+  failed: 'mods.status_failed',
+  disabled: 'mods.status_disabled',
+  pending: 'mods.status_pending',
+};
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 interface Line {
@@ -45,38 +51,40 @@ interface Line {
 }
 
 /** Up to `max` lines; when there are more, the last one says how many are left out. */
-function capped(lines: string[], max: number, fg: number): Line[] {
+function capped(c: Core, lines: string[], max: number, fg: number): Line[] {
   const out = lines.slice(0, max).map((l) => ({ cps: codes(l, WIDTH - 2), fg }));
-  if (lines.length > max) out[max - 1] = { cps: codes(fill(t('mods.more'), { n: String(lines.length - max + 1) }), WIDTH - 2), fg };
+  if (lines.length > max) out[max - 1] = { cps: codes(t(c, 'mods.more', { n: lines.length - max + 1 }), WIDTH - 2), fg };
   return out;
 }
 
 export function modsScreen(c: Core): Omit<Screen, 'id'> {
-  const title = codes(` ${t('mods.title')} `, 40);
-  const hintManaged = codes(t('mods.hint'), 76);
-  const hintReadonly = codes(t('mods.hint_readonly'), 76);
-  const noteManaged = codes(t('mods.note'), WIDTH);
-  const noteReadonly = codes(t('mods.note_readonly'), WIDTH);
-  const header = codes(
-    `    ${t('mods.col_name').padEnd(NAME_W)} ${t('mods.col_version').padEnd(VERSION_W)} ${t('mods.col_status').padEnd(STATUS_W)} ${t('mods.col_kind')}`,
-    WIDTH,
-  );
-  const problemsTitle = codes(t('mods.problems'), WIDTH);
-  const conflictsTitle = codes(t('mods.conflicts'), WIDTH);
-  const noProblems = [{ cps: codes(t('mods.no_problems'), WIDTH), fg: DIM_FG }];
-  const noConflicts = [{ cps: codes(t('mods.no_conflicts'), WIDTH), fg: DIM_FG }];
-  const keep = codes(t('mods.keep'), MENU_W);
-  const removeLabel = codes(t('mods.remove'), MENU_W);
-  const removeNote = codes(t('mods.remove_note'), QUESTION_W - 6);
-  const menuLabels: Record<MenuAction, number[]> = {
-    toggle: [],
-    up: codes(t('mods.move_up'), MENU_W - 6),
-    down: codes(t('mods.move_down'), MENU_W - 6),
-    remove: codes(t('mods.remove'), MENU_W - 6),
-    back: codes(t('mods.back'), MENU_W - 6),
-  };
-  const enableLabel = codes(t('mods.enable'), MENU_W - 6);
-  const disableLabel = codes(t('mods.disable'), MENU_W - 6);
+  const strings = localized(c, () => ({
+    title: codes(` ${t(c, 'mods.title')} `, 40),
+    hintManaged: codes(t(c, 'mods.hint'), 76),
+    hintReadonly: codes(t(c, 'mods.hint_readonly'), 76),
+    noteManaged: codes(t(c, 'mods.note'), WIDTH),
+    noteReadonly: codes(t(c, 'mods.note_readonly'), WIDTH),
+    header: codes(
+      `    ${t(c, 'mods.col_name').padEnd(NAME_W)} ${t(c, 'mods.col_version').padEnd(VERSION_W)} ${t(c, 'mods.col_status').padEnd(STATUS_W)} ${t(c, 'mods.col_kind')}`,
+      WIDTH,
+    ),
+    problemsTitle: codes(t(c, 'mods.problems'), WIDTH),
+    conflictsTitle: codes(t(c, 'mods.conflicts'), WIDTH),
+    noProblems: [{ cps: codes(t(c, 'mods.no_problems'), WIDTH), fg: DIM_FG }],
+    noConflicts: [{ cps: codes(t(c, 'mods.no_conflicts'), WIDTH), fg: DIM_FG }],
+    keep: codes(t(c, 'mods.keep'), MENU_W),
+    removeLabel: codes(t(c, 'mods.remove'), MENU_W),
+    removeNote: codes(t(c, 'mods.remove_note'), QUESTION_W - 6),
+    menuLabels: {
+      toggle: [],
+      up: codes(t(c, 'mods.move_up'), MENU_W - 6),
+      down: codes(t(c, 'mods.move_down'), MENU_W - 6),
+      remove: codes(t(c, 'mods.remove'), MENU_W - 6),
+      back: codes(t(c, 'mods.back'), MENU_W - 6),
+    } as Record<MenuAction, number[]>,
+    enableLabel: codes(t(c, 'mods.enable'), MENU_W - 6),
+    disableLabel: codes(t(c, 'mods.disable'), MENU_W - 6),
+  }));
 
   let manager: ModManager | null = null;
   let items: readonly ModListing[] = [];
@@ -100,7 +108,7 @@ export function modsScreen(c: Core): Omit<Screen, 'id'> {
     if (selected >= scroll + LIST_ROWS && selected < items.length) scroll = selected - LIST_ROWS + 1;
     const m = current();
     const lines = m === undefined ? [] : m.errors.flatMap((e) => wrap(e, WIDTH - 2));
-    problems = lines.length > 0 ? capped(lines, PROBLEM_ROWS, BAD_FG) : noProblems;
+    problems = lines.length > 0 ? capped(c, lines, PROBLEM_ROWS, BAD_FG) : strings().noProblems;
   };
 
   const refresh = (keepId?: string): void => {
@@ -108,20 +116,21 @@ export function modsScreen(c: Core): Omit<Screen, 'id'> {
     items = manager?.list() ?? c.api.mods.loaded().map((m) => ({ ...m, enabled: true, hasScript: false, status: 'loaded' as const, errors: [] }));
     rows = items.map((m) => {
       const mark = m.builtIn ? '   ' : m.enabled ? '[x]' : '[ ]';
-      const kind = m.builtIn ? t('mods.builtin') : m.hasScript ? t('mods.script') : t('mods.data');
-      const text = `${mark} ${m.name.slice(0, NAME_W).padEnd(NAME_W)} ${m.version.slice(0, VERSION_W).padEnd(VERSION_W)} ${m.status.padEnd(STATUS_W)} ${kind}`;
-      return { cps: codes(text, WIDTH), fg: STATUS_FG[m.status] };
+      const kind = m.builtIn ? t(c, 'mods.builtin') : m.hasScript ? t(c, 'mods.script') : t(c, 'mods.data');
+      const status = t(c, STATUS_KEY[m.status]).slice(0, STATUS_W).padEnd(STATUS_W);
+      const row = `${mark} ${m.name.slice(0, NAME_W).padEnd(NAME_W)} ${m.version.slice(0, VERSION_W).padEnd(VERSION_W)} ${status} ${kind}`;
+      return { cps: codes(row, WIDTH), fg: STATUS_FG[m.status] };
     });
     const changed = manager?.changed() ?? false;
-    apply = { cps: codes(changed ? t('mods.apply') : t('mods.apply_none'), WIDTH), fg: changed ? GOOD_FG : LABEL_FG };
+    apply = { cps: codes(changed ? t(c, 'mods.apply') : t(c, 'mods.apply_none'), WIDTH), fg: changed ? GOOD_FG : LABEL_FG };
     const all = manager?.conflicts() ?? [];
-    conflicts = all.length > 0 ? capped(all.map((k) => `${k.id} (${k.kind}): ${k.sources.join(' → ')}`), CONFLICT_ROWS, TEXT_FG) : noConflicts;
+    conflicts = all.length > 0 ? capped(c, all.map((k) => `${k.id} (${k.kind}): ${k.sources.join(' → ')}`), CONFLICT_ROWS, TEXT_FG) : strings().noConflicts;
     const at = keepId === undefined ? -1 : items.findIndex((m) => m.id === keepId);
     select(at >= 0 ? at : selected);
   };
 
   const askRemove = (m: ModListing): void => {
-    question = codes(fill(t('mods.remove_q'), { name: m.name }), QUESTION_W - 6);
+    question = codes(t(c, 'mods.remove_q', { name: m.name }), QUESTION_W - 6);
     mode = 'remove';
     choice = 0;
   };
@@ -143,7 +152,7 @@ export function modsScreen(c: Core): Omit<Screen, 'id'> {
     mode = 'list';
     manager?.remove(m.id).then(
       () => refresh(),
-      (err: unknown) => c.api.ui.notice(fill(t('mods.remove_failed'), { why: message(err) })),
+      (err: unknown) => c.api.ui.notice(t(c, 'mods.remove_failed', { why: message(err) })),
     );
   };
 
@@ -211,6 +220,8 @@ export function modsScreen(c: Core): Omit<Screen, 'id'> {
       } else if (input.pressed('delete')) askRemove(m);
     },
     draw(_ctx, g) {
+      const { title, hintManaged, hintReadonly, noteManaged, noteReadonly, header, problemsTitle, conflictsTitle } = strings();
+      const { keep, removeLabel, removeNote, menuLabels, enableLabel, disableLabel } = strings();
       drawFrame(g, title, manager !== null ? hintManaged : hintReadonly);
       put(g, X, NOTE_Y, manager !== null ? noteManaged : noteReadonly, LABEL_FG);
       put(g, ROW_X, HEADER_Y, header, DIM_FG);

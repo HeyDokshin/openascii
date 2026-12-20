@@ -17,6 +17,7 @@ import { coreMod } from '../mods/core/index';
 import { applySavedBindings, box, createModApi, createModHost, type HostFiles, type Id, type ModHost } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { createModManager } from './mods';
+import { addAppStrings, appText, type AppText } from './strings';
 
 const TITLE = 'core:title' as Id;
 const MAIN_MENU = 'core:main_menu' as Id;
@@ -113,6 +114,8 @@ export interface Game {
   readonly host: ModHost;
   frame(dt: number): void;
   notice(text: string): void;
+  /** The app's text in the player's language. */
+  text: AppText;
   /** A zip dropped on the game: opens core's install dialog, or a notice saying why it cannot be installed. */
   offerInstall(bytes: Uint8Array, file: string): void;
   /** For automated checks: the top screen, the run's stage, the notice shown. */
@@ -122,15 +125,11 @@ export interface Game {
 }
 
 /** The screen shown when the stored save cannot be read: one option, which backs it up and starts fresh. */
-function saveErrorScreen(reason: string, startFresh: () => Promise<void>): Screen {
-  const lines = [
-    'Your saved game could not be read.',
-    '',
-    `Reason: ${reason}`.slice(0, 70),
-    '',
-    'It has not been changed. Choose below to continue:',
-  ];
-  const option = '> Start fresh (keeps a backup under key account.corrupt.<timestamp>)';
+function saveErrorScreen(text: AppText, reason: string, startFresh: () => Promise<void>): Screen {
+  const lines = [text('save_error.title'), '', text('save_error.reason', { reason }).slice(0, 70), '', text('save_error.unchanged')];
+  const option = text('save_error.option', { key: `${ACCOUNT_KEY}.corrupt.<timestamp>` });
+  const busyText = text('save_error.busy');
+  const hint = text('save_error.hint');
   let busy = false;
   return {
     id: SAVE_ERROR,
@@ -146,7 +145,7 @@ function saveErrorScreen(reason: string, startFresh: () => Promise<void>): Scree
       box(g, 2, 6, g.cols - 4, 14, undefined, 0xd06060);
       for (let i = 0; i < lines.length; i++) g.text(5, 8 + i, lines[i]!, 0xe0e0e0);
       g.text(5, 15, option, 0xf2c94c);
-      g.text(5, 17, busy ? 'Backing up…' : 'Enter: start fresh', 0x808080);
+      g.text(5, 17, busy ? busyText : hint, 0x808080);
     },
   };
 }
@@ -157,17 +156,19 @@ export function createGame(opts: GameOptions): Game {
   const account = corrupt === null ? (opts.account as AccountSave) : newAccount();
   const sim = new Simulation({ seed: opts.seed });
   const host = createModHost(account, input);
+  addAppStrings(host.i18n);
+  const text = appText(host.i18n);
   if (opts.files !== undefined) host.files = opts.files;
   applySavedBindings(host);
   const stack = new ScreenStack(host.screens, { input, services: {} });
   host.stack = stack;
   const notices = new NoticeLine();
-  const notice = (text: string): void => notices.show(text);
+  const notice = (line: string): void => notices.show(line);
   const requestSave = saveQueue(kv, account, host.mods, (err) => {
     console.error('[app] saving failed:', err);
-    notice(`Could not save: ${message(err)}`);
+    notice(text('save_failed', { why: message(err) }));
   });
-  if (kv === null) notice('Storage is unavailable: progress will not be saved.');
+  if (kv === null) notice(text('no_storage'));
   const installed = opts.installed ?? { mods: [], withScript: new Set<string>() };
   // Which mods the player had disabled cannot be read, so every installed mod starts disabled (fail closed).
   if (corrupt !== null) account.mods.disabled = [...new Set(installed.mods.map((m) => m.manifest.id))].sort();
@@ -209,10 +210,10 @@ export function createGame(opts: GameOptions): Game {
     const fitted = reconcileAccount(account, host.mods, sim.registries);
     for (const w of fitted.warnings) console.warn(`[app] save: ${w}`);
     const notes: string[] = [];
-    if (fitted.missingMods.length > 0) notes.push(`Not loaded: ${fitted.missingMods.join(', ')}; their saved content is kept.`);
+    if (fitted.missingMods.length > 0) notes.push(text('not_loaded', { mods: fitted.missingMods.join(', ') }));
     else if (fitted.warnings.length > 0) notes.push(fitted.warnings[0]!);
-    if (result.failed.length > 0) notes.push(`${result.failed.length} mod(s) failed to load; see Mods.`);
-    if (corrupt !== null && account.mods.disabled.length > 0) notes.push('Installed mods are disabled; enable them under Mods.');
+    if (result.failed.length > 0) notes.push(text('mods_failed', { n: result.failed.length }));
+    if (corrupt !== null && account.mods.disabled.length > 0) notes.push(text('mods_disabled'));
     if (notes.length > 0) notice(notes.join(' '));
     const world = createModApi(sim, host, 'app').world;
     const runQuery = world.entities.defineQuery('run');
@@ -236,14 +237,14 @@ export function createGame(opts: GameOptions): Game {
     console.error('[app] the stored account could not be read:', corrupt);
     host.screens.add(
       SAVE_ERROR,
-      saveErrorScreen(corrupt.message, async () => {
+      saveErrorScreen(text, corrupt.message, async () => {
         if (kv !== null) {
           try {
             await kv.set(`${ACCOUNT_KEY}.corrupt.${Date.now()}`, await kv.get(ACCOUNT_KEY));
             await saveAccount(kv, account, host.mods);
           } catch (err) {
             console.error('[app] backing up the unreadable save failed:', err);
-            notice(`Could not back up the save: ${message(err)}`);
+            notice(text('backup_failed', { why: message(err) }));
             return;
           }
         }
@@ -263,11 +264,10 @@ export function createGame(opts: GameOptions): Game {
   let failedTop: string | undefined;
   let failures = 0;
   const failed = (top: string | undefined, err: unknown): void => {
-    const text = message(err);
     if (top !== failedTop || failures === 0) console.error(`[app] screen "${top}" failed:`, err);
     failures = top === failedTop ? failures + 1 : 1;
     failedTop = top;
-    notice(`Error in ${top ?? 'the game'}: ${text}`);
+    notice(text('screen_error', { screen: top ?? text('the_game'), why: message(err) }));
     if (failures < MAX_SCREEN_FAILURES || stack.top() !== top) return;
     failures = 0;
     try {
@@ -304,6 +304,7 @@ export function createGame(opts: GameOptions): Game {
       notices.draw(sim.grid, dt);
     },
     notice,
+    text,
     offerInstall: (bytes, file) => mods.offer(bytes, file),
     screen: () => stack.top() ?? '',
     stage: () => stage(),

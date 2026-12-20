@@ -6,11 +6,12 @@
  * character on `core:run`, or opens Characters when there are none yet.
  */
 
-import { box, type MenuEntry, type Screen, type SlotSave } from '@openascii/sdk';
+import { box, menuLabel, type MenuEntry, type Screen, type SlotSave } from '@openascii/sdk';
 import type { Core } from '../run/context';
 import type { ClassDef } from '../run/defs';
 import { currentRun } from '../run/context';
-import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, t } from './frame';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
+import { contentText, localized, t } from '../strings';
 import { CHARACTERS_SCREEN, RUN_SCREEN } from './ids';
 import { codes, highlight, put, wrap } from './text';
 
@@ -35,9 +36,9 @@ export const hasNoSlots = (c: Core): boolean => c.api.account.slots().every((s) 
 
 export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
   const title = codes(' OpenASCII ', 40);
-  const hint = codes(t('menu.hint'), 76);
-  const panelTitle = codes(` ${t('menu.panel')} `, PANEL_W - 4);
+  const strings = localized(c, () => ({ hint: codes(t(c, 'menu.hint'), 76), panelTitle: codes(` ${t(c, 'menu.panel')} `, PANEL_W - 4) }));
   let entries: readonly MenuEntry[] = [];
+  let names: string[] = [];
   let labels: number[][] = [];
   let enabled: boolean[] = [];
   let selected = -1;
@@ -46,12 +47,20 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
 
   const refresh = (): void => {
     entries = c.api.ui.menuEntries();
-    labels = entries.map((e) => codes(e.label, MENU_W - 2));
-    enabled = entries.map((e) => {
+    names = entries.map((e) => {
+      try {
+        return menuLabel(e);
+      } catch (err) {
+        c.api.log.warn(`menu entry for "${e.screen}": label() threw: ${err instanceof Error ? err.message : String(err)}`);
+        return e.screen;
+      }
+    });
+    labels = names.map((l) => codes(l, MENU_W - 2));
+    enabled = entries.map((e, i) => {
       try {
         return e.enabled === undefined || e.enabled();
       } catch (err) {
-        c.api.log.warn(`menu entry "${e.label}": enabled() threw: ${err instanceof Error ? err.message : String(err)}`);
+        c.api.log.warn(`menu entry "${names[i]}": enabled() threw: ${err instanceof Error ? err.message : String(err)}`);
         return false;
       }
     });
@@ -60,14 +69,15 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
     const lines: [string, number][] = [];
     const slot = c.api.account.activeSlot();
     if (slot === null) {
-      lines.push([t('menu.none'), TEXT_FG]);
-      for (const l of wrap(t('menu.none_hint'), PANEL_W - 4)) lines.push([l, LABEL_FG]);
+      lines.push([t(c, 'menu.none'), TEXT_FG]);
+      for (const l of wrap(t(c, 'menu.none_hint'), PANEL_W - 4)) lines.push([l, LABEL_FG]);
     } else {
       const cls = c.api.registries.get<ClassDef>('classes', slot.classId);
-      lines.push([slot.name, TEXT_FG], [cls?.name ?? slot.classId, LABEL_FG], ['', 0], [`✦ ${slot.metaCurrency}`, ACCENT_FG]);
+      const className = cls === undefined ? slot.classId : contentText(c, 'classes', slot.classId, 'name', cls.name);
+      lines.push([slot.name, TEXT_FG], [className, LABEL_FG], ['', 0], [`✦ ${slot.metaCurrency}`, ACCENT_FG]);
       const s = slot.stats;
-      lines.push([`Runs ${s.runs}  Wins ${s.wins}  Best ${s.bestDistance}`, LABEL_FG]);
-      if (cls === undefined) for (const l of wrap(t('menu.missing_class'), PANEL_W - 4)) lines.push([l, DIM_FG]);
+      lines.push([t(c, 'slot.stats', { runs: s.runs, wins: s.wins, best: s.bestDistance }), LABEL_FG]);
+      if (cls === undefined) for (const l of wrap(t(c, 'menu.missing_class'), PANEL_W - 4)) lines.push([l, DIM_FG]);
     }
     panel = lines.map(([l]) => codes(l, PANEL_W - 4));
     panelFg = lines.map(([, fg]) => fg);
@@ -100,11 +110,12 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
       try {
         ctx.stack.push(entry.screen);
       } catch (err) {
-        c.api.log.warn(`menu entry "${entry.label}" (${entry.owner}) could not open "${entry.screen}":`, err);
-        c.api.ui.notice(`Could not open ${entry.label}: ${err instanceof Error ? err.message : String(err)}`);
+        c.api.log.warn(`menu entry "${names[selected]}" (${entry.owner}) could not open "${entry.screen}":`, err);
+        c.api.ui.notice(t(c, 'menu.open_failed', { label: names[selected]!, why: err instanceof Error ? err.message : String(err) }));
       }
     },
     draw(_ctx, g) {
+      const { hint, panelTitle } = strings();
       drawFrame(g, title, hint);
       for (let i = 0; i < labels.length; i++) {
         const y = MENU_Y + i * 2;

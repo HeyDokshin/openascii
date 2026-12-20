@@ -277,7 +277,7 @@ async function boot(): Promise<void> {
           reload: () => location.reload(),
           files: browserFiles(document),
         });
-  if (game !== null) setupDropInstall(window, (bytes, file) => game.offerInstall(bytes, file), (text) => game.notice(text));
+  if (game !== null) setupDropInstall(window, (bytes, file) => game.offerInstall(bytes, file), (text) => game.notice(text), game.text);
   const grid = run ? run.grid : game ? game.grid : new GridBuffer();
   if (params.has('pattern')) drawTestPattern(grid);
   const renderer = await GridRenderer.create(canvas, grid, pref);
@@ -340,7 +340,7 @@ async function boot(): Promise<void> {
       const text = err instanceof Error ? err.message : String(err);
       if (text !== lastError) console.error('[app] frame failed:', err);
       lastError = text;
-      game?.notice(`Error: ${text}`);
+      if (game !== null) game.notice(game.text('error', { why: text }));
     }
   };
   requestAnimationFrame(frame);

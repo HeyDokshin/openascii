@@ -44,26 +44,26 @@ function unwrap(schema: z.ZodType): z.ZodType {
 const finite = (v: number | null | undefined, fallback: number): number =>
   v === null || v === undefined || !Number.isFinite(v) || Math.abs(v) >= UNBOUNDED ? fallback : v;
 
-/** The fields of an object schema, depth-first; `labels` overrides the label of a top-level key. */
-export function formFields(schema: z.ZodType, labels: Readonly<Record<string, string>> = {}): Field[] {
+/** The fields of an object schema, depth-first; `label` gives a field's label by its path (default: its key, humanized). */
+export function formFields(schema: z.ZodType, label: (path: Path) => string | undefined = () => undefined): Field[] {
   const out: Field[] = [];
   const walk = (obj: z.ZodObject, path: string[], depth: number): void => {
     for (const [key, raw] of Object.entries(obj.shape)) {
       const s = unwrap(raw as z.ZodType);
       const p = [...path, key];
-      const label = (depth === 0 ? labels[key] : undefined) ?? humanize(key);
+      const text = label(p) ?? humanize(key);
       if (s instanceof z.ZodObject) {
-        out.push({ kind: 'group', label, depth });
+        out.push({ kind: 'group', label: text, depth });
         walk(s, p, depth + 1);
       } else if (s instanceof z.ZodNumber) {
         const int = s.isInt === true;
         const min = finite(s.minValue, -Infinity);
         const max = finite(s.maxValue, Infinity);
         const step = Number.isFinite(min) && Number.isFinite(max) ? (int ? Math.max(1, Math.round((max - min) / STEPS_PER_RANGE)) : (max - min) / STEPS_PER_RANGE) : 1;
-        out.push({ kind: 'number', label, depth, path: p, min, max, step, int });
-      } else if (s instanceof z.ZodBoolean) out.push({ kind: 'boolean', label, depth, path: p });
-      else if (s instanceof z.ZodEnum) out.push({ kind: 'enum', label, depth, path: p, options: s.options.map(String) });
-      else out.push({ kind: 'readonly', label, depth, path: p });
+        out.push({ kind: 'number', label: text, depth, path: p, min, max, step, int });
+      } else if (s instanceof z.ZodBoolean) out.push({ kind: 'boolean', label: text, depth, path: p });
+      else if (s instanceof z.ZodEnum) out.push({ kind: 'enum', label: text, depth, path: p, options: s.options.map(String) });
+      else out.push({ kind: 'readonly', label: text, depth, path: p });
     }
   };
   const root = unwrap(schema);
@@ -91,10 +91,10 @@ export function stepNumber(f: Extract<Field, { kind: 'number' }>, value: number,
   return f.int ? Math.round(next) : Math.round(next * 1e6) / 1e6;
 }
 
-/** A value as shown in a row: numbers with up to 3 decimals, booleans on/off. */
-export function formatValue(v: unknown): string {
+/** A value as shown in a row: numbers with up to 3 decimals, booleans as `on` / `off`. */
+export function formatValue(v: unknown, on = 'on', off = 'off'): string {
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 1000) / 1000);
-  if (typeof v === 'boolean') return v ? 'on' : 'off';
+  if (typeof v === 'boolean') return v ? on : off;
   if (typeof v === 'string') return v;
   return JSON.stringify(v) ?? '—';
 }

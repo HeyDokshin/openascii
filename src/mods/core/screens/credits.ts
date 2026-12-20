@@ -2,34 +2,40 @@
 
 import type { Screen } from '@openascii/sdk';
 import type { Core } from '../run/context';
-import { ACCENT_FG, LABEL_FG, TEXT_FG, drawFrame, t } from './frame';
+import { ACCENT_FG, LABEL_FG, TEXT_FG, drawFrame } from './frame';
+import { localized, t, type CoreKey } from '../strings';
 import { codes, putCentered } from './text';
 
-const LINES: readonly [string, number][] = [
-  ['OpenASCII', ACCENT_FG],
-  ['an ASCII roguelike autoscroller', LABEL_FG],
+/** The lines: a string key (null = the game's name, '' = blank) and its colour. */
+const LINES: readonly [CoreKey | '' | null, number][] = [
+  [null, ACCENT_FG],
+  ['title.subtitle', LABEL_FG],
   ['', 0],
-  ['Game, code and lettering: the OpenASCII project.', TEXT_FG],
-  ['Every name, character and piece of art is original.', TEXT_FG],
+  ['credits.made_by', TEXT_FG],
+  ['credits.original', TEXT_FG],
   ['', 0],
-  ['Font: DejaVu Sans Mono', TEXT_FG],
-  ['Bitstream Vera licence; DejaVu changes are public domain.', LABEL_FG],
-  ['The licence text ships next to the font (LICENSE.txt).', LABEL_FG],
+  ['credits.font', TEXT_FG],
+  ['credits.font_licence', LABEL_FG],
+  ['credits.licence_file', LABEL_FG],
   ['', 0],
-  ['Mods belong to their authors and carry their own licences.', LABEL_FG],
+  ['credits.mods', LABEL_FG],
 ];
+const NAME = 'OpenASCII';
 const TOP = 7;
 
-export function creditsScreen(_c: Core): Omit<Screen, 'id'> {
-  const title = codes(` ${t('credits.title')} `, 40);
-  const hint = codes('Esc back', 76);
-  const lines = LINES.map(([s]) => codes(s, 76));
+export function creditsScreen(c: Core): Omit<Screen, 'id'> {
+  const strings = localized(c, () => ({
+    title: codes(` ${t(c, 'credits.title')} `, 40),
+    hint: codes(t(c, 'credits.hint'), 76),
+    lines: LINES.map(([k]) => codes(k === null ? NAME : k === '' ? '' : t(c, k), 76)),
+  }));
   return {
     update(ctx) {
       ctx.input.consumeText();
       if (ctx.input.pressed('back') || ctx.input.pressed('confirm')) ctx.stack.pop();
     },
     draw(_ctx, g) {
+      const { title, hint, lines } = strings();
       drawFrame(g, title, hint);
       for (let i = 0; i < lines.length; i++) putCentered(g, 0, g.cols, TOP + i, lines[i]!, LINES[i]![1]);
     },

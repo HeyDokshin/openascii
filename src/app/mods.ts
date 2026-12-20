@@ -10,6 +10,7 @@ import { describePackage, readModZip } from '../engine/mods/zip';
 import type { AccountSave } from '../engine/save/schema';
 import type { Simulation } from '../engine/sim';
 import { MOD_INSTALL_SCREEN, type ModConflict, type ModHost, type ModInstallOffer, type ModListing, type ModManager } from '../sdk/index';
+import { appText } from './strings';
 
 export interface AppModManager extends ModManager {
   /** Records what loading the mods did (failures, data errors). */
@@ -45,6 +46,7 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 
 export function createModManager(o: ModManagerOptions): AppModManager {
   const { sim, host, account } = o;
+  const text = appText(host.i18n);
   const builtInIds = new Set(o.builtIn.map((m) => m.manifest.id));
   const installed = new Map<string, Installed>();
   for (const m of o.installed.mods)
@@ -89,16 +91,16 @@ export function createModManager(o: ModManagerOptions): AppModManager {
     try {
       pkg = readModZip(bytes);
     } catch (err) {
-      o.notice(`Cannot install ${file}: ${message(err)}`);
+      o.notice(text('install.unreadable', { file, why: message(err) }));
       return null;
     }
     const id = pkg.manifest.id;
     const summary = describePackage(pkg, sim.registries);
     const replaces = installed.get(id)?.version;
     const refused = builtInIds.has(id)
-      ? `"${id}" is the id of a built-in mod, so this zip cannot be installed.`
+      ? text('install.builtin_id', { id })
       : o.store === null
-        ? 'Storage is unavailable, so mods cannot be installed.'
+        ? text('install.no_storage')
         : undefined;
     const offer: ModInstallOffer = { file, manifest: pkg.manifest, ...summary, ...(replaces !== undefined ? { replaces } : {}), ...(refused !== undefined ? { refused } : {}) };
     offers.set(offer, bytes);
@@ -190,21 +192,21 @@ export function createModManager(o: ModManagerOptions): AppModManager {
         if (stack.top() === MOD_INSTALL_SCREEN) stack.replace(MOD_INSTALL_SCREEN, offer);
         else stack.push(MOD_INSTALL_SCREEN, offer);
       } catch (err) {
-        o.notice(`Cannot show the install dialog: ${message(err)}`);
+        o.notice(text('install.no_dialog', { why: message(err) }));
       }
     },
     systemFailed(owner, systemId, err) {
-      const text = message(err);
+      const why = message(err);
       console.error(`[app] system "${systemId}" (mod "${owner}") threw and was removed:`, err);
       const mod = installed.get(owner);
       if (mod === undefined || builtInIds.has(owner)) {
-        o.notice(`Error in ${systemId}: ${text}`);
+        o.notice(text('system_error', { system: systemId, why }));
         return;
       }
       const problems = unloadMod(sim, host, owner);
       for (const p of problems) console.error(`[app] unloading mod "${owner}": ${p}`);
-      push(failures, owner, `its system "${systemId}" threw: ${text} (unloaded until the game reloads)`);
-      o.notice(`Mod ${mod.name} failed and was unloaded: ${text}`);
+      push(failures, owner, text('mod_unloaded_reason', { system: systemId, why }));
+      o.notice(text('mod_unloaded', { name: mod.name, why }));
     },
   };
 }

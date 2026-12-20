@@ -8,15 +8,14 @@
 import { box, type Id, type Screen, type World } from '@openascii/sdk';
 import { endRun } from '../run/combat';
 import { activeRun, currentRun, type Core } from '../run/context';
+import { localized, t, type CoreKey } from '../strings';
 import { blank, codes, put } from './text';
 
 export const PAUSE_SCREEN = 'core:pause' as Id;
 const BOX_W = 30;
 const BOX_H = 8;
-const TITLE = ' Paused ';
-const ITEMS = ['Resume', 'Abandon run'] as const;
+const ITEMS: readonly CoreKey[] = ['pause.resume', 'pause.abandon'];
 const ABANDON = 1;
-const HINT = '↑/↓ choose  Enter ok';
 const FRAME_FG = 0xe0c060;
 const ITEM_FG = 0xf0f0f0;
 const HINT_FG = 0x707070;
@@ -38,9 +37,11 @@ export function pauseKeySystem(c: Core): (w: World) => void {
 
 export function pauseScreen(c: Core): Omit<Screen, 'id'> {
   const inner = BOX_W - 4;
-  const title = codes(TITLE, inner);
-  const items = ITEMS.map((s) => codes(s, inner - 2));
-  const hint = codes(HINT, inner);
+  const strings = localized(c, () => ({
+    title: codes(` ${t(c, 'pause.title')} `, inner),
+    items: ITEMS.map((k) => codes(t(c, k), inner - 2)),
+    hint: codes(t(c, 'pause.hint'), inner),
+  }));
   let selected = 0;
 
   return {
@@ -52,7 +53,7 @@ export function pauseScreen(c: Core): Omit<Screen, 'id'> {
       c.api.events.emit('core:pause');
     },
     update(ctx) {
-      const n = items.length;
+      const n = ITEMS.length;
       if (ctx.input.pressed('up')) selected = (selected + n - 1) % n;
       if (ctx.input.pressed('down')) selected = (selected + 1) % n;
       if (ctx.input.pressed('back')) {
@@ -65,6 +66,7 @@ export function pauseScreen(c: Core): Omit<Screen, 'id'> {
       if (selected === ABANDON && run !== undefined) endRun(c.api.world, run, false);
     },
     draw(_ctx, g) {
+      const { title, items, hint } = strings();
       const x = Math.floor((g.cols - BOX_W) / 2);
       const y = Math.floor((g.rows - BOX_H) / 2);
       blank(g, x, y, BOX_W, BOX_H);

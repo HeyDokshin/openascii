@@ -41,7 +41,7 @@ describe('readModZip: fixtures', () => {
     expect(p.manifest.version).toBe('1.2.0');
     expect(Object.keys(p.data).sort()).toEqual(['data/enemies/mudling.json', 'data/segments/mud.json']);
     expect((p.data['data/enemies/mudling.json'] as { id: string }[])[0]!.id).toBe('mudling');
-    expect(p.lang).toEqual({ en: { 'valid_data.name': 'Mudling' } });
+    expect(p.lang).toEqual({ en: { 'enemies.mudling.name': 'Mudling' } });
     expect(p.hasScript).toBe(false);
     expect(p.script).toBeUndefined();
   });

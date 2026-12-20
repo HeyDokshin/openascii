@@ -263,6 +263,33 @@ describe('loadMods', () => {
     expect(r.dataErrors.map((e) => [e.mod, e.file])).toEqual([['data', 'data/enemies/imp.json'], ['data', 'data/ghosts/g.json']]);
   });
 
+  it('adds a mod\'s lang tables before its entry runs (so the entry can translate); later mods override earlier keys', () => {
+    const { sim, host, account } = setup();
+    const seen: string[] = [];
+    const base = mod('base', (api) => seen.push(api.t('menu.play')), {}, true);
+    base.lang = { en: { 'menu.play': 'Play' }, ru: { 'menu.play': 'Играть' } };
+    const reskin = mod('reskin', undefined, { dependencies: { base: '*' } });
+    reskin.lang = { en: { 'base:menu.play': 'Begin' } };
+    const r = loadMods(sim, host, [base, reskin], account);
+    expect(r.failed).toEqual([]);
+    expect(seen).toEqual(['Play']);
+    expect(host.i18n.t('base.menu.play')).toBe('Begin');
+    expect(host.i18n.locales()).toEqual(['en', 'ru']);
+    unloadMod(sim, host, 'reskin');
+    expect(host.i18n.t('base.menu.play')).toBe('Play');
+  });
+
+  it('the strings of a mod whose entry throws are removed with it', () => {
+    const { sim, host, account } = setup();
+    const bad = mod('bad', () => {
+      throw new Error('boom');
+    });
+    bad.lang = { en: { hello: 'Hello' } };
+    const r = loadMods(sim, host, [bad], account);
+    expect(r.failed.map((f) => f.id)).toEqual(['bad']);
+    expect(host.i18n.find('bad.hello')).toBeUndefined();
+  });
+
   it('a mod that patches core data shows up in sourcesOf', () => {
     const { sim, host, account } = setup();
     const core = mod('core', enemies, {}, true);
@@ -312,6 +339,7 @@ describe('installed mods', () => {
     expect(imported).toHaveLength(1);
     expect([...prepared.withScript].sort()).toEqual(['off', 'valid_script']);
     expect(Object.keys(prepared.mods[1]!.data)).toEqual(['data/enemies/mudling.json', 'data/segments/mud.json']);
+    expect(prepared.mods[1]!.lang).toEqual({ en: { 'enemies.mudling.name': 'Mudling' } });
   });
 
   it('a script that fails to import, or a stored zip that no longer reads, becomes an error on that mod only', async () => {

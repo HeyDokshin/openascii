@@ -8,7 +8,8 @@
 
 import { box, type ModInstallOffer, type Screen, type ScreenCtx } from '@openascii/sdk';
 import type { Core } from '../run/context';
-import { ACCENT_FG, BAD_FG, CURSOR_BG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, t } from './frame';
+import { ACCENT_FG, BAD_FG, CURSOR_BG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG } from './frame';
+import { localized, t } from '../strings';
 import { blank, codes, highlight, put, wrap } from './text';
 
 const BOX_W = 70;
@@ -29,19 +30,20 @@ interface Line {
   fg: number;
 }
 
-const fill = (s: string, vars: Record<string, string>): string => s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
-  const title = codes(` ${t('install.title')} `, INNER);
-  const hint = codes(t('install.hint'), INNER);
-  const labels: Record<Action, number[]> = {
-    install: codes(t('install.install'), INNER),
-    cancel: codes(t('install.cancel'), INNER),
-    reload: codes(t('install.reload'), INNER),
-    later: codes(t('install.later'), INNER),
-    close: codes(t('install.close'), INNER),
-  };
+  const strings = localized(c, () => ({
+    title: codes(` ${t(c, 'install.title')} `, INNER),
+    hint: codes(t(c, 'install.hint'), INNER),
+    labels: {
+      install: codes(t(c, 'install.install'), INNER),
+      cancel: codes(t(c, 'install.cancel'), INNER),
+      reload: codes(t(c, 'install.reload'), INNER),
+      later: codes(t(c, 'install.later'), INNER),
+      close: codes(t(c, 'install.close'), INNER),
+    } as Record<Action, number[]>,
+  }));
   let offer: ModInstallOffer | null = null;
   let body: Line[] = [];
   let status: Line = { cps: [], fg: TEXT_FG };
@@ -66,22 +68,22 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
     const add = (s: string, fg: number): void => void lines.push({ cps: codes(s, INNER), fg });
     const m = o.manifest;
     add(`${m.name} ${m.version}  (${m.id})`, ACCENT_FG);
-    add(m.author !== undefined ? fill(t('install.by'), { author: m.author, file: o.file }) : fill(t('install.from'), { file: o.file }), LABEL_FG);
+    add(m.author !== undefined ? t(c, 'install.by', { author: m.author, file: o.file }) : t(c, 'install.from', { file: o.file }), LABEL_FG);
     for (const l of wrap(m.description ?? '', INNER).slice(0, DESCRIPTION_ROWS)) add(l, TEXT_FG);
     add('', TEXT_FG);
-    if (o.replaces !== undefined) add(fill(t('install.replaces'), { version: o.replaces }), ACCENT_FG);
+    if (o.replaces !== undefined) add(t(c, 'install.replaces', { version: o.replaces }), ACCENT_FG);
     const adds = Object.entries(o.adds).map(([kind, n]) => `${n} ${kind}`);
-    add(adds.length > 0 ? fill(t('install.adds'), { list: adds.join(', ') }) : t('install.adds_none'), TEXT_FG);
-    if (o.patches.length > 0) add(fill(t('install.patches'), { list: o.patches.join(', ') }), TEXT_FG);
+    add(adds.length > 0 ? t(c, 'install.adds', { list: adds.join(', ') }) : t(c, 'install.adds_none'), TEXT_FG);
+    if (o.patches.length > 0) add(t(c, 'install.patches', { list: o.patches.join(', ') }), TEXT_FG);
     if (o.problems.length > 0) {
-      add(t('install.problems'), BAD_FG);
+      add(t(c, 'install.problems'), BAD_FG);
       for (const p of o.problems.slice(0, PROBLEM_ROWS)) add(`  ${p}`, BAD_FG);
-      if (o.problems.length > PROBLEM_ROWS) add(`  ${fill(t('mods.more'), { n: String(o.problems.length - PROBLEM_ROWS) })}`, BAD_FG);
+      if (o.problems.length > PROBLEM_ROWS) add(`  ${t(c, 'mods.more', { n: o.problems.length - PROBLEM_ROWS })}`, BAD_FG);
     }
     add('', TEXT_FG);
     if (o.refused !== undefined) for (const l of wrap(o.refused, INNER)) add(l, BAD_FG);
-    else if (o.hasScript) for (const l of wrap(t('install.trust'), INNER)) add(l, BAD_FG);
-    else add(t('install.data_only'), GOOD_FG);
+    else if (o.hasScript) for (const l of wrap(t(c, 'install.trust'), INNER)) add(l, BAD_FG);
+    else add(t(c, 'install.data_only'), GOOD_FG);
     return lines.slice(0, BODY_ROWS);
   };
 
@@ -89,18 +91,18 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
     const manager = c.api.mods.manager();
     if (action === 'cancel' || action === 'later' || action === 'close') ctx.stack.pop();
     else if (action === 'reload') {
-      setState('busy', t('install.reloading'));
+      setState('busy', t(c, 'install.reloading'));
       manager?.reload();
     } else if (offer !== null) {
       if (manager === null) {
-        setState('failed', fill(t('install.failed'), { why: 'mods cannot be managed here' }), BAD_FG);
+        setState('failed', t(c, 'install.failed', { why: t(c, 'install.unmanaged') }), BAD_FG);
         return;
       }
       const m = offer.manifest;
-      setState('busy', t('install.busy'));
+      setState('busy', t(c, 'install.busy'));
       manager.install(offer).then(
-        () => setState('done', fill(t('install.done'), { name: m.name, version: m.version }), GOOD_FG),
-        (err: unknown) => setState('failed', fill(t('install.failed'), { why: message(err) }), BAD_FG),
+        () => setState('done', t(c, 'install.done', { name: m.name, version: m.version }), GOOD_FG),
+        (err: unknown) => setState('failed', t(c, 'install.failed', { why: message(err) }), BAD_FG),
       );
     }
   };
@@ -135,6 +137,7 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
       const y = Math.floor((g.rows - 1 - BOX_H) / 2);
       blank(g, x, y, BOX_W, BOX_H);
       box(g, x, y, BOX_W, BOX_H, undefined, FRAME_FG);
+      const { title, hint, labels } = strings();
       put(g, x + 2, y, title, FRAME_FG);
       for (let i = 0; i < body.length; i++) put(g, x + 3, y + 2 + i, body[i]!.cps, body[i]!.fg);
       put(g, x + 3, y + BOX_H - 6, status.cps, status.fg);

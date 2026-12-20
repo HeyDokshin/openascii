@@ -29,7 +29,7 @@ const validData = (): Uint8Array =>
       tags: ['#core:mire_segments'],
       spawns: Array.from({ length: 10 }, (_, i) => ({ at: i * 4, lane: 'any', ref: '#core:mire_enemies', kind: 'enemy' })),
     }),
-    'lang/en.json': json({ 'valid_data.name': 'Mudling' }),
+    'lang/en.json': json({ 'enemies.mudling.name': 'Mudling' }),
   });
 
 export const FIXTURES = {

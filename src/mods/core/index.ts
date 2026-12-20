@@ -5,11 +5,16 @@ import main from './main';
 
 const manifest = import.meta.glob<ModManifest>('./mod.json', { eager: true, import: 'default' })['./mod.json']!;
 const files = import.meta.glob('./data/**/*.json', { eager: true, import: 'default' });
+const langFiles = import.meta.glob<Record<string, string>>('./lang/*.json', { eager: true, import: 'default' });
 
 /** Data files keyed as inside a mod zip: `data/<kind>/<file>.json`. */
 const data: Record<string, unknown> = {};
 for (const [path, content] of Object.entries(files)) data[path.slice('./'.length)] = content;
 
+/** Strings by locale, as from a zip's `lang/<locale>.json`. */
+const lang: Record<string, Record<string, string>> = {};
+for (const [path, table] of Object.entries(langFiles)) lang[path.slice('./lang/'.length, -'.json'.length)] = table;
+
 export type { LoadedMod };
 
-export const coreMod: LoadedMod = { manifest, data, entry: main, builtIn: true };
+export const coreMod: LoadedMod = { manifest, data, lang, entry: main, builtIn: true };

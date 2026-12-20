@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { ComponentStore, EntityStore, Query } from '../engine/entities';
 import type { GridBuffer } from '../engine/grid';
 import { isTag, parseId, qualify, type Id, type Tag } from '../engine/ids';
+import { I18n, qualifyKey, type I18nVars } from '../engine/i18n';
 import { DEFAULT_BINDINGS, type InputMap } from '../engine/input';
 import { TICK_HZ } from '../engine/loop';
 import { EffectSpecSchema, applyEffects, type EffectSpec } from '../engine/mods/data';
@@ -43,6 +44,8 @@ export type {
   ComponentStore,
   EntityStore,
   GridBuffer,
+  I18n,
+  I18nVars,
   Id,
   InputMap,
   LoadedMod,
@@ -70,19 +73,28 @@ export const RefSchema = z.custom<Id | Tag>(
   'must be a qualified id ("namespace:name") or tag ("#namespace:name")',
 );
 
+/** The language the game starts in when none is chosen. */
+export const DEFAULT_LANGUAGE = 'en';
+
 /**
  * App-level display preferences, stored versioned (`DisplaySettingsDef`, `{ v, data }`) under
  * `account.settings.$display` and edited through `api.settings.get/set('$display', …)`.
- * The app reads them at boot (a backend change applies on reload).
+ * The app reads them at boot (a backend change applies on reload); `language` (a locale of the
+ * loaded mods' `lang/<locale>.json`) applies as soon as it is set.
  */
 export const DisplaySettingsSchema = z.object({
   backend: z.enum(['auto', 'webgpu', 'webgl2']).default('auto'),
   reducedMotion: z.boolean().default(false),
+  language: z.string().min(1).default(DEFAULT_LANGUAGE),
 });
 export type DisplaySettings = z.infer<typeof DisplaySettingsSchema>;
 
-/** Persisted shape of `account.settings.$display`. */
-export const DisplaySettingsDef: Versioned<DisplaySettings> = { version: 1, schema: DisplaySettingsSchema, migrate: {} };
+/** Persisted shape of `account.settings.$display`. v1 had no `language`. */
+export const DisplaySettingsDef: Versioned<DisplaySettings> = {
+  version: 2,
+  schema: DisplaySettingsSchema,
+  migrate: { 1: (o: object) => ({ ...o, language: DEFAULT_LANGUAGE }) },
+};
 
 /** `account.settings` key of the display preferences. */
 export const DISPLAY_SETTINGS = '$display';
@@ -264,6 +276,25 @@ export type EffectHandler = (w: World, target: number, params: unknown, stacks: 
 export interface ModApi {
   readonly modId: string;
   readonly sdkVersion: string;
+  /**
+   * `key` in the player's language (else English) from the loaded mods' `lang/<locale>.json`, with `{name}`
+   * placeholders filled from `vars`. A key is this mod's own (`menu.play` → its `lang` key `menu.play`), or
+   * `ns:key` for mod `ns`'s. Missing everywhere: `key` itself. Text drawn every frame should be cached and
+   * rebuilt only when `lang.revision()` changes.
+   */
+  t(key: string, vars?: I18nVars): string;
+  lang: {
+    /** The current language (a locale such as `en`); the player picks it in Settings (`$display.language`). */
+    locale(): string;
+    /** Every locale some loaded mod has strings for, `en` first (a new array). */
+    locales(): readonly string[];
+    /** Changes whenever the language or the loaded strings change. */
+    revision(): number;
+    /** Like `t`, but undefined when the key has no string (e.g. a translation of text kept in a data file). */
+    find(key: string, vars?: I18nVars): string | undefined;
+    /** `key` in `locale` only, without fallback or placeholders (e.g. a language's name for itself). */
+    lookup(locale: string, key: string): string | undefined;
+  };
   /** The shared World, available during the mod's entry (e.g. for `world.entities.defineComponent`). */
   readonly world: World;
   registries: {
@@ -282,8 +313,11 @@ export interface ModApi {
   };
   ui: {
     screen(name: string, s: Omit<Screen, 'id'>): void;
-    /** A main-menu entry opening `screen`; `enabled` (default: always) is asked each time the menu is shown. */
-    menuEntry(e: { label: string; screen: Id; order: number; enabled?: () => boolean }): void;
+    /**
+     * A main-menu entry opening `screen`; `enabled` (default: always) is asked each time the menu is shown, and so is
+     * `label` when it is a function (e.g. `() => api.t('menu.play')`, so the entry follows the language).
+     */
+    menuEntry(e: { label: MenuLabel; screen: Id; order: number; enabled?: () => boolean }): void;
     /** Every mod's menu entries, sorted by order, then registration. */
     menuEntries(): readonly MenuEntry[];
     /** Shows a short non-blocking message to the player: emits `host:notice` `{ by: modId, text }`. */
@@ -364,8 +398,14 @@ export interface ModApi {
 
 export type ModEntry = (api: ModApi) => void;
 
+/** A menu entry's text, or a function giving it in the current language. */
+export type MenuLabel = string | (() => string);
+
+/** The text of a menu entry's label now. */
+export const menuLabel = (e: { label: MenuLabel }): string => (typeof e.label === 'function' ? e.label() : e.label);
+
 export interface MenuEntry {
-  label: string;
+  label: MenuLabel;
   screen: Id;
   order: number;
   owner: string;
@@ -389,6 +429,8 @@ export interface ModHost {
   account: AccountSave;
   /** modId → config schema, for the Settings screen. */
   configSchemas: Map<string, z.ZodType<unknown>>;
+  /** Every loaded mod's strings (`api.t`); its locale follows `$display.language`. */
+  i18n: I18n;
   /** Mods loaded so far, in load order (kept by the loader). */
   mods: ModInfo[];
   /** The app's screen stack, over `screens`; `api.ui.push/pop/replace` act on it. */
@@ -412,8 +454,11 @@ const ScreenSchema = z.custom<Screen>(
 
 const EffectHandlerSchema = z.custom<EffectHandler>((v) => typeof v === 'function', 'an effect handler must be a function');
 
+/** A host for `account`, in the language stored in its `$display` settings. */
 export function createModHost(account: AccountSave, input: InputMap): ModHost {
-  return { screens: new Registry<Screen>('screens', ScreenSchema), menuEntries: [], input, account, configSchemas: new Map(), mods: [] };
+  const i18n = new I18n();
+  i18n.setLocale(storedDisplaySettings(account).language);
+  return { screens: new Registry<Screen>('screens', ScreenSchema), menuEntries: [], input, account, configSchemas: new Map(), mods: [], i18n };
 }
 
 /** Defines the registries the SDK itself relies on (`stats`, `effects`) if absent. Idempotent. */
@@ -502,9 +547,18 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
     return host.stack;
   };
 
+  const i18n = host.i18n;
   return {
     modId,
     sdkVersion: SDK_VERSION,
+    t: (key, vars) => i18n.find(qualifyKey(modId, key), vars) ?? key,
+    lang: {
+      locale: () => i18n.locale,
+      locales: () => i18n.locales(),
+      revision: () => i18n.revision,
+      find: (key, vars) => i18n.find(qualifyKey(modId, key), vars),
+      lookup: (locale, key) => i18n.lookup(locale, qualifyKey(modId, key)),
+    },
     world,
     registries: {
       define(kind, schema) {
@@ -666,8 +720,11 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         return r.success ? r.data : schema.parse({});
       },
       set(id, values) {
-        if (id === DISPLAY_SETTINGS) host.account.settings[id] = encode(DisplaySettingsDef, DisplaySettingsSchema.parse(values));
-        else host.account.settings[id] = configSchema(host, id).parse(values);
+        if (id === DISPLAY_SETTINGS) {
+          const display = DisplaySettingsSchema.parse(values);
+          host.account.settings[id] = encode(DisplaySettingsDef, display);
+          i18n.setLocale(display.language);
+        } else host.account.settings[id] = configSchema(host, id).parse(values);
       },
       bindings: () => host.input.bindings(),
       defaultBindings() {

@@ -6,10 +6,11 @@
  */
 
 import { box, type Screen, type SlotSave } from '@openascii/sdk';
-import { buyNode, canBuy, missingRequires, owns, treeOf, type Tree } from '../meta/tree';
+import { buyNode, canBuy, missingRequires, nodeKey, owns, treeOf, type Tree } from '../meta/tree';
 import type { Core } from '../run/context';
 import type { ClassDef } from '../run/defs';
-import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame, t } from './frame';
+import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from './frame';
+import { contentText, localized, t } from '../strings';
 import { codes, highlight, put, wrap } from './text';
 
 const CANVAS_X = 2;
@@ -122,9 +123,11 @@ export function nearestNode(tree: Tree, from: number, dx: number, dy: number): n
 }
 
 export function metaTreeScreen(c: Core): Omit<Screen, 'id'> {
-  const hint = codes(t('tree.hint'), 76);
-  const none = codes(t('tree.none'), 70);
-  const legend = [t('tree.legend_owned'), t('tree.legend_afford'), t('tree.legend_costly'), t('tree.legend_locked')].map((s) => codes(s, 20));
+  const strings = localized(c, () => ({
+    hint: codes(t(c, 'tree.hint'), 76),
+    none: codes(t(c, 'tree.none'), 70),
+    legend: [t(c, 'tree.legend_owned'), t(c, 'tree.legend_afford'), t(c, 'tree.legend_costly'), t(c, 'tree.legend_locked')].map((s) => codes(s, 20)),
+  }));
   const legendFg = [GOOD_FG, AFFORD_FG, COSTLY_FG, DIM_FG];
   let tree: Tree | undefined;
   let slot: SlotSave | null = null;
@@ -138,6 +141,9 @@ export function metaTreeScreen(c: Core): Omit<Screen, 'id'> {
   let cursor = 0;
   let panel: number[][] = [];
   let panelFg: number[] = [];
+
+  /** Node `n`'s `name` or `desc` in the player's language. */
+  const nodeText = (n: Tree['nodes'][number], field: 'name' | 'desc'): string => contentText(c, 'trees', nodeKey(tree!, n.id), field, n[field]);
 
   const statusFg = (id: string): number => {
     const check = canBuy(tree!, slot!, id);
@@ -170,7 +176,7 @@ export function metaTreeScreen(c: Core): Omit<Screen, 'id'> {
       // Free cells after the box, keeping one blank before whatever comes next.
       let room = 0;
       while (room <= LABEL_MAX && !occupied(lx + room, y)) room++;
-      const label = codes(n.name, Math.min(LABEL_MAX, room - 1));
+      const label = codes(nodeText(n, 'name'), Math.min(LABEL_MAX, room - 1));
       const fg = owns(tr, slot!, n.id) ? GOOD_FG : TEXT_FG;
       for (let k = 0; k < label.length; k++) {
         glyphs[y * cw + lx + k] = label[k]!;
@@ -183,16 +189,16 @@ export function metaTreeScreen(c: Core): Omit<Screen, 'id'> {
   const describe = (): void => {
     const tr = tree!;
     const n = tr.nodes[cursor]!;
-    const lines: [string, number][] = [[n.name, ACCENT_FG], ['', 0]];
-    for (const l of wrap(n.desc, PANEL_W - 4)) lines.push([l, TEXT_FG]);
-    lines.push(['', 0], [`Cost ${n.cost} ✦`, LABEL_FG], ['', 0]);
+    const lines: [string, number][] = [[nodeText(n, 'name'), ACCENT_FG], ['', 0]];
+    for (const l of wrap(nodeText(n, 'desc'), PANEL_W - 4)) lines.push([l, TEXT_FG]);
+    lines.push(['', 0], [t(c, 'tree.cost', { n: n.cost }), LABEL_FG], ['', 0]);
     const check = canBuy(tr, slot!, n.id);
-    if (check.ok) lines.push([t('tree.buy'), AFFORD_FG]);
-    else if (check.reason === 'owned') lines.push([t('tree.owned'), GOOD_FG]);
-    else if (check.reason === 'cost') lines.push([t('tree.cost_short'), BAD_FG]);
+    if (check.ok) lines.push([t(c, 'tree.buy'), AFFORD_FG]);
+    else if (check.reason === 'owned') lines.push([t(c, 'tree.owned'), GOOD_FG]);
+    else if (check.reason === 'cost') lines.push([t(c, 'tree.cost_short'), BAD_FG]);
     else {
-      const names = missingRequires(tr, slot!, n.id).map((m) => m.name).join(', ');
-      for (const l of wrap(`${t('tree.requires')} ${names}`, PANEL_W - 4)) lines.push([l, BAD_FG]);
+      const names = missingRequires(tr, slot!, n.id).map((m) => nodeText(m, 'name')).join(', ');
+      for (const l of wrap(`${t(c, 'tree.requires')} ${names}`, PANEL_W - 4)) lines.push([l, BAD_FG]);
     }
     panel = lines.map(([l]) => codes(l, PANEL_W - 4));
     panelFg = lines.map(([, fg]) => fg);
@@ -203,7 +209,9 @@ export function metaTreeScreen(c: Core): Omit<Screen, 'id'> {
       slot = c.api.account.activeSlot();
       const cls = slot === null ? undefined : c.api.registries.get<ClassDef>('classes', slot.classId);
       tree = cls === undefined ? undefined : treeOf(c.api.world.registries, cls.tree);
-      title = codes(` ${t('tree.title')} · ${slot?.name ?? ''}${cls === undefined ? '' : ` the ${cls.name}`} `, 60);
+      const who =
+        slot === null ? '' : cls === undefined ? slot.name : t(c, 'tree.who', { name: slot.name, class: contentText(c, 'classes', slot.classId, 'name', cls.name) });
+      title = codes(` ${t(c, 'tree.title')} · ${who} `, 60);
       if (tree === undefined || slot === null) return;
       ({ w: cw, h: ch } = canvasSize(tree));
       mask = connectorMask(tree, cw, ch);
@@ -236,6 +244,7 @@ export function metaTreeScreen(c: Core): Omit<Screen, 'id'> {
       if (cursor !== before) describe();
     },
     draw(_ctx, g) {
+      const { hint, none, legend } = strings();
       drawFrame(g, title, hint);
       if (tree === undefined || slot === null) {
         put(g, CANVAS_X, CANVAS_Y, none, TEXT_FG);

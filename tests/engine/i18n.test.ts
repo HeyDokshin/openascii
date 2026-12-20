@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { FALLBACK_LOCALE, I18n } from '../../src/engine/i18n';
+
+describe('I18n', () => {
+  it('qualifies a table\'s keys with the mod id and translates in the current locale', () => {
+    const i = new I18n();
+    i.add('en', 'core', { 'menu.play': 'Play' });
+    i.add('ru', 'core', { 'menu.play': 'Играть' });
+    expect(i.t('core.menu.play')).toBe('Play');
+    i.setLocale('ru');
+    expect(i.locale).toBe('ru');
+    expect(i.t('core.menu.play')).toBe('Играть');
+  });
+
+  it('interpolates {name} placeholders with strings and numbers; unknown placeholders stay', () => {
+    const i = new I18n();
+    i.add('en', 'core', { parked: '{n} upgrade(s) of {name} wait {missing}' });
+    expect(i.t('core.parked', { n: 3, name: 'Ada' })).toBe('3 upgrade(s) of Ada wait {missing}');
+    expect(i.t('core.parked')).toBe('{n} upgrade(s) of {name} wait {missing}');
+  });
+
+  it('does not substitute inside a substituted value', () => {
+    const i = new I18n();
+    i.add('en', 'm', { s: '{a} and {b}' });
+    expect(i.t('m.s', { a: '{b}', b: 'x' })).toBe('{b} and x');
+  });
+
+  it(`falls back to "${FALLBACK_LOCALE}" for a key the current locale lacks`, () => {
+    const i = new I18n();
+    i.add('en', 'core', { a: 'A', b: 'B' });
+    i.add('ru', 'core', { a: 'А' });
+    i.setLocale('ru');
+    expect(i.t('core.a')).toBe('А');
+    expect(i.t('core.b')).toBe('B');
+    i.setLocale('xx');
+    expect(i.t('core.a')).toBe('A');
+  });
+
+  it('a missing key echoes the key; find gives undefined', () => {
+    const i = new I18n();
+    i.add('en', 'core', { a: 'A' });
+    expect(i.t('core.nope')).toBe('core.nope');
+    expect(i.t('other.a', { n: 1 })).toBe('other.a');
+    expect(i.find('core.nope')).toBeUndefined();
+    expect(i.find('core.a')).toBe('A');
+  });
+
+  it('later tables override earlier keys; "ns:key" in a table names another mod\'s key', () => {
+    const i = new I18n();
+    i.add('en', 'core', { 'menu.play': 'Play', 'menu.mods': 'Mods' });
+    i.add('en', 'reskin', { 'core:menu.play': 'Begin', own: 'Mine' });
+    expect(i.t('core.menu.play')).toBe('Begin');
+    expect(i.t('core.menu.mods')).toBe('Mods');
+    expect(i.t('reskin.own')).toBe('Mine');
+    i.add('en', 'later', { 'core:menu.play': 'Go' });
+    expect(i.t('core.menu.play')).toBe('Go');
+  });
+
+  it('a later table of the same mod overrides its earlier one', () => {
+    const i = new I18n();
+    i.add('en', 'core', { a: 'one' });
+    i.add('en', 'core', { a: 'two' });
+    expect(i.t('core.a')).toBe('two');
+  });
+
+  it('remove(modId) drops that mod\'s strings and restores what it overrode', () => {
+    const i = new I18n();
+    i.add('en', 'core', { 'menu.play': 'Play' });
+    i.add('en', 'reskin', { 'core:menu.play': 'Begin', own: 'Mine' });
+    i.remove('reskin');
+    expect(i.t('core.menu.play')).toBe('Play');
+    expect(i.t('reskin.own')).toBe('reskin.own');
+  });
+
+  it('lookup reads one locale only, without fallback', () => {
+    const i = new I18n();
+    i.add('en', 'core', { 'language.name': 'English', only: 'en only' });
+    i.add('ru', 'core', { 'language.name': 'Русский' });
+    expect(i.lookup('ru', 'core.language.name')).toBe('Русский');
+    expect(i.lookup('ru', 'core.only')).toBeUndefined();
+  });
+
+  it('lists its locales, the fallback first, and counts changes in revision', () => {
+    const i = new I18n();
+    expect(i.locales()).toEqual([FALLBACK_LOCALE]);
+    const r0 = i.revision;
+    i.add('ru', 'core', { a: 'А' });
+    i.add('de', 'core', { a: 'A' });
+    i.add('en', 'core', { a: 'A' });
+    expect(i.locales()).toEqual(['en', 'de', 'ru']);
+    const r1 = i.revision;
+    expect(r1).toBeGreaterThan(r0);
+    i.setLocale('ru');
+    expect(i.revision).toBeGreaterThan(r1);
+    const r2 = i.revision;
+    i.setLocale('ru');
+    expect(i.revision).toBe(r2);
+    i.remove('core');
+    expect(i.revision).toBeGreaterThan(r2);
+    expect(i.locales()).toEqual([FALLBACK_LOCALE]);
+  });
+});

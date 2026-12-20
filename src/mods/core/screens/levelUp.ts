@@ -8,12 +8,11 @@ import { box, z, type Id, type Screen } from '@openascii/sdk';
 import { currentRun, runEntity, type Core } from '../run/context';
 import type { Rarity, UpgradeDef } from '../run/defs';
 import { takeUpgrade } from '../run/upgrades';
+import { contentText, localized, t } from '../strings';
 import { blank, codes, put } from './text';
 
 const BOX_W = 52;
 const RIGHT_MARGIN = 4;
-const TITLE = 'Level up!';
-const HINT = '↑/↓ choose   Enter take';
 const FRAME_FG = 0xe0c060;
 const NAME_FG = 0xf0f0f0;
 const DESC_FG = 0x9a9a9a;
@@ -25,8 +24,7 @@ const ParamsSchema = z.object({ offers: z.array(z.string()).min(1) });
 
 export function levelUpScreen(c: Core): Omit<Screen, 'id'> {
   const inner = BOX_W - 4;
-  const title = codes(` ${TITLE} `, inner);
-  const hint = codes(HINT, inner);
+  const strings = localized(c, () => ({ title: codes(` ${t(c, 'levelup.title')} `, inner), hint: codes(t(c, 'levelup.hint'), inner) }));
   let offers: Id[] = [];
   let names: number[][] = [];
   let rarities: number[][] = [];
@@ -39,10 +37,10 @@ export function levelUpScreen(c: Core): Omit<Screen, 'id'> {
     enter(_ctx, params) {
       offers = ParamsSchema.parse(params).offers as Id[];
       const defs = offers.map((id) => c.api.registries.get<UpgradeDef>('upgrades', id));
-      rarities = defs.map((d) => codes(d?.rarity ?? '', inner));
+      rarities = defs.map((d) => codes(d === undefined ? '' : t(c, `rarity.${d.rarity}`), inner));
       rarityFg = defs.map((d) => RARITY_FG[d?.rarity ?? 'common']);
-      names = defs.map((d, i) => codes(d?.name ?? offers[i]!, inner - 3 - rarities[i]!.length));
-      descs = defs.map((d) => codes(d?.desc ?? '', inner - 4));
+      names = defs.map((d, i) => codes(d === undefined ? offers[i]! : contentText(c, 'upgrades', offers[i]!, 'name', d.name), inner - 3 - rarities[i]!.length));
+      descs = defs.map((d, i) => codes(d === undefined ? '' : contentText(c, 'upgrades', offers[i]!, 'desc', d.desc), inner - 4));
       selected = 0;
       const run = currentRun(c);
       if (run !== undefined) run.levelUpOpen = true;
@@ -65,6 +63,7 @@ export function levelUpScreen(c: Core): Omit<Screen, 'id'> {
       const h = 4 + offers.length * 3;
       const x = g.cols - BOX_W - RIGHT_MARGIN;
       const y = Math.max(0, Math.floor((g.rows - h) / 2));
+      const { title, hint } = strings();
       blank(g, x, y, BOX_W, h);
       box(g, x, y, BOX_W, h, undefined, FRAME_FG);
       put(g, x + 2, y, title, FRAME_FG);

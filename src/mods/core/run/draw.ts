@@ -1,4 +1,5 @@
 import type { GridBuffer, Id, World } from '@openascii/sdk';
+import { contentText, localized, t } from '../strings';
 import { paletteColor, runEntity, type Core } from './context';
 import type { BiomeDef, BossDef } from './defs';
 import { xpForLevel } from './xp';
@@ -42,7 +43,7 @@ interface BossArt {
 }
 
 /**
- * `core:draw`: while a run exists (ended ones too), redraws the HUD — row 0 `HP <bar> hp  LV n  ✦ coins`
+ * `core:draw`: while a run exists (ended ones too), redraws the HUD — row 0 `HP <bar> hp  LV n  ✦ coins` (labels in the player's language)
  * with the biome's `name pct%` (of its own distance) right-aligned, row 1 the xp bar and dash charges — the field
  * separator (row 2, where a living boss's name and hp bar go instead), every `pos` + `glyph` entity,
  * each boss's art from its lane's row down (spaces transparent), the hero last. Strings are rebuilt only when their values change.
@@ -62,11 +63,19 @@ export function drawSystem(c: Core): (w: World) => void {
   const artOf = (id: Id, def: BossDef): BossArt => {
     let art = arts.get(id);
     if (art === undefined) {
-      art = { rows: def.glyphs.map((r) => [...r].map((ch) => ch.codePointAt(0)!)), name: [...def.name].map((ch) => ch.codePointAt(0)!) };
+      const name = contentText(c, 'bosses', id, 'name', def.name);
+      art = { rows: def.glyphs.map((r) => [...r].map((ch) => ch.codePointAt(0)!)), name: [...name].map((ch) => ch.codePointAt(0)!) };
       arts.set(id, art);
     }
     return art;
   };
+
+  let shownLabels: object | undefined;
+  /** HUD labels; a new language also drops the split boss names. */
+  const labels = localized(c, () => {
+    arts.clear();
+    return { hp: `${t(c, 'hud.hp')} `, xp: `${t(c, 'hud.xp')} `, level: t(c, 'hud.level'), dash: t(c, 'hud.dash') };
+  });
 
   return (w) => {
     const runE = runEntity(c);
@@ -76,28 +85,33 @@ export function drawSystem(c: Core): (w: World) => void {
     g.clear();
     const run = c.run.get(runE)!;
     const hero = run.hero;
+    const label = labels();
+    const relabel = label !== shownLabels;
+    shownLabels = label;
 
     const h = c.hero.get(hero);
     const health = c.health.get(hero);
     if (h !== undefined && health !== undefined) {
       const hp = Math.max(0, Math.ceil(health.hp));
       const coins = Math.floor(run.coins);
-      if (hp !== lastHp || run.level !== lastLevel || coins !== lastCoins) {
+      if (relabel || hp !== lastHp || run.level !== lastLevel || coins !== lastCoins) {
         lastHp = hp;
         lastLevel = run.level;
         lastCoins = coins;
-        statusText = ` ${hp}  LV ${run.level}  ✦ ${coins}`;
+        statusText = ` ${hp}  ${label.level} ${run.level}  ✦ ${coins}`;
       }
-      writeText(g, 1, HUD_ROW, 'HP ', HUD_FG);
-      writeBar(g, 4, HUD_ROW, health.hp / w.stats(hero).get('core:max_hp' as Id), HP_FG);
-      writeText(g, 4 + BAR_WIDTH, HUD_ROW, statusText, HUD_FG);
+      const hpBar = 1 + label.hp.length;
+      writeText(g, 1, HUD_ROW, label.hp, HUD_FG);
+      writeBar(g, hpBar, HUD_ROW, health.hp / w.stats(hero).get('core:max_hp' as Id), HP_FG);
+      writeText(g, hpBar + BAR_WIDTH, HUD_ROW, statusText, HUD_FG);
 
-      writeText(g, 1, XP_ROW, 'XP ', HUD_FG);
-      writeBar(g, 4, XP_ROW, run.xp / xpForLevel(run.level, cfg), XP_FG);
-      if (h.dashCharges !== lastCharges || cfg.dashCharges !== lastMax) {
+      const xpBar = 1 + label.xp.length;
+      writeText(g, 1, XP_ROW, label.xp, HUD_FG);
+      writeBar(g, xpBar, XP_ROW, run.xp / xpForLevel(run.level, cfg), XP_FG);
+      if (relabel || h.dashCharges !== lastCharges || cfg.dashCharges !== lastMax) {
         lastCharges = h.dashCharges;
         lastMax = cfg.dashCharges;
-        dashText = `Dash ${CHARGE_FULL.repeat(h.dashCharges)}${CHARGE_EMPTY.repeat(Math.max(0, lastMax - h.dashCharges))}`;
+        dashText = `${label.dash} ${CHARGE_FULL.repeat(h.dashCharges)}${CHARGE_EMPTY.repeat(Math.max(0, lastMax - h.dashCharges))}`;
       }
       writeText(g, g.cols - 1 - dashText.length, XP_ROW, dashText, HUD_FG);
     }
@@ -105,10 +119,10 @@ export function drawSystem(c: Core): (w: World) => void {
     const biome = w.registries.get<BiomeDef>('biomes', run.biome);
     if (biome !== undefined) {
       const pct = Math.floor(Math.min(1, run.biomeDistance / biome.length) * 100);
-      if (pct !== lastPct || biome.name !== lastBiome) {
+      if (relabel || pct !== lastPct || run.biome !== lastBiome) {
         lastPct = pct;
-        lastBiome = biome.name;
-        biomeText = `${biome.name} ${pct}%`;
+        lastBiome = run.biome;
+        biomeText = `${contentText(c, 'biomes', run.biome, 'name', biome.name)} ${pct}%`;
       }
       writeText(g, g.cols - 1 - biomeText.length, HUD_ROW, biomeText, HUD_FG);
     }

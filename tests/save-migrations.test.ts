@@ -116,10 +116,23 @@ describe('app settings in account.settings ($display, $input)', () => {
     return { account, host, warnings, api };
   };
 
-  it('DisplaySettingsDef round-trips at version 1', () => {
-    expect(DisplaySettingsDef.version).toBe(1);
-    const x = { backend: 'webgl2' as const, reducedMotion: true };
+  it('DisplaySettingsDef round-trips at version 2', () => {
+    expect(DisplaySettingsDef.version).toBe(2);
+    const x = { backend: 'webgl2' as const, reducedMotion: true, language: 'ru' };
     expect(decode(DisplaySettingsDef, encode(DisplaySettingsDef, x))).toEqual(x);
+  });
+
+  it('DisplaySettingsDef v1 → v2 adds language "en" and keeps the rest', () => {
+    expect(decode(DisplaySettingsDef, { v: 1, data: { backend: 'webgl2', reducedMotion: true } })).toEqual({
+      backend: 'webgl2',
+      reducedMotion: true,
+      language: 'en',
+    });
+  });
+
+  it('a stored v1 $display is read through the migration (language "en")', () => {
+    const { api } = setup({ $display: { v: 1, data: { backend: 'webgpu', reducedMotion: true } } });
+    expect(api.settings.get('$display')).toEqual({ backend: 'webgpu', reducedMotion: true, language: 'en' });
   });
 
   it('InputSettingsDef round-trips at version 1', () => {
@@ -131,19 +144,19 @@ describe('app settings in account.settings ($display, $input)', () => {
   it('api.settings stores $display as { v, data } and reads it back', () => {
     const { account, api } = setup({});
     api.settings.set('$display', { backend: 'webgpu', reducedMotion: false });
-    expect(account.settings.$display).toEqual(encode(DisplaySettingsDef, { backend: 'webgpu', reducedMotion: false }));
-    expect(api.settings.get('$display')).toEqual({ backend: 'webgpu', reducedMotion: false });
+    expect(account.settings.$display).toEqual(encode(DisplaySettingsDef, { backend: 'webgpu', reducedMotion: false, language: 'en' }));
+    expect(api.settings.get('$display')).toEqual({ backend: 'webgpu', reducedMotion: false, language: 'en' });
   });
 
   it('an unreadable $display falls back to defaults with one warning and is left as stored until changed', () => {
     const bad = { backend: 'webgpu', reducedMotion: true }; // unversioned
     const { account, api, warnings } = setup({ $display: bad });
-    expect(api.settings.get('$display')).toEqual({ backend: 'auto', reducedMotion: false });
-    expect(api.settings.get('$display')).toEqual({ backend: 'auto', reducedMotion: false });
+    expect(api.settings.get('$display')).toEqual({ backend: 'auto', reducedMotion: false, language: 'en' });
+    expect(api.settings.get('$display')).toEqual({ backend: 'auto', reducedMotion: false, language: 'en' });
     expect(warnings).toHaveLength(1);
     expect(account.settings.$display).toBe(bad);
     api.settings.set('$display', { backend: 'webgl2', reducedMotion: false });
-    expect(account.settings.$display).toEqual({ v: 1, data: { backend: 'webgl2', reducedMotion: false } });
+    expect(account.settings.$display).toEqual({ v: 2, data: { backend: 'webgl2', reducedMotion: false, language: 'en' } });
   });
 
   it('an unreadable $input keeps the default bindings with one warning and is left as stored until a rebind', () => {

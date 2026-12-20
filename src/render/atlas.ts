@@ -17,7 +17,8 @@ export interface GlyphAtlas {
 }
 
 const ATLAS_COLS = 16;
-const ATLAS_ROWS = 16;
+/** 512 slots: printable ASCII, box drawing and block elements, the symbols in use, and a second alphabet (e.g. Cyrillic for `ru`) with room for mods. */
+const ATLAS_ROWS = 32;
 const FIRST_PRINTABLE = 32;
 const LAST_PRINTABLE = 126;
 const QUESTION_SLOT = '?'.charCodeAt(0) - FIRST_PRINTABLE;

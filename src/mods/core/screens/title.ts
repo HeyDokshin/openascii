@@ -5,7 +5,8 @@
 
 import { DisplaySettingsSchema, type Screen } from '@openascii/sdk';
 import type { Core } from '../run/context';
-import { DIM_FG, HINT_FG, TEXT_FG, t } from './frame';
+import { DIM_FG, HINT_FG, TEXT_FG } from './frame';
+import { localized, t } from '../strings';
 import { codes, put, putCentered } from './text';
 import { MAIN_MENU_SCREEN } from './ids';
 
@@ -38,8 +39,7 @@ export function titleArt(name = NAME): string[] {
 
 export function titleScreen(c: Core): Omit<Screen, 'id'> {
   const art = titleArt().map((row) => codes(row, 80));
-  const subtitle = codes(t('title.subtitle'), 60);
-  const press = codes(t('title.press'), 30);
+  const strings = localized(c, () => ({ subtitle: codes(t(c, 'title.subtitle'), 60), press: codes(t(c, 'title.press'), 30) }));
   let version: number[] = [];
   let time = 0;
   let steady = false;
@@ -61,6 +61,7 @@ export function titleScreen(c: Core): Omit<Screen, 'id'> {
       if (ctx.input.pressed('confirm')) ctx.stack.push(MAIN_MENU_SCREEN);
     },
     draw(_ctx, g) {
+      const { subtitle, press } = strings();
       for (let r = 0; r < art.length; r++) putCentered(g, 0, g.cols, ART_TOP + r, art[r]!, ROW_FG[r]!);
       putCentered(g, 0, g.cols, ART_TOP + ROWS + 2, subtitle, TEXT_FG);
       if (steady || time < BLINK_ON) putCentered(g, 0, g.cols, ART_TOP + ROWS + 7, press, HINT_FG);

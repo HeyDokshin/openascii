@@ -7,10 +7,11 @@
  * Every change goes through `api.settings` and requests a save. `back` leaves the rows, then the screen.
  */
 
-import { DISPLAY_SETTINGS, DisplaySettingsSchema, box, type Screen } from '@openascii/sdk';
+import { DISPLAY_SETTINGS, DisplaySettingsSchema, box, z, type Screen } from '@openascii/sdk';
 import type { Core } from '../run/context';
-import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, t } from './frame';
-import { formFields, formatValue, getAt, humanize, setAt, stepNumber, type Field } from './schemaForm';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
+import { localized, t, type CoreKey } from '../strings';
+import { formFields, formatValue, getAt, humanize, setAt, stepNumber, type Field, type Path } from './schemaForm';
 import { codes, highlight, put } from './text';
 
 const SIDE_X = 1;
@@ -22,7 +23,13 @@ const BOX_H = 25;
 const LABEL_W = 30;
 const VALUE_W = 20;
 const INDENT = 2;
-const DISPLAY_LABELS: Readonly<Record<string, string>> = { backend: 'Renderer', reducedMotion: 'Reduced motion' };
+/** Labels of the `$display` fields. */
+const DISPLAY_LABELS: Readonly<Record<string, CoreKey>> = {
+  backend: 'settings.backend',
+  reducedMotion: 'settings.reduced_motion',
+  language: 'settings.language',
+};
+const LANGUAGE = 'language';
 /** Key codes shown as short names. */
 const KEY_NAMES: Readonly<Record<string, string>> = {
   ArrowUp: '↑',
@@ -59,13 +66,40 @@ type Row =
 
 const CONTROLS = '$controls';
 
+/**
+ * The `$display` schema as Settings edits it: `language` becomes a choice of the loaded languages
+ * (the current one included even when no mod has strings for it any more).
+ */
+function displayForm(c: Core): z.ZodType {
+  const langs = c.api.lang.locales();
+  const current = c.api.lang.locale();
+  const options = langs.includes(current) ? langs : [...langs, current];
+  return DisplaySettingsSchema.extend({ language: z.enum(options as [string, ...string[]]) });
+}
+
 export function settingsScreen(c: Core): Omit<Screen, 'id'> {
   const settings = c.api.settings;
-  const title = codes(` ${t('settings.title')} `, 40);
-  const hintSidebar = codes(t('settings.hint_sidebar'), 76);
-  const hintRows = codes(t('settings.hint_rows'), 76);
-  const captureValue = codes(t('settings.capture'), VALUE_W);
-  const captureHint = codes(t('settings.capture_hint'), PANE_W - 4);
+  const strings = localized(c, () => ({
+    title: codes(` ${t(c, 'settings.title')} `, 40),
+    hintSidebar: codes(t(c, 'settings.hint_sidebar'), 76),
+    hintRows: codes(t(c, 'settings.hint_rows'), 76),
+    captureValue: codes(t(c, 'settings.capture'), VALUE_W),
+    captureHint: codes(t(c, 'settings.capture_hint'), PANE_W - 4),
+  }));
+  /** A control action's name: core's `action.<name>` string, else the action humanized. */
+  const actionName = (action: string): string => c.api.lang.find(`action.${action}`) ?? humanize(action);
+  /** A field's label in section `id`: `$display`'s own, or the mod's `config.<path>` string (else humanized). */
+  const fieldLabel = (id: string, path: Path): string | undefined =>
+    id === DISPLAY_SETTINGS
+      ? path.length === 1 && DISPLAY_LABELS[path[0]!] !== undefined
+        ? t(c, DISPLAY_LABELS[path[0]!]!)
+        : undefined
+      : c.api.lang.find(`${id}:config.${path.join('.')}`);
+  /** A value as shown: languages by their own name, booleans as on/off in the player's language. */
+  const valueText = (id: string, f: Field, v: unknown): string =>
+    id === DISPLAY_SETTINGS && 'path' in f && f.path[0] === LANGUAGE && typeof v === 'string'
+      ? (c.api.lang.lookup(v, 'language.name') ?? v)
+      : formatValue(v, t(c, 'settings.on'), t(c, 'settings.off'));
   let sections: Section[] = [];
   let section = 0;
   let focus: 'sidebar' | 'rows' | 'capture' = 'sidebar';
@@ -94,17 +128,17 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
     };
     if (sec.id === CONTROLS) {
       const b = settings.bindings();
-      for (const action of Object.keys(b)) add({ kind: 'action', action }, humanize(action), b[action]!.map(keyName).join(', '), TEXT_FG);
+      for (const action of Object.keys(b)) add({ kind: 'action', action }, actionName(action), b[action]!.map(keyName).join(', '), TEXT_FG);
     } else {
-      const schema = sec.id === DISPLAY_SETTINGS ? DisplaySettingsSchema : settings.schemas().get(sec.id);
-      const fields = schema === undefined ? [] : formFields(schema, sec.id === DISPLAY_SETTINGS ? DISPLAY_LABELS : {});
+      const schema = sec.id === DISPLAY_SETTINGS ? displayForm(c) : settings.schemas().get(sec.id);
+      const fields = schema === undefined ? [] : formFields(schema, (path) => fieldLabel(sec.id, path));
       const v = settings.get(sec.id);
       for (const f of fields) {
         if (f.kind === 'group') add({ kind: 'field', field: f }, f.label, '', ACCENT_FG, f.depth);
-        else add({ kind: 'field', field: f }, f.label, formatValue(getAt(v, f.path)), f.kind === 'readonly' ? DIM_FG : TEXT_FG, f.depth);
+        else add({ kind: 'field', field: f }, f.label, valueText(sec.id, f, getAt(v, f.path)), f.kind === 'readonly' ? DIM_FG : TEXT_FG, f.depth);
       }
     }
-    add({ kind: 'reset' }, t('settings.reset'), '', LABEL_FG);
+    add({ kind: 'reset' }, t(c, 'settings.reset'), '', LABEL_FG);
     if (row >= rows.length) row = rows.length - 1;
   };
 
@@ -129,12 +163,14 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
   };
 
   const apply = (id: string, next: unknown): void => {
+    const language = c.api.lang.locale();
     try {
       settings.set(id, next);
       c.api.account.requestSave();
     } catch (err) {
-      c.api.ui.notice(`That value is not allowed: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`);
+      c.api.ui.notice(t(c, 'settings.not_allowed', { why: err instanceof Error ? err.message.split('\n')[0]! : String(err) }));
     }
+    if (c.api.lang.locale() !== language) buildSections();
     buildRows();
   };
 
@@ -170,7 +206,7 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
       else if (rest.length > 0) next = rest;
       else if (old !== undefined) next = [old];
       else {
-        c.api.ui.notice(t('settings.would_unbind').replace('{key}', keyName(key)).replace('{action}', humanize(other)));
+        c.api.ui.notice(t(c, 'settings.would_unbind', { key: keyName(key), action: actionName(other) }));
         return;
       }
       changes.push([other, next]);
@@ -189,14 +225,19 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
     } else apply(id, {});
   };
 
+  /** The sidebar: Controls, Display, then each mod with a config schema (by name). */
+  const buildSections = (): void => {
+    const names = new Map(c.api.mods.loaded().map((m) => [m.id, m.name]));
+    sections = [
+      { title: codes(t(c, 'settings.controls'), SIDE_W - 4), id: CONTROLS, note: [] },
+      { title: codes(t(c, 'settings.display'), SIDE_W - 4), id: DISPLAY_SETTINGS, note: codes(t(c, 'settings.display_note'), PANE_W - 4) },
+    ];
+    for (const id of settings.schemas().keys()) sections.push({ title: codes(names.get(id) ?? id, SIDE_W - 4), id, note: [] });
+  };
+
   return {
     enter() {
-      const names = new Map(c.api.mods.loaded().map((m) => [m.id, m.name]));
-      sections = [
-        { title: codes(t('settings.controls'), SIDE_W - 4), id: CONTROLS, note: [] },
-        { title: codes(t('settings.display'), SIDE_W - 4), id: DISPLAY_SETTINGS, note: codes(t('settings.display_note'), PANE_W - 4) },
-      ];
-      for (const id of settings.schemas().keys()) sections.push({ title: codes(names.get(id) ?? id, SIDE_W - 4), id, note: [] });
+      buildSections();
       focus = 'sidebar';
       openSection(0);
     },
@@ -238,6 +279,7 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
       } else if (dir !== 0 || ok) change(r.field, dir, ok);
     },
     draw(_ctx, g) {
+      const { title, hintSidebar, hintRows, captureValue, captureHint } = strings();
       drawFrame(g, title, focus === 'sidebar' ? hintSidebar : hintRows);
       box(g, SIDE_X, TOP, SIDE_W, BOX_H, undefined, focus === 'sidebar' ? ACCENT_FG : FRAME_FG);
       for (let i = 0; i < sections.length && i < BOX_H - 2; i++) {

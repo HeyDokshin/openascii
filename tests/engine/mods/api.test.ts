@@ -299,7 +299,7 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['account', 'config', 'effects', 'events', 'files', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdkVersion', 'settings', 'systems', 'ui', 'world'].sort(),
+      ['account', 'config', 'effects', 'events', 'files', 'lang', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdkVersion', 'settings', 'systems', 't', 'ui', 'world'].sort(),
     );
   });
 
@@ -439,15 +439,27 @@ describe('settings', () => {
     expect(account.settings.m).toEqual({ speed: 5, fast: true });
   });
 
-  it('$display has the SDK\'s display schema (renderer backend, reduced motion)', () => {
+  it('$display has the SDK\'s display schema (renderer backend, reduced motion, language)', () => {
     const { account, api } = setup();
     const s = api('m').settings;
-    expect(s.get('$display')).toEqual({ backend: 'auto', reducedMotion: false });
+    expect(s.get('$display')).toEqual({ backend: 'auto', reducedMotion: false, language: 'en' });
     s.set('$display', { backend: 'webgl2', reducedMotion: true });
-    expect(account.settings.$display).toEqual({ v: 1, data: { backend: 'webgl2', reducedMotion: true } });
-    expect(DisplaySettingsSchema.parse((account.settings.$display as { data: unknown }).data)).toEqual({ backend: 'webgl2', reducedMotion: true });
-    expect(s.get('$display')).toEqual({ backend: 'webgl2', reducedMotion: true });
+    expect(account.settings.$display).toEqual({ v: 2, data: { backend: 'webgl2', reducedMotion: true, language: 'en' } });
+    expect(DisplaySettingsSchema.parse((account.settings.$display as { data: unknown }).data)).toEqual({ backend: 'webgl2', reducedMotion: true, language: 'en' });
+    expect(s.get('$display')).toEqual({ backend: 'webgl2', reducedMotion: true, language: 'en' });
     expect(() => s.set('$display', { backend: 'metal' })).toThrow();
+  });
+
+  it('setting $display.language switches the language at once', () => {
+    const { host, api } = setup();
+    const a = api('m');
+    host.i18n.add('en', 'm', { hi: 'Hello' });
+    host.i18n.add('ru', 'm', { hi: 'Привет' });
+    a.settings.set('$display', { language: 'ru' });
+    expect(a.lang.locale()).toBe('ru');
+    expect(a.t('hi')).toBe('Привет');
+    expect(() => a.settings.set('$display', { language: '' })).toThrow();
+    expect(a.lang.locale()).toBe('ru');
   });
 
   it('bindings/rebind change host.input and persist under account.settings.$input; defaultBindings is a copy', () => {
@@ -508,5 +520,48 @@ describe('sdk exports for mod schemas', () => {
     const b = new Rng(99);
     for (let i = 0; i < 20; i++) expect(a.next()).toBe(b.next());
     expect(createRng(5).fork('x').next()).toBe(new Rng(5).fork('x').next());
+  });
+});
+
+describe('translation (api.t, api.lang)', () => {
+  it('t qualifies an own key with the mod id; "ns:key" reads mod ns\'s key; vars are filled in', () => {
+    const { host, api } = setup();
+    host.i18n.add('en', 'core', { 'menu.play': 'Play', greet: 'Hi {name}, {n} left' });
+    host.i18n.add('en', 'extra', { title: 'Extra' });
+    const core = api('core');
+    expect(core.t('menu.play')).toBe('Play');
+    expect(core.t('greet', { name: 'Ada', n: 2 })).toBe('Hi Ada, 2 left');
+    expect(core.t('extra:title')).toBe('Extra');
+    expect(api('extra').t('core:menu.play')).toBe('Play');
+  });
+
+  it('a missing key is returned as the mod wrote it; lang.find gives undefined', () => {
+    const { api } = setup();
+    const a = api('m');
+    expect(a.t('nope.key')).toBe('nope.key');
+    expect(a.t('other:x')).toBe('other:x');
+    expect(a.lang.find('nope.key')).toBeUndefined();
+  });
+
+  it('lang: locale, locales, revision, find, lookup', () => {
+    const { host, api } = setup();
+    const a = api('m');
+    const r0 = a.lang.revision();
+    host.i18n.add('en', 'm', { 'language.name': 'English', only: 'Only {n}' });
+    host.i18n.add('ru', 'm', { 'language.name': 'Русский' });
+    expect(a.lang.revision()).not.toBe(r0);
+    expect(a.lang.locale()).toBe('en');
+    expect(a.lang.locales()).toEqual(['en', 'ru']);
+    host.i18n.setLocale('ru');
+    expect(a.lang.find('language.name')).toBe('Русский');
+    expect(a.lang.find('only', { n: 1 })).toBe('Only 1');
+    expect(a.lang.lookup('en', 'language.name')).toBe('English');
+    expect(a.lang.lookup('ru', 'only')).toBeUndefined();
+  });
+
+  it('createModHost starts in the language stored in $display', () => {
+    const account = newAccount();
+    account.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } };
+    expect(createModHost(account, new InputMap(DEFAULT_BINDINGS)).i18n.locale).toBe('ru');
   });
 });

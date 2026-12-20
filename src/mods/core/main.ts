@@ -69,9 +69,9 @@ export default function main(api: ModApi): void {
     try {
       startRun(api.world, StartRunOptsSchema.parse(opts));
     } catch (err) {
-      const why = err instanceof z.ZodError ? 'invalid options' : err instanceof Error ? err.message : String(err);
+      const why = err instanceof z.ZodError ? api.t('run.invalid_options') : err instanceof Error ? err.message : String(err);
       api.log.warn(`core:start_run failed: ${why}`);
-      api.ui.notice(`Could not start the run: ${why}`);
+      api.ui.notice(api.t('run.start_failed', { why }));
     }
   });
   // A finished run pays its meta-currency into the slot it was started for (if any) and shows the summary.

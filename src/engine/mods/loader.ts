@@ -1,6 +1,6 @@
 /**
  * Loads built-in and installed mods into a simulation. A mod whose entry throws is
- * unloaded (systems, listeners, registry entries, screens, menu entries, config schema)
+ * unloaded (systems, listeners, registry entries, screens, menu entries, config schema, strings)
  * and reported; loading continues with the next mod.
  *
  * This is the host side of the SDK, so (unlike the rest of the engine) it imports `src/sdk`.
@@ -19,6 +19,8 @@ export interface LoadedMod {
   manifest: ModManifest;
   /** Data files by path inside the mod (applied by `applyModData`). */
   data: Record<string, unknown>;
+  /** locale → strings (`lang/<locale>.json`), added before the entry runs. */
+  lang?: Record<string, Record<string, string>>;
   entry?: ModEntry;
   builtIn: boolean;
   /** Set when an installed mod could not be prepared (zip unreadable, script failed to import): it fails to load with this reason. */
@@ -64,6 +66,7 @@ export async function prepareInstalled(
       const pkg = readModZip(bytes);
       mod.manifest = pkg.manifest;
       mod.data = pkg.data;
+      mod.lang = pkg.lang;
       if (pkg.hasScript) withScript.add(manifest.id);
       if (pkg.script === undefined || disabled === null || disabled.has(manifest.id)) continue;
       try {
@@ -118,6 +121,7 @@ export function unloadMod(sim: Simulation, host: ModHost, modId: string): string
     entries.length = w;
   });
   attempt('config schema', () => void host.configSchemas.delete(modId));
+  attempt('strings', () => host.i18n.remove(modId));
   attempt('mod list', () => {
     const i = host.mods.findIndex((m) => m.id === modId);
     if (i >= 0) host.mods.splice(i, 1);
@@ -170,7 +174,8 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
       continue;
     }
     try {
-      // After the entry: it may define the registry kinds its own data files fill.
+      // Strings first, so the entry can translate; data after the entry: it may define the registry kinds its own data files fill.
+      for (const [locale, table] of Object.entries(mod.lang ?? {})) host.i18n.add(locale, id, table);
       mod.entry?.(createModApi(sim, host, id));
       const errs = applyModData(sim, mod);
       dataErrors.push(...errs);

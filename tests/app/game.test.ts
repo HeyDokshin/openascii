@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGame, saveQueue, type Game } from '../../src/app/game';
+import { APP_STRINGS, type AppKey } from '../../src/app/strings';
 import { SaveError, decode } from '../../src/engine/save/codec';
 import { ACCOUNT_KEY, loadAccount, openKV, type KV } from '../../src/engine/save/idb';
 import { AccountSaveDef, createSlot, newAccount } from '../../src/engine/save/schema';
@@ -144,6 +145,32 @@ function bootRun(): ReturnType<typeof boot> & { lane(): number; tap(action: stri
     },
   };
 }
+
+describe('the app\'s text', () => {
+  it('is English by default and follows the stored language (notices and core\'s screens)', () => {
+    const en = boot(null);
+    en.game.frame(DT);
+    expect(en.game.noticeText()).toBe('Storage is unavailable: progress will not be saved.');
+    const account = newAccount();
+    account.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } };
+    const ru = boot(null, account);
+    ru.game.frame(DT);
+    expect(ru.game.noticeText()).toBe('Хранилище недоступно: прогресс не сохранится.');
+    expect(ru.game.text('mods_failed', { n: 2 })).toBe('Модов с ошибкой загрузки: 2; см. «Моды».');
+    const rows = String.fromCodePoint(...ru.game.grid.glyph);
+    expect(rows).toContain('Нажмите Enter');
+  });
+
+  it('every app string has a Russian translation with the same placeholders', () => {
+    const { game } = boot(null);
+    const ph = (s: string): string => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join();
+    for (const key of Object.keys(APP_STRINGS.en!) as AppKey[]) {
+      expect(APP_STRINGS.ru![key], key).toBeTypeOf('string');
+      expect(ph(APP_STRINGS.ru![key]), key).toBe(ph(APP_STRINGS.en![key]));
+    }
+    expect(game.text('the_game')).toBe('the game');
+  });
+});
 
 describe('input reaches the simulation', () => {
   it('at 120 Hz a press made before a frame that runs no tick still moves the hero exactly one lane', () => {

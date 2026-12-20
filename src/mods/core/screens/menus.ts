@@ -9,7 +9,7 @@ import type { Core } from '../run/context';
 import { charactersScreen } from './characters';
 import { classSelectScreen } from './classSelect';
 import { creditsScreen } from './credits';
-import { t } from './frame';
+import { t } from '../strings';
 import {
   CHARACTERS_SCREEN,
   CREDITS_SCREEN,
@@ -38,10 +38,10 @@ export function registerMenus(c: Core): void {
   ui.screen('settings', settingsScreen(c));
   ui.screen('credits', creditsScreen(c));
   const playable = (): boolean => playableSlot(c) !== null;
-  ui.menuEntry({ label: t('menu.play'), screen: PLAY_SCREEN, order: 10, enabled: () => playable() || hasNoSlots(c) });
-  ui.menuEntry({ label: t('menu.characters'), screen: CHARACTERS_SCREEN, order: 20 });
-  ui.menuEntry({ label: t('menu.upgrades'), screen: META_TREE_SCREEN, order: 30, enabled: playable });
-  ui.menuEntry({ label: t('menu.mods'), screen: MODS_SCREEN, order: 40 });
-  ui.menuEntry({ label: t('menu.settings'), screen: SETTINGS_SCREEN, order: 50 });
-  ui.menuEntry({ label: t('menu.credits'), screen: CREDITS_SCREEN, order: 60 });
+  ui.menuEntry({ label: () => t(c, 'menu.play'), screen: PLAY_SCREEN, order: 10, enabled: () => playable() || hasNoSlots(c) });
+  ui.menuEntry({ label: () => t(c, 'menu.characters'), screen: CHARACTERS_SCREEN, order: 20 });
+  ui.menuEntry({ label: () => t(c, 'menu.upgrades'), screen: META_TREE_SCREEN, order: 30, enabled: playable });
+  ui.menuEntry({ label: () => t(c, 'menu.mods'), screen: MODS_SCREEN, order: 40 });
+  ui.menuEntry({ label: () => t(c, 'menu.settings'), screen: SETTINGS_SCREEN, order: 50 });
+  ui.menuEntry({ label: () => t(c, 'menu.credits'), screen: CREDITS_SCREEN, order: 60 });
 }
