@@ -471,6 +471,41 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   column, the depth, the room's index in the floor and an Rng forked from the room's seed; reused: copy what you keep).
   It runs on the tick the hero reaches the feature, or when the player chooses; monsters it puts in the room (team 1)
   make the room fight before the hero moves on. One that throws unloads its mod (`host:mod_failed`); the room goes on.
+- **`bosses`**: the creature at the end of every `bossEvery`-th floor (`src/mods/core/game/bosses.ts`): `name`,
+  `sprite`/`palette` (up to 16×8; core's two models serve four bosses with recolours), `life`, `speed`, `xp`,
+  `armour`, `resist` and `hitEmitter` like an enemy's (depth-1 numbers grown by the dungeon's `scaling`), its plain
+  `attack` (an enemy attack), `loot` (a table besides `core:boss`, every boss's guaranteed rare-or-better drop),
+  `firstKill` (a table dropped besides the first time a hero slays it), an optional `color` for its name, and
+  `phases` (1..5). The first phase starts the fight (`below: 1`); each next begins once its life falls to `below` of
+  its maximum (lower each time): every phase passed is entered once, in order, even on overkill, and a killing blow
+  enters none. A phase may set the boss's `ai`, plain `attack`, `damage` and `speed` multipliers (0.1..10),
+  `palette`, `enrage` (stat changes held while it lasts, up to 8) and its **moves** (up to 4): `{ move, every, first?,
+  windup, action, range?, params }` — a `boss_moves` entry started every `every` seconds (first after `first`, else
+  `every`) once the boss is free and the hero within `range`, winding up for `windup` seconds while it plays `action`
+  (`attack` or `cast`). `summon: { enemies, count, every, first? }` is a `core:summon` move. Core's moves and their
+  params (bounded by `BOSS_LIMITS`/`BOSS_MOVE_PARAMS`, checked when the data loads; `damage` is a multiple of the
+  boss's blow, up to 10, `type` and `cast` optional): `core:slam` `{ damage, width }` (a mark under the hero that
+  strikes when the wind-up ends), `core:sweep` `{ damage, width }` (the same before the boss), `core:barrage`
+  `{ damage, width, count, spacing?, stagger? }` (2..5 marks around the hero, each `stagger` s after the last),
+  `core:spit` `{ damage, sprite, palette?, speed, count? }` (projectiles loosed when the wind-up ends) and
+  `core:summon` `{ enemies, count }` (1..4 ordinary enemies rise behind the farthest monster; at most
+  `maxEnemiesOnScreen` in play and 6 of one boss alive; they give no xp, drop nothing and fall with their boss). A
+  boss room gets the boss its dungeon's `bosses` names for that floor (in order, round again past the end; a tag's
+  boss drawn from the room's seed); it waits unseen until the hero is `boss.entrance` columns away, then drops in
+  (`core:boss_spawned`), with its life bar on the row under the ceiling. Slain while the hero lives, it drops
+  `core:boss`, its `loot` and its `firstKill` spoils, opens the door ahead, and the kill is banked into the hero at
+  the next stairs room with the depth past its floor as a starting depth. A boss that is not loaded leaves its room
+  crossable (warned once). Core ships `core:gravelord` and `core:hollow_king` (the crypt, depths 5 and 10) and
+  `core:deep_maw` and `core:drowned_foreman` (the mine).
+- **`boss_moves`**: a function `(world, call) => void`, added by a script with `api.registries.add`; it runs twice
+  per move: `call.stage` `start` (the wind-up begins: lay telegraphs) and `land` (it ran out). `call` is `{ stage,
+  move, params, boss, hero, windup (ticks), depth, heroX, front, rng, hazard(x, width, warn, damage, type?),
+  projectile(sprite, speed, damage, palette?, type?, behind?), summon(enemies, count) }` (one object, reused: copy
+  what you keep): `hazard` lays a telegraphed mark that strikes after `warn` seconds, `projectile` looses one at the
+  hero from the boss's front, `summon` raises ordinary enemies; all three are bounded (8 per call, widths, warn
+  times, damage and counts pulled into their bounds, NaN read as nothing). A move that throws is warned about, its
+  mod is reported with `host:mod_failed` (once) and the boss fights on without it; one that is not loaded does
+  nothing (warned once).
 - **`enemy_modifiers`**: what makes an elite: `name`, `nameAffix` (the epithet it is called by, a noun: the HUD shows
   `Name «Epithet»` over the nearest elite), `mods` (stat changes on the elite, up to 8), `life`, `damage` and `speed`
   multipliers, `ward` (a share of its life absorbed before life), `leech` (a share of the damage its blows deal comes
@@ -581,12 +616,13 @@ nouns and genitive phrases).
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 3): level, experience,
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 4): level, experience,
 gold, materials, skill points and tree ranks, the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
 plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), the potion, the deepest depth reached per dungeon, and `checkpoint`: the delve in
-progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves). `hero: null` is a
+progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves), and `bossKills`
+(boss id → times this hero slew it; version 4 added it, empty for older heroes). `hero: null` is a
 character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
 
 A delve itself is not saved. At every stairs room what the delve has found goes into the hero, the checkpoint is
@@ -597,7 +633,9 @@ stairs is gone, and nothing else is lost (the checkpoint's dungeon need not be l
 
 Items picked up go into the bag at once, and `found.items` counts them; like the rest, they reach storage at the
 next stairs room or at the end. Leaving by the stairs or dying keeps them; abandoning (or closing the game) loses
-the items picked up since the last stairs, wherever they are by then (bag or worn).
+the items picked up since the last stairs, wherever they are by then (bag or worn). A boss slain goes the same way:
+banked at the next stairs room (with the depth past its floor unlocked), kept when the delve ends `left` or `died`,
+lost when it is abandoned.
 
 **Items set aside.** Whenever a hero is loaded for play (the hub, the bag from the hub, the start of a delve), its
 items are fitted to the content loaded now. An item whose base, unique or any one affix is not loaded, or that
@@ -678,6 +716,7 @@ rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 | `core:skills` | `HeroSkills` (`src/mods/core/delve/components.ts`) | on the hero during a delve: `mana`, the `slots` (each its skill, `cooldown` in ticks, and the last refusal), `casting` (the slot winding up, -1: none) and `windup`, `potions` left and `potionCooldown` |
 | `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `offer` (the player chooses at a room's feature), `use` (the hero stands at it while it acts), `dying`, `ended`), the room's `feature`, `featureX` and `featureStep` (`none`, `ahead`, `done`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
 | `core:elite` | `Elite` (`src/mods/core/delve/components.ts`) | on an elite enemy: its modifiers (`mods[0..count)`), `leech`, the effects its blows `cast`, its `aura` sprite |
+| `core:boss` | `Boss` (`src/mods/core/delve/components.ts`) | on a boss (also a `core:fighter`, whose `def` is its `bosses` id): `def`, `awake` (it has entered), `intro` (ticks it still stands), `phase`, `move` (the move winding up, -1: none) and `moveTicks`, `timers` |
 
 A room with a unit of team 1 in it is fought (`phase` `fight`) until none is left: the hero does not leave it, and
 stops while one is within `engageRange` columns. Add the gold, materials, items and experience a delve finds to
@@ -707,7 +746,10 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard, skill or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last; `amount` includes what a shield absorbed) |
 | `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
 | `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |
-| `core:killed` | `{ e, def, by, x }` | enemy `e` (of `enemies` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent |
+| `core:killed` | `{ e, def, by, x, summoned }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy (no xp, no drops) |
+| `core:boss_spawned` | `{ e, def }` | boss `e` entered its room |
+| `core:boss_phase` | `{ e, def, index }` | boss `e` entered phase `index` (once each, in order) |
+| `core:boss_killed` | `{ e, def, x, first, won }` | boss `e` fell at column `x`; `won`: the hero lived through that tick (its spoils dropped; else the delve is lost and they are not); `first`: this hero had not slain it before |
 | `core:loot_dropped` | `{ kind, id, amount, x }` | something lies on the floor at column `x`: `kind` `gold` (`id` empty), `material` or `item` (`id` its base) |
 | `core:loot_picked` | `{ kind, id, amount }` | the hero picked it up |
 | `core:hero_died` | `{ by }` | the hero fell; the delve is lost |
@@ -715,7 +757,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
 The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
-`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast` and `core:potion` are
+`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast`, `core:potion` and the three `core:boss_*` events are
 reused from one event to the next: copy what you keep.
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
@@ -865,6 +907,8 @@ in code are noted here instead:
 - `rooms`: `packs[].at` is `[from, to]` fractions of the room's width with `from <= to`; `packs[].count` and `packs[].elite` have `min <= max` (and so have `guardians`).
 - `room_features`: at most 3 `offer`s, and not both `offer` and `use`; the params of core's handlers are checked against their bounds.
 - `enemy_modifiers`: at most 8 `mods`, 4 `onHit` and 4 `onDeath` effects; a `mul` change's value is above 0 and at most 10.
+- `bosses`: 1..5 `phases`, the first with `below: 1` and each next lower; at most 4 moves and 8 `enrage` changes a
+  phase; moves every 1..60 s winding up 0.1..10 s; the params of core's moves are checked against their bounds.
 - `stats`: a stat's `base`, and optional `min`/`max`.
 - `skills`: `icon` is one or two glyphs; at most 8 `effects`; the params of core's effects are checked against
   their bounds (see the skill effects under [Content kinds](#content-kinds)).
@@ -1119,6 +1163,84 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 }
 ```
 
+#### `bosses` (core)
+
+```
+{
+  name: string (min length 1)
+  sprite: id
+  palette?: string (min length 1)
+  life: number (>= 1, <= 10000000)
+  speed: number (>= 1, <= 60)
+  xp: number (>= 0, <= 10000000)
+  attack: {
+    damage: number (>= 0, <= 1000000)
+    type: id
+    interval: number (>= 0.1, <= 30)
+    range: number (>= 0, <= 80)
+    windup: number (>= 0, <= 10)
+    projectile?: {
+      sprite: id
+      speed: number (>= 1, <= 120)
+    }
+    hazard?: {
+      warn: number (>= 0.016666666666666666, <= 10)
+      width: integer (>= 1, <= 30)
+    }
+    cast?: effect[]
+  }
+  armour?: number (>= 0, <= 1000000)
+  resist?: { [key: string]: number }
+  hitEmitter?: id = "core:blood"
+  phases: ({
+    below: number (> 0, <= 1)
+    ai?: id
+    attack?: {
+      damage: number (>= 0, <= 1000000)
+      type: id
+      interval: number (>= 0.1, <= 30)
+      range: number (>= 0, <= 80)
+      windup: number (>= 0, <= 10)
+      projectile?: {
+        sprite: id
+        speed: number (>= 1, <= 120)
+      }
+      hazard?: {
+        warn: number (>= 0.016666666666666666, <= 10)
+        width: integer (>= 1, <= 30)
+      }
+      cast?: effect[]
+    }
+    damage?: number (>= 0.1, <= 10) = 1
+    speed?: number (>= 0.1, <= 10) = 1
+    palette?: string (min length 1)
+    moves?: ({
+      move: id
+      every: number (>= 1, <= 60)
+      first?: number (>= 0, <= 60)
+      windup?: number (>= 0.1, <= 10) = 1
+      action?: "attack" | "cast" = "attack"
+      range?: number (>= 0, <= 80)
+      params?: any
+    })[] = []
+    summon?: {
+      enemies: id or tag
+      count: integer (>= 1, <= 4)
+      every: number (>= 1, <= 60)
+      first?: number (>= 0, <= 60)
+    }
+    enrage?: ({
+      stat: id
+      op: "flat" | "add_pct" | "mul"
+      value: number (>= -10000, <= 10000)
+    })[] = []
+  })[] (at least 1)
+  loot: id or tag
+  firstKill?: id or tag
+  color?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+}
+```
+
 #### `skills` (core)
 
 ```
@@ -1234,4 +1356,8 @@ A function `(world, entity) => void`, added by a script with `api.registries.add
 #### `feature_handlers` (core)
 
 A function `(world, use) => void`, added by a script with `api.registries.add`; data files cannot add these.
+
+#### `boss_moves` (core)
+
+A function `(world, call) => void`, added by a script with `api.registries.add`; data files cannot add these.
 <!-- schema-docs:end -->

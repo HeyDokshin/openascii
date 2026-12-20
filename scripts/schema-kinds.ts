@@ -6,6 +6,7 @@
 
 import { StatDefSchema } from '../src/engine/stats';
 import { BackdropDefSchema, ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, EnemyDefSchema, RoomDefSchema, SkillDefSchema } from '../src/mods/core/game/defs';
+import { BossDefSchema } from '../src/mods/core/game/bosses';
 import { EnemyModifierDefSchema } from '../src/mods/core/game/elites';
 import { RoomFeatureDefSchema } from '../src/mods/core/game/features';
 import { AffixDefSchema, ItemBaseSchema, MaterialDefSchema, UniqueDefSchema } from '../src/mods/core/game/items';
@@ -60,6 +61,7 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'backdrops', owner: 'core', schema: BackdropDefSchema },
   { kind: 'enemies', owner: 'core', schema: EnemyDefSchema },
   { kind: 'enemy_modifiers', owner: 'core', schema: EnemyModifierDefSchema },
+  { kind: 'bosses', owner: 'core', schema: BossDefSchema },
   { kind: 'skills', owner: 'core', schema: SkillDefSchema },
   { kind: 'items', owner: 'core', schema: ItemBaseSchema },
   { kind: 'affixes', owner: 'core', schema: AffixDefSchema },
@@ -68,4 +70,5 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'loot_tables', owner: 'core', schema: LootTableDefSchema },
   { kind: 'ai', owner: 'core', schema: null, fn: '(world, entity) => void' },
   { kind: 'feature_handlers', owner: 'core', schema: null, fn: '(world, use) => void' },
+  { kind: 'boss_moves', owner: 'core', schema: null, fn: '(world, call) => void' },
 ];

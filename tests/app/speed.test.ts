@@ -343,7 +343,8 @@ describe('a delve with room features and elites at game speed', () => {
   const PREFER = ['cursed', 'treasure', 'shrine', 'elite', 'rest', 'fight'];
 
   /** Ada in her hub, a crypt delve started at `depth` with `seed`; the hero is kept alive; doors taken by `PREFER`. */
-  function featureGame(seed: number, depth: number) {
+  /** `dungeon` (the crypt by default); `damage`: the hero's physical damage is set to it once, at the start. */
+  function featureGame(seed: number, depth: number, opts: { dungeon?: string; damage?: number } = {}) {
     const account = newAccount();
     createSlot(account, 0, 'Ada', 'core:warden' as never);
     const input = new InputMap(DEFAULT_BINDINGS);
@@ -365,8 +366,14 @@ describe('a delve with room features and elites at game speed', () => {
       const d = delves.ids[0];
       return d === undefined ? undefined : api.world.entities.component<{ phase: string; feature: string; room: number; floor: { rooms: { doors: { label: string }[] }[] } }>('core:delve').get(d)!;
     };
-    api.systems.add('life', 11, () => {
-      for (const e of fighters.ids) if (api.world.entities.component<{ team: number }>('core:unit').get(e)!.team === 0) api.world.entities.component<{ life: number }>('core:fighter').get(e)!.life = 1e9;
+    let strong = false;
+    api.systems.add('life', 11, (w) => {
+      for (const e of fighters.ids)
+        if (api.world.entities.component<{ team: number }>('core:unit').get(e)!.team === 0) {
+          api.world.entities.component<{ life: number }>('core:fighter').get(e)!.life = 1e9;
+          if (!strong && opts.damage !== undefined) w.stats(e).setBase('core:damage_physical' as never, opts.damage);
+          strong = true;
+        }
     });
     const log: string[] = [];
     let elitesSeen = 0;
@@ -374,9 +381,9 @@ describe('a delve with room features and elites at game speed', () => {
       elitesSeen = Math.max(elitesSeen, elites.ids.length);
       if (w.tickCount % 50 === 0) log.push(`${w.tickCount} ${JSON.stringify(state() ?? null)}`);
     });
-    for (const type of ['core:hit', 'core:killed', 'core:feature_used', 'core:loot_dropped', 'core:loot_picked', 'core:room_entered', 'core:delve_end'])
+    for (const type of ['core:hit', 'core:killed', 'core:feature_used', 'core:loot_dropped', 'core:loot_picked', 'core:room_entered', 'core:delve_end', 'core:boss_spawned', 'core:boss_phase', 'core:boss_killed'])
       api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
-    api.events.emit('core:start_delve', { dungeon: 'core:crypt', depth, seed });
+    api.events.emit('core:start_delve', { dungeon: opts.dungeon ?? 'core:crypt', depth, seed });
     expect(game.screen()).toBe('core:delve');
     /** Plays frame by frame until tick `end`: doors by `PREFER`, a feature's first option (a chest that asks: opened), descending at the stairs. */
     const play = (end: number): void => {
@@ -421,5 +428,27 @@ describe('a delve with room features and elites at game speed', () => {
     expect(one!.elitesSeen()).toBeGreaterThan(0);
     const upTo = (log: string[]) => log.filter((l) => Number(l.slice(0, l.indexOf(' '))) < END);
     for (const r of runs.slice(1)) expect(upTo(r.log)).toEqual(upTo(one!.log));
+  });
+
+  it.each([
+    ['core:crypt', 5],
+    ['core:sunken_mine', 10],
+  ])('fights the boss of %s at depth %i the same at 1× and 3×, drawn or not: entrance, phases, summons, its fall and its spoils', (dungeon, depth) => {
+    const END = 60 * 150;
+    const runs = RUNS.map(({ speed, draw }) => {
+      const r = featureGame(9, depth, { dungeon, damage: 30 });
+      if (!draw) r.game.host.stack!.draw = () => {};
+      createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
+      r.play(END);
+      return r;
+    });
+    const [one] = runs;
+    const upTo = (log: string[]) => log.filter((l) => Number(l.slice(0, l.indexOf(' '))) < END);
+    const log = upTo(one!.log);
+    expect(log.filter((l) => l.includes('core:boss_spawned'))).toHaveLength(1);
+    expect(log.filter((l) => l.includes('core:boss_phase')).length).toBeGreaterThanOrEqual(2);
+    expect(log.filter((l) => l.includes('core:boss_killed') && l.includes('"won":true'))).toHaveLength(1);
+    expect(log.some((l) => l.includes('core:killed') && l.includes('"summoned":true'))).toBe(true);
+    for (const r of runs.slice(1)) expect(upTo(r.log)).toEqual(log);
   });
 });

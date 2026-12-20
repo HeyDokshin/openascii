@@ -9,12 +9,14 @@
  * - `core:delve` — the delve in progress, on one entity while a delve runs (see `DelveState`).
  * - `core:skills` — the hero's mana, skill slots and potion during a delve (see `HeroSkills`).
  * - `core:elite` — on an elite enemy: its modifiers and what they give it besides its numbers (see `Elite`).
+ * - `core:boss` — on a boss (also a `core:fighter`): where it is in its fight (see `Boss`, and `boss.ts`).
  */
 
 import type { EffectSpec, Id, SpriteInstance, WorldEntities } from '@openascii/sdk';
 import type { SkillDef } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
 import type { EnemyAttack } from '../game/defs';
+import { BOSS_LIMITS } from '../game/bosses';
 import type { DelveCheckpoint, Found, ItemInstance } from '../game/hero';
 import type { FloorPlan } from '../game/generate';
 
@@ -24,6 +26,7 @@ export const DELVE = 'core:delve';
 export const FIGHTER = 'core:fighter';
 export const SKILLS = 'core:skills';
 export const ELITE = 'core:elite';
+export const BOSS = 'core:boss';
 
 export interface Pos {
   x: number;
@@ -106,6 +109,8 @@ export interface Fighter {
   shieldTicks: number;
   /** Stun: ticks left of standing helpless (no step, no attack, no skill). */
   stunTicks: number;
+  /** The boss that summoned it (0: none). A summoned enemy gives no xp and drops nothing, and falls with its boss. */
+  summoner: number;
 }
 
 /**
@@ -121,6 +126,22 @@ export interface Elite {
   cast: readonly EffectSpec[] | null;
   /** Its aura's sprite (pinned at its feet), or null. */
   aura: SpriteInstance | null;
+}
+
+/**
+ * A boss's fight (`bosses` entry `def`, see `boss.ts`). It waits unseen (`awake` false) until the hero comes near,
+ * then enters and stands for `intro` ticks; then it fights in phase `phase` of its data. `move` is the index of the
+ * move of the phase winding up (the phase's `summon` counts as the move after its `moves`; -1: none), landing when
+ * `moveTicks` runs out; `timers[i]` counts the ticks until move `i` may start again.
+ */
+export interface Boss {
+  def: Id;
+  awake: boolean;
+  intro: number;
+  phase: number;
+  move: number;
+  moveTicks: number;
+  readonly timers: number[];
 }
 
 /** Why a key was refused (the HUD blinks it): '' none yet. */
@@ -215,6 +236,8 @@ export interface DelveState {
    * worn). The first `checkpoint.banked.items` are banked; a delve that ends `closed` takes the others back out.
    */
   foundItems: ItemInstance[];
+  /** Bosses slain (won: the hero lived) since the last stairs room, banked into the hero there (`bankBossKills`). */
+  bossKills: Id[];
   /** Stairs rooms reached during this delve. */
   stairsReached: number;
   /** The last checkpoint written (also in the hero's save), or null before the first stairs. */
@@ -265,6 +288,7 @@ const newFighter = (): Fighter => ({
   shield: 0,
   shieldTicks: 0,
   stunTicks: 0,
+  summoner: 0,
 });
 /** A fresh fighter's values, copied over a reused one (no allocation). */
 const FIGHTER_DEFAULTS: Readonly<Fighter> = Object.freeze(newFighter());
@@ -294,6 +318,7 @@ const newDelve = (): DelveState => ({
   roomCleared: false,
   found: { gold: 0, materials: {}, items: 0, xp: 0 },
   foundItems: [],
+  bossKills: [],
   stairsReached: 0,
   checkpoint: null,
 });
@@ -341,7 +366,18 @@ const resetElite = (k: Elite): void => {
   k.aura = null;
 };
 
-/** Defines the six components on the shared entity store (once per simulation). */
+const newBoss = (): Boss => ({ def: '' as Id, awake: false, intro: 0, phase: 0, move: -1, moveTicks: 0, timers: Array<number>(BOSS_LIMITS.maxMoves + 1).fill(0) });
+const resetBoss = (b: Boss): void => {
+  b.def = '' as Id;
+  b.awake = false;
+  b.intro = 0;
+  b.phase = 0;
+  b.move = -1;
+  b.moveTicks = 0;
+  b.timers.fill(0);
+};
+
+/** Defines the seven components on the shared entity store (once per simulation). */
 export function defineDelveComponents(entities: WorldEntities): void {
   entities.defineComponent(POS, newPos, resetPos);
   entities.defineComponent(UNIT, newUnit, resetUnit);
@@ -349,4 +385,5 @@ export function defineDelveComponents(entities: WorldEntities): void {
   entities.defineComponent(DELVE, newDelve, resetDelve);
   entities.defineComponent(SKILLS, newSkills, resetSkills);
   entities.defineComponent(ELITE, newElite, resetElite);
+  entities.defineComponent(BOSS, newBoss, resetBoss);
 }

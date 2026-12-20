@@ -22,7 +22,7 @@
 import { TICK_HZ, createRng, encode, play, type Id, type SpriteEffectDef, type SpriteInstance, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { fallbackRoom, ROOM_KINDS, type BackdropDef, type DungeonDef, type RoomDef, type RoomKind } from '../game/defs';
-import { bankCheckpoint, reachDepth, settleDelve, type DelveEndReason } from '../game/checkpoint';
+import { bankBossKills, bankCheckpoint, reachDepth, settleDelve, type DelveEndReason } from '../game/checkpoint';
 import type { RoomFeatureDef } from '../game/features';
 import { generateFloor, type RoomPlan } from '../game/generate';
 import { HeroSaveDef, type HeroSave } from '../game/hero';
@@ -205,6 +205,9 @@ function reachStairs(c: Core, ctx: DelveContext, s: DelveState): void {
   c.api.events.emit('core:floor_done', floor);
   const hero = ctx.heroSave;
   if (hero === null) return;
+  // A boss slain on this floor is banked here, with the depth past it as a starting depth.
+  bankBossKills(hero, s.dungeon, s.depth, s.bossKills);
+  s.bossKills.length = 0;
   bankCheckpoint(hero, s.dungeon, s.depth, s.found);
   s.checkpoint = structuredClone(hero.checkpoint);
   writeHero(c, s.slot, hero);
@@ -313,7 +316,9 @@ function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReaso
   if (reason === 'closed') {
     const banked = hero.checkpoint?.banked.items ?? 0;
     for (let i = banked; i < s.foundItems.length; i++) removeItem(hero, s.foundItems[i]!);
-  }
+  } else bankBossKills(hero, s.dungeon, s.depth, s.bossKills);
+  // Abandoned: a boss slain since the last stairs is lost with the floor's other finds.
+  s.bossKills.length = 0;
   const end: DelveEnd = { reason, depth: s.depth, ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare) };
   writeHero(c, s.slot, hero);
   return end;

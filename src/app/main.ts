@@ -3,7 +3,9 @@
  * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it, a `.sprite`
  * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths:
  * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern; with `?debug`, `?delve=<dungeon>&depth=N&seed=S`
- * (and `class=<id>`, default `core:warden`) starts a delve at once for a throwaway character that is never saved. Outside production builds, or with `?debug`, `window.__openascii` exposes
+ * (and `class=<id>`, default `core:warden`; `level=N`, default 1) starts a delve at once for a throwaway character that is
+ * never saved (a deep depth with `level` reaches a boss: `?debug&delve=core:crypt&depth=5&level=8`), in the language
+ * `lang=<locale>` when given. Outside production builds, or with `?debug`, `window.__openascii` exposes
  * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
  */
 
@@ -16,7 +18,8 @@ import { Registry } from '../engine/registry';
 import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
 import { createSlot, newAccount, type AccountSave } from '../engine/save/schema';
-import { storedDisplaySettings, type Id } from '../sdk/index';
+import { DISPLAY_SETTINGS, DisplaySettingsDef, DisplaySettingsSchema, encode, storedDisplaySettings, type Id } from '../sdk/index';
+import { HeroSaveDef, newHero } from '../mods/core/game/hero';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
@@ -63,13 +66,17 @@ function backendPref(account: AccountSave | null): BackendPref {
 }
 
 /** The storage and the stored account; a store that cannot be opened (or read) means nothing is saved. */
-/** `?delve`: the class of the throwaway character, its name, and the delve's depth when none is given. */
-const DEV_DELVE = Object.freeze({ classId: 'core:warden', name: 'Tester', depth: 1 });
+/** `?delve`: the class of the throwaway character, its name, the delve's depth when none is given, and its levels. */
+const DEV_DELVE = Object.freeze({ classId: 'core:warden', name: 'Tester', depth: 1, maxLevel: 99 });
 
 /** `?debug&delve=…`: an account that is never stored, with one character of `?class=` (default a Warden), active. */
 function devDelveAccount(): AccountSave {
   const account = newAccount();
   createSlot(account, 0, DEV_DELVE.name, (params.get('class') ?? DEV_DELVE.classId) as Id);
+  const level = Math.min(DEV_DELVE.maxLevel, Math.max(1, intParam('level', 1)));
+  if (level > 1) account.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), level });
+  const lang = params.get('lang');
+  if (lang !== null) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, DisplaySettingsSchema.parse({ language: lang }));
   return account;
 }
 

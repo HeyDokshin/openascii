@@ -241,19 +241,6 @@
       "#core:crypt_rooms"
     ],
     "kind": "boss",
-    "width": 220,
-    "packs": [
-      {
-        "enemies": "#core:undead",
-        "count": [
-          1,
-          2
-        ],
-        "at": [
-          0.2,
-          0.5
-        ]
-      }
-    ]
+    "width": 220
   }
 ]

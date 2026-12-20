@@ -18,7 +18,7 @@ import type { HeroSave } from '../game/hero';
 import { Arena } from './arena';
 import { DungeonBackdrop } from './backdrop';
 import { FloorLoot } from './drops';
-import { DELVE, ELITE, FIGHTER, POS, UNIT, type DelveState, type Elite, type Fighter, type Pos, type Unit } from './components';
+import { BOSS, DELVE, ELITE, FIGHTER, POS, UNIT, type Boss, type DelveState, type Elite, type Fighter, type Pos, type Unit } from './components';
 
 /** The scene's pool: the hero, two rooms' props, a room's enemies, their projectiles, hazards and falling dead. */
 const SCENE_SIZE = Object.freeze({ instances: 96, particles: 384 });
@@ -31,9 +31,14 @@ export interface DelvePayloads {
   door: { door: number };
   floor: { depth: number };
   hit: { src: number; dst: number; amount: number; type: string; crit: boolean; blocked: boolean };
-  killed: { e: number; def: string; by: number; x: number };
+  /** `summoned`: a boss's summoned enemy (it gives no xp and drops nothing). */
+  killed: { e: number; def: string; by: number; x: number; summoned: boolean };
   heroDied: { by: number };
   feature: { feature: string; x: number };
+  bossSpawned: { e: number; def: string };
+  bossPhase: { e: number; def: string; index: number };
+  /** `won`: the hero lived through the tick (its spoils drop and the kill is kept); `first`: this hero had not slain it before. */
+  bossKilled: { e: number; def: string; x: number; first: boolean; won: boolean };
 }
 
 /** Blessings and curses the hero can carry at once (`features.ts`). */
@@ -74,6 +79,13 @@ export interface DelveContext {
   readonly delves: ComponentStore<DelveState>;
   readonly fighters: ComponentStore<Fighter>;
   readonly elites: ComponentStore<Elite>;
+  readonly bosses: ComponentStore<Boss>;
+  /** Every boss in play (`core:boss`, `core:fighter`). */
+  readonly bossQuery: Query;
+  /** What a boss's fight draws (its tag's pick, its summons): forked from its room's seed, used by nothing else. */
+  bossRng: Rng;
+  /** The last boss slain, and the tick it fell (the HUD shows its fall for a while; cosmetic), or '' for none. */
+  bossFell: { def: Id | ''; at: number; won: boolean };
   readonly delveQuery: Query;
   /** Every unit (`core:unit` with `core:pos`). */
   readonly unitQuery: Query;
@@ -141,6 +153,10 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     unitQuery: entities.defineQuery(UNIT, POS),
     fighters: entities.component<Fighter>(FIGHTER),
     elites: entities.component<Elite>(ELITE),
+    bosses: entities.component<Boss>(BOSS),
+    bossQuery: entities.defineQuery(BOSS, FIGHTER),
+    bossRng: createRng(0),
+    bossFell: { def: '', at: 0, won: false },
     fighterQuery: entities.defineQuery(FIGHTER, UNIT, POS),
     arena: new Arena(),
     classAttack: null,
@@ -184,9 +200,12 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
       door: { door: 0 },
       floor: { depth: 0 },
       hit: { src: 0, dst: 0, amount: 0, type: '', crit: false, blocked: false },
-      killed: { e: 0, def: '', by: 0, x: 0 },
+      killed: { e: 0, def: '', by: 0, x: 0, summoned: false },
       heroDied: { by: 0 },
       feature: { feature: '', x: 0 },
+      bossSpawned: { e: 0, def: '' },
+      bossPhase: { e: 0, def: '', index: 0 },
+      bossKilled: { e: 0, def: '', x: 0, first: false, won: false },
     },
   };
   ctx.scene.backdrop = ctx.backdrop;

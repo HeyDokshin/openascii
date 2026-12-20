@@ -84,6 +84,8 @@ export interface HeroSave {
   unlocked: Record<Id, number>;
   /** The delve in progress at its last checkpoint; null between delves. */
   checkpoint: DelveCheckpoint | null;
+  /** Boss id → how many times this hero has slain it (banked with a delve's finds: see `bankBossKills`). */
+  bossKills: Record<Id, number>;
 }
 
 const count = z.number().int().min(0);
@@ -129,6 +131,7 @@ const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   potion: z.object({ heal: z.number().gt(0).max(1), charges: count }),
   unlocked: idRecord(z.number().int().min(1)),
   checkpoint: CheckpointSchema.nullable(),
+  bossKills: idRecord(count),
 }) as z.ZodType<HeroSave>;
 
 /** A hero of level 1 with nothing yet. */
@@ -147,6 +150,7 @@ export function newHero(): HeroSave {
     potion: { heal: POTION_START.heal, charges: POTION_START.charges },
     unlocked: {},
     checkpoint: null,
+    bossKills: {},
   };
 }
 
@@ -157,7 +161,7 @@ const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 3,
+  version: 4,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -170,6 +174,8 @@ export const HeroSaveDef: Versioned<HeroSave> = {
     1: (old: unknown) => (isRecord(old) ? { ...old, checkpoint: null } : old),
     // v3: skills; a v2 hero whose slots are all empty gets its class's defaults when it is next played.
     2: (old: unknown) => (isRecord(old) ? { ...old, skillsSlotted: Array.isArray(old.skillSlots) && old.skillSlots.some((s) => s !== null) } : old),
+    // v4: bosses; a v3 hero has slain none.
+    3: (old: unknown) => (isRecord(old) ? { ...old, bossKills: {} } : old),
   },
 };
 

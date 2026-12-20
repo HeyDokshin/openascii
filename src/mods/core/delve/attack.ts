@@ -8,16 +8,18 @@
  *     wind-up, allies start attacks); then the hero, unless it casts, starts one at the nearest enemy within its reach.
  *     A stunned fighter starts nothing.
  *  3. What is already in flight moves: projectiles, then hazards (a projectile or hazard loosed this tick first moves
- *     on the next one).
+ *     on the next one). Then a boss free to act starts its next move (`boss.ts`): marks it lays strike after its
+ *     wind-up.
  *  4. Blows whose wind-up runs out this tick land: the hero's first, then its skill's effects and its allies' blows,
- *     then the enemies' from the nearest out. A ranged blow looses its projectile, a caster's places its hazard.
- *  5. Poison pulses; chill, stun and shields count down.
- *  6. Deaths, checked once: every enemy at 0 life dies (`core:killed`, its xp is found; an elite's `onDeath` effects
+ *     then the enemies' from the nearest out, then bosses' moves. A ranged blow looses its projectile, a caster's
+ *     places its hazard.
+ *  5. Poison pulses; chill, stun and shields count down. A boss still alive enters the phases its life fell to.
+ *  6. Deaths, checked once: a fallen boss's summoned enemies fall with it; every enemy at 0 life dies (`core:killed`, its xp is found; an elite's `onDeath` effects
  *     run from it first, and its elite loot drops after its own, see `elites.ts`), then the hero, if at 0 life,
  *     falls (`heroDied`). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
  *     and a hero and an enemy can kill each other. A dead hero wins nothing: the delve is lost (`died`) even if the
  *     last enemy fell on the same tick, and no room is cleared, entered or left after it (the flow runs only while
- *     the delve is walked).
+ *     the delve is walked). A boss that fell is won only if the hero did not (`boss.ts`).
  *  7. Waiting enemies take the places of the fallen.
  *
  * The fight also runs while the hero stands at a room's feature (`use`: poison pulses, skills, a rest's guardians).
@@ -36,6 +38,7 @@ import type { DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
 import { endDelve, heroDied, warnOnce } from './flow';
 import { eliteDied, eliteLoot } from './elites';
+import type { BossPart } from './boss';
 import { createFx, playWindup, type Fx } from './fx';
 import { fireProjectile, placeHazard, stepHazards, stepProjectiles, type Deal } from './projectiles';
 import { admit, queueRoom } from './spawn';
@@ -73,6 +76,8 @@ export interface Combat {
   readonly fx: Fx;
   /** Set by the skills (`skills.ts`). */
   player: PlayerPart | null;
+  /** Set by the bosses (`boss.ts`). */
+  bosses: BossPart | null;
 }
 
 export function createCombat(c: Core): Combat {
@@ -176,7 +181,7 @@ export function createCombat(c: Core): Combat {
     const hero = dst === ctx.hero;
     const sprite = ctx.units.get(dst)?.sprite ?? null;
     if (taken < r.amount) fx.warded(sprite, r.amount - taken);
-    if (taken > 0 || r.blocked) fx.hit(sprite, dir, taken, r.crit, r.blocked, r.type, hero ? HERO_EMITTER : f.hitEmitter, hero, f.windup >= 0, taken / Math.max(1, f.maxLife));
+    if (taken > 0 || r.blocked) fx.hit(sprite, dir, taken, r.crit, r.blocked, r.type, hero ? HERO_EMITTER : f.hitEmitter, hero, f.windup >= 0, taken / Math.max(1, f.maxLife), ctx.bosses.get(dst) !== undefined);
   };
 
   /** Poison damage `amount` (before resistance) to `dst`: no block, no crit, no armour. */
@@ -251,6 +256,7 @@ export function createCombat(c: Core): Combat {
 
   /** The tick's deaths: enemies first, then the hero. */
   const deaths = (s: DelveState): void => {
+    if (combat.bosses?.beforeDeaths() === true) rebuildOrder();
     const order = arena.order;
     for (let k = 0; k < order.length; k++) {
       const e = order[k]!;
@@ -262,22 +268,26 @@ export function createCombat(c: Core): Combat {
       p.def = f.def;
       p.by = f.lastHitBy;
       p.x = ctx.pos.get(e)?.x ?? 0;
+      p.summoned = f.summoner !== 0;
       s.found.xp += f.xp;
       const elite = eliteDied(c, ctx, world, e, deadMods);
-      fx.fall(unit?.sprite ?? null);
+      if (combat.bosses?.fell(e, unit?.sprite ?? null, p.x) !== true) fx.fall(unit?.sprite ?? null);
       if (unit !== undefined) unit.sprite = null;
       world.entities.destroy(e);
       api.events.emit('core:killed', p);
       if (elite > 0) eliteLoot(c, deadMods, elite, p.x);
     }
     const h = ctx.fighters.get(ctx.hero);
-    if (h === undefined || h.life > 0) return;
-    h.life = 0;
-    h.windup = -1;
-    const sprite = ctx.units.get(ctx.hero)?.sprite ?? null;
-    if (sprite !== null) fx.die(sprite);
-    arena.dropInFlight(ctx.scene);
-    heroDied(c, h.lastHitBy);
+    const falls = h !== undefined && h.life <= 0;
+    if (falls) {
+      h.life = 0;
+      h.windup = -1;
+      const sprite = ctx.units.get(ctx.hero)?.sprite ?? null;
+      if (sprite !== null) fx.die(sprite);
+      arena.dropInFlight(ctx.scene);
+      heroDied(c, h.lastHitBy);
+    }
+    combat.bosses?.settle(falls);
   };
 
   /** Keeps the enemies' pictures on their units: position, walking or standing. */
@@ -337,11 +347,13 @@ export function createCombat(c: Core): Combat {
     blowOf,
     fx,
     player: null,
+    bosses: null,
     roomEntered() {
       const s = activeDelve(ctx);
       if (s === undefined) return;
       queueRoom(c, ctx, s);
       admit(c, ctx, s, false);
+      combat.bosses?.roomEntered(s);
     },
     system(w) {
       const s = activeDelve(ctx);
@@ -362,6 +374,7 @@ export function createCombat(c: Core): Combat {
       observeLine(ctx, order, hero, cfg.queueGap, cfg.aggroRange, true);
       runAis(c, ctx, w, order);
       rebuildOrder(); // an ai may have destroyed something
+      combat.bosses?.observe();
       // The farthest column the hero can strike from where it may stand in this room (see the walk).
       const stand = Math.min(s.stopAt, s.roomEnd - cfg.doorLead);
       const closer = moveLine(ctx, order, hero, cfg.queueGap, stand - (hero.w >> 1) + hero.w + Math.max(hf.range, MELEE_REACH), arena.stalled);
@@ -386,6 +399,7 @@ export function createCombat(c: Core): Combat {
       // In flight, then the blows due.
       stepProjectiles(c, ctx, fx, deal);
       stepHazards(c, ctx, fx, deal);
+      combat.bosses?.begin(w);
       if (due(hf)) land(ctx.hero, hf);
       combat.player?.land(w);
       for (let k = 0; k < order.length; k++) {
@@ -393,6 +407,7 @@ export function createCombat(c: Core): Combat {
         const f = ctx.fighters.get(e);
         if (f !== undefined && due(f)) land(e, f);
       }
+      combat.bosses?.land(w);
 
       // Poison.
       const pulse = stepStatus(hf);
@@ -404,6 +419,7 @@ export function createCombat(c: Core): Combat {
         if (dose > 0 && f.life > 0) poison(e, f, dose);
       }
 
+      combat.bosses?.phases();
       deaths(s);
       if (ctx.deathEnd !== null) return;
       admit(c, ctx, s, true);

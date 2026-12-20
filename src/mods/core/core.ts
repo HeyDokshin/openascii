@@ -10,6 +10,8 @@ import { EnemyModifierDefSchema } from './game/elites';
 import { RoomFeatureDefSchema } from './game/features';
 import { AffixDefSchema, ItemBaseSchema, MaterialDefSchema, UniqueDefSchema } from './game/items';
 import { FeatureHandlerSchema } from './delve/features';
+import { BossMoveHandlerSchema } from './delve/boss';
+import { BossDefSchema } from './game/bosses';
 import { LootTableDefSchema } from './game/loot';
 
 export interface Core {
@@ -18,8 +20,8 @@ export interface Core {
 
 /**
  * Defines core's registry kinds (`classes`, `damage_types`, `dungeons`, `rooms`, `room_features`, `backdrops`, `enemies`,
- * `enemy_modifiers`, `skills`, the loot's `items`, `affixes`, `uniques`, `materials` and `loot_tables`, and `ai` and
- * `feature_handlers`, whose entries are functions; stats go into the SDK's `stats`), its settings, and the delve's
+ * `enemy_modifiers`, `bosses`, `skills`, the loot's `items`, `affixes`, `uniques`, `materials` and `loot_tables`, and `ai`,
+ * `feature_handlers` and `boss_moves`, whose entries are functions; stats go into the SDK's `stats`), its settings, and the delve's
  * components and context on the api's simulation.
  */
 export function createCore(api: ModApi): Core {
@@ -39,6 +41,8 @@ export function createCore(api: ModApi): Core {
   api.registries.define('loot_tables', LootTableDefSchema);
   api.registries.define('ai', AiHandlerSchema);
   api.registries.define('feature_handlers', FeatureHandlerSchema);
+  api.registries.define('bosses', BossDefSchema);
+  api.registries.define('boss_moves', BossMoveHandlerSchema);
   const core: Core = { api };
   defineDelveComponents(api.world.entities);
   createDelveContext(core, api.config.define(CoreConfigSchema));

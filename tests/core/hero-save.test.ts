@@ -31,7 +31,7 @@ function go(b: CoreBoot, ...actions: string[]): void {
 }
 
 describe('newHero', () => {
-  it('is a level-1 hero with nothing yet: no gold, materials, points, skills, equipment or unlocked depths; an empty bag', () => {
+  it('is a level-1 hero with nothing yet: no gold, materials, points, skills, equipment, unlocked depths or bosses slain; an empty bag', () => {
     expect(newHero()).toEqual({
       level: 1,
       xp: 0,
@@ -46,6 +46,7 @@ describe('newHero', () => {
       potion: { heal: POTION_START.heal, charges: POTION_START.charges },
       unlocked: {},
       checkpoint: null,
+      bossKills: {},
     });
     expect(SKILL_SLOTS).toBe(3);
     expect(EQUIP_SLOTS).toEqual(['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2']);

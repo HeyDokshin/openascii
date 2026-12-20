@@ -293,5 +293,12 @@
   "feature.pass": "Pass by",
   "delve.blessing": "{name} {s}s",
   "elite.name": "{name} {epithets}",
-  "elite.epithet": "«{affix}»"
+  "elite.epithet": "«{affix}»",
+  "mods.failure_boss_move": "Boss move {id} failed: {why}",
+  "boss.fell_together": "The hero and {name} fell together: its experience is kept, its spoils are lost.",
+  "boss.slain": "{name} is slain",
+  "config.boss": "Bosses",
+  "config.boss.entrance": "Columns from the hero at which a boss enters",
+  "config.boss.intro": "Seconds a boss stands after entering",
+  "config.boss.at": "Where a boss waits (share of its room)"
 }

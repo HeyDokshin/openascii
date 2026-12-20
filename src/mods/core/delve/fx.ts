@@ -26,6 +26,8 @@ const FX = Object.freeze({
   shake: { amplitude: 1, ticks: 8, heroShare: 0.15 },
   /** Most ticks a dead creature's fall may take before it dissolves anyway. */
   fallTicks: 90,
+  /** A boss's fall: played this much slower, for up to this many ticks, under this shake. */
+  heavyFall: { speed: 0.6, ticks: 240, amplitude: 2, shakeTicks: 45 },
   /** Fastest and slowest a wind-up may be played, as a multiple of the model's own speed. */
   windupSpeed: { min: 0.25, max: 6 },
   /** A hit flash's colour on monsters and on the hero. */
@@ -95,13 +97,14 @@ export interface Fx {
   lunge(sprite: SpriteInstance | null, dir: 1 | -1): void;
   /**
    * A blow taken by `sprite` from direction `dir` (+1: pushed right): flash, knockback, hurt (unless it is winding up
-   * an attack, which the hurt would hide), particles and the number. `hero`: the victim is the hero.
+   * an attack, which the hurt would hide), particles and the number. `hero`: the victim is the hero. `heavy` (a boss):
+   * no knockback and no hurt, only the flash, the particles and the number.
    */
-  hit(sprite: SpriteInstance | null, dir: 1 | -1, amount: number, crit: boolean, blocked: boolean, type: Id, emitter: Id, hero: boolean, winding: boolean, share: number): void;
+  hit(sprite: SpriteInstance | null, dir: 1 | -1, amount: number, crit: boolean, blocked: boolean, type: Id, emitter: Id, hero: boolean, winding: boolean, share: number, heavy?: boolean): void;
   /** A shield on `sprite` took `amount` of a blow: its ward flares, and the number shows in the ward's colour. */
   warded(sprite: SpriteInstance | null, amount: number): void;
-  /** `sprite` falls (its `die` action); it dissolves once the fall ends. */
-  fall(sprite: SpriteInstance | null): void;
+  /** `sprite` falls (its `die` action); it dissolves once the fall ends. `heavy` (a boss): slower, under a long shake. */
+  fall(sprite: SpriteInstance | null, heavy?: boolean): void;
   /** Advances the falls of the dead: each dissolves when its `die` ends. */
   step(): void;
   /** A burst of `emitter` at world column `x`, row `y`. */
@@ -131,7 +134,7 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
       const p = preset(TWEEN.lunge);
       if (sprite !== null && p !== undefined) tween(sprite, TWEEN_SLOT.motion, p, dir);
     },
-    hit(sprite, dir, amount, crit, blocked, type, emitter, hero, winding, share) {
+    hit(sprite, dir, amount, crit, blocked, type, emitter, hero, winding, share, heavy = false) {
       if (sprite === null) return;
       const top = sprite.y - sprite.model.h;
       const mid = sprite.y - (sprite.model.h >> 1);
@@ -143,9 +146,9 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
       }
       const flash = effect(EFFECT.flash);
       if (flash !== undefined) addEffect(sprite, flash, hero ? FX.heroFlash : FX.flash);
-      const knock = preset(TWEEN.knockback);
+      const knock = heavy ? undefined : preset(TWEEN.knockback);
       if (knock !== undefined) tween(sprite, TWEEN_SLOT.motion, knock, dir);
-      if (!winding) play(sprite.anim, sprite.model, 'hurt');
+      if (!winding && !heavy) play(sprite.anim, sprite.model, 'hurt');
       burst(emitter, sprite.x, mid);
       const s = numberText(amount, crit);
       scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), top, hero ? LOOK.blood : typeColor(type), FX.numberTicks);
@@ -157,10 +160,15 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
       const s = numberText(Math.round(amount), false);
       scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), sprite.y - sprite.model.h - 1, FX.ward, FX.numberTicks);
     },
-    fall(sprite) {
+    fall(sprite, heavy = false) {
       if (sprite === null) return;
       play(sprite.anim, sprite.model, 'die', FORCE);
-      sprite.anim.speed = 1;
+      sprite.anim.speed = heavy ? FX.heavyFall.speed : 1;
+      if (heavy) {
+        scene.shake(FX.heavyFall.amplitude, FX.heavyFall.shakeTicks);
+        burst('core:dust' as Id, sprite.x, sprite.y);
+        burst('core:blood' as Id, sprite.x, sprite.y - (sprite.model.h >> 1));
+      }
       const corpses = ctx.arena.corpses;
       let slot: (typeof corpses)[number] | undefined;
       for (let i = 0; i < corpses.length && slot === undefined; i++) if (corpses[i]!.sprite === null) slot = corpses[i];
@@ -171,7 +179,7 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
         return;
       }
       slot.sprite = sprite;
-      slot.ticks = FX.fallTicks;
+      slot.ticks = heavy ? FX.heavyFall.ticks : FX.fallTicks;
     },
     step() {
       const corpses = ctx.arena.corpses;

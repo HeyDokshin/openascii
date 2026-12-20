@@ -73,6 +73,18 @@ export function reachDepth(hero: HeroSave, dungeon: Id, depth: number): boolean 
   return true;
 }
 
+/**
+ * Banks the bosses slain on floor `depth` of `dungeon` (`kills`, one id per kill) into the hero: each counts in
+ * `bossKills`, and a slain boss opens the depth past its floor as a starting depth (never taking a deeper one back).
+ * Returns whether the hero changed.
+ */
+export function bankBossKills(hero: HeroSave, dungeon: Id, depth: number, kills: readonly Id[]): boolean {
+  if (kills.length === 0) return false;
+  for (const id of kills) hero.bossKills[id] = (hero.bossKills[id] ?? 0) + 1;
+  reachDepth(hero, dungeon, depth + 1);
+  return true;
+}
+
 /** Share of `n` lost on death, rounded down; `share` is clamped to 0..1 (NaN reads as 0). */
 const lossOf = (n: number, share: number): number => Math.floor(n * (share > 0 ? Math.min(share, 1) : 0));
 

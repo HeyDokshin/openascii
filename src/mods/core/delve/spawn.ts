@@ -3,7 +3,7 @@
  * many (within `PACK_LIMITS`) and which enemies of its tag, each at a column within the pack's span of the room, kept
  * at least a unit and `queueGap` apart. They wait in the arena; up to `maxEnemiesOnScreen` are in play at once, the
  * rest enter as others fall (from just past the right edge of the view when their own spot is already in sight).
- * A pack whose tag names no enemy adds nobody (warned once); a room's boss arrives with bosses (not yet).
+ * A pack whose tag names no enemy adds nobody (warned once); a boss room's boss is placed by `boss.ts`.
  *
  * An elite pack (a pack's `elite`, or any pack of an `elite` room) draws its modifiers once, from a fork of the room's
  * seed of its own (so the plain enemies of a room come the same whether or not modifiers are loaded), and every enemy
@@ -15,7 +15,7 @@
 import { TICK_HZ, createRng, type EmitterDef, type Id, type Rng, type SpriteModel } from '@openascii/sdk';
 import type { Core } from '../core';
 import { depthScale } from '../game/damage';
-import { DEFAULT_AI, DEFAULT_ELITE_MODIFIERS, PACK_LIMITS, type DungeonDef, type EnemyDef, type RoomPack } from '../game/defs';
+import { DEFAULT_AI, DEFAULT_ELITE_MODIFIERS, PACK_LIMITS, type DungeonDef, type EnemyAttack, type EnemyDef, type RoomPack } from '../game/defs';
 import { ELITE_LIMITS, pickModifiers, type EnemyModifierDef } from '../game/elites';
 import { FEATURE_LIMITS } from '../game/features';
 import { STATS, resistStat } from '../game/stats';
@@ -31,7 +31,9 @@ const ENTER_MARGIN = 4;
 /** Columns from the room's start before which no enemy or feature is placed (the hero stands there on entering). */
 export const ROOM_ENTRY_CLEAR = 16;
 
-const roleOf = (def: EnemyDef): FighterRole => (def.attack.projectile !== undefined ? 'ranged' : def.attack.hazard !== undefined ? 'caster' : 'melee');
+/** How an attack is made: loosing a projectile, placing a hazard, or up close. */
+export const roleOfAttack = (a: EnemyAttack): FighterRole => (a.projectile !== undefined ? 'ranged' : a.hazard !== undefined ? 'caster' : 'melee');
+const roleOf = (def: EnemyDef): FighterRole => roleOfAttack(def.attack);
 
 /** Fills the arena's waiting list from the packs of the room the hero just entered. */
 export function queueRoom(c: Core, ctx: DelveContext, s: DelveState): void {

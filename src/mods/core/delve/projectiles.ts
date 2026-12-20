@@ -37,9 +37,10 @@ export type Deal = (src: number, dst: number, hit: HitSnapshot, dir: 1 | -1) => 
 
 /**
  * Looses a projectile of model `sprite` (in `palette`, else its first) from `src` (side `team`) at column `x`, flying
- * toward `dir` at `speed` columns/s.
+ * toward `dir` at `speed` columns/s, `rise` rows above the floor line (`PROJECTILE_RISE` unless given: a large model
+ * looses from higher up).
  */
-export function fireProjectile(c: Core, ctx: DelveContext, src: number, team: 0 | 1, x: number, dir: 1 | -1, sprite: Id, speed: number, hit: HitSnapshot, palette?: string): void {
+export function fireProjectile(c: Core, ctx: DelveContext, src: number, team: 0 | 1, x: number, dir: 1 | -1, sprite: Id, speed: number, hit: HitSnapshot, palette?: string, rise = PROJECTILE_RISE): void {
   const p = free(ctx.arena.projectiles);
   if (p === undefined) return;
   p.active = true;
@@ -53,7 +54,7 @@ export function fireProjectile(c: Core, ctx: DelveContext, src: number, team: 0 
   const model = c.api.sprites.model(sprite);
   const inst = ctx.scene.add(model, c.api.sprites.palette(model, palette));
   inst.x = x;
-  inst.y = SCENE_ROWS.floor - PROJECTILE_RISE;
+  inst.y = SCENE_ROWS.floor - rise;
   inst.facing = dir;
   inst.layer = LAYER.unit;
   p.sprite = inst;

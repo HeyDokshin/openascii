@@ -4,6 +4,7 @@ import { BUILTIN_EFFECTS, DEFAULT_TWEENS, type ModApi } from '@openascii/sdk';
 import { createCore, type Core } from './core';
 import { coreAis } from './delve/ai';
 import { createCombat } from './delve/attack';
+import { createBosses } from './delve/boss';
 import { applySpeed, delveContext } from './delve/context';
 import { createFeatures } from './delve/features';
 import { flowSystem } from './delve/flow';
@@ -63,6 +64,7 @@ function registerDelve(c: Core): void {
   registerStatusEffects(api);
   const combat = createCombat(c);
   createSkills(c, combat);
+  combat.bosses = createBosses(c, combat);
   api.ui.screen('delve', delveScreen(c));
   api.ui.screen('fork', forkScreen(c));
   api.ui.screen('pause', pauseScreen(c));

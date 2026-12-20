@@ -3,7 +3,10 @@
  * speed), the labels of the doors and stairs ahead, and a bottom panel (life and mana bars, the three skill slots,
  * potion charges, the keys). Over the scene: the name of the room's feature over its prop while the hero has it
  * ahead, the nearest elite's name (`Name «Epithet»`) over it, and the blessings and curses on the hero with the
- * seconds they have left (on the ceiling row). Text is rebuilt only when what it shows changes; drawing allocates nothing.
+ * seconds they have left (on the ceiling row). A boss that has entered has its life bar on the row under the ceiling
+ * (`BOSS_BAR`): its name, the bar, and a pip per phase (filled for the phases it has reached); for a while after it
+ * falls the row says so. That row is clear of the top line, the blessings and the choice boxes (which start a row
+ * lower). Text is rebuilt only when what it shows changes; drawing allocates nothing.
  *
  * A skill slot (one row each, right of the bars) shows its key, icon and name: bright when it can be cast, in
  * torchlight while it winds up, dim while it cools down (a bar beside it fills as it comes back), with "no mana"
@@ -16,6 +19,7 @@ import { TICK_HZ, box, type GridBuffer, type Id } from '@openascii/sdk';
 import type { SkillDef } from '../game/defs';
 import type { Core } from '../core';
 import type { EnemyDef } from '../game/defs';
+import type { BossDef } from '../game/bosses';
 import type { EnemyModifierDef } from '../game/elites';
 import type { RoomFeatureDef } from '../game/features';
 import { ROOM_KINDS, type DungeonDef, type RoomKind } from '../game/defs';
@@ -64,6 +68,13 @@ const ELITE_RISE = 9;
  * epithets (`Rimebound Skeleton «Plaguebearer» «Bloodleech»`) in an 80-column line.
  */
 const NAME_W = 48;
+/**
+ * The boss's life bar on the row under the ceiling (the choice boxes start a row lower): its name in at most `name`
+ * cells, `gap`, the bar of `bar` cells, a space and a pip per phase; after it falls, `bannerTicks` of its fall.
+ */
+const BOSS_BAR = Object.freeze({ row: SCENE_ROWS.top + 1, name: 26, gap: 2, bar: 36, bannerTicks: 3 * TICK_HZ });
+const PIP_ON = '◆'.codePointAt(0)!;
+const PIP_OFF = '◇'.codePointAt(0)!;
 /** Blessings on the ceiling row: from this column, this far apart, each at most `w` cells. */
 const BLESSINGS = Object.freeze({ x: 1, gap: 2, w: 24 });
 
@@ -151,6 +162,49 @@ export function createHud(c: Core): Hud {
   let eliteName: number[] = [];
   let eliteFor = 0;
   let eliteRevision = NaN;
+  /** The boss's name (for the bar) and the line of its fall, made for `bossFor` in language `bossRevision`. */
+  let bossName: number[] = [];
+  let bossBanner: number[] = [];
+  let bossFor = '';
+  let bossRevision = NaN;
+  const bossTexts = (id: Id): void => {
+    const rev = api.lang.revision();
+    if (bossFor === id && bossRevision === rev) return;
+    bossFor = id;
+    bossRevision = rev;
+    const def = api.registries.get<BossDef>('bosses', id);
+    const name = def === undefined ? id : contentText(c, 'bosses', id, 'name', def.name);
+    bossName = fitName(name, BOSS_BAR.name);
+    bossBanner = ellipsize(t(c, 'boss.slain', { name }), TOP_W);
+  };
+
+  /** The life bar of the boss that has entered (if any), or the line of the one that just fell. */
+  const drawBoss = (g: GridBuffer): void => {
+    const ids = ctx.bossQuery.ids;
+    for (let k = 0; k < ids.length; k++) {
+      const e = ids[k]!;
+      const b = ctx.bosses.get(e)!;
+      const f = ctx.fighters.get(e);
+      if (!b.awake || f === undefined) continue;
+      bossTexts(b.def);
+      const def = api.registries.get<BossDef>('bosses', b.def);
+      const phases = def?.phases.length ?? 1;
+      const w = bossName.length + BOSS_BAR.gap + BOSS_BAR.bar + 1 + phases;
+      const x = (g.cols - w) >> 1;
+      const y = BOSS_BAR.row;
+      clearCells(g, x - 1, y, w + 2);
+      put(g, x, y, bossName, def?.color ?? LOOK.bone);
+      const bx = x + bossName.length + BOSS_BAR.gap;
+      const full = Math.ceil(Math.max(0, Math.min(1, f.life / Math.max(1, f.maxLife))) * BOSS_BAR.bar);
+      for (let i = 0; i < BOSS_BAR.bar; i++) g.set(bx + i, y, i < full ? FULL : EMPTY, i < full ? LOOK.blood : LOOK.stone);
+      for (let i = 0; i < phases; i++) g.set(bx + BOSS_BAR.bar + 1 + i, y, i <= b.phase ? PIP_ON : PIP_OFF, i <= b.phase ? LOOK.torch : LOOK.stone);
+      return;
+    }
+    const fell = ctx.bossFell;
+    if (fell.def === '' || !fell.won || api.world.tickCount - fell.at >= BOSS_BAR.bannerTicks) return;
+    bossTexts(fell.def);
+    caption(g, (g.cols - bossBanner.length) >> 1, BOSS_BAR.row, bossBanner, LOOK.torch);
+  };
   /** Each blessing slot's text, made for its feature, seconds left and language. */
   const blessingTexts = ctx.blessings.map(() => ({ feature: '', secs: NaN, revision: NaN, text: [] as number[] }));
 
@@ -359,6 +413,7 @@ export function createHud(c: Core): Hud {
         caption(g, centre - (label.length >> 1), sprite.y - ELITE_RISE, label, LOOK.torch);
         break;
       }
+      drawBoss(g);
       // Blessings and curses on the hero.
       let bx = BLESSINGS.x;
       for (let i = 0; i < ctx.blessings.length; i++) {

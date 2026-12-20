@@ -162,11 +162,12 @@ describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes
 });
 
 describe("HeroSaveDef (core's hero in a slot)", () => {
-  it('is at version 3 and round-trips a new hero, and one with a delve checkpoint', () => {
-    expect(HeroSaveDef.version).toBe(3);
+  it('is at version 4 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
+    expect(HeroSaveDef.version).toBe(4);
     const h = newHero();
     expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
     h.checkpoint = { dungeon: 'core:crypt' as Id, depth: 3, banked: { gold: 40, materials: { ['core:bone_dust' as Id]: 2 }, items: 1, xp: 90 } };
+    h.bossKills = { ['core:gravelord' as Id]: 2 };
     expect(decode(HeroSaveDef, JSON.parse(JSON.stringify(encode(HeroSaveDef, h))))).toEqual(h);
   });
 
@@ -210,7 +211,7 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
   });
 
   it('a hero from a newer version is refused', () => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 4, data: newHero() })).code).toBe('future');
+    expect(saveError(() => decode(HeroSaveDef, { v: 5, data: newHero() })).code).toBe('future');
   });
 });
 
@@ -243,7 +244,16 @@ describe("core's items set aside and stored (ParkedItemDef, StoredItemDef)", () 
         "checkpoint": { "dungeon": "core:crypt", "depth": 2, "banked": { "gold": 40, "materials": {}, "items": 1, "xp": 12 } }
       }
     }`);
-    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual(stored.data);
+    // Version 4 added the bosses slain; a version 3 hero has slain none.
+    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual({ ...stored.data, bossKills: {} });
+  });
+
+  it('a version 3 hero (before bosses) has slain none; a count that is not a whole number from 0 or a key that is not an id is a SaveError(schema)', () => {
+    const { bossKills: _, ...v3 } = { ...newHero(), gold: 9 };
+    expect(decode(HeroSaveDef, { v: 3, data: v3 })).toEqual({ ...newHero(), gold: 9, bossKills: {} });
+    expect(saveError(() => decode(HeroSaveDef, { v: 4, data: { ...newHero(), bossKills: { gravelord: 1 } } })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { v: 4, data: { ...newHero(), bossKills: { 'core:gravelord': -1 } } })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { v: 4, data: { ...newHero(), bossKills: { 'core:gravelord': 1.5 } } })).code).toBe('schema');
   });
 
   it('refuses entries that are not of their shape, and newer versions', () => {

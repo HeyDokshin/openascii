@@ -281,7 +281,7 @@ export type BackdropDef = z.infer<typeof BackdropDefSchema>;
  * then strikes whoever stands within `width` columns. `cast`: effects applied to whoever the attack damages (poison,
  * chill, …).
  */
-const EnemyAttackSchema = z
+export const EnemyAttackSchema = z
   .object({
     damage: z.number().min(0).max(L.maxDamage),
     type: IdSchema,

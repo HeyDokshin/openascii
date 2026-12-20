@@ -448,5 +448,16 @@
   "enemy_modifiers.frostbound.name": "Ледяная хватка",
   "enemy_modifiers.frostbound.nameAffix": "Стужа",
   "enemy_modifiers.plaguebearer.name": "Чума",
-  "enemy_modifiers.plaguebearer.nameAffix": "Чумоносец"
+  "enemy_modifiers.plaguebearer.nameAffix": "Чумоносец",
+  "mods.failure_boss_move": "Сбой в приёме босса {id}: {why}",
+  "boss.fell_together": "Герой и {name} пали вместе: опыт сохранён, добыча потеряна.",
+  "boss.slain": "Повержен хозяин логова: {name}",
+  "config.boss": "Боссы",
+  "config.boss.entrance": "Расстояние до героя, на котором появляется босс",
+  "config.boss.intro": "Сколько секунд босс стоит после появления",
+  "config.boss.at": "Где ждёт босс (доля ширины комнаты)",
+  "bosses.gravelord.name": "Могильный владыка",
+  "bosses.hollow_king.name": "Полый король",
+  "bosses.deep_maw.name": "Глубинная пасть",
+  "bosses.drowned_foreman.name": "Утопший десятник"
 }

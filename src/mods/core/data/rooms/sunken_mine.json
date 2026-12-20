@@ -241,19 +241,6 @@
       "#core:mine_rooms"
     ],
     "kind": "boss",
-    "width": 230,
-    "packs": [
-      {
-        "enemies": "#core:oozes",
-        "count": [
-          1,
-          2
-        ],
-        "at": [
-          0.2,
-          0.5
-        ]
-      }
-    ]
+    "width": 230
   }
 ]

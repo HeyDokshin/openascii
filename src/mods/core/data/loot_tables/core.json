@@ -221,5 +221,108 @@
         ]
       }
     ]
+  },
+  {
+    "id": "boss",
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "item",
+        "weight": 1,
+        "minRarity": "rare",
+        "ilvlBonus": 2
+      }
+    ]
+  },
+  {
+    "id": "boss_crypt",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 3,
+        "amount": [
+          40,
+          80
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:bone_dust",
+        "amount": [
+          3,
+          6
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "minRarity": "magic",
+        "ilvlBonus": 1
+      }
+    ]
+  },
+  {
+    "id": "boss_mine",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 3,
+        "amount": [
+          40,
+          80
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:iron_scrap",
+        "amount": [
+          3,
+          6
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:ember_shard",
+        "amount": [
+          1,
+          2
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "minRarity": "magic",
+        "ilvlBonus": 1
+      }
+    ]
+  },
+  {
+    "id": "boss_first",
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "item",
+        "weight": 1,
+        "minRarity": "unique",
+        "ilvlBonus": 2
+      }
+    ]
   }
 ]

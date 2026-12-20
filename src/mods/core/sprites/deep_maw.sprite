@@ -3,7 +3,7 @@
 # attack: rears, gapes, snaps (hit on frame 4); cast: spits bile (hit on frame 4, event 'spit').
 sprite deep_maw
 size 14 8
-anchor 5 7
+anchor 7 7
 attach head 7 0
 attach feet 5 7
 attach hand 12 3

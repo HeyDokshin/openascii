@@ -11,6 +11,7 @@ const RARITY_DEFAULTS = Object.freeze({ common: 100, magic: 30, rare: 8, unique:
 const LOOT_DEFAULTS = Object.freeze({ goldPerDepth: 0.15 });
 
 const ELITE_DEFAULTS = Object.freeze({ life: 2.5, damage: 1.3, xp: 3 });
+const BOSS_DEFAULTS = Object.freeze({ entrance: 26, intro: 1.2, at: 0.5 });
 
 /** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
 export const MAX_ENEMIES_ON_SCREEN = 16;
@@ -52,6 +53,17 @@ export const CoreConfigSchema = z.object({
       xp: z.number().min(1).max(20).default(ELITE_DEFAULTS.xp),
     })
     .default({ ...ELITE_DEFAULTS }),
+  /**
+   * Bosses: columns between the hero and a boss when it enters (it waits unseen until then), seconds it stands
+   * after entering before it fights, and where it waits in its room (a share of the room's width).
+   */
+  boss: z
+    .object({
+      entrance: z.number().int().min(4).max(50).default(BOSS_DEFAULTS.entrance),
+      intro: z.number().min(0).max(5).default(BOSS_DEFAULTS.intro),
+      at: z.number().min(0.2).max(0.8).default(BOSS_DEFAULTS.at),
+    })
+    .default({ ...BOSS_DEFAULTS }),
   /** Seconds after a potion before the next can be drunk (two presses never drink two by accident). */
   potionCooldown: z.number().min(0).max(30).default(1.5),
   /** Drops: each rarity's relative chance, and the share of gold added per depth below the first. */
