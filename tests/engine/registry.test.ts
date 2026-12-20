@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { Registries, Registry, RegistryError } from '../../src/engine/registry';
+import type { Id, Tag } from '../../src/engine/ids';
+
+const schema = z.object({ hp: z.number(), drops: z.array(z.string()).default([]) });
+const mk = () => new Registry<z.infer<typeof schema>>('enemy', schema);
+const A = 'core:a' as Id, B = 'core:b' as Id, C = 'core:c' as Id;
+
+describe('Registry', () => {
+  it('add validates, stores parsed value; get/has/ids work', () => {
+    const r = mk();
+    r.add(A, { hp: 3 }, 'core');
+    expect(r.get(A)).toEqual({ hp: 3, drops: [] });
+    expect(r.has(A)).toBe(true);
+    expect(r.has(B)).toBe(false);
+    expect(r.ids()).toEqual([A]);
+  });
+
+  it('add with invalid value throws RegistryError naming the id with issues', () => {
+    const r = mk();
+    try {
+      r.add(A, { hp: 'x' }, 'core');
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(RegistryError);
+      expect((e as RegistryError).id).toBe(A);
+      expect((e as RegistryError).issues.length).toBeGreaterThan(0);
+      expect((e as Error).message).toContain('core:a');
+    }
+    expect(r.has(A)).toBe(false);
+  });
+
+  it('duplicate add throws', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    expect(() => r.add(A, { hp: 2 }, 'other')).toThrow(RegistryError);
+    expect(r.get(A)!.hp).toBe(1);
+  });
+
+  it('rejects malformed ids and tags', () => {
+    const r = mk();
+    expect(() => r.add('bad' as Id, { hp: 1 }, 'core')).toThrow(RegistryError);
+    expect(() => r.tag('nohash:x' as Tag, [])).toThrow(RegistryError);
+    expect(() => r.patch('bad' as Id, {}, 'core')).toThrow(RegistryError);
+  });
+
+  it('patch on missing id throws', () => {
+    expect(() => mk().patch(A, { set: { hp: 1 } }, 'm')).toThrow(RegistryError);
+  });
+
+  it('patch set re-validates and leaves entry unchanged on failure', () => {
+    const r = mk();
+    r.add(A, { hp: 3 }, 'core');
+    r.patch(A, { set: { hp: 9 } }, 'm');
+    expect(r.get(A)!.hp).toBe(9);
+    expect(() => r.patch(A, { set: { hp: 'no' } }, 'm2')).toThrow(RegistryError);
+    expect(r.get(A)!.hp).toBe(9);
+    expect(r.sourcesOf(A)).toEqual(['core', 'm']);
+  });
+
+  it('append then remove on a list field', () => {
+    const r = mk();
+    r.add(A, { hp: 1, drops: ['x'] }, 'core');
+    r.patch(A, { append: { drops: ['y', 'z'] } }, 'm');
+    expect(r.get(A)!.drops).toEqual(['x', 'y', 'z']);
+    r.patch(A, { remove: { drops: ['y'] } }, 'm');
+    expect(r.get(A)!.drops).toEqual(['x', 'z']);
+  });
+
+  it('append creates an absent array field; remove deletes deep-equal items', () => {
+    const s = z.object({ list: z.array(z.object({ k: z.number() })).optional() });
+    const r = new Registry('t', s);
+    r.add(A, {}, 'core');
+    r.patch(A, { append: { list: [{ k: 1 }, { k: 2 }] } }, 'm');
+    r.patch(A, { remove: { list: [{ k: 1 }] } }, 'm');
+    expect(r.get(A)!.list).toEqual([{ k: 2 }]);
+  });
+
+  it('byTag is cached, new instance after tag(), accumulates, only existing ids', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    r.add(B, { hp: 1 }, 'core');
+    const t = '#core:fruits' as Tag;
+    r.tag(t, [A, C]);
+    const first = r.byTag(t);
+    expect(first).toEqual([A]);
+    expect(r.byTag(t)).toBe(first);
+    r.tag(t, [B, A]);
+    const second = r.byTag(t);
+    expect(second).not.toBe(first);
+    expect(second).toEqual([A, B]);
+    r.add(C, { hp: 1 }, 'core');
+    expect(r.byTag(t)).toEqual([A, C, B]);
+  });
+
+  it('resolve handles ids, tags and unknowns', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    r.tag('#core:x' as Tag, [A]);
+    expect(r.resolve('#core:x')).toEqual([A]);
+    expect(r.resolve('#x:y')).toEqual([]);
+    expect(r.resolve(A)).toEqual([A]);
+    expect(r.resolve(B)).toEqual([]);
+  });
+
+  it('sourcesOf lists adding mod then patchers', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    r.patch(A, { set: { hp: 2 } }, 'othermod');
+    expect(r.sourcesOf(A)).toEqual(['core', 'othermod']);
+    expect(r.sourcesOf(B)).toEqual([]);
+  });
+
+  it('stores parsed values as-is (function-bearing values survive)', () => {
+    const fn = () => 1;
+    const r = new Registry('screen', z.custom<{ run: () => number }>());
+    r.add(A, { run: fn }, 'core');
+    expect(r.get(A)!.run).toBe(fn);
+  });
+
+  it('mutation after freeze throws', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    r.freeze();
+    expect(() => r.add(B, { hp: 1 }, 'm')).toThrow();
+    expect(() => r.patch(A, { set: { hp: 2 } }, 'm')).toThrow();
+    expect(() => r.tag('#core:x' as Tag, [A])).toThrow();
+  });
+});
+
+describe('Registries', () => {
+  it('define/get/kinds; duplicate define and unknown get throw', () => {
+    const rs = new Registries();
+    const r = rs.define('enemy', schema);
+    expect(rs.get('enemy')).toBe(r);
+    expect(rs.kinds()).toEqual(['enemy']);
+    expect(() => rs.define('enemy', schema)).toThrow();
+    expect(() => rs.get('nope')).toThrow();
+  });
+});
