@@ -5,7 +5,7 @@
  */
 
 import { StatDefSchema } from '../src/engine/stats';
-import { ClassDefSchema, DamageTypeDefSchema } from '../src/mods/core/game/defs';
+import { ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, RoomDefSchema } from '../src/mods/core/game/defs';
 import { EffectSpecSchema, EmitterDefSchema, IdSchema, PaletteDefSchema, RefSchema, TagSchema, TweenPresetSchema, type z } from '../src/sdk/index';
 
 export interface SchemaKind {
@@ -50,4 +50,6 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'tweens', owner: 'sdk', schema: TweenPresetSchema },
   { kind: 'classes', owner: 'core', schema: ClassDefSchema },
   { kind: 'damage_types', owner: 'core', schema: DamageTypeDefSchema },
+  { kind: 'dungeons', owner: 'core', schema: DungeonDefSchema },
+  { kind: 'rooms', owner: 'core', schema: RoomDefSchema },
 ];

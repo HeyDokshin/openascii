@@ -185,5 +185,15 @@
   "damage_types.fire.name": "Огненный",
   "damage_types.cold.name": "Холодный",
   "damage_types.poison.name": "Ядовитый",
-  "damage_types.shadow.name": "Теневой"
+  "damage_types.shadow.name": "Теневой",
+  "door.fight": "Схватка",
+  "door.elite": "Элитный отряд",
+  "door.shrine": "Святилище",
+  "door.treasure": "Сокровищница",
+  "door.cursed": "Проклятый сундук",
+  "door.rest": "Привал",
+  "door.stairs": "Лестница вниз",
+  "door.boss": "Логово хозяина",
+  "dungeons.crypt.name": "Пепельный склеп",
+  "dungeons.sunken_mine.name": "Затопленная шахта"
 }

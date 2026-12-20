@@ -1,0 +1,247 @@
+[
+  {
+    "id": "mine_flooded_shaft",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "fight",
+    "width": 150,
+    "packs": [
+      {
+        "enemies": "#core:oozes",
+        "count": [
+          3,
+          5
+        ],
+        "at": [
+          0.3,
+          1
+        ]
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "id": "mine_cart_tunnel",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "fight",
+    "width": 200,
+    "packs": [
+      {
+        "enemies": "#core:vermin",
+        "count": [
+          3,
+          5
+        ],
+        "at": [
+          0.3,
+          0.8
+        ]
+      },
+      {
+        "enemies": "#core:bats",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "mine_collapsed_gallery",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "fight",
+    "width": 130,
+    "packs": [
+      {
+        "enemies": "#core:miners",
+        "count": [
+          2,
+          4
+        ],
+        "at": [
+          0.4,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "mine_pump_room",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "#core:oozes",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.3,
+          0.6
+        ]
+      },
+      {
+        "enemies": "#core:cultists",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mine_foreman_den",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "elite",
+    "width": 160,
+    "packs": [
+      {
+        "enemies": "#core:miners",
+        "count": [
+          3,
+          4
+        ],
+        "at": [
+          0.4,
+          1
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "mine_deep_cavern",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "elite",
+    "width": 210,
+    "packs": [
+      {
+        "enemies": "#core:oozes",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.3,
+          0.6
+        ]
+      },
+      {
+        "enemies": "#core:bats",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ],
+    "minDepth": 4
+  },
+  {
+    "id": "mine_lantern_shrine",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "shrine",
+    "width": 90,
+    "feature": "core:blessing_shrine"
+  },
+  {
+    "id": "mine_ore_stash",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "treasure",
+    "width": 100,
+    "feature": "core:treasure_chest"
+  },
+  {
+    "id": "mine_cursed_cart",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "cursed",
+    "width": 110,
+    "packs": [
+      {
+        "enemies": "#core:cultists",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.5,
+          1
+        ]
+      }
+    ],
+    "feature": "core:cursed_chest",
+    "minDepth": 3
+  },
+  {
+    "id": "mine_bunk_hall",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "rest",
+    "width": 80,
+    "feature": "core:campfire"
+  },
+  {
+    "id": "mine_lift_landing",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "stairs",
+    "width": 100,
+    "feature": "core:stairs_down"
+  },
+  {
+    "id": "mine_great_cavern",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "boss",
+    "width": 230,
+    "packs": [
+      {
+        "enemies": "#core:oozes",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.2,
+          0.5
+        ]
+      }
+    ]
+  }
+]

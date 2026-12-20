@@ -167,5 +167,13 @@
   "hub.leave": "Leave to menu",
   "hub.hint": "←/→ choose   Enter open   Esc menu",
   "hub.no_class": "{name} cannot play: the class {id} is not loaded.",
-  "hub.unreadable": "{name}'s hero cannot be read; the character is kept as it is."
+  "hub.unreadable": "{name}'s hero cannot be read; the character is kept as it is.",
+  "door.fight": "Fight",
+  "door.elite": "Elite pack",
+  "door.shrine": "Shrine",
+  "door.treasure": "Treasure room",
+  "door.cursed": "Cursed chest",
+  "door.rest": "Rest spot",
+  "door.stairs": "Stairs down",
+  "door.boss": "Boss lair"
 }

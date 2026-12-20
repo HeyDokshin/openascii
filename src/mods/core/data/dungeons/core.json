@@ -1,0 +1,46 @@
+[
+  {
+    "id": "crypt",
+    "name": "Ashen Crypt",
+    "rooms": "#core:crypt_rooms",
+    "bossEvery": 5,
+    "bosses": [
+      "core:gravelord",
+      "core:hollow_king"
+    ],
+    "floorRooms": [
+      5,
+      7
+    ],
+    "scaling": {
+      "life": 0.12,
+      "damage": 0.08,
+      "ilvlPerDepth": 1.5,
+      "xp": 0.1
+    },
+    "backdrop": "core:crypt_walls",
+    "palette": "core:base"
+  },
+  {
+    "id": "sunken_mine",
+    "name": "Sunken Mine",
+    "rooms": "#core:mine_rooms",
+    "bossEvery": 5,
+    "bosses": [
+      "core:deep_maw",
+      "core:drowned_foreman"
+    ],
+    "floorRooms": [
+      6,
+      8
+    ],
+    "scaling": {
+      "life": 0.15,
+      "damage": 0.1,
+      "ilvlPerDepth": 1.8,
+      "xp": 0.12
+    },
+    "backdrop": "core:mine_walls",
+    "palette": "core:frost"
+  }
+]
