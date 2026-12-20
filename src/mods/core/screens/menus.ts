@@ -1,0 +1,45 @@
+/**
+ * Registers core's menu screens (title, main menu, play, characters, class select, upgrades, mods,
+ * settings, credits) and its main-menu entries: Play 10, Characters 20, Upgrades 30, Mods 40,
+ * Settings 50, Credits 60. Play and Upgrades need an active character whose class is loaded
+ * (Play is also allowed with no characters at all: it opens Characters).
+ */
+
+import type { Core } from '../run/context';
+import { charactersScreen } from './characters';
+import { classSelectScreen } from './classSelect';
+import { creditsScreen } from './credits';
+import { t } from './frame';
+import {
+  CHARACTERS_SCREEN,
+  CREDITS_SCREEN,
+  META_TREE_SCREEN,
+  MODS_SCREEN,
+  PLAY_SCREEN,
+  SETTINGS_SCREEN,
+} from './ids';
+import { hasNoSlots, mainMenuScreen, playScreen, playableSlot } from './mainMenu';
+import { metaTreeScreen } from './metaTree';
+import { modsScreen } from './mods';
+import { settingsScreen } from './settings';
+import { titleScreen } from './title';
+
+export function registerMenus(c: Core): void {
+  const ui = c.api.ui;
+  ui.screen('title', titleScreen(c));
+  ui.screen('main_menu', mainMenuScreen(c));
+  ui.screen('play', playScreen(c));
+  ui.screen('characters', charactersScreen(c));
+  ui.screen('class_select', classSelectScreen(c));
+  ui.screen('meta_tree', metaTreeScreen(c));
+  ui.screen('mods', modsScreen(c));
+  ui.screen('settings', settingsScreen(c));
+  ui.screen('credits', creditsScreen(c));
+  const playable = (): boolean => playableSlot(c) !== null;
+  ui.menuEntry({ label: t('menu.play'), screen: PLAY_SCREEN, order: 10, enabled: () => playable() || hasNoSlots(c) });
+  ui.menuEntry({ label: t('menu.characters'), screen: CHARACTERS_SCREEN, order: 20 });
+  ui.menuEntry({ label: t('menu.upgrades'), screen: META_TREE_SCREEN, order: 30, enabled: playable });
+  ui.menuEntry({ label: t('menu.mods'), screen: MODS_SCREEN, order: 40 });
+  ui.menuEntry({ label: t('menu.settings'), screen: SETTINGS_SCREEN, order: 50 });
+  ui.menuEntry({ label: t('menu.credits'), screen: CREDITS_SCREEN, order: 60 });
+}

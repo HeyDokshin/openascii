@@ -1,0 +1,221 @@
+/**
+ * The game as the player boots it: the stored account, the mods, the screen stack from core's title,
+ * a fixed-tick simulation that only ticks while a run is being played, saves on request, and a notice
+ * line on the bottom grid row. DOM-free apart from the storage it is handed.
+ */
+
+import { SaveError } from '../engine/save/codec';
+import { ACCOUNT_KEY, saveAccount, type KV } from '../engine/save/idb';
+import { newAccount, type AccountSave } from '../engine/save/schema';
+import type { GridBuffer } from '../engine/grid';
+import type { InputMap } from '../engine/input';
+import { FixedLoop } from '../engine/loop';
+import { loadMods } from '../engine/mods/loader';
+import { Simulation } from '../engine/sim';
+import { coreMod } from '../mods/core/index';
+import { applySavedBindings, box, createModApi, createModHost, type Id, type ModHost } from '../sdk/index';
+import { ScreenStack, type Screen } from '../ui/screens';
+
+const TITLE = 'core:title' as Id;
+const SAVE_ERROR = 'app:save_error' as Id;
+const NOTICE_SECONDS = 6;
+const NOTICE_FG = 0xffcc33;
+const NOTICE_BG = 0x202020;
+const SPACE = 32;
+
+/** One message on the grid's bottom row for a few seconds; drawing does not allocate. */
+export class NoticeLine {
+  private cps: number[] = [];
+  private left = 0;
+
+  show(text: string): void {
+    this.cps = [...` ${text}`].map((ch) => ch.codePointAt(0)!);
+    this.left = NOTICE_SECONDS;
+  }
+
+  /** The message shown now, or '' (for automated checks). */
+  current(): string {
+    return this.left > 0 ? String.fromCodePoint(...this.cps).trim() : '';
+  }
+
+  draw(g: GridBuffer, dt: number): void {
+    if (this.left <= 0) return;
+    this.left -= dt;
+    const y = g.rows - 1;
+    for (let x = 0; x < g.cols; x++) g.set(x, y, this.cps[x] ?? SPACE, NOTICE_FG, NOTICE_BG);
+  }
+}
+
+/** Writes the account on request: at most one write in flight; requests meanwhile coalesce into one more. */
+export function saveQueue(kv: KV | null, account: AccountSave, onError: (err: unknown) => void): () => void {
+  let writing = false;
+  let again = false;
+  const request = (): void => {
+    if (kv === null) return;
+    if (writing) {
+      again = true;
+      return;
+    }
+    writing = true;
+    saveAccount(kv, account)
+      .catch(onError)
+      .finally(() => {
+        writing = false;
+        if (again) {
+          again = false;
+          request();
+        }
+      });
+  };
+  return request;
+}
+
+export interface GameOptions {
+  input: InputMap;
+  /** null: storage is unavailable, nothing is saved. */
+  kv: KV | null;
+  /** The stored account, or the SaveError it could not be read with (the stored value is left as is). */
+  account: AccountSave | SaveError;
+  seed: number;
+}
+
+export interface Game {
+  readonly sim: Simulation;
+  readonly grid: GridBuffer;
+  readonly host: ModHost;
+  frame(dt: number): void;
+  notice(text: string): void;
+  /** For automated checks: the top screen, the run's stage, the notice shown. */
+  screen(): string;
+  stage(): string;
+  noticeText(): string;
+}
+
+/** The screen shown when the stored save cannot be read: one option, which backs it up and starts fresh. */
+function saveErrorScreen(reason: string, startFresh: () => Promise<void>): Screen {
+  const lines = [
+    'Your saved game could not be read.',
+    '',
+    `Reason: ${reason}`.slice(0, 70),
+    '',
+    'It has not been changed. Choose below to continue:',
+  ];
+  const option = '> Start fresh (keeps a backup under key account.corrupt.<timestamp>)';
+  let busy = false;
+  return {
+    id: SAVE_ERROR,
+    update(ctx) {
+      ctx.input.consumeText();
+      if (busy || !ctx.input.pressed('confirm')) return;
+      busy = true;
+      startFresh().finally(() => {
+        busy = false;
+      });
+    },
+    draw(_ctx, g) {
+      box(g, 2, 6, g.cols - 4, 14, undefined, 0xd06060);
+      for (let i = 0; i < lines.length; i++) g.text(5, 8 + i, lines[i]!, 0xe0e0e0);
+      g.text(5, 15, option, 0xf2c94c);
+      g.text(5, 17, busy ? 'Backing up…' : 'Enter: start fresh', 0x808080);
+    },
+  };
+}
+
+export function createGame(opts: GameOptions): Game {
+  const { input, kv } = opts;
+  const corrupt = opts.account instanceof SaveError ? opts.account : null;
+  const account = corrupt === null ? (opts.account as AccountSave) : newAccount();
+  const sim = new Simulation({ seed: opts.seed });
+  const host = createModHost(account, input);
+  applySavedBindings(host);
+  const stack = new ScreenStack(host.screens, { input, services: {} });
+  host.stack = stack;
+  const notices = new NoticeLine();
+  const notice = (text: string): void => notices.show(text);
+  const requestSave = saveQueue(kv, account, (err) => {
+    console.error('[app] saving failed:', err);
+    notice(`Could not save: ${err instanceof Error ? err.message : String(err)}`);
+  });
+  if (kv === null) notice('Storage is unavailable: progress will not be saved.');
+
+  sim.events.on('host:save_requested', requestSave, 'app');
+  sim.events.on(
+    'host:notice',
+    (p) => {
+      const text = (p as { text?: unknown } | undefined)?.text;
+      if (typeof text === 'string') notice(text);
+    },
+    'app',
+  );
+
+  /** Reads core's public `run` component once core is loaded. */
+  let runActive = (): boolean => false;
+  let stage = (): string => '';
+
+  const start = (): void => {
+    const result = loadMods(sim, host, [coreMod], account);
+    for (const f of result.failed) console.error(`[app] mod "${f.id}" failed: ${f.reason}`);
+    for (const d of result.dataErrors) console.error(`[app] mod "${d.mod}" ${d.file}: ${d.message}`);
+    if (result.failed.length > 0) notice(`${result.failed.length} mod(s) failed to load; see Mods.`);
+    const world = createModApi(sim, host, 'app').world;
+    const runQuery = world.entities.defineQuery('run');
+    const runs = world.entities.component<{ paused: number; ended: boolean; stage: string }>('run');
+    runActive = () => {
+      const e = runQuery.ids[0];
+      if (e === undefined) return false;
+      const r = runs.get(e)!;
+      return r.paused === 0 && !r.ended;
+    };
+    stage = () => {
+      const e = runQuery.ids[0];
+      return e === undefined ? '' : runs.get(e)!.stage;
+    };
+    if (stack.top() === undefined) stack.push(TITLE);
+    else stack.replace(TITLE);
+  };
+
+  if (corrupt === null) start();
+  else {
+    console.error('[app] the stored account could not be read:', corrupt);
+    host.screens.add(
+      SAVE_ERROR,
+      saveErrorScreen(corrupt.message, async () => {
+        if (kv !== null) {
+          try {
+            await kv.set(`${ACCOUNT_KEY}.corrupt.${Date.now()}`, await kv.get(ACCOUNT_KEY));
+            await saveAccount(kv, account);
+          } catch (err) {
+            console.error('[app] backing up the unreadable save failed:', err);
+            notice(`Could not back up the save: ${err instanceof Error ? err.message : String(err)}`);
+            return;
+          }
+        }
+        start();
+      }),
+      'app',
+    );
+    stack.push(SAVE_ERROR);
+  }
+
+  const loop = new FixedLoop(() => {
+    if (runActive()) sim.tick();
+    input.endFrame();
+  });
+
+  return {
+    sim,
+    grid: sim.grid,
+    host,
+    frame(dt) {
+      stack.update(dt);
+      loop.advance(dt);
+      input.endFrame();
+      stack.draw(sim.grid);
+      notices.draw(sim.grid, dt);
+    },
+    notice,
+    screen: () => stack.top() ?? '',
+    stage: () => stage(),
+    noticeText: () => notices.current(),
+  };
+}

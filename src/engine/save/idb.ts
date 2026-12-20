@@ -9,7 +9,8 @@ export interface KV {
 }
 
 const STORE = 'kv';
-const ACCOUNT_KEY = 'account';
+/** Storage key of the account save. */
+export const ACCOUNT_KEY = 'account';
 
 function done<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {

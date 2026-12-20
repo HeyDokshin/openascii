@@ -1,4 +1,8 @@
-/** Minimal boot: a grid, a renderer on the page canvas, and a draw loop. */
+/**
+ * Boot: storage and the account, the renderer on the page canvas, input, then the game from core's title
+ * (`game.ts`). Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
+ * draws the renderer test pattern.
+ */
 
 import { z } from 'zod';
 import { GridBuffer } from '../engine/grid';
@@ -6,32 +10,57 @@ import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
 import { FixedLoop } from '../engine/loop';
 import { loadMods } from '../engine/mods/loader';
 import { Registry } from '../engine/registry';
-import { newAccount } from '../engine/save/schema';
+import { SaveError } from '../engine/save/codec';
+import { loadAccount, openKV, type KV } from '../engine/save/idb';
+import { newAccount, type AccountSave } from '../engine/save/schema';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { createModApi, createModHost, type Id } from '../sdk/index';
+import { DisplaySettingsSchema, createModApi, createModHost, type Id } from '../sdk/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
+import { createGame, type Game } from './game';
 
 declare global {
   interface Window {
     __openascii?: {
       readonly backend: string | null;
       readonly notice?: string;
-      /** `?run`: the top screen and the run's stage, for automated checks. */
+      /** The top screen, the run's stage and the notice line's text, for automated checks. */
       readonly screen?: string;
       readonly stage?: string;
+      readonly noticeLine?: string;
     };
   }
 }
 
 const params = new URLSearchParams(location.search);
 
-function backendPref(): BackendPref {
+/** `?backend=` wins; otherwise the stored Display setting (a corrupt or missing one means auto). */
+function backendPref(account: AccountSave | null): BackendPref {
   const v = params.get('backend');
-  return v === 'webgpu' || v === 'webgl2' ? v : 'auto';
+  if (v === 'webgpu' || v === 'webgl2') return v;
+  const stored = DisplaySettingsSchema.safeParse(account?.settings.$display ?? {});
+  return stored.success ? stored.data.backend : 'auto';
+}
+
+/** The storage and the stored account; a store that cannot be opened (or read) means nothing is saved. */
+async function openStorage(): Promise<{ kv: KV | null; account: AccountSave | SaveError }> {
+  let kv: KV;
+  try {
+    kv = await openKV();
+  } catch (err) {
+    console.error('[app] storage is unavailable:', err);
+    return { kv: null, account: newAccount() };
+  }
+  try {
+    return { kv, account: await loadAccount(kv) };
+  } catch (err) {
+    if (err instanceof SaveError) return { kv, account: err };
+    console.error('[app] the account could not be loaded:', err);
+    return { kv: null, account: newAccount() };
+  }
 }
 
 /** Manual-check pattern: all printable ASCII plus a few non-ASCII glyphs, in several colours. */
@@ -176,11 +205,16 @@ function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): vo
   };
 }
 
+/** Keys go to the input map by code, and typed characters to its text channel (Enter as '\n', Backspace as '\b'). */
 function setupInput(input: InputMap): void {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (Object.values(DEFAULT_BINDINGS).some((codes) => codes.includes(e.code))) e.preventDefault();
+    if (!/^F\d+$/.test(e.code)) e.preventDefault();
     input.keyDown(e.code);
+    if (e.key === 'Enter') {
+      if (!e.repeat) input.textInput('\n');
+    } else if (e.key === 'Backspace') input.textInput('\b');
+    else if ([...e.key].length === 1) input.textInput(e.key);
   });
   window.addEventListener('keyup', (e) => input.keyUp(e.code));
   window.addEventListener('blur', () => input.releaseAll());
@@ -207,7 +241,10 @@ async function boot(): Promise<void> {
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#game canvas is missing');
 
-  const pref = backendPref();
+  const standalone = params.has('pattern') || params.has('uidemo');
+  const devRun = params.has('run');
+  const storage = standalone || devRun ? null : await openStorage();
+  const pref = backendPref(storage === null || storage.account instanceof SaveError ? null : storage.account);
   const choice = pickBackend(pref, await probeBackendCaps());
   if (choice.backend === null) {
     if (debug) window.__openascii = { backend: null, notice: choice.notice };
@@ -217,11 +254,16 @@ async function boot(): Promise<void> {
 
   const input = new InputMap(DEFAULT_BINDINGS);
   setupInput(input);
-  const run = params.has('run') ? startDevRun(input) : null;
-  const grid = run ? run.grid : new GridBuffer();
+  const run = devRun ? startDevRun(input) : null;
+  const game: Game | null =
+    storage === null ? null : createGame({ input, kv: storage.kv, account: storage.account, seed: debug ? intParam('seed', Date.now() >>> 0) : Date.now() >>> 0 });
+  const grid = run ? run.grid : game ? game.grid : new GridBuffer();
   if (params.has('pattern')) drawTestPattern(grid);
   const renderer = await GridRenderer.create(canvas, grid, pref);
-  if (renderer.notice) showNotice(renderer.notice);
+  if (renderer.notice) {
+    if (game) game.notice(renderer.notice);
+    else showNotice(renderer.notice);
+  }
 
   if (debug) {
     window.__openascii = {
@@ -232,10 +274,13 @@ async function boot(): Promise<void> {
         return renderer.notice;
       },
       get screen() {
-        return run?.screen();
+        return run?.screen() ?? game?.screen();
       },
       get stage() {
-        return run?.stage();
+        return run?.stage() ?? game?.stage();
+      },
+      get noticeLine() {
+        return game?.noticeText();
       },
     };
   }
@@ -249,14 +294,20 @@ async function boot(): Promise<void> {
 
   window.addEventListener('resize', () => renderer.resize());
   let last: number | null = null;
+  let lastNotice = renderer.notice;
   const frame = (now: number): void => {
     const dt = last === null ? 0 : (now - last) / 1000;
     last = now;
     if (run) run.frame(dt);
+    else if (game) game.frame(dt);
     else {
-      stack.update(1 / 60);
+      stack.update(dt);
       input.endFrame();
       stack.draw(grid);
+    }
+    if (game && renderer.notice !== lastNotice) {
+      lastNotice = renderer.notice;
+      if (lastNotice) game.notice(lastNotice);
     }
     renderer.draw();
     requestAnimationFrame(frame);

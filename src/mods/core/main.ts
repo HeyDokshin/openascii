@@ -20,6 +20,7 @@ import { levelUpScreen } from './screens/levelUp';
 import { PAUSE_SCREEN, pauseKeySystem, pauseScreen } from './screens/pause';
 import { runScreen } from './screens/run';
 import { SUMMARY_SCREEN, summaryScreen } from './screens/summary';
+import { registerMenus } from './screens/menus';
 
 const TakeUpgradeSchema = z.object({ id: IdSchema });
 
@@ -50,6 +51,7 @@ export default function main(api: ModApi): void {
   api.ui.screen(LEVEL_UP_SCREEN, levelUpScreen(core));
   api.ui.screen(PAUSE_SCREEN, pauseScreen(core));
   api.ui.screen(SUMMARY_SCREEN, summaryScreen(core));
+  registerMenus(core);
   api.events.on('core:level_up', () => {
     const run = currentRun(core);
     if (run !== undefined) run.pendingLevelUps++;

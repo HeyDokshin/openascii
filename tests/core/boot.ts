@@ -22,10 +22,15 @@ export interface CoreBoot {
   frame(n?: number): void;
   /** keyDown + keyUp of the first code bound to `action`: the next tick sees `pressed(action)`. */
   press(action: string): void;
+  /** Draws the stack and returns the grid's rows joined with newlines. */
+  screen(): string;
 }
 
-/** A real Simulation with `core` (and `extraMods`) loaded through `loadMods`; fails the test on any load problem. */
-export function bootCore(seed: number, extraMods: LoadedMod[] = []): CoreBoot {
+/**
+ * A real Simulation with `core` (and `extraMods`) loaded through `loadMods`; fails the test on any load problem.
+ * `base` is the screen at the bottom of the stack (default core's `core:run`; `core:title` boots like the app).
+ */
+export function bootCore(seed: number, extraMods: LoadedMod[] = [], base: Id = 'core:run' as Id): CoreBoot {
   const account = newAccount();
   const input = new InputMap(DEFAULT_BINDINGS);
   const host = createModHost(account, input);
@@ -35,7 +40,7 @@ export function bootCore(seed: number, extraMods: LoadedMod[] = []): CoreBoot {
   const result = loadMods(sim, host, [coreMod, ...extraMods], account);
   expect(result.failed).toEqual([]);
   expect(result.dataErrors).toEqual([]);
-  stack.push('core:run' as Id);
+  stack.push(base);
   const world = createModApi(sim, host, 'tests').world;
   // Read the way a host does: through core's public `run` component.
   const runs = world.entities.component<{ paused: number }>('run');
@@ -63,6 +68,13 @@ export function bootCore(seed: number, extraMods: LoadedMod[] = []): CoreBoot {
         sim.tick();
         input.endFrame();
       }
+    },
+    screen() {
+      const g = sim.grid;
+      stack.draw(g);
+      const rows: string[] = [];
+      for (let y = 0; y < g.rows; y++) rows.push(String.fromCodePoint(...g.glyph.subarray(y * g.cols, (y + 1) * g.cols)));
+      return rows.join('\n');
     },
     press(action) {
       const code = DEFAULT_BINDINGS[action]?.[0];

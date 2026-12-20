@@ -1,0 +1,213 @@
+/**
+ * `core:characters`: the character slots as cards (name, class, ✦, runs / wins / best distance; "empty"
+ * for free ones). Arrows move between cards. Enter on an occupied card makes it the active character;
+ * on a free card it asks for a name (typed through the input's text channel: Backspace edits, Enter
+ * confirms, Escape cancels), then opens `core:class_select`, which creates the character there.
+ * Delete / X asks "Delete <name>? This cannot be undone." with Keep focused; only Delete deletes.
+ */
+
+import { MAX_NAME_LENGTH, SLOT_COUNT, box, type Screen, type SlotSave } from '@openascii/sdk';
+import type { Core } from '../run/context';
+import type { ClassDef } from '../run/defs';
+import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, t } from './frame';
+import { CLASS_SELECT_SCREEN } from './ids';
+import { blank, codes, highlight, put, putCentered } from './text';
+
+const COLS = 2;
+const CARD_X = [2, 41] as const;
+const CARD_Y = 3;
+const CARD_W = 37;
+const CARD_H = 7;
+const CARD_GAP = 1;
+const MODAL_W = 46;
+const MODAL_H = 8;
+const CURSOR_FG = 0xffffff;
+const CURSOR = '_'.codePointAt(0)!;
+const MIN_PRINTABLE = 32;
+const DEL = 127;
+
+type Mode = 'browse' | 'name' | 'confirm';
+
+interface Card {
+  lines: number[][];
+  fg: number[];
+}
+
+export function charactersScreen(c: Core): Omit<Screen, 'id'> {
+  const title = codes(` ${t('chars.title')} `, 40);
+  const hint = codes(t('chars.hint'), 76);
+  const active = codes(t('chars.active'), 12);
+  const newTitle = codes(` ${t('chars.new')} `, MODAL_W - 4);
+  const namePrompt = codes(t('chars.name_prompt'), 10);
+  const nameHint = codes(t('chars.name_hint'), MODAL_W - 4);
+  const warning = codes(t('chars.delete_warning'), MODAL_W - 4);
+  const options = [codes(t('chars.keep'), 10), codes(t('chars.delete'), 10)];
+  let cards: Card[] = [];
+  let cursor = 0;
+  let mode: Mode = 'browse';
+  let name = '';
+  let nameCps: number[] = [];
+  /** The delete question, on one line when it fits, else two. */
+  let question: number[] = [];
+  let question2: number[] = [];
+  /** 0 = Keep, 1 = Delete. */
+  let choice = 0;
+
+  const cardOf = (slot: SlotSave | null, i: number): Card => {
+    const w = CARD_W - 4;
+    if (slot === null) return { lines: [codes(`${i + 1}`, 2), codes(t('chars.empty'), w), [], codes(t('chars.empty_hint'), w)], fg: [DIM_FG, DIM_FG, DIM_FG, DIM_FG] };
+    const cls = c.api.registries.get<ClassDef>('classes', slot.classId);
+    const s = slot.stats;
+    return {
+      lines: [
+        codes(`${i + 1}  ${slot.name}`, w),
+        codes(cls === undefined ? `${slot.classId} (not loaded)` : `${cls.glyph} ${cls.name}`, w - active.length - 1),
+        codes(`✦ ${slot.metaCurrency}`, w),
+        codes(`Runs ${s.runs}  Wins ${s.wins}  Best ${s.bestDistance}`, w),
+      ],
+      fg: [TEXT_FG, cls === undefined ? BAD_FG : LABEL_FG, ACCENT_FG, LABEL_FG],
+    };
+  };
+
+  const refresh = (): void => {
+    const slots = c.api.account.slots();
+    cards = [];
+    for (let i = 0; i < SLOT_COUNT; i++) cards.push(cardOf(slots[i] ?? null, i));
+  };
+
+  const reset = (): void => {
+    mode = 'browse';
+    const slots = c.api.account.slots();
+    const free = slots.indexOf(null);
+    cursor = c.api.account.activeSlotIndex() ?? (free >= 0 ? free : 0);
+    refresh();
+  };
+
+  const setName = (s: string): void => {
+    name = s;
+    nameCps = codes(s, MAX_NAME_LENGTH);
+  };
+
+  const moveCursor = (dx: number, dy: number): void => {
+    const rows = Math.ceil(SLOT_COUNT / COLS);
+    const col = (cursor % COLS + dx + COLS) % COLS;
+    const row = (Math.floor(cursor / COLS) + dy + rows) % rows;
+    const next = row * COLS + col;
+    if (next < SLOT_COUNT) cursor = next;
+  };
+
+  const typeName = (text: string): string | null => {
+    let s = name;
+    for (const ch of text) {
+      if (ch === '\b') s = [...s].slice(0, -1).join('');
+      else if (ch === '\n') {
+        if (s.trim().length > 0) return s.trim();
+      } else {
+        const cp = ch.codePointAt(0)!;
+        if (cp >= MIN_PRINTABLE && cp !== DEL && s.length + ch.length <= MAX_NAME_LENGTH) s += ch;
+      }
+    }
+    setName(s);
+    return null;
+  };
+
+  return {
+    enter: reset,
+    resume: reset,
+    update(ctx) {
+      const input = ctx.input;
+      const text = input.consumeText();
+      const slots = c.api.account.slots();
+      if (mode === 'name') {
+        if (input.pressed('back')) {
+          mode = 'browse';
+          return;
+        }
+        const done = typeName(text);
+        if (done !== null) {
+          mode = 'browse';
+          ctx.stack.push(CLASS_SELECT_SCREEN, { slot: cursor, name: done });
+        }
+        return;
+      }
+      if (mode === 'confirm') {
+        if (input.pressed('back')) mode = 'browse';
+        else if (input.pressed('left') || input.pressed('right') || input.pressed('up') || input.pressed('down')) choice = 1 - choice;
+        else if (input.pressed('confirm')) {
+          if (choice === 1 && slots[cursor] !== null) {
+            c.api.account.deleteSlot(cursor);
+            c.api.account.requestSave();
+            refresh();
+          }
+          mode = 'browse';
+        }
+        return;
+      }
+      if (input.pressed('back')) {
+        ctx.stack.pop();
+        return;
+      }
+      if (input.pressed('left')) moveCursor(-1, 0);
+      if (input.pressed('right')) moveCursor(1, 0);
+      if (input.pressed('up')) moveCursor(0, -1);
+      if (input.pressed('down')) moveCursor(0, 1);
+      const slot = slots[cursor] ?? null;
+      if (input.pressed('confirm')) {
+        if (slot === null) {
+          mode = 'name';
+          setName('');
+        } else if (c.api.account.activeSlotIndex() !== cursor) {
+          c.api.account.setActiveSlot(cursor);
+          c.api.account.requestSave();
+        }
+      } else if (input.pressed('delete') && slot !== null) {
+        mode = 'confirm';
+        choice = 0;
+        const whole = `Delete ${slot.name}? ${t('chars.delete_warning')}`;
+        const fits = [...whole].length <= MODAL_W - 4;
+        question = codes(fits ? whole : `Delete ${slot.name}?`, MODAL_W - 4);
+        question2 = fits ? [] : warning;
+      }
+    },
+    draw(_ctx, g) {
+      drawFrame(g, title, hint);
+      const activeIndex = c.api.account.activeSlotIndex();
+      for (let i = 0; i < cards.length; i++) {
+        const x = CARD_X[i % COLS]!;
+        const y = CARD_Y + Math.floor(i / COLS) * (CARD_H + CARD_GAP);
+        const sel = i === cursor;
+        box(g, x, y, CARD_W, CARD_H, undefined, sel ? ACCENT_FG : FRAME_FG);
+        const card = cards[i]!;
+        for (let l = 0; l < card.lines.length; l++) put(g, x + 2, y + 1 + l, card.lines[l]!, card.fg[l]!);
+        if (i === activeIndex) put(g, x + CARD_W - 2 - active.length, y + 2, active, GOOD_FG);
+        if (sel) {
+          g.set(x + 1, y + 1, MARKER, ACCENT_FG);
+          for (let l = 1; l < CARD_H - 1; l++) highlight(g, x + 1, y + l, CARD_W - 2, CURSOR_BG);
+        }
+      }
+      if (mode === 'browse') return;
+      const x = Math.floor((g.cols - MODAL_W) / 2);
+      const y = Math.floor((g.rows - MODAL_H) / 2);
+      blank(g, x, y, MODAL_W, MODAL_H);
+      if (mode === 'name') {
+        box(g, x, y, MODAL_W, MODAL_H, undefined, ACCENT_FG);
+        put(g, x + 2, y, newTitle, ACCENT_FG);
+        put(g, x + 2, y + 2, namePrompt, LABEL_FG);
+        put(g, x + 2 + namePrompt.length + 1, y + 2, nameCps, CURSOR_FG);
+        g.set(x + 3 + namePrompt.length + nameCps.length, y + 2, CURSOR, ACCENT_FG);
+        put(g, x + 2, y + MODAL_H - 2, nameHint, HINT_FG);
+        return;
+      }
+      box(g, x, y, MODAL_W, MODAL_H, undefined, BAD_FG);
+      putCentered(g, x, MODAL_W, y + 2, question, TEXT_FG);
+      putCentered(g, x, MODAL_W, y + 3, question2, TEXT_FG);
+      for (let o = 0; o < options.length; o++) {
+        const ox = x + 12 + o * 16;
+        const sel = o === choice;
+        if (sel) g.set(ox - 2, y + 5, MARKER, o === 1 ? BAD_FG : ACCENT_FG);
+        put(g, ox, y + 5, options[o]!, sel ? (o === 1 ? BAD_FG : ACCENT_FG) : LABEL_FG);
+        if (sel) highlight(g, ox - 3, y + 5, options[o]!.length + 5, CURSOR_BG);
+      }
+    },
+  };
+}

@@ -1,0 +1,445 @@
+import { describe, expect, it } from 'vitest';
+import { z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
+import { SLOT_COUNT, createSlot } from '../../src/engine/save/schema';
+import { coreOf, runEntity } from '../../src/mods/core/run/context';
+import { bootCore, type CoreBoot } from './boot';
+
+const TITLE = 'core:title' as Id;
+const WANDERER = 'core:wanderer' as Id;
+
+function testMod(id: string, entry: (api: ModApi) => void): LoadedMod {
+  return { manifest: { id, name: id[0]!.toUpperCase() + id.slice(1), version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } }, builtIn: false, data: {}, entry };
+}
+
+/** Boots like the app: core's title screen at the bottom, saves counted. */
+function boot(extra: LoadedMod[] = []): CoreBoot & { saves: unknown[] } {
+  const b = bootCore(1, extra, TITLE);
+  const saves: unknown[] = [];
+  b.sim.events.on('host:save_requested', (p) => saves.push(p), 'tests');
+  return { ...b, saves };
+}
+
+function go(b: CoreBoot, ...actions: string[]): void {
+  for (const a of actions) {
+    b.press(a);
+    b.frame();
+  }
+}
+
+function type(b: CoreBoot, text: string): void {
+  b.input.textInput(text);
+  b.frame();
+}
+
+/** Line index of the first row containing `s`, or -1. */
+const lineOf = (text: string, s: string): number => text.split('\n').findIndex((l) => l.includes(s));
+
+/** From the main menu: moves the marker to `label` and opens it. */
+function open(b: CoreBoot, label: string): void {
+  for (let i = 0; i < 12; i++) {
+    if (b.screen().includes(`> ${label}`)) {
+      go(b, 'confirm');
+      return;
+    }
+    go(b, 'down');
+  }
+  throw new Error(`menu entry "${label}" cannot be highlighted:\n${b.screen()}`);
+}
+
+function toMenu(b: CoreBoot): void {
+  go(b, 'confirm');
+  expect(b.stack.top()).toBe('core:main_menu');
+}
+
+describe('title and main menu', () => {
+  it('boots to the title (block lettering, Press Enter, version); Enter opens the main menu; back returns to the title', () => {
+    const b = boot();
+    expect(b.stack.top()).toBe('core:title');
+    const text = b.screen();
+    expect(text.split('\n').filter((l) => l.includes('█')).length).toBeGreaterThanOrEqual(5);
+    expect(text).toMatch(/Press Enter/);
+    expect(text).toMatch(/v0\.\d+\.\d+/);
+    toMenu(b);
+    go(b, 'back');
+    expect(b.stack.top()).toBe('core:title');
+  });
+
+  it('lists core\'s entries in order, with another mod\'s entry in its place', () => {
+    const b = boot([testMod('extra', (api) => {
+      api.ui.screen('page', { update() {}, draw() {} });
+      api.ui.menuEntry({ label: 'Extras', screen: 'extra:page' as Id, order: 45 });
+    })]);
+    toMenu(b);
+    const text = b.screen();
+    const rows = ['Play', 'Characters', 'Upgrades', 'Mods', 'Extras', 'Settings', 'Credits'].map((l) => lineOf(text, ` ${l}`));
+    expect(rows.every((r) => r > 0)).toBe(true);
+    expect([...rows].sort((x, y) => x - y)).toEqual(rows);
+    open(b, 'Extras');
+    expect(b.stack.top()).toBe('extra:page');
+  });
+
+  it('Play and Upgrades are disabled until a playable slot is active; Play with no slots at all is allowed', () => {
+    const b = boot();
+    const api = coreOf(b.world).api;
+    const enabled = (label: string): boolean => api.ui.menuEntries().find((e) => e.label === label)!.enabled!();
+    expect([enabled('Play'), enabled('Upgrades')]).toEqual([true, false]);
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    b.account.activeSlot = null;
+    expect([enabled('Play'), enabled('Upgrades')]).toEqual([false, false]);
+    b.account.activeSlot = 0;
+    expect([enabled('Play'), enabled('Upgrades')]).toEqual([true, true]);
+    b.account.slots[0]!.classId = 'gone:knight' as Id; // its mod was removed
+    expect([enabled('Play'), enabled('Upgrades')]).toEqual([false, false]);
+  });
+
+  it('a disabled entry cannot be highlighted; the side panel says why', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    b.account.activeSlot = null;
+    toMenu(b);
+    const text = b.screen();
+    expect(text).not.toContain('> Play');
+    expect(text).toContain('> Characters');
+    expect(text).toMatch(/No character selected/);
+  });
+
+  it('Play with no characters at all opens Characters', () => {
+    const b = boot();
+    toMenu(b);
+    open(b, 'Play');
+    expect(b.stack.top()).toBe('core:characters');
+    go(b, 'back');
+    expect(b.stack.top()).toBe('core:main_menu');
+  });
+
+  it('the side panel shows the active character: name, class and ✦', () => {
+    const b = boot();
+    createSlot(b.account, 3, 'Ada', WANDERER);
+    b.account.slots[3]!.metaCurrency = 120;
+    toMenu(b);
+    const text = b.screen();
+    expect(text).toContain('Ada');
+    expect(text).toContain('Wanderer');
+    expect(text).toMatch(/✦ 120/);
+  });
+
+  it('Play starts a run for the active slot; after the summary the player is back on the main menu with the reward', () => {
+    const b = boot();
+    createSlot(b.account, 2, 'Ada', WANDERER);
+    toMenu(b);
+    open(b, 'Play');
+    expect(b.stack.top()).toBe('core:run');
+    const c = coreOf(b.world);
+    const run = c.run.get(runEntity(c))!;
+    expect(run).toMatchObject({ slot: 2, classId: WANDERER, ended: false });
+    run.distance = 500;
+    go(b, 'pause', 'down', 'confirm');
+    expect(b.stack.top()).toBe('core:summary');
+    go(b, 'confirm');
+    expect(b.stack.top()).toBe('core:main_menu');
+    expect(b.account.slots[2]!.metaCurrency).toBe(50);
+    expect(b.screen()).toMatch(/✦ 50/);
+    expect(b.saves.length).toBeGreaterThan(0);
+  });
+});
+
+describe('characters', () => {
+  it('shows six cards: occupied ones with name, class, ✦ and record; free ones as empty', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    Object.assign(b.account.slots[0]!.stats, { runs: 3, wins: 1, bestDistance: 812 });
+    toMenu(b);
+    open(b, 'Characters');
+    const text = b.screen();
+    expect(text).toContain('Ada');
+    expect(text).toContain('Wanderer');
+    expect(text).toMatch(/Runs 3/);
+    expect(text).toMatch(/Wins 1/);
+    expect(text).toMatch(/Best 812/);
+    expect(text.split('empty').length - 1).toBe(SLOT_COUNT - 1);
+    expect(text).toMatch(/Del\/X delete/);
+  });
+
+  it('creating a character: name (Backspace edits) → class → slot created where chosen, active and saved', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Bo', WANDERER);
+    toMenu(b);
+    open(b, 'Characters');
+    go(b, 'right'); // slot 1, free
+    go(b, 'confirm');
+    expect(b.screen()).toMatch(/New character/);
+    type(b, 'Adx');
+    type(b, '\b');
+    type(b, 'a');
+    expect(b.screen()).toContain('Ada');
+    type(b, '\n');
+    expect(b.stack.top()).toBe('core:class_select');
+    const text = b.screen();
+    expect(text).toContain('Wanderer');
+    expect(text).toContain('Lamplighter');
+    expect(text).toMatch(/sturdy traveller/);
+    go(b, 'confirm');
+    expect(b.stack.top()).toBe('core:characters');
+    expect(b.account.slots[1]).toMatchObject({ name: 'Ada', classId: WANDERER });
+    expect(b.account.activeSlot).toBe(1);
+    expect(b.saves).toHaveLength(1);
+  });
+
+  it('the second class can be chosen', () => {
+    const b = boot();
+    toMenu(b);
+    open(b, 'Characters');
+    go(b, 'confirm');
+    type(b, 'Lux');
+    type(b, '\n');
+    go(b, 'down', 'confirm');
+    expect(b.account.slots[0]).toMatchObject({ name: 'Lux', classId: 'core:lamplighter' });
+  });
+
+  it('name entry: Escape cancels; an empty name cannot be confirmed; at most 24 characters; actions typed as letters do nothing', () => {
+    const b = boot();
+    toMenu(b);
+    open(b, 'Characters');
+    go(b, 'confirm');
+    type(b, '\n');
+    expect(b.stack.top()).toBe('core:characters');
+    expect(b.screen()).toMatch(/New character/);
+    type(b, 'x'.repeat(30));
+    go(b, 'delete', 'down'); // X and S are also bound to actions: ignored while typing
+    expect(b.screen()).toContain('x'.repeat(24) + '_');
+    expect(b.screen()).not.toContain('x'.repeat(25));
+    go(b, 'back');
+    expect(b.screen()).not.toMatch(/New character/);
+    expect(b.stack.top()).toBe('core:characters');
+    expect(b.account.slots.every((s) => s === null)).toBe(true);
+  });
+
+  it('Escape on class select returns to Characters without creating anything', () => {
+    const b = boot();
+    toMenu(b);
+    open(b, 'Characters');
+    go(b, 'confirm');
+    type(b, 'Ada\n');
+    expect(b.stack.top()).toBe('core:class_select');
+    go(b, 'back');
+    expect(b.stack.top()).toBe('core:characters');
+    expect(b.account.slots.every((s) => s === null)).toBe(true);
+  });
+
+  it('Enter on an occupied card makes it the active character', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    createSlot(b.account, 1, 'Bo', WANDERER);
+    toMenu(b);
+    open(b, 'Characters');
+    // The cursor starts on the active card (1); move to 0.
+    go(b, 'left', 'confirm');
+    expect(b.account.activeSlot).toBe(0);
+    expect(b.saves).toHaveLength(1);
+  });
+
+  it('delete asks for a second confirm with Keep focused; Delete removes the slot and clears the active slot', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    toMenu(b);
+    open(b, 'Characters');
+    go(b, 'delete');
+    expect(b.screen()).toContain('Delete Ada? This cannot be undone.');
+    go(b, 'confirm'); // Keep
+    expect(b.account.slots[0]).not.toBeNull();
+    expect(b.screen()).not.toContain('This cannot be undone');
+    go(b, 'delete', 'back');
+    expect(b.account.slots[0]).not.toBeNull();
+    go(b, 'delete', 'right', 'confirm');
+    expect(b.account.slots[0]).toBeNull();
+    expect(b.account.activeSlot).toBeNull();
+    expect(b.saves).toHaveLength(1);
+  });
+
+  it('a 7th character cannot be created: with every slot taken no card starts a new one', () => {
+    const b = boot();
+    for (let i = 0; i < SLOT_COUNT; i++) createSlot(b.account, i, `C${i}`, WANDERER);
+    toMenu(b);
+    open(b, 'Characters');
+    for (const move of ['left', 'up', 'right', 'down', 'down', 'left', 'down']) {
+      go(b, move, 'confirm');
+      expect(b.screen()).not.toMatch(/New character/);
+    }
+    expect(b.account.slots).toHaveLength(SLOT_COUNT);
+    expect(() => coreOf(b.world).api.account.createSlot(SLOT_COUNT, 'G', WANDERER)).toThrow(/range/);
+  });
+});
+
+describe('upgrades (meta tree)', () => {
+  it('Enter buys the highlighted node, deducts ✦ and saves; the panel says why others cannot be bought', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    b.account.slots[0]!.metaCurrency = 15;
+    toMenu(b);
+    open(b, 'Upgrades');
+    expect(b.stack.top()).toBe('core:meta_tree');
+    let text = b.screen();
+    expect(text).toMatch(/Vigor/);
+    expect(text).toMatch(/Cost 10 ✦/);
+    expect(text).toMatch(/Hardy/); // labels on the canvas
+    go(b, 'confirm');
+    expect(b.account.slots[0]).toMatchObject({ metaCurrency: 5, treeNodes: ['core:wanderer/vigor'] });
+    expect(b.saves).toHaveLength(1);
+    expect(b.screen()).toMatch(/Owned/);
+    go(b, 'confirm'); // owned: nothing happens
+    expect(b.saves).toHaveLength(1);
+    go(b, 'down'); // Keen: 20 ✦
+    expect(b.screen()).toMatch(/Not enough ✦/);
+    go(b, 'left', 'down'); // Hardy, then Bulwark (requires Hardy)
+    text = b.screen();
+    expect(text).toMatch(/Bulwark/);
+    expect(text).toMatch(/Requires Hardy/);
+    go(b, 'confirm');
+    expect(b.account.slots[0]!.metaCurrency).toBe(5);
+    go(b, 'back');
+    expect(b.stack.top()).toBe('core:main_menu');
+  });
+
+  it('draws connecting lines between prerequisite and dependent nodes', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    toMenu(b);
+    open(b, 'Upgrades');
+    const text = b.screen();
+    expect(text).toMatch(/[┬┴┼├┤]/);
+    expect(text).toMatch(/[─]{3}/);
+    expect(text).toMatch(/│/);
+  });
+});
+
+describe('settings', () => {
+  const tuner = (): { mod: LoadedMod; get: () => { speed: number; loud: boolean; mode: string } } => {
+    let get: () => { speed: number; loud: boolean; mode: string } = () => {
+      throw new Error('not loaded');
+    };
+    const mod = testMod('tuner', (api) => {
+      get = api.config.define(
+        z.object({ speed: z.number().int().min(0).max(10).default(3), loud: z.boolean().default(false), mode: z.enum(['a', 'b', 'c']).default('a') }),
+      );
+    });
+    return { mod, get: () => get() };
+  };
+
+  /** Opens Settings and the sidebar section `name`. */
+  function section(b: CoreBoot, name: string): void {
+    toMenu(b);
+    open(b, 'Settings');
+    expect(b.stack.top()).toBe('core:settings');
+    for (let i = 0; i < 10 && !b.screen().includes(`> ${name}`); i++) go(b, 'down');
+    expect(b.screen()).toContain(`> ${name}`);
+    go(b, 'confirm');
+  }
+
+  it('lists Controls, Display and one section per mod config', () => {
+    const t = tuner();
+    const b = boot([t.mod]);
+    toMenu(b);
+    open(b, 'Settings');
+    const text = b.screen();
+    for (const s of ['Controls', 'Display', 'OpenASCII Core', 'Tuner']) expect(text).toContain(s);
+  });
+
+  it('a mod\'s number, boolean and enum fields change its config getter\'s values and request a save; reset restores defaults', () => {
+    const t = tuner();
+    const b = boot([t.mod]);
+    section(b, 'Tuner');
+    expect(b.screen()).toMatch(/Speed\s+3/);
+    go(b, 'right', 'right');
+    expect(t.get().speed).toBe(5);
+    go(b, 'left');
+    expect(t.get().speed).toBe(4);
+    expect(b.saves.length).toBe(3);
+    go(b, 'down', 'confirm');
+    expect(t.get().loud).toBe(true);
+    go(b, 'down', 'right');
+    expect(t.get().mode).toBe('b');
+    expect(b.screen()).toMatch(/Mode\s+b/);
+    go(b, 'down', 'confirm'); // Reset section to defaults
+    expect(t.get()).toEqual({ speed: 3, loud: false, mode: 'a' });
+    go(b, 'back');
+    go(b, 'back');
+    expect(b.stack.top()).toBe('core:main_menu');
+  });
+
+  it('number fields stay within the schema\'s bounds', () => {
+    const t = tuner();
+    const b = boot([t.mod]);
+    section(b, 'Tuner');
+    for (let i = 0; i < 12; i++) go(b, 'right');
+    expect(t.get().speed).toBe(10);
+  });
+
+  it('core\'s nested config objects are shown as groups; values are listed', () => {
+    const b = boot();
+    section(b, 'OpenASCII Core');
+    const text = b.screen();
+    expect(text).toMatch(/Lanes\s+5/);
+    for (let i = 0; i < 60; i++) go(b, 'down');
+    expect(b.screen()).toMatch(/Reward/);
+  });
+
+  it('Controls: Enter waits for a key (Escape cancels); a key bound to another action swaps', () => {
+    const b = boot();
+    section(b, 'Controls');
+    expect(b.screen()).toMatch(/Up\s+↑, W/);
+    go(b, 'confirm');
+    expect(b.screen()).toMatch(/press a key/i);
+    go(b, 'back');
+    expect(b.screen()).not.toMatch(/press a key/i);
+    expect(b.stack.top()).toBe('core:settings');
+    go(b, 'confirm');
+    b.input.keyDown('KeyI');
+    b.frame();
+    b.input.keyUp('KeyI');
+    const s = coreOf(b.world).api.settings;
+    expect(s.bindings().up).toEqual(['KeyI', 'KeyW']);
+    expect((b.account.settings.$input as Record<string, string[]>).up).toEqual(['KeyI', 'KeyW']);
+    go(b, 'down', 'confirm'); // Down
+    b.input.keyDown('KeyI');
+    b.frame();
+    b.input.keyUp('KeyI');
+    expect(s.bindings().down).toEqual(['KeyI', 'KeyS']);
+    expect(s.bindings().up).toEqual(['ArrowDown', 'KeyW']);
+    expect(b.saves.length).toBe(2);
+  });
+
+  it('Display: renderer preference and reduced motion are stored under $display; the renderer applies on reload', () => {
+    const b = boot();
+    section(b, 'Display');
+    const text = b.screen();
+    expect(text).toMatch(/Renderer\s+auto/);
+    expect(text).toMatch(/reload/i);
+    go(b, 'right');
+    expect(b.account.settings.$display).toEqual({ backend: 'webgpu', reducedMotion: false });
+    go(b, 'down', 'confirm');
+    expect(b.account.settings.$display).toEqual({ backend: 'webgpu', reducedMotion: true });
+  });
+});
+
+describe('credits and mods', () => {
+  it('credits name the project and the font', () => {
+    const b = boot();
+    toMenu(b);
+    open(b, 'Credits');
+    const text = b.screen();
+    expect(text).toContain('OpenASCII');
+    expect(text).toContain('Font: DejaVu Sans Mono');
+    go(b, 'back');
+    expect(b.stack.top()).toBe('core:main_menu');
+  });
+
+  it('the Mods screen lists the loaded mods with their versions', () => {
+    const b = boot([testMod('extra', () => {})]);
+    toMenu(b);
+    open(b, 'Mods');
+    expect(b.stack.top()).toBe('core:mods');
+    const text = b.screen();
+    expect(text).toMatch(/core\s+0\.\d+\.\d+/);
+    expect(text).toMatch(/extra\s+0\.1\.0/);
+  });
+});
