@@ -70,11 +70,11 @@ interface Play extends CoreBoot {
   ofType(type: string): unknown[];
 }
 
-function play(mod: LoadedMod, opts: { cls?: Id; hero?: Partial<HeroSave> } = {}): Play {
+function play(mod: LoadedMod, opts: { cls?: Id; hero?: Partial<HeroSave>; settings?: Record<string, unknown> } = {}): Play {
   const acc = newAccount();
   createSlot(acc, 0, 'Ada', opts.cls ?? WARDEN);
   acc.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), ...opts.hero });
-  const b = bootCore(1, [mod], 'core:title' as Id, {}, {}, acc);
+  const b = bootCore(1, [mod], 'core:title' as Id, opts.settings ?? {}, {}, acc);
   const events: [string, unknown, number][] = [];
   for (const type of ['core:killed', 'core:level_up', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'host:notice'])
     b.sim.events.on(type, (p) => events.push([type, structuredClone(p), b.sim.tickCount]), 'tests');
@@ -152,6 +152,14 @@ describe('experience in a delve', () => {
     expect(end.lost.xp).toBe(0);
   });
 
+  it('with no skill points a level gives, the level notice does not promise any', () => {
+    const p = play(arena([frail(60)], 1), { settings: { core: { progression: { pointsPerLevel: 0 } } } });
+    p.until(() => killed(p) === 1);
+    const texts = (p.ofType('host:notice') as { text: string }[]).map((n) => n.text).join('\n');
+    expect(texts).toContain('Level 2!');
+    expect(texts).not.toMatch(/skill point/);
+  });
+
   it('the xp and the levels are kept when the hero dies', () => {
     const p = play(arena([frail(60)], 1));
     p.until(() => killed(p) === 1);
@@ -217,6 +225,28 @@ describe('a saved hero made to fit when it is loaded (the hub)', () => {
     notices.length = 0;
     b.stack.push('core:hub' as Id);
     expect(notices).toEqual([]);
+  });
+
+  it('ranks set aside for a mod that is not loaded are told once: not again on the hub resuming, the Mentor, or a delve starting', () => {
+    const stored = encode(HeroSaveDef, { ...newHero(), level: 4, tree: { ['page:grit' as Id]: 2 } });
+    const { b, acc, notices } = hub(stored);
+    const aside = (): number => notices.filter((n) => /set aside/i.test(n)).length;
+    expect(aside()).toBe(1);
+    const go = (...actions: string[]): void => {
+      for (const a of actions) {
+        b.press(a);
+        b.frame();
+      }
+    };
+    // The hub resumed (back from the bag), the Mentor, a delve starting: each reads the hero again.
+    go('bag', 'back');
+    go('right', 'right', 'confirm', 'back');
+    b.stack.pop();
+    b.stack.push('core:hub' as Id);
+    go('confirm');
+    expect(b.stack.top()).toBe('core:delve');
+    expect(aside()).toBe(1);
+    expect(decode(HeroSaveDef, acc.slots[0]!.hero).tree).toEqual({ 'page:grit': 2 });
   });
 
   it('a hero saved before progression (version 4) gets its level from its xp, points by that level, and keeps its class skills in their slots', () => {

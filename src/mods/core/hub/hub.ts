@@ -25,7 +25,7 @@ import { LOOK } from '../look';
 import { BAG_SCREEN, MENTOR_SCREEN } from '../screens/ids';
 import { loadSlotHero } from './heroSlot';
 import { ACCENT_FG, CURSOR_BG, GOOD_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
-import { codes, highlight, put } from '../screens/text';
+import { ellipsize, highlight, put } from '../screens/text';
 import { contentText, t } from '../strings';
 
 const TITLE_W = 76;
@@ -91,16 +91,16 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
     revision = api.lang.revision();
     if (cls === undefined || hero === null) return;
     const className = contentText(c, 'classes', classId, 'name', cls.name);
-    title = codes(` ${t(c, 'hub.title', { name, class: className, level: hero.level })} `, TITLE_W);
-    info = codes(t(c, 'hub.gold', { gold: hero.gold }), TITLE_W);
+    title = ellipsize(` ${t(c, 'hub.title', { name, class: className, level: hero.level })} `, TITLE_W);
+    info = ellipsize(t(c, 'hub.gold', { gold: hero.gold }), TITLE_W);
     const cfg = delveContext(c).config().progression;
     const need = xpForLevel(hero.level, cfg);
-    progress = codes(t(c, 'hub.progress', { level: hero.level, xp: need === Infinity ? t(c, 'hub.xp_max') : `${Math.floor(hero.xp)}/${need}` }), TITLE_W);
+    progress = ellipsize(t(c, 'hub.progress', { level: hero.level, xp: need === Infinity ? t(c, 'hub.xp_max') : `${Math.floor(hero.xp)}/${need}` }), TITLE_W);
     xpFill = need === Infinity ? XP_BAR.w : Math.floor((Math.min(hero.xp, need) / need) * XP_BAR.w);
     const n = unspentPoints(hero, classTree(api.world.registries, classId), cfg);
-    points = n > 0 ? codes(t(c, 'hub.points', { n }), TITLE_W) : [];
-    hint = codes(t(c, 'hub.hint'), TITLE_W);
-    labels = POSTS.map((p) => codes(p.label(c), POST_W - 2));
+    points = n > 0 ? ellipsize(t(c, 'hub.points', { n }), TITLE_W) : [];
+    hint = ellipsize(t(c, 'hub.hint'), TITLE_W);
+    labels = POSTS.map((p) => ellipsize(p.label(c), POST_W - 2));
   };
 
   const leave = (ctx: ScreenCtx, why: string): void => {

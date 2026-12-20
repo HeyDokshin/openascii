@@ -96,7 +96,8 @@ function levelUp(c: Core, ctx: DelveContext, hero: HeroSave, cls: ClassDef, leve
   p.level = hero.level;
   p.levels = levels;
   api.events.emit('core:level_up', p);
-  api.ui.notice(t(c, 'delve.level_notice', { level: hero.level, n: levels * ctx.config().progression.pointsPerLevel }));
+  const points = levels * ctx.config().progression.pointsPerLevel;
+  api.ui.notice(points > 0 ? t(c, 'delve.level_notice', { level: hero.level, n: points }) : t(c, 'delve.level_up_notice', { level: hero.level }));
 }
 
 /** `params[key]` as a share in 0..1 (anything that is not a positive number: 0). */

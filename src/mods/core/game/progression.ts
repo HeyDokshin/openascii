@@ -16,7 +16,9 @@
  * requirements make a cycle, or when two nodes share an id or a cell. Across entries `classTree` drops (and reports)
  * what cannot be: an unknown requirement, a cycle between entries (one requirement of it), a node id taken twice, a
  * skill node whose skill is not loaded, is not the class's, or is already a node's; a node on a taken cell moves to the
- * first free one.
+ * first free one. A node's id is in the namespace of the mod that supplies its entry (so its ranks are set aside, not
+ * refunded, when that mod is not loaded); one that is not is reported and kept.
+ * A requirement that is no node of the tree keeps its node locked (`missing`), never open.
  *
  * **Points** are never stored: a hero has `pointsEarned(level)` and has spent what its tree holds (rank × cost per
  * node). **A saved tree is untrusted** too (hand-edited or imported saves): `reconcileTree` makes it fit by one rule,
@@ -58,6 +60,9 @@ export const TREE_LIMITS = Object.freeze({
   maxClassNodes: 120,
 });
 const T = TREE_LIMITS;
+
+/** The namespace of an id. */
+const nsOf = (id: string): string => id.slice(0, id.indexOf(':'));
 
 /** The stat source of a hero's passives. */
 export const TREE_SOURCE = 'core:tree';
@@ -165,8 +170,10 @@ export interface ClassTree {
   cls: Id;
   nodes: readonly TreeNode[];
   byId: ReadonlyMap<Id, TreeNode>;
-  /** Each node's requirements as they count (unknown ones and those closing a cycle left out). */
+  /** Each node's requirements as they count (unknown ones, see `missing`, and those closing a cycle left out). */
   requires: ReadonlyMap<Id, readonly Id[]>;
+  /** Each node's requirements that are no node of the tree (only nodes that have some): the node stays locked. */
+  missing: ReadonlyMap<Id, readonly Id[]>;
   /** The nodes that require each node. */
   dependents: ReadonlyMap<Id, readonly Id[]>;
   /** The skills the class starts with (known without a node). */
@@ -201,6 +208,9 @@ export function classTree(regs: RegistryView, clsId: Id): ClassTree {
         drop(`is past the ${T.maxClassNodes} nodes a class's tree may have`);
         continue;
       }
+      const supplier = regs.sourceOf('skill_trees', treeId);
+      if (supplier !== undefined && nsOf(n.id) !== supplier)
+        problems.push(`${treeId}: node ${n.id} is not in the namespace of ${supplier}, the mod that supplies the entry; its ranks are refunded, not set aside, when ${nsOf(n.id)} is not loaded`);
       const sk = n.grants.skill;
       if (sk !== undefined) {
         const sdef = regs.get<SkillDef>('skills', sk);
@@ -238,12 +248,14 @@ export function classTree(regs: RegistryView, clsId: Id): ClassTree {
 
   // Requirements that count: known nodes, then one requirement of each cycle left out.
   const requires = new Map<Id, Id[]>();
+  const missing = new Map<Id, Id[]>();
   for (const n of placed)
     requires.set(
       n.id,
       n.requires.filter((r) => {
         if (byId.has(r) && r !== n.id) return true;
-        problems.push(`${n.tree}: node ${n.id} requires ${r}, which is not a node of ${clsId}'s tree; the requirement is left out`);
+        problems.push(`${n.tree}: node ${n.id} requires ${r}, which is not a node of ${clsId}'s tree; the node stays locked`);
+        missing.set(n.id, [...(missing.get(n.id) ?? []), r]);
         return false;
       }),
     );
@@ -263,7 +275,7 @@ export function classTree(regs: RegistryView, clsId: Id): ClassTree {
   }
   const dependents = new Map<Id, Id[]>(nodes.map((n) => [n.id, []]));
   for (const n of nodes) for (const r of requires.get(n.id)!) dependents.get(r)!.push(n.id);
-  return { cls: clsId, nodes, byId, requires, dependents, innate, skillNode, problems };
+  return { cls: clsId, nodes, byId, requires, missing, dependents, innate, skillNode, problems };
 }
 
 /** The ids of every node of every loaded tree, whatever its class. */
@@ -289,6 +301,9 @@ export function pointsSpent(h: HeroSave, tree: ClassTree): number {
 /** Points the hero may still spend. */
 export const unspentPoints = (h: HeroSave, tree: ClassTree, cfg: ProgressionConfig): number => Math.max(0, pointsEarned(h.level, cfg) - pointsSpent(h, tree));
 
+/** Whether the nodes that node `id` needs are all taken (rank 1 or more); never while one of them is no node of the tree. */
+export const prerequisitesTaken = (h: HeroSave, tree: ClassTree, id: Id): boolean => !tree.missing.has(id) && tree.requires.get(id)!.every((r) => rankOf(h, r) > 0);
+
 /** Why a rank cannot be taken. */
 export type RankRefusal = 'unknown' | 'maxed' | 'level' | 'requires' | 'points';
 
@@ -298,7 +313,7 @@ export function canRank(h: HeroSave, tree: ClassTree, id: Id, cfg: ProgressionCo
   if (n === undefined) return 'unknown';
   if (rankOf(h, id) >= n.max) return 'maxed';
   if (h.level < n.minLevel) return 'level';
-  if (tree.requires.get(id)!.some((r) => rankOf(h, r) === 0)) return 'requires';
+  if (!prerequisitesTaken(h, tree, id)) return 'requires';
   if (unspentPoints(h, tree, cfg) < n.cost) return 'points';
   return null;
 }
@@ -408,15 +423,19 @@ export function treeEffects(h: HeroSave, tree: ClassTree, kind: 'onHit' | 'onKil
   return out;
 }
 
+/** A saved level as a whole number within 1..`maxLevel` (1 when it is not a number). */
+export const clampLevel = (level: number, cfg: ProgressionConfig): number => (Number.isFinite(level) ? Math.min(cfg.maxLevel, Math.max(1, Math.floor(level))) : 1);
+
 /** What `reconcileTree` did: entries refunded (in whole or in part), entries set aside, skills taken out of slots. */
 export interface TreeReconciled {
   refunded: number;
+  /** How many entries of the tree are set aside now (their mod is not loaded): `asideIds.length`. */
   setAside: number;
+  /** Those entries' ids, sorted. */
+  asideIds: Id[];
   slotsCleared: number;
   changed: boolean;
 }
-
-const nsOf = (id: string): string => id.slice(0, id.indexOf(':'));
 
 /**
  * Makes a saved hero's progression fit the content loaded now, by one rule — nothing it holds may give more than its
@@ -442,8 +461,8 @@ export function reconcileTree(
   cfg: ProgressionConfig,
   isLoadedSkill: (id: Id) => boolean,
 ): TreeReconciled {
-  const r: TreeReconciled = { refunded: 0, setAside: 0, slotsCleared: 0, changed: false };
-  const level = Number.isFinite(h.level) ? Math.min(cfg.maxLevel, Math.max(1, Math.floor(h.level))) : 1;
+  const r: TreeReconciled = { refunded: 0, setAside: 0, asideIds: [], slotsCleared: 0, changed: false };
+  const level = clampLevel(h.level, cfg);
   const need = xpForLevel(level, cfg);
   const xp = Number.isFinite(h.xp) && h.xp > 0 ? (need === Infinity ? 0 : Math.min(h.xp, need - 1)) : 0;
   if (level !== h.level || xp !== h.xp) {
@@ -469,11 +488,10 @@ export function reconcileTree(
     else delete (h.tree as Record<string, unknown>)[key];
     r.refunded++;
   }
-  r.setAside = aside.length;
 
   for (const n of tree.nodes) {
     if (rankOf(h, n.id) === 0) continue;
-    if (h.level >= n.minLevel && tree.requires.get(n.id)!.every((q) => rankOf(h, q) > 0)) continue;
+    if (h.level >= n.minLevel && prerequisitesTaken(h, tree, n.id)) continue;
     delete h.tree[n.id];
     r.refunded++;
   }
@@ -491,9 +509,11 @@ export function reconcileTree(
         spent -= tree.byId.get(id)?.cost ?? 1;
         lower(h, tree, id);
       }
-      if (rankOf(h, id) === 0 && aside.includes(id)) r.setAside--;
     }
   }
+
+  r.asideIds = aside.filter((id) => rankOf(h, id) > 0).sort();
+  r.setAside = r.asideIds.length;
 
   const known = knownSkills(h, tree);
   for (let i = 0; i < h.skillSlots.length; i++) {

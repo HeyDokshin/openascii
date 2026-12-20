@@ -7,18 +7,19 @@ const SPACE = 32;
 /** `s` as code points, cut to `max` cells. */
 export const codes = (s: string, max: number): number[] => [...s].slice(0, max).map((ch) => ch.codePointAt(0)!);
 
-/** The visible mark of a cut name. */
-const ELLIPSIS = '…'.codePointAt(0)!;
+/** The visible mark of cut text. */
+const ELLIPSIS = '…';
+
+/** `s` in at most `max` cells; a longer `s` is cut with a visible "…" in its last cell. */
+export function cut(s: string, max: number): string {
+  const all = [...s];
+  if (all.length <= max) return s;
+  if (max <= 0) return '';
+  return `${all.slice(0, max - 1).join('')}${ELLIPSIS}`;
+}
 
 /** `s` as code points in at most `max` cells; a longer `s` is cut with a visible "…" in its last cell. */
-export function ellipsize(s: string, max: number): number[] {
-  const all = [...s];
-  if (all.length <= max) return all.map((ch) => ch.codePointAt(0)!);
-  if (max <= 0) return [];
-  const out = all.slice(0, max - 1).map((ch) => ch.codePointAt(0)!);
-  out.push(ELLIPSIS);
-  return out;
-}
+export const ellipsize = (s: string, max: number): number[] => [...cut(s, max)].map((ch) => ch.codePointAt(0)!);
 
 /** Writes pre-split code points; does not allocate. */
 export function put(g: GridBuffer, x: number, y: number, cps: readonly number[], fg: number): void {
@@ -30,13 +31,13 @@ export function blank(g: GridBuffer, x: number, y: number, w: number, h: number)
   for (let cy = y + 1; cy < y + h - 1; cy++) for (let cx = x + 1; cx < x + w - 1; cx++) g.set(cx, cy, SPACE);
 }
 
-/** Splits `s` into lines of at most `width` cells, breaking at spaces (a longer word is cut). */
+/** Splits `s` into lines of at most `width` cells, breaking at spaces (a longer word is cut, ending in "…"). */
 export function wrap(s: string, width: number): string[] {
   const lines: string[] = [];
   let line = '';
   for (const word of s.split(/\s+/)) {
     if (word === '') continue;
-    const w = [...word].length > width ? [...word].slice(0, width).join('') : word;
+    const w = cut(word, width);
     if (line === '') line = w;
     else if ([...line].length + 1 + [...w].length <= width) line += ` ${w}`;
     else {
@@ -45,6 +46,15 @@ export function wrap(s: string, width: number): string[] {
     }
   }
   if (line !== '') lines.push(line);
+  return lines;
+}
+
+/** `wrap`, in at most `rows` lines: when more would follow, the last kept line ends in "…". */
+export function wrapRows(s: string, width: number, rows: number): string[] {
+  const lines = wrap(s, width);
+  if (lines.length <= rows) return lines;
+  lines.length = rows;
+  if (rows > 0) lines[rows - 1] = cut(`${lines[rows - 1]}${ELLIPSIS}`, width);
   return lines;
 }
 

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decode, encode } from '../../src/engine/save/codec';
 import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
+import { classTree } from '../../src/mods/core/game/progression';
 import type { Id, LoadedMod } from '../../src/sdk/index';
 import { bootCore, type CoreBoot } from './boot';
 
@@ -46,6 +47,12 @@ function mentor(hero: Partial<HeroSave>, opts: { cls?: Id; lang?: string; mods?:
   }
   return m;
 }
+
+/** The description pane's text columns and rows on the grid (its name row first). */
+const PANE_X = 53;
+const PANE_W = 23;
+const PANE_TITLE_ROW = 3;
+const PANE_ROWS = 16;
 
 /** The screen's rows. */
 const rows = (m: Mentor): string[] => m.screen().split('\n');
@@ -164,6 +171,80 @@ describe('the Mentor', () => {
       }
   });
 
+  it('every node of both classes in both languages: core’s own content is never cut (no "…" anywhere), and the full names of what a node needs are there', () => {
+    const DIRS = [
+      ['right', 'left'],
+      ['down', 'up'],
+      ['left', 'right'],
+      ['up', 'down'],
+    ] as const;
+    for (const lang of ['en', 'ru'])
+      for (const cls of [WARDEN, HEXWRIGHT]) {
+        const m = mentor({ level: 12, gold: 999, tree: {} }, { lang, cls });
+        const tree = classTree(m.world.registries, cls);
+        const here = (): string => rows(m)[PANE_TITLE_ROW]!.slice(PANE_X, PANE_X + PANE_W).trim();
+        // Explore the cursor's graph: every node must be reachable with the arrows; edges are learnt as they are walked.
+        const edges = new Map<string, Map<string, string>>();
+        const start = here();
+        edges.set(start, new Map());
+        let cur = start;
+        const route = (from: string, target: string): string[] | null => {
+          const prev = new Map<string, [string, string]>([[from, ['', '']]]);
+          const queue = [from];
+          while (queue.length > 0 && !prev.has(target)) {
+            const n = queue.shift()!;
+            for (const [dir, to] of edges.get(n)!) if (!prev.has(to)) (prev.set(to, [n, dir]), queue.push(to));
+          }
+          if (!prev.has(target)) return null;
+          const path: string[] = [];
+          for (let n = target; n !== from; n = prev.get(n)![0]) path.unshift(prev.get(n)![1]);
+          return path;
+        };
+        const goTo = (target: string): void => {
+          let path = route(cur, target);
+          if (path === null) {
+            // An arrow does not always lead back: reopen the Mentor (the cursor is at the first node again).
+            m.go('back', 'confirm');
+            cur = start;
+            path = route(cur, target)!;
+          }
+          m.go(...path);
+          cur = target;
+        };
+        for (let again = true; again; ) {
+          again = false;
+          for (const [name, out] of [...edges]) {
+            for (const [dir] of DIRS) {
+              if (out.has(dir)) continue;
+              goTo(name);
+              m.go(dir);
+              const to = here();
+              out.set(dir, to);
+              cur = to;
+              if (!edges.has(to)) edges.set(to, new Map());
+              again = true;
+            }
+          }
+        }
+        expect(edges.size, `${lang} ${cls}: nodes reached by the arrows`).toBe(tree.nodes.length);
+        for (const name of edges.keys()) {
+          goTo(name);
+          const text = rows(m).join('\n');
+          expect(text, `${lang} ${cls} ${name}`).not.toContain('…');
+          const pane = rows(m)
+            .slice(PANE_TITLE_ROW, PANE_TITLE_ROW + PANE_ROWS)
+            .map((r) => r.slice(PANE_X, PANE_X + PANE_W).trim())
+            .join(' ');
+          const node = tree.nodes.find((n) => name === (m.core.api.lang.find(`core:skill_nodes.${n.id.slice(5)}.name`) ?? n.name))!;
+          for (const q of tree.requires.get(node.id)!) {
+            const need = tree.byId.get(q)!;
+            const label = m.core.api.lang.find(`core:skill_nodes.${need.id.slice(5)}.name`) ?? need.name;
+            expect(pane.replace(/\s+/g, ' '), `${lang} ${cls} ${name} needs`).toContain(label);
+          }
+        }
+      }
+  });
+
   it('a mod node with a long name is cut with a visible "…"', () => {
     const page: LoadedMod = {
       manifest: { id: 'page', name: 'Page', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
@@ -177,6 +258,55 @@ describe('the Mentor', () => {
     const m = mentor({ level: 2 }, { mods: [page] });
     m.go('down', 'down', 'down', 'down');
     expect(m.screen()).toContain('The Exceedingly Long N…');
+  });
+
+  it('a refused or empty action writes nothing; a taken rank is written', () => {
+    const m = mentor({ level: 1, gold: 0 });
+    const stored = m.acc.slots[0]!.hero;
+    m.go('right', 'confirm');
+    expect(m.screen()).toContain('Not enough skill points');
+    m.go('delete', 'skill1', 'skill2');
+    expect(m.acc.slots[0]!.hero).toBe(stored);
+    const lvl = mentor({ level: 2 });
+    const before = lvl.acc.slots[0]!.hero;
+    lvl.go('right', 'confirm');
+    expect(lvl.acc.slots[0]!.hero).not.toBe(before);
+  });
+
+  it('a requirement on the same or a lower row is drawn too (the line leaves the required node and enters the dependent)', () => {
+    const page: LoadedMod = {
+      manifest: { id: 'page', name: 'Page', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
+      data: {
+        'data/skill_trees/p.json': [
+          {
+            id: 'p',
+            class: 'core:warden',
+            nodes: [
+              { id: 'page:high', name: 'High', pos: [4, 3], max: 1, requires: ['page:low'], grants: { mods: [{ stat: 'core:life', op: 'flat', value: 1 }] } },
+              { id: 'page:low', name: 'Low', pos: [4, 4], max: 1, grants: { mods: [{ stat: 'core:life', op: 'flat', value: 1 }] } },
+              { id: 'page:beside', name: 'Beside', pos: [5, 4], max: 1, requires: ['page:low'], grants: { mods: [{ stat: 'core:life', op: 'flat', value: 1 }] } },
+            ],
+          },
+        ],
+      },
+      builtIn: false,
+    };
+    const m = mentor({ level: 5 }, { mods: [page] });
+    const r = rows(m);
+    // Cells: column = 3 + 8 × col (a token is 7 wide, its middle is +1), row = 3 + 3 × row.
+    const high = { x: 3 + 8 * 4 + 1, y: 3 + 3 * 3 };
+    const low = { x: 3 + 8 * 4 + 1, y: 3 + 3 * 4 };
+    // Up from Low's top to the row under High (same column: a plain vertical line).
+    for (let y = high.y + 1; y < low.y; y++) expect(r[y]![low.x], `row ${y}`).toBe('│');
+    // Beside (right of Low, same row): the line runs along the row under them and into Beside.
+    const under = r[low.y + 1]!;
+    expect(under.slice(low.x, 3 + 8 * 5 + 2)).toMatch(/^[└├┴┌┬┼]─+[┘┴┤┐┬┼]$/);
+  });
+
+  it('in Russian: the title and the refund parameter read as words, not as shorthand', () => {
+    const m = mentor({ level: 12 }, { lang: 'ru' });
+    expect(rows(m)[0]).toContain('Наставник — древо умений: Страж');
+    expect(rows(m).join('\n')).not.toContain('Жизнь назад');
   });
 
   it('Esc returns to the hub, which shows what changed', () => {

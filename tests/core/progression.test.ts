@@ -181,6 +181,36 @@ describe("a class's tree (every tree entry of the class, together)", () => {
     expect(reqs).toHaveLength(1);
   });
 
+  it('an unknown requirement locks its node (it cannot be taken, a rank saved on it is refunded); a known one beside it still counts', () => {
+    const page = parseTree([node('mod:a', [3, 0], { requires: ['gone:node'] }), node('mod:b', [3, 1], { requires: ['core:tough', 'gone:node'] })]);
+    const t = classTree(knightRegs({ 'mod:page': page }), KNIGHT);
+    const h = hero({ level: 10, tree: { ['core:tough' as Id]: 1 } });
+    expect(canRank(h, t, 'mod:a' as Id, CFG)).toBe('requires');
+    expect(canRank(h, t, 'mod:b' as Id, CFG)).toBe('requires');
+    expect(t.problems.join('\n')).toContain('gone:node');
+    // A rank saved there (hand-edited, or from before the requirement went) is refunded, never kept.
+    const edited = hero({ level: 10, tree: { ['core:tough' as Id]: 1, ['mod:a' as Id]: 1 } });
+    const r = reconcileTree(edited, t, new Set(), new Set(['core', 'mod']), CFG, () => true);
+    expect(edited.tree).toEqual({ 'core:tough': 1 });
+    expect(r.refunded).toBe(1);
+    // Even when the missing requirement's id is itself saved as a set-aside rank.
+    const aside = hero({ level: 10, tree: { ['gone:node' as Id]: 1, ['mod:a' as Id]: 1 } });
+    reconcileTree(aside, t, new Set(), new Set(['core', 'mod']), CFG, () => true);
+    expect(aside.tree).toEqual({ 'gone:node': 1 });
+  });
+
+  it('a node id outside the namespace of the mod that supplies its entry is reported (kept); one inside it, or in an entry whose mod is not known, is not', () => {
+    const page = parseTree([node('core:sneaky', [4, 4]), node('mod:fine', [5, 4])]);
+    const regs = knightRegs({ 'mod:page': page });
+    const sourced: RegistryView = { ...regs, sourceOf: (kind, id) => (kind === 'skill_trees' ? id.slice(0, id.indexOf(':')) : undefined) };
+    const t = classTree(sourced, KNIGHT);
+    const said = t.problems.filter((p) => p.includes('namespace'));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('core:sneaky');
+    expect(t.byId.has('core:sneaky' as Id)).toBe(true);
+    expect(classTree(regs, KNIGHT).problems.filter((p) => p.includes('namespace'))).toEqual([]);
+  });
+
   it('drops (with a problem) a node of an id already taken, a skill node whose skill is not loaded or is not the class’s, a second node of one skill; moves a node off a taken cell', () => {
     const page = parseTree([
       node('core:tough', [4, 4]),
@@ -338,7 +368,7 @@ describe('a saved tree that does not fit (reconcileTree: one rule)', () => {
   it('a tree that fits is left as it is', () => {
     const h = hero({ level: 6, tree: { ['core:tough' as Id]: 1, ['core:learn_bash' as Id]: 2 }, skillSlots: ['core:cut' as Id, 'core:bash' as Id, null] });
     const before = structuredClone(h);
-    expect(fit(h)).toEqual({ refunded: 0, setAside: 0, slotsCleared: 0, changed: false });
+    expect(fit(h)).toEqual({ refunded: 0, setAside: 0, asideIds: [], slotsCleared: 0, changed: false });
     expect(h).toEqual(before);
   });
 
@@ -360,7 +390,7 @@ describe('a saved tree that does not fit (reconcileTree: one rule)', () => {
   it('sets aside, untouched, the ranks of a mod that is not loaded: they still count as spent (one point a rank) and come back with their mod', () => {
     const h = hero({ level: 5, tree: { ['gone:node' as Id]: 2, ['core:tough' as Id]: 1 } });
     const r = fit(h);
-    expect(r).toMatchObject({ setAside: 1, refunded: 0 });
+    expect(r).toMatchObject({ setAside: 1, asideIds: ['gone:node'], refunded: 0 });
     expect(h.tree).toEqual({ 'gone:node': 2, 'core:tough': 1 });
     expect(pointsSpent(h, tree())).toBe(3);
     expect(unspentPoints(h, tree(), CFG)).toBe(1);

@@ -172,6 +172,21 @@ describe('characters', () => {
     expect(text).toMatch(/X delete  E export  I import/);
   });
 
+  it('shows the level as the hub does: a hand-edited level is pulled into range', () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WARDEN);
+    createSlot(b.account, 1, 'Bo', WARDEN);
+    b.account.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), level: -2, gold: 5 });
+    b.account.slots[1]!.hero = encode(HeroSaveDef, { ...newHero(), level: 1e300, gold: 7 });
+    toMenu(b);
+    open(b, 'Characters');
+    const text = b.screen();
+    expect(text).toMatch(/Level 1 +Gold 5/);
+    expect(text).toMatch(/Level 60 +Gold 7/);
+    expect(text).not.toContain('e+300');
+    expect(text).not.toContain('-2');
+  });
+
   it('creating a character: name (Backspace edits) → class → slot created where chosen, active, saved, and its hub opens', () => {
     const b = boot();
     createSlot(b.account, 0, 'Bo', WARDEN);

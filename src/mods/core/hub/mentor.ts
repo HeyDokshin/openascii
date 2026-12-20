@@ -30,6 +30,7 @@ import {
   assignSlot,
   classTree,
   knownSkills,
+  prerequisitesTaken,
   rankOf,
   rankUp,
   refundRank,
@@ -46,7 +47,7 @@ import { slotClassSkills } from '../game/skills';
 import { xpForLevel } from '../game/xp';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from '../screens/frame';
 import { modText } from '../screens/itemText';
-import { codes, ellipsize, highlight, put, wrap } from '../screens/text';
+import { codes, ellipsize, highlight, put, wrap, wrapRows } from '../screens/text';
 import { contentText, t, type CoreKey } from '../strings';
 import { loadSlotHero } from './heroSlot';
 
@@ -89,6 +90,10 @@ const GLYPH = Object.freeze({ mods: '+', onHit: '»', onKill: '†' });
 /** The Mentor's model (`core:mentor`), and the line glyphs by the directions they join (up 1, down 2, left 4, right 8). */
 const MENTOR_SPRITE = 'core:mentor' as Id;
 const LINES = ' │││─┘┐┤─└┌├─┴┬┼';
+const UP = 1;
+const DOWN = 2;
+const LEFT = 4;
+const RIGHT = 8;
 
 /** Params shown as percentages, as multipliers, as seconds; the rest as plain numbers. */
 const PCT_PARAMS: ReadonlySet<string> = new Set(['share', 'amount', 'life', 'mana', 'slow']);
@@ -180,7 +185,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     const r = rankOf(h, n.id);
     if (r >= n.max) return 'maxed';
     if (r > 0) return 'taken';
-    return h.level >= n.minLevel && tree!.requires.get(n.id)!.every((q) => rankOf(h, q) > 0) ? 'available' : 'locked';
+    return h.level >= n.minLevel && prerequisitesTaken(h, tree!, n.id) ? 'available' : 'locked';
   };
 
   const glyphOf = (n: TreeNode): string => {
@@ -216,7 +221,11 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     for (let i = 0; i < drawn.length; i++) drawn[i]!.move = { up: pick(i, 0, -1), down: pick(i, 0, 1), left: pick(i, -1, 0), right: pick(i, 1, 0) };
   };
 
-  /** The canvas lines of every requirement: down from the required node, across above the node, into it. */
+  /**
+   * The canvas lines of every requirement. From a node on a row above: down from the required node, across above the
+   * dependent, into it. From a node on the same row or below: up from the required node's top (or, on the same row,
+   * across the row under both) into the dependent from below.
+   */
   const buildLines = (): void => {
     const w = TREE_LIMITS.cols * L.cellW;
     const hgt = TREE_LIMITS.rows * L.cellH;
@@ -237,17 +246,35 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
         const fy = from.y - L.y0;
         const tx = d.x - L.x0 + 1;
         const ty = d.y - L.y0;
-        if (ty <= fy) continue;
-        const turn = ty - 1;
-        for (let y = fy + 1; y < turn; y++) mark(fx, y, 3, on);
-        if (tx === fx) {
-          mark(fx, turn, 3, on);
-          continue;
-        }
         const dir = tx > fx ? 1 : -1;
-        mark(fx, turn, 1 | (dir > 0 ? 8 : 4), on);
-        for (let x = fx + dir; x !== tx; x += dir) mark(x, turn, 12, on);
-        mark(tx, turn, 2 | (dir > 0 ? 4 : 8), on);
+        if (ty > fy) {
+          const turn = ty - 1;
+          for (let y = fy + 1; y < turn; y++) mark(fx, y, UP | DOWN, on);
+          if (tx === fx) {
+            mark(fx, turn, UP | DOWN, on);
+            continue;
+          }
+          mark(fx, turn, UP | (dir > 0 ? RIGHT : LEFT), on);
+          for (let x = fx + dir; x !== tx; x += dir) mark(x, turn, LEFT | RIGHT, on);
+          mark(tx, turn, DOWN | (dir > 0 ? LEFT : RIGHT), on);
+        } else if (ty < fy) {
+          // Up from the required node to the row under the dependent, across, and up into it.
+          const turn = ty + 1;
+          for (let y = turn + 1; y < fy; y++) mark(fx, y, UP | DOWN, on);
+          if (tx === fx) {
+            mark(fx, turn, UP | DOWN, on);
+            continue;
+          }
+          mark(fx, turn, DOWN | (dir > 0 ? RIGHT : LEFT), on);
+          for (let x = fx + dir; x !== tx; x += dir) mark(x, turn, LEFT | RIGHT, on);
+          mark(tx, turn, UP | (dir > 0 ? LEFT : RIGHT), on);
+        } else {
+          // The same row: along the row under both.
+          const turn = fy + 1;
+          mark(fx, turn, UP | (dir > 0 ? RIGHT : LEFT), on);
+          for (let x = fx + dir; x !== tx; x += dir) mark(x, turn, LEFT | RIGHT, on);
+          mark(tx, turn, UP | (dir > 0 ? LEFT : RIGHT), on);
+        }
       }
     }
     lineCells = [];
@@ -275,10 +302,9 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     add(t(c, 'mentor.rank', { rank: r, max: n.max }), LABEL_FG);
     add(t(c, 'mentor.cost', { cost: n.cost }), LABEL_FG);
     const reqs = tree!.requires.get(n.id)!;
-    if (reqs.length > 0) {
-      const missing = reqs.some((q) => rankOf(h, q) === 0);
-      pane.push({ cps: ellipsize(t(c, 'mentor.needs', { nodes: reqs.map((q) => name(tree!.byId.get(q)!)).join(', ') }), PANE_TEXT_W), fg: missing ? BAD_FG : LABEL_FG });
-    }
+    const absent = tree!.missing.get(n.id) ?? [];
+    if (reqs.length + absent.length > 0)
+      add(t(c, 'mentor.needs', { nodes: [...reqs.map((q) => name(tree!.byId.get(q)!)), ...absent].join(', ') }), prerequisitesTaken(h, tree!, n.id) ? LABEL_FG : BAD_FG);
     if (n.minLevel > 1) add(t(c, 'mentor.min_level', { level: n.minLevel }), h.level < n.minLevel ? BAD_FG : LABEL_FG);
     pane.push({ cps: [], fg: 0 });
     add(contentText(c, 'skill_nodes', n.id, 'desc', n.desc), TEXT_FG);
@@ -336,9 +362,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
   };
 
   const buildMessage = (): void => {
-    message = wrap(messageText, L.msgW)
-      .slice(0, L.msgRows)
-      .map((l) => ({ cps: codes(l, L.msgW), fg: messageFg }));
+    message = wrapRows(messageText, L.msgW, L.msgRows).map((l) => ({ cps: ellipsize(l, L.msgW), fg: messageFg }));
   };
 
   /** Everything that follows the hero and the language: header, tokens, lines, pane, keys, hints. */
@@ -349,14 +373,14 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     const cfg = delveContext(c).config().progression;
     const need = xpForLevel(h.level, cfg);
     const className = contentText(c, 'classes', classId, 'name', cls.name);
-    title = codes(` ${t(c, 'mentor.title', { class: className })} `, L.titleW);
+    title = ellipsize(` ${t(c, 'mentor.title', { class: className })} `, L.titleW);
     const pts = unspentPoints(h, tree, cfg);
     header = ellipsize(
       t(c, 'mentor.header', { level: h.level, xp: need === Infinity ? t(c, 'mentor.xp_max') : `${Math.floor(h.xp)}/${need}`, points: pts, gold: h.gold }),
       L.headerW,
     );
-    hint = codes(t(c, 'mentor.hint', { gold: respecCost(h, cfg) }), L.headerW);
-    hint2 = codes(t(c, 'mentor.hint_keys'), L.headerW);
+    hint = ellipsize(t(c, 'mentor.hint', { gold: respecCost(h, cfg) }), L.headerW);
+    hint2 = ellipsize(t(c, 'mentor.hint_keys'), L.headerW);
     for (const d of drawn) {
       const n = d.node;
       d.token = codes(`[${glyphOf(n)}]${rankOf(h, n.id)}/${n.max}`, L.tokenW);
@@ -373,8 +397,9 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     messageFg = fg;
   };
 
-  const changed = (): void => {
-    if (hero !== null && slotIndex >= 0) writeHero(c, slotIndex, hero);
+  /** Shows what an action did (its message); stores the hero first when the action changed it. */
+  const changed = (stored: boolean): void => {
+    if (stored && hero !== null && slotIndex >= 0) writeHero(c, slotIndex, hero);
     build();
   };
 
@@ -399,7 +424,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     const why = rankUp(hero, tree!, d.node.id, cfg);
     if (why !== null) say(t(c, RANK_WHY[why], { level: d.node.minLevel, cost: d.node.cost }), BAD_FG);
     else say(t(c, 'mentor.took', { node: name(d.node), rank: rankOf(hero, d.node.id) }), GOOD_FG);
-    changed();
+    changed(why === null);
   };
 
   const refund = (): void => {
@@ -410,22 +435,24 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     const why = refundRank(hero, tree!, d.node.id, cfg);
     if (why !== null) say(t(c, REFUND_WHY[why], { gold: cost }), BAD_FG);
     else say(t(c, 'mentor.refunded', { node: name(d.node), gold: cost }), GOOD_FG);
-    changed();
+    changed(why === null);
   };
 
   const slot = (i: number): void => {
     const d = drawn[selected];
     if (d === undefined || hero === null) return;
     const sk = d.node.grants.skill;
+    let stored = false;
     if (sk === undefined) say(t(c, 'mentor.why_no_skill'), BAD_FG);
     else {
       const was = hero.skillSlots[i] ?? null;
       const why = assignSlot(hero, tree!, i, sk);
+      stored = why === null;
       if (why !== null) say(t(c, 'mentor.why_not_known', { skill: skillName(sk) }), BAD_FG);
       else if (was === sk) say(t(c, 'mentor.key_cleared', { key: i + 1 }), TEXT_FG);
       else say(t(c, 'mentor.key_set', { skill: skillName(sk), key: i + 1 }), GOOD_FG);
     }
-    changed();
+    changed(stored);
   };
 
   const leave = (ctx: ScreenCtx, why: string): void => {

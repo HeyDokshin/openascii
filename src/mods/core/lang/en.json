@@ -302,6 +302,7 @@
   "config.boss.intro": "Seconds a boss stands after entering",
   "config.boss.at": "Where a boss waits (share of its room)",
   "delve.level_up": "LEVEL UP",
+  "delve.level_up_notice": "Level {level}!",
   "delve.level_notice": "Level {level}! {n} new skill {n|one:point|other:points} to spend with the Mentor in town.",
   "tree.refunded": "The skill tree did not fit the hero: {n} {n|one:node was|other:nodes were} refunded.",
   "tree.set_aside": "{n} skill tree {n|one:node is|other:nodes are} set aside: {n|one:its|other:their} mod is not loaded; {n|one:it|other:they} will come back with it.",
