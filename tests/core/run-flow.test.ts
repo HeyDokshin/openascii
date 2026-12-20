@@ -274,7 +274,7 @@ describe('meta reward', () => {
   });
 
   it('applyRunResult counts the run, wins and kills, adds the reward, and raises bestDistance only when larger', () => {
-    const slot: SlotSave = { name: 'A', classId: WANDERER, metaCurrency: 5, treeNodes: [], stats: { runs: 2, wins: 1, bestDistance: 800, kills: 30 } };
+    const slot: SlotSave = { name: 'A', classId: WANDERER, metaCurrency: 5, treeNodes: [], parkedNodes: [], stats: { runs: 2, wins: 1, bestDistance: 800, kills: 30 } };
     const result = (won: boolean, distance: number): RunResult => ({ won, distance, kills: 20, coins: 10, level: 4, biome: 'core:mire' as Id, biomeIndex: 0 });
     applyRunResult(slot, result(false, 500), 75);
     expect(slot).toMatchObject({ metaCurrency: 80, stats: { runs: 3, wins: 1, bestDistance: 800, kills: 50 } });

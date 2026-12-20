@@ -35,12 +35,14 @@ export interface InstalledMods {
 const describe = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}` : String(err));
 
 /**
- * Reads every mod in `store` and imports the scripts of those `account` does not disable. Never rejects:
- * a mod that cannot be read or imported carries `error`; a store that cannot be listed gives none.
+ * Reads every mod in `store` and imports the scripts of those `account` does not disable. With no account
+ * (the stored one cannot be read, so which mods the player disabled is unknown) no script is imported:
+ * it fails closed. Never rejects: a mod that cannot be read or imported carries `error`; a store that
+ * cannot be listed gives none.
  */
 export async function prepareInstalled(
   store: ModStore,
-  account: AccountSave,
+  account: AccountSave | null,
   importScript: (source: string) => Promise<ModEntry>,
 ): Promise<InstalledMods> {
   const mods: LoadedMod[] = [];
@@ -52,7 +54,7 @@ export async function prepareInstalled(
     console.warn(`[mods] installed mods cannot be listed: ${describe(err)}`);
     return { mods, withScript };
   }
-  const disabled = new Set(account.mods.disabled);
+  const disabled = account === null ? null : new Set(account.mods.disabled);
   for (const manifest of manifests) {
     const mod: LoadedMod = { manifest, data: {}, builtIn: false };
     mods.push(mod);
@@ -63,7 +65,7 @@ export async function prepareInstalled(
       mod.manifest = pkg.manifest;
       mod.data = pkg.data;
       if (pkg.hasScript) withScript.add(manifest.id);
-      if (pkg.script === undefined || disabled.has(manifest.id)) continue;
+      if (pkg.script === undefined || disabled === null || disabled.has(manifest.id)) continue;
       try {
         mod.entry = await importScript(pkg.script);
       } catch (err) {

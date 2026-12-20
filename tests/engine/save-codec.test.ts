@@ -101,6 +101,7 @@ describe('account and slots', () => {
       classId: 'core:warrior',
       metaCurrency: 0,
       treeNodes: [],
+      parkedNodes: [],
       stats: { runs: 0, wins: 0, bestDistance: 0, kills: 0 },
     });
     expect(a.activeSlot).toBe(2);
@@ -141,7 +142,7 @@ describe('account and slots', () => {
     const a = newAccount();
     createSlot(a, 3, 'Zed', 'core:mage');
     a.modData['foo'] = { v: 2, data: { x: [1, 2] } };
-    await saveAccount(kv, a);
+    await saveAccount(kv, a, []);
     expect(await loadAccount(kv)).toEqual(a);
   });
 
@@ -165,5 +166,5 @@ describe('account and slots', () => {
 });
 
 describe('AccountSaveDef', () => {
-  it('is version 1', () => expect(AccountSaveDef.version).toBe(1));
+  it('is version 2', () => expect(AccountSaveDef.version).toBe(2));
 });

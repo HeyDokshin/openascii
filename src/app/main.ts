@@ -22,6 +22,7 @@ import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
 import { setupDropInstall } from './dropInstall';
+import { browserFiles } from './files';
 import { createGame, type Game } from './game';
 
 declare global {
@@ -258,11 +259,11 @@ async function boot(): Promise<void> {
   setupInput(input);
   const run = devRun ? startDevRun(input) : null;
   const store = storage?.kv ? openModStore(storage.kv) : null;
-  // An unreadable account disables nothing: its mods load as if all were enabled.
+  // An unreadable account imports no script: which mods the player disabled is unknown (fail closed).
   const installed: InstalledMods | undefined =
     store === null || storage === null
       ? undefined
-      : await prepareInstalled(store, storage.account instanceof SaveError ? newAccount() : storage.account, importScript);
+      : await prepareInstalled(store, storage.account instanceof SaveError ? null : storage.account, importScript);
   const game: Game | null =
     storage === null
       ? null
@@ -274,6 +275,7 @@ async function boot(): Promise<void> {
           store,
           ...(installed !== undefined ? { installed } : {}),
           reload: () => location.reload(),
+          files: browserFiles(document),
         });
   if (game !== null) setupDropInstall(window, (bytes, file) => game.offerInstall(bytes, file), (text) => game.notice(text));
   const grid = run ? run.grid : game ? game.grid : new GridBuffer();

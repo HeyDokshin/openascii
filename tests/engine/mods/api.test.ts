@@ -299,7 +299,7 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['account', 'config', 'effects', 'events', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdkVersion', 'settings', 'systems', 'ui', 'world'].sort(),
+      ['account', 'config', 'effects', 'events', 'files', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdkVersion', 'settings', 'systems', 'ui', 'world'].sort(),
     );
   });
 

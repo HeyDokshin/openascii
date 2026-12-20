@@ -12,7 +12,7 @@ const WANDERER = 'core:wanderer' as Id;
 const MAX_HP = 'core:max_hp' as Id;
 
 function slotWith(currency: number, owned: string[] = []): SlotSave {
-  return { name: 'Ada', classId: WANDERER, metaCurrency: currency, treeNodes: owned as Id[], stats: { runs: 0, wins: 0, bestDistance: 0, kills: 0 } };
+  return { name: 'Ada', classId: WANDERER, metaCurrency: currency, treeNodes: owned as Id[], parkedNodes: [], stats: { runs: 0, wins: 0, bestDistance: 0, kills: 0 } };
 }
 
 const tree: Tree = {
@@ -57,7 +57,7 @@ describe('canBuy / buyNode', () => {
     const first = t.nodes.find((n) => n.requires.length === 0)!;
     buyNode(t, b.account.slots[0]!, first.id);
     const kv = await openKV('task16-tree');
-    await saveAccount(kv, b.account);
+    await saveAccount(kv, b.account, b.host.mods);
     const loaded = await loadAccount(kv);
     expect(loaded.slots[0]).toMatchObject({ metaCurrency: 50 - first.cost, treeNodes: [`core:wanderer/${first.id}`] });
   });

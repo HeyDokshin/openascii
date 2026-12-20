@@ -6,7 +6,7 @@
 
 import { SaveError } from '../engine/save/codec';
 import { ACCOUNT_KEY, saveAccount, type KV } from '../engine/save/idb';
-import { newAccount, type AccountSave } from '../engine/save/schema';
+import { newAccount, reconcileAccount, type AccountSave, type ModVersion } from '../engine/save/schema';
 import type { GridBuffer } from '../engine/grid';
 import type { InputMap } from '../engine/input';
 import { FixedLoop } from '../engine/loop';
@@ -14,7 +14,7 @@ import { loadMods, type InstalledMods } from '../engine/mods/loader';
 import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { applySavedBindings, box, createModApi, createModHost, type Id, type ModHost } from '../sdk/index';
+import { applySavedBindings, box, createModApi, createModHost, type HostFiles, type Id, type ModHost } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { createModManager } from './mods';
 
@@ -54,8 +54,11 @@ export class NoticeLine {
 /** Requests a save; `idle()` resolves once no write is in flight or queued. */
 export type SaveRequest = (() => void) & { idle(): Promise<void> };
 
-/** Writes the account on request: at most one write in flight; requests meanwhile coalesce into one more. */
-export function saveQueue(kv: KV | null, account: AccountSave, onError: (err: unknown) => void): SaveRequest {
+/**
+ * Writes the account on request, as written with the `loaded` mods (read at each write): at most one write
+ * in flight; requests meanwhile coalesce into one more.
+ */
+export function saveQueue(kv: KV | null, account: AccountSave, loaded: readonly ModVersion[], onError: (err: unknown) => void): SaveRequest {
   let writing = false;
   let again = false;
   let waiters: (() => void)[] = [];
@@ -66,7 +69,7 @@ export function saveQueue(kv: KV | null, account: AccountSave, onError: (err: un
       return;
     }
     writing = true;
-    saveAccount(kv, account)
+    saveAccount(kv, account, loaded)
       .catch(onError)
       .finally(() => {
         writing = false;
@@ -100,6 +103,8 @@ export interface GameOptions {
   installed?: InstalledMods;
   /** Reloads the page (the Mods screen's Apply). Default: nothing. */
   reload?: () => void;
+  /** The player's files (slot export/import); absent: not available. */
+  files?: HostFiles;
 }
 
 export interface Game {
@@ -152,17 +157,20 @@ export function createGame(opts: GameOptions): Game {
   const account = corrupt === null ? (opts.account as AccountSave) : newAccount();
   const sim = new Simulation({ seed: opts.seed });
   const host = createModHost(account, input);
+  if (opts.files !== undefined) host.files = opts.files;
   applySavedBindings(host);
   const stack = new ScreenStack(host.screens, { input, services: {} });
   host.stack = stack;
   const notices = new NoticeLine();
   const notice = (text: string): void => notices.show(text);
-  const requestSave = saveQueue(kv, account, (err) => {
+  const requestSave = saveQueue(kv, account, host.mods, (err) => {
     console.error('[app] saving failed:', err);
     notice(`Could not save: ${message(err)}`);
   });
   if (kv === null) notice('Storage is unavailable: progress will not be saved.');
   const installed = opts.installed ?? { mods: [], withScript: new Set<string>() };
+  // Which mods the player had disabled cannot be read, so every installed mod starts disabled (fail closed).
+  if (corrupt !== null) account.mods.disabled = [...new Set(installed.mods.map((m) => m.manifest.id))].sort();
   const mods = createModManager({
     sim,
     host,
@@ -198,7 +206,14 @@ export function createGame(opts: GameOptions): Game {
     mods.booted(result);
     for (const f of result.failed) console.error(`[app] mod "${f.id}" failed: ${f.reason}`);
     for (const d of result.dataErrors) console.error(`[app] mod "${d.mod}" ${d.file}: ${d.message}`);
-    if (result.failed.length > 0) notice(`${result.failed.length} mod(s) failed to load; see Mods.`);
+    const fitted = reconcileAccount(account, host.mods, sim.registries);
+    for (const w of fitted.warnings) console.warn(`[app] save: ${w}`);
+    const notes: string[] = [];
+    if (fitted.missingMods.length > 0) notes.push(`Not loaded: ${fitted.missingMods.join(', ')}; their saved content is kept.`);
+    else if (fitted.warnings.length > 0) notes.push(fitted.warnings[0]!);
+    if (result.failed.length > 0) notes.push(`${result.failed.length} mod(s) failed to load; see Mods.`);
+    if (corrupt !== null && account.mods.disabled.length > 0) notes.push('Installed mods are disabled; enable them under Mods.');
+    if (notes.length > 0) notice(notes.join(' '));
     const world = createModApi(sim, host, 'app').world;
     const runQuery = world.entities.defineQuery('run');
     const runs = world.entities.component<{ paused: number; ended: boolean; stage: string }>('run');
@@ -225,7 +240,7 @@ export function createGame(opts: GameOptions): Game {
         if (kv !== null) {
           try {
             await kv.set(`${ACCOUNT_KEY}.corrupt.${Date.now()}`, await kv.get(ACCOUNT_KEY));
-            await saveAccount(kv, account);
+            await saveAccount(kv, account, host.mods);
           } catch (err) {
             console.error('[app] backing up the unreadable save failed:', err);
             notice(`Could not back up the save: ${message(err)}`);

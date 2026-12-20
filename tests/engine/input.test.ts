@@ -86,6 +86,8 @@ describe('InputMap', () => {
       ability1: ['KeyJ'],
       ability2: ['KeyK'],
       delete: ['Delete', 'KeyX'],
+      export: ['KeyE'],
+      import: ['KeyI'],
     });
   });
 

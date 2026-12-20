@@ -223,7 +223,7 @@ describe('saveQueue', () => {
       del: async () => {},
       keys: async () => [],
     };
-    const request = saveQueue(kv, newAccount(), () => {});
+    const request = saveQueue(kv, newAccount(), [], () => {});
     for (let i = 0; i < 5; i++) request();
     await flush();
     expect(maxInFlight).toBe(1);
@@ -241,7 +241,7 @@ describe('saveQueue', () => {
       del: async () => {},
       keys: async () => [],
     };
-    const request = saveQueue(kv, newAccount(), () => {});
+    const request = saveQueue(kv, newAccount(), [], () => {});
     await request.idle();
     request();
     request();
@@ -260,7 +260,7 @@ describe('saveQueue', () => {
       del: async () => {},
       keys: async () => [],
     };
-    const request = saveQueue(kv, newAccount(), (e) => errors.push(e));
+    const request = saveQueue(kv, newAccount(), [], (e) => errors.push(e));
     request();
     await flush();
     fail = false;

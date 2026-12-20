@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { decode, encode, type Versioned } from '../src/engine/save/codec';
-import { AccountSaveDef, newAccount } from '../src/engine/save/schema';
+import { AccountSaveDef, SlotExportDef, createSlot, newAccount } from '../src/engine/save/schema';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
 import { StoredModDef } from '../src/engine/mods/store';
@@ -39,6 +39,37 @@ describe('AccountSaveDef', () => {
     const enc = encode(AccountSaveDef, a);
     expect(enc.v).toBe(AccountSaveDef.version);
     expect(decode(AccountSaveDef, enc)).toEqual(a);
+  });
+});
+
+describe('AccountSaveDef v1 → v2 (content of missing mods is set aside)', () => {
+  it('adds parkedUnlocks to the account and parkedNodes to every character; everything else is kept', () => {
+    const slot = { name: 'Ada', classId: 'core:wanderer', metaCurrency: 9, treeNodes: ['core:wanderer/vigor'], stats: { runs: 1, wins: 0, bestDistance: 50, kills: 3 } };
+    const v1 = {
+      slots: [slot, null, null, null, null, null],
+      activeSlot: 0,
+      unlocks: ['core:wanderer'],
+      settings: { core: { lanes: 5 } },
+      mods: { order: ['x'], disabled: [] },
+      writtenWith: { core: '0.1.2', x: '1.0.0' },
+      modData: { x: { v: 1, data: { medals: 3 } } },
+    };
+    expect(decode(AccountSaveDef, { v: 1, data: v1 })).toEqual({
+      ...v1,
+      parkedUnlocks: [],
+      slots: [{ ...slot, parkedNodes: [] }, null, null, null, null, null],
+    });
+  });
+});
+
+describe('SlotExportDef (exported character files)', () => {
+  it('round-trips at version 1 (no migrations yet)', () => {
+    expect(SlotExportDef.version).toBe(1);
+    expect(SlotExportDef.migrate).toEqual({});
+    const a = newAccount();
+    createSlot(a, 0, 'Ada', 'core:wanderer' as never);
+    const x = { slot: a.slots[0]!, writtenWith: { core: '0.1.3' } };
+    expect(decode(SlotExportDef, encode(SlotExportDef, x))).toEqual(x);
   });
 });
 

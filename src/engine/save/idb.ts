@@ -1,5 +1,5 @@
 import { decode, encode } from './codec';
-import { AccountSaveDef, newAccount, type AccountSave } from './schema';
+import { AccountSaveDef, newAccount, writtenWithOf, type AccountSave, type ModVersion } from './schema';
 
 export interface KV {
   get(key: string): Promise<unknown>;
@@ -58,6 +58,11 @@ export async function loadAccount(kv: KV): Promise<AccountSave> {
   return decode(AccountSaveDef, raw);
 }
 
-export async function saveAccount(kv: KV, a: AccountSave): Promise<void> {
+/**
+ * Writes `a`, first setting its `writtenWith` to the `loaded` mods. Everything else is written as it is:
+ * the save sections (`modData`) of mods that are not loaded stay exactly as they were read.
+ */
+export async function saveAccount(kv: KV, a: AccountSave, loaded: readonly ModVersion[]): Promise<void> {
+  a.writtenWith = writtenWithOf(loaded);
   await kv.set(ACCOUNT_KEY, encode(AccountSaveDef, a));
 }

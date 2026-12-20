@@ -20,7 +20,12 @@ import {
   SLOT_COUNT,
   createSlot,
   deleteSlot,
+  exportSlot,
+  importSlot,
+  newAccount,
+  reconcileAccount,
   setActiveSlot,
+  writtenWithOf,
   type AccountSave,
   type SlotSave,
 } from '../engine/save/schema';
@@ -313,6 +318,24 @@ export interface ModApi {
     setActiveSlot(index: number | null): void;
     /** Asks the host to write the account to storage: emits `host:save_requested` `{ by: modId }`. */
     requestSave(): void;
+    /**
+     * Character `index` as JSON text for a file (versioned, with the mods loaded now). Throws on an empty
+     * or out-of-range slot.
+     */
+    exportSlot(index: number): string;
+    /**
+     * Puts the character exported in `json` into free slot `index` (the active slot does not change), with
+     * its content of mods that are not loaded set aside. Returns warnings about such content. Throws when
+     * the text is not a readable export or the slot is not free; the slot is then unchanged. Does not save.
+     */
+    importSlot(index: number, json: string): readonly string[];
+  };
+  /** The player's files, through the app; each throws when the app provides none (e.g. tests, dev runs). */
+  files: {
+    /** Offers `text` to the player as a file named `name` (a download). */
+    save(name: string, text: string): void;
+    /** Asks the player to pick a text file; resolves with its text, or null when they cancel. */
+    open(): Promise<string | null>;
   };
   /** Settings of every mod and of the app, as the Settings screen edits them. */
   settings: {
@@ -350,6 +373,12 @@ export interface MenuEntry {
   enabled?: () => boolean;
 }
 
+/** The player's files, as the app provides them (`api.files`). */
+export interface HostFiles {
+  save(name: string, text: string): void;
+  open(): Promise<string | null>;
+}
+
 /** What the app shares with every mod's api besides the simulation. */
 export interface ModHost {
   screens: Registry<Screen>;
@@ -366,6 +395,8 @@ export interface ModHost {
   stack?: ScreenStack;
   /** Installed-mod management (`api.mods.manager()`). */
   manager?: ModManager;
+  /** The player's files (`api.files`). */
+  files?: HostFiles;
   /** Default: console. */
   log?: (modId: string, level: 'info' | 'warn', args: unknown[]) => void;
 }
@@ -606,6 +637,24 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       setActiveSlot: (index) => setActiveSlot(host.account, index),
       requestSave() {
         sim.events.emit('host:save_requested', { by: modId });
+      },
+      exportSlot: (index) => exportSlot({ ...host.account, writtenWith: writtenWithOf(host.mods) }, index),
+      importSlot(index, json) {
+        importSlot(host.account, index, json);
+        // Only the new character is fitted to the loaded content, so the rest of the account is not reported again.
+        const view = newAccount();
+        view.slots[index] = host.account.slots[index]!;
+        return reconcileAccount(view, host.mods, sim.registries).warnings;
+      },
+    },
+    files: {
+      save(name, text) {
+        if (host.files === undefined) throw new Error('files are not available here');
+        host.files.save(name, text);
+      },
+      open() {
+        if (host.files === undefined) return Promise.reject(new Error('files are not available here'));
+        return host.files.open();
       },
     },
     settings: {

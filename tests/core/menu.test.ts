@@ -176,7 +176,7 @@ describe('characters', () => {
     expect(text).toMatch(/Wins 1/);
     expect(text).toMatch(/Best 812/);
     expect(text.split('empty').length - 1).toBe(SLOT_COUNT - 1);
-    expect(text).toMatch(/Del\/X delete/);
+    expect(text).toMatch(/X delete  E export  I import/);
   });
 
   it('creating a character: name (Backspace edits) → class → slot created where chosen, active and saved', () => {

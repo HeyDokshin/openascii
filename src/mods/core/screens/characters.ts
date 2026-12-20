@@ -4,6 +4,8 @@
  * on a free card it asks for a name (typed through the input's text channel: Backspace edits, Enter
  * confirms, Escape cancels), then opens `core:class_select`, which creates the character there.
  * Delete / X asks "Delete <name>? This cannot be undone." with Keep focused; only Delete deletes.
+ * E exports the highlighted character to a file (`api.files.save`); I on a free card asks for such a
+ * file (`api.files.open`) and imports it there. A character whose class is not loaded says it cannot play.
  */
 
 import { MAX_NAME_LENGTH, SLOT_COUNT, box, type Screen, type SlotSave } from '@openascii/sdk';
@@ -23,10 +25,18 @@ const MODAL_W = 46;
 const MODAL_H = 8;
 const CURSOR_FG = 0xffffff;
 const CURSOR = '_'.codePointAt(0)!;
+const EXPORT_PREFIX = 'openascii-';
+const EXPORT_FALLBACK = 'character';
 const MIN_PRINTABLE = 32;
 const DEL = 127;
 
 type Mode = 'browse' | 'name' | 'confirm';
+
+const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** The file a character is exported to: `openascii-<name in lower case, words joined by "-">.json`. */
+export const exportFileName = (name: string): string =>
+  `${EXPORT_PREFIX}${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || EXPORT_FALLBACK}.json`;
 
 interface Card {
   lines: number[][];
@@ -64,8 +74,13 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
         codes(cls === undefined ? `${slot.classId} (not loaded)` : `${cls.glyph} ${cls.name}`, w - active.length - 1),
         codes(`✦ ${slot.metaCurrency}`, w),
         codes(`Runs ${s.runs}  Wins ${s.wins}  Best ${s.bestDistance}`, w),
+        cls === undefined
+          ? codes(t('chars.unplayable'), w)
+          : slot.parkedNodes.length > 0
+            ? codes(t('chars.parked').replace('{n}', String(slot.parkedNodes.length)), w)
+            : [],
       ],
-      fg: [TEXT_FG, cls === undefined ? BAD_FG : LABEL_FG, ACCENT_FG, LABEL_FG],
+      fg: [TEXT_FG, cls === undefined ? BAD_FG : LABEL_FG, ACCENT_FG, LABEL_FG, cls === undefined ? BAD_FG : DIM_FG],
     };
   };
 
@@ -81,6 +96,42 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
     const free = slots.indexOf(null);
     cursor = c.api.account.activeSlotIndex() ?? (free >= 0 ? free : 0);
     refresh();
+  };
+
+  const exportAt = (index: number, slot: SlotSave): void => {
+    try {
+      const file = exportFileName(slot.name);
+      c.api.files.save(file, c.api.account.exportSlot(index));
+      c.api.ui.notice(t('chars.exported').replace('{name}', slot.name).replace('{file}', file));
+    } catch (err) {
+      c.api.ui.notice(t('chars.export_failed').replace('{why}', message(err)));
+    }
+  };
+
+  /** Asks for a file and imports it into free slot `index` once it is read; one request at a time. */
+  let importing = false;
+  const importAt = (index: number): void => {
+    if (importing) return;
+    importing = true;
+    const fail = (err: unknown): void => c.api.ui.notice(t('chars.import_failed').replace('{why}', message(err)));
+    c.api.files
+      .open()
+      .then((text) => {
+        if (text === null) return;
+        try {
+          const warnings = c.api.account.importSlot(index, text);
+          for (const w of warnings) c.api.log.warn(`import: ${w}`);
+          c.api.account.requestSave();
+          const name = c.api.account.slots()[index]!.name;
+          c.api.ui.notice(t(warnings.length > 0 ? 'chars.imported_parked' : 'chars.imported').replace('{name}', name));
+          refresh();
+        } catch (err) {
+          fail(err);
+        }
+      }, fail)
+      .finally(() => {
+        importing = false;
+      });
   };
 
   const setName = (s: string): void => {
@@ -160,6 +211,11 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
           c.api.account.setActiveSlot(cursor);
           c.api.account.requestSave();
         }
+      } else if (input.pressed('export')) {
+        if (slot !== null) exportAt(cursor, slot);
+      } else if (input.pressed('import')) {
+        if (slot === null) importAt(cursor);
+        else c.api.ui.notice(t('chars.import_empty'));
       } else if (input.pressed('delete') && slot !== null) {
         mode = 'confirm';
         choice = 0;
