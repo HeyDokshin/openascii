@@ -16,6 +16,9 @@ import { SaveError, decode, encode, z, type Versioned } from '@openascii/sdk';
 import { BAG_SIZE, EQUIP_SLOTS, ItemInstanceSchema, type EquipSlot, type HeroSave, type ItemInstance } from './hero';
 import { itemState, sanitizeItem, type ItemBase, type ItemRegs, type ItemState } from './items';
 
+/** Cells of the account's stash, shared by every character (see `stash.ts`). */
+export const STASH_SIZE = 48;
+
 /** Marks core's parked items among whatever else a slot may hold aside. */
 export const PARKED_ITEM_KIND = 'core:item';
 
@@ -165,7 +168,9 @@ export function reconcileHeroItems(h: HeroSave, parked: unknown[], regs: ItemReg
 
 /**
  * The account's stash, the same way: entries that are not readable items of loaded content (missing mods, or not
- * items at all) move, untouched, to `parkedStash`; entries there that read as such items come back (at the end).
+ * items at all) move, untouched, to `parkedStash`; entries there that read as such items come back (at the end)
+ * while the stash has room (`STASH_SIZE`), else they wait. Readable items past `STASH_SIZE` (a hand-edited save) are
+ * set aside too, for want of room (`noRoom`), and come back the same way.
  */
 export function reconcileStash(account: { stash: unknown[]; parkedStash: unknown[] }, regs: ItemRegs): ItemsReconciled {
   const r: ItemsReconciled = { parked: 0, invalid: 0, noRoom: 0, restored: 0, changed: false };
@@ -179,12 +184,14 @@ export function reconcileStash(account: { stash: unknown[]; parkedStash: unknown
     return it !== undefined && itemState(it, regs) === 'missing';
   };
   const back: unknown[] = [];
+  let room = STASH_SIZE - account.stash.length;
   for (let k = 0; k < account.parkedStash.length; ) {
-    const it = usable(account.parkedStash[k]);
+    const it = room > 0 ? usable(account.parkedStash[k]) : undefined;
     if (it === undefined) {
       k++;
       continue;
     }
+    room--;
     sanitizeItem(it, regs);
     back.push(encode(StoredItemDef, it));
     account.parkedStash.splice(k, 1);
@@ -206,7 +213,13 @@ export function reconcileStash(account: { stash: unknown[]; parkedStash: unknown
     }
     k++;
   }
+  // Past the stash's size (only a hand-edited save gets there): aside until there is room.
+  if (account.stash.length + back.length > STASH_SIZE) {
+    const extra = account.stash.splice(STASH_SIZE);
+    account.parkedStash.push(...extra);
+    r.noRoom += extra.length;
+  }
   account.stash.push(...back);
-  if (r.parked > 0 || r.invalid > 0 || r.restored > 0) r.changed = true;
+  if (r.parked > 0 || r.invalid > 0 || r.restored > 0 || r.noRoom > 0) r.changed = true;
   return r;
 }

@@ -41,6 +41,10 @@
       "xp": 0.12
     },
     "backdrop": "core:mine_walls",
-    "palette": "core:frost"
+    "palette": "core:frost",
+    "unlock": {
+      "dungeon": "core:crypt",
+      "depth": 5
+    }
   }
 ]

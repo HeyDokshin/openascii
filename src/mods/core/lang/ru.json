@@ -602,5 +602,7 @@
   "skill_nodes.hexwright_shroud.desc": "Саван из холодного пепла: мороз кусает слабее.",
   "skill_nodes.hexwright_thrift.name": "Могильная бережливость",
   "skill_nodes.hexwright_thrift.desc": "Ничто не пропадает: каждый сражённый враг немного затягивает раны мастера порчи.",
-  "mentor.cost": "{cost} {cost|one:очко|few:очка|many:очков|other:очка} умений за ранг"
+  "mentor.cost": "{cost} {cost|one:очко|few:очка|many:очков|other:очка} умений за ранг",
+  "item.plus": "{name} +{n}",
+  "item.upgraded": "Улучшение у кузнеца: +{n}"
 }

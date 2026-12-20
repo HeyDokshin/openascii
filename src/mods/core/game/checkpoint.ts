@@ -17,7 +17,7 @@
  */
 
 import type { Id } from '@openascii/sdk';
-import type { DelveCheckpoint, Found, HeroSave } from './hero';
+import { PURSE_MAX, type DelveCheckpoint, type Found, type HeroSave } from './hero';
 
 export type { DelveCheckpoint, Found };
 
@@ -46,14 +46,14 @@ function minus(a: Found, b: Found): Found {
 
 /**
  * Changes the hero's gold and materials by `kept − banked` (what it should hold from this delve minus what it holds
- * already), never below zero. Experience is the hero's already.
+ * already), never below zero nor above `PURSE_MAX` (a purse that full keeps no more). Experience is the hero's already.
  */
 function applyDelta(hero: HeroSave, kept: Found, banked: Found): void {
-  hero.gold = Math.max(0, hero.gold + kept.gold - banked.gold);
+  hero.gold = Math.min(PURSE_MAX, Math.max(0, hero.gold + kept.gold - banked.gold));
   const ids = new Set([...Object.keys(kept.materials), ...Object.keys(banked.materials)] as Id[]);
   for (const id of ids) {
     const n = (hero.materials[id] ?? 0) + (kept.materials[id] ?? 0) - (banked.materials[id] ?? 0);
-    if (n > 0) hero.materials[id] = n;
+    if (n > 0) hero.materials[id] = Math.min(PURSE_MAX, n);
     else delete hero.materials[id];
   }
 }
@@ -94,7 +94,10 @@ export function bankBossKills(hero: HeroSave, kills: readonly Id[]): boolean {
 /** Share of `n` lost on death, rounded down; `share` is clamped to 0..1 (NaN reads as 0). */
 const lossOf = (n: number, share: number): number => Math.floor(n * (share > 0 ? Math.min(share, 1) : 0));
 
-/** Applies the end of a delve that found `found` to the hero and clears its checkpoint; returns what was kept and lost. */
+/**
+ * Applies the end of a delve that found `found` to the hero and clears its checkpoint; returns what was kept and lost.
+ * Every end counts as one of the hero's delves, after which the vendors roll their stock anew (`shop` is forgotten).
+ */
 export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason, deathLossShare: number): DelveOutcome {
   const banked = hero.checkpoint?.banked ?? NOTHING;
   let kept: Found;
@@ -118,5 +121,7 @@ export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason
   }
   if (reason !== 'closed') applyDelta(hero, kept, banked);
   hero.checkpoint = null;
+  hero.delves++;
+  hero.shop = {};
   return { kept, lost };
 }

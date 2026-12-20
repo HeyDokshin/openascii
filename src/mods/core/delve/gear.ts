@@ -14,7 +14,7 @@ import { TICK_HZ, attach, play, type EffectSpec, type SpriteInstance } from '@op
 import type { Core } from '../core';
 import type { ClassDef } from '../game/defs';
 import { EQUIP_SLOTS, type EquipSlot } from '../game/hero';
-import { applyEquipment, itemState, type ItemBase, type UniqueDef } from '../game/items';
+import { applyEquipment, itemState, upgradeScale, type ItemBase, type UniqueDef } from '../game/items';
 import { STATS } from '../game/stats';
 import type { DelveContext } from './context';
 
@@ -46,7 +46,9 @@ export function applyGear(c: Core, ctx: DelveContext): void {
       ? cls
       : { range: weapon.range, interval: weapon.interval, windup: Math.min(cls.windup, weapon.interval), ...(weapon.projectile !== undefined ? { projectile: weapon.projectile } : {}) };
   ctx.heroAttack = attack;
-  ctx.heroWeapon = weapon === undefined ? null : { type: weapon.type, min: weapon.damage[0], max: weapon.damage[1] };
+  // An upgraded weapon's whole range grows with it, as its stat's middle does (`itemModifiers`).
+  const scale = weaponItem === undefined ? 1 : upgradeScale(weaponItem);
+  ctx.heroWeapon = weapon === undefined ? null : { type: weapon.type, min: weapon.damage[0] * scale, max: weapon.damage[1] * scale };
 
   const onHit: EffectSpec[] = [...ctx.treeOnHit];
   for (const slot of EQUIP_SLOTS) {

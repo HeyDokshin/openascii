@@ -363,5 +363,7 @@
   "config.progression.maxLevel": "Highest level",
   "config.progression.pointsPerLevel": "Skill points per level",
   "config.progression.refundGoldPerLevel": "Gold a refunded rank costs, per hero level",
-  "mentor.cost": "{cost} skill {cost|one:point|other:points} a rank"
+  "mentor.cost": "{cost} skill {cost|one:point|other:points} a rank",
+  "item.plus": "{name} +{n}",
+  "item.upgraded": "Upgraded by the smith: +{n}"
 }

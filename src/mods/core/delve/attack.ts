@@ -273,6 +273,7 @@ export function createCombat(c: Core): Combat {
       p.summoned = f.summoner !== 0;
       p.boss = ctx.bosses.get(e) !== undefined;
       s.found.xp += f.xp;
+      s.kills++;
       gainXp(c, f.xp);
       if (p.by === ctx.hero && ctx.heroOnKill.length > 0) api.effects.apply(ctx.hero, ctx.heroOnKill);
       const elite = eliteDied(c, ctx, world, e, deadMods);

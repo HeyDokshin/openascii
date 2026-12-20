@@ -70,9 +70,16 @@ export interface FeatureOffer {
 /** How a delve ended (the payload of `core:delve_end`). */
 export interface DelveEnd {
   reason: DelveEndReason;
+  /** The depth reached, and the one the delve started from. */
   depth: number;
+  startDepth: number;
   kept: Found;
   lost: Found;
+  /** Foes slain, levels the hero gained, the bosses slain and kept (one id per kill), and the simulation ticks it took. */
+  kills: number;
+  levels: number;
+  bosses: Id[];
+  ticks: number;
 }
 
 export interface DelveContext {

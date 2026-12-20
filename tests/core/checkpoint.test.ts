@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bankCheckpoint, newFound, reachDepth, settleDelve, type Found } from '../../src/mods/core/game/checkpoint';
-import { newHero } from '../../src/mods/core/game/hero';
+import { PURSE_MAX, newHero } from '../../src/mods/core/game/hero';
 import type { Id } from '../../src/sdk/index';
 
 const CRYPT = 'core:crypt' as Id;
@@ -121,5 +121,21 @@ describe('settleDelve (the one place a delve ends)', () => {
       expect(r.kept.xp, reason).toBe(90);
       expect(r.lost.xp, reason).toBe(0);
     }
+  });
+});
+
+describe('settleDelve and the hub', () => {
+  it.each(['left', 'died', 'closed'] as const)('a delve ended %s counts on the hero, and the vendors roll their stock anew (what was bought is forgotten)', (reason) => {
+    const hero = { ...newHero(), delves: 4, shop: { ['core:smith' as Id]: [0, 2] } };
+    settleDelve(hero, found(10), reason, 0.5);
+    expect(hero.delves).toBe(5);
+    expect(hero.shop).toEqual({});
+  });
+
+  it('gold and materials kept never go past PURSE_MAX', () => {
+    const hero = { ...newHero(), gold: PURSE_MAX - 5, materials: { [DUST]: PURSE_MAX } };
+    settleDelve(hero, found(50, 0, { [DUST]: 3 }), 'left', 0.5);
+    expect(hero.gold).toBe(PURSE_MAX);
+    expect(hero.materials[DUST]).toBe(PURSE_MAX);
   });
 });

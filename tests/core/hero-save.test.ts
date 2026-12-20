@@ -46,6 +46,9 @@ describe('newHero', () => {
       unlocked: {},
       checkpoint: null,
       bossKills: {},
+      delves: 0,
+      tonics: [],
+      shop: {},
     });
     expect(SKILL_SLOTS).toBe(3);
     expect(EQUIP_SLOTS).toEqual(['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2']);
@@ -75,7 +78,6 @@ describe('newHero', () => {
   });
 
   it.each([
-    ['negative gold', { gold: -1 }],
     ['an unknown equip slot', { equipped: { belt: { base: 'core:x', ilvl: 1, rarity: 'common', affixes: [], upgrade: 0 } } }],
     ['a bad rarity', { bag: [{ base: 'core:x', ilvl: 1, rarity: 'legendary', affixes: [], upgrade: 0 }] }],
     ['a material that is not an id', { materials: { iron: 2 } }],

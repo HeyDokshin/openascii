@@ -17,6 +17,12 @@ export const SKILL_SLOTS = 3;
 export const BAG_SIZE = 24;
 /** A new hero's potion: share of max life it heals, and charges per delve. */
 export const POTION_START = Object.freeze({ heal: 0.35, charges: 2 });
+/**
+ * The most gold a hero holds, and the most of one material: gold or materials that would go past it are not taken
+ * (a sale is refused) or not kept (found in a delve). Large enough never to matter in play, small enough to stay
+ * exact and to fit the screen.
+ */
+export const PURSE_MAX = 999_999_999;
 /** A lane-runner character's coins become gold one to one, up to this many. */
 export const MIGRATED_GOLD_CAP = 500;
 
@@ -89,9 +95,33 @@ export interface HeroSave {
   checkpoint: DelveCheckpoint | null;
   /** Boss id → how many times this hero has slain it (banked with a delve's finds: see `bankBossKills`). */
   bossKills: Record<Id, number>;
+  /** Delves this hero has ended (left, fallen or abandoned): the vendors' stock is rolled anew after each. */
+  delves: number;
+  /** Tonics bought for the next delve (`tonics` ids); drunk when it starts. One of a mod that is not loaded waits. */
+  tonics: Id[];
+  /** Vendor id → the places of its stock bought since the last delve (the stock stays rolled until the next one). */
+  shop: Record<Id, number[]>;
 }
 
 const count = z.number().int().min(0);
+
+/**
+ * The purse rule, applied to gold and to material amounts whenever a hero is read: a finite number is made a whole
+ * number in `0..PURSE_MAX`; anything else (a string, null — what a NaN or Infinity becomes in JSON — or Infinity) is 0.
+ * A hand-edited purse is made to fit instead of making the hero unreadable.
+ */
+export const purse = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(PURSE_MAX, Math.max(0, Math.floor(v))) : 0);
+
+/** Material amounts by the purse rule; an amount that comes to 0 is left out. Anything but a record is left for the schema to refuse. */
+function pursedMaterials(v: unknown): unknown {
+  if (!isRecord(v)) return v;
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(v)) {
+    const p = purse(n);
+    if (p > 0) out[k] = p;
+  }
+  return out;
+}
 
 /** A record keyed by qualified ids. */
 const idRecord = <T extends z.ZodType>(value: T) =>
@@ -123,8 +153,8 @@ const CheckpointSchema: z.ZodType<DelveCheckpoint> = z.object({
 const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   level: z.number(),
   xp: z.number(),
-  gold: count,
-  materials: idRecord(count),
+  gold: z.preprocess(purse, count),
+  materials: z.preprocess(pursedMaterials, idRecord(count)),
   tree: z.record(z.string(), z.unknown()),
   skillSlots: z.array(IdSchema.nullable()).length(SKILL_SLOTS),
   skillsSlotted: z.boolean(),
@@ -134,6 +164,9 @@ const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   unlocked: idRecord(z.number().int().min(1)),
   checkpoint: CheckpointSchema.nullable(),
   bossKills: idRecord(count),
+  delves: count,
+  tonics: z.array(IdSchema),
+  shop: idRecord(z.array(count)),
 }) as z.ZodType<HeroSave>;
 
 /** A hero of level 1 with nothing yet. */
@@ -152,6 +185,9 @@ export function newHero(): HeroSave {
     unlocked: {},
     checkpoint: null,
     bossKills: {},
+    delves: 0,
+    tonics: [],
+    shop: {},
   };
 }
 
@@ -162,7 +198,7 @@ const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 5,
+  version: 6,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -187,6 +223,9 @@ export const HeroSaveDef: Versioned<HeroSave> = {
       grantXp(h, typeof old.xp === 'number' ? old.xp : 0, PROGRESSION_DEFAULTS);
       return { ...rest, level: h.level, xp: h.xp };
     },
+    // v6: the hub's vendors. A v5 hero has ended no delve (its stock is the first round's), carries no tonic and has
+    // bought nothing.
+    5: (old: unknown) => (isRecord(old) ? { ...old, delves: 0, tonics: [], shop: {} } : old),
   },
 };
 

@@ -22,7 +22,7 @@
 import { TICK_HZ, createRng, encode, play, type Id, type SpriteEffectDef, type SpriteInstance, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { fallbackRoom, ROOM_KINDS, type BackdropDef, type DungeonDef, type RoomDef, type RoomKind } from '../game/defs';
-import { bankBossKills, bankCheckpoint, reachDepth, settleDelve, type DelveEndReason } from '../game/checkpoint';
+import { bankBossKills, bankCheckpoint, newFound, reachDepth, settleDelve, type DelveEndReason } from '../game/checkpoint';
 import type { RoomFeatureDef } from '../game/features';
 import { generateFloor, type RoomPlan } from '../game/generate';
 import { HeroSaveDef, type HeroSave } from '../game/hero';
@@ -207,6 +207,7 @@ function reachStairs(c: Core, ctx: DelveContext, s: DelveState): void {
   if (hero === null) return;
   // A boss slain on this floor is banked here (a checkpoint); the next depth unlocks when the hero arrives on it.
   bankBossKills(hero, s.bossKills);
+  s.bossesBanked.push(...s.bossKills);
   s.bossKills.length = 0;
   bankCheckpoint(hero, s.dungeon, s.depth, s.found);
   s.checkpoint = structuredClone(hero.checkpoint);
@@ -312,16 +313,26 @@ export type { DelveEnd };
 /** Applies the end of the delve `s` for `reason` to the hero (`settleDelve`) and writes it; what it kept and lost. */
 function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReason): DelveEnd {
   const hero = ctx.heroSave;
-  if (hero === null) return { reason, depth: s.depth, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } };
+  const summary = { depth: s.depth, startDepth: s.startDepth, kills: s.kills, ticks: Math.max(0, c.api.world.tickCount - s.startTick) };
+  if (hero === null) return { reason, ...summary, kept: newFound(), lost: newFound(), levels: 0, bosses: [...s.bossesBanked] };
   // Abandoned: the items picked up since the last checkpoint go, wherever they are now (bag or worn).
   if (reason === 'closed') {
     const banked = hero.checkpoint?.banked.items ?? 0;
     for (let i = banked; i < s.foundItems.length; i++) removeItem(hero, s.foundItems[i]!);
-  } else bankBossKills(hero, s.bossKills);
+  } else {
+    bankBossKills(hero, s.bossKills);
+    s.bossesBanked.push(...s.bossKills);
+  }
   // Left or fallen: a boss slain since the last stairs is kept, like experience. Abandoned: it is lost with the
   // floor's other finds.
   s.bossKills.length = 0;
-  const end: DelveEnd = { reason, depth: s.depth, ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare) };
+  const end: DelveEnd = {
+    reason,
+    ...summary,
+    ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare),
+    levels: Math.max(0, hero.level - s.startLevel),
+    bosses: [...s.bossesBanked],
+  };
   writeHero(c, s.slot, hero);
   return end;
 }
@@ -371,7 +382,8 @@ export function heroDied(c: Core, by: number): void {
 export function resolveStaleCheckpoint(c: Core, hero: HeroSave): boolean {
   const cp = hero.checkpoint;
   if (cp === null) return false;
-  const end: DelveEnd = { reason: 'closed', depth: cp.depth, ...settleDelve(hero, cp.banked, 'closed', 0) };
+  // What the closed delve did besides its finds is not known any more: no kills, levels, bosses or time are claimed.
+  const end: DelveEnd = { reason: 'closed', depth: cp.depth, startDepth: cp.depth, ...settleDelve(hero, cp.banked, 'closed', 0), kills: 0, levels: 0, bosses: [], ticks: 0 };
   c.api.events.emit('core:delve_end', end);
   return true;
 }

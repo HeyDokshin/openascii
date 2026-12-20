@@ -215,7 +215,7 @@ describe('a delve', () => {
     acc.activeSlot = 0;
     const d = boot({ account: acc, enter: false, hub: false });
     d.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 5 });
-    expect(d.events[0]).toEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 40, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    expect(d.events[0]).toEqual(['core:delve_end', { reason: 'closed', depth: 1, startDepth: 1, kept: { gold: 40, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 }, kills: 0, levels: 0, bosses: [], ticks: 0 }]);
     expect(d.events[1]![0]).toBe('core:delve_start');
     expect(d.hero().checkpoint).toBeNull();
     d.state()!.found.gold = 10;
@@ -274,7 +274,7 @@ describe('a delve', () => {
     const xp = d.state()!.found.xp;
     const saves = d.saves;
     d.choose(1);
-    expect(d.events.at(-1)).toEqual(['core:delve_end', { reason: 'left', depth: 1, kept: { gold: 30, materials: {}, items: 0, xp }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    expect(d.events.at(-1)).toEqual(['core:delve_end', expect.objectContaining({ reason: 'left', depth: 1, kept: { gold: 30, materials: {}, items: 0, xp }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } })]);
     d.frame();
     expect(d.stack.top()).toBe('core:hub');
     expect(d.state()).toBeUndefined();
@@ -282,6 +282,32 @@ describe('a delve', () => {
     expect(d.hero()).toMatchObject({ gold: 30, checkpoint: null });
     expect(d.saves).toBeGreaterThan(saves);
     expect(d.screen()).toMatch(/Gold 30/);
+  });
+
+  it('delve_end carries the summary: the depth started from and reached, the kills, the levels gained, the bosses slain and the ticks it took', () => {
+    const d = boot({ enter: false });
+    let kills = 0;
+    d.sim.events.on('core:killed', () => kills++, 'tests');
+    d.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
+    const start = d.sim.tickCount;
+    const level = delveContext(d.core).heroSave!.level;
+    walkFloor(d);
+    d.choose(1);
+    const [, end] = d.events.at(-1)! as [string, Record<string, unknown>];
+    expect(kills).toBeGreaterThan(0);
+    expect(end).toMatchObject({ reason: 'left', startDepth: 1, depth: 1, kills, levels: d.hero().level - level, bosses: [] });
+    expect(end.ticks).toBe(d.sim.tickCount - start);
+  });
+
+  it("the hero's tonics are drunk when a delve starts: on its stats for the delve, gone from the save; one whose mod is not loaded waits", () => {
+    const d = boot({ account: account({ ...newHero(), tonics: ['core:marrow_draught' as Id, 'gone:brew' as Id] }), enter: false });
+    const life = (): number => d.world.stats(delveContext(d.core).hero).get('core:life' as Id);
+    d.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
+    expect(d.hero().tonics).toEqual(['gone:brew']);
+    const withTonic = life();
+    endDelve(d.core, 'closed');
+    d.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
+    expect(withTonic).toBeCloseTo(life() * 1.15);
   });
 
   it('descending starts the next depth on a new floor; its stairs move the checkpoint down', () => {
@@ -344,7 +370,7 @@ describe('pause during a delve', () => {
     d.frame();
     d.press('confirm');
     d.frame();
-    expect(d.events.at(-1)).toEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 12, materials: {}, items: 0, xp: 0 } }]);
+    expect(d.events.at(-1)).toEqual(['core:delve_end', expect.objectContaining({ reason: 'closed', depth: 1, kept: { gold: 0, materials: {}, items: 0, xp: 0 }, lost: { gold: 12, materials: {}, items: 0, xp: 0 } })]);
     d.frame();
     expect(d.stack.top()).toBe('core:hub');
     expect(d.hero().gold).toBe(0);
@@ -366,7 +392,7 @@ describe('a save made mid-delve', () => {
     expect(again.stack.top()).toBe('core:hub');
     expect(again.hero()).toMatchObject({ gold: 20, checkpoint: null });
     expect(again.saves).toBeGreaterThan(0);
-    expect(again.events).toContainEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 20, materials: {}, items: 0, xp }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    expect(again.events).toContainEqual(['core:delve_end', { reason: 'closed', depth: 1, startDepth: 1, kept: { gold: 20, materials: {}, items: 0, xp }, lost: { gold: 0, materials: {}, items: 0, xp: 0 }, kills: 0, levels: 0, bosses: [], ticks: 0 }]);
     expect(again.screen()).toMatch(/Gold 20/);
   });
 

@@ -13,7 +13,7 @@ import type { EffectSpec, Id } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { DamageTypeDef } from '../game/defs';
 import type { ItemInstance, Rarity } from '../game/hero';
-import { itemModifiers, itemState, type AffixDef, type ItemBase, type ModOp, type StatDelta, type UniqueDef } from '../game/items';
+import { itemModifiers, itemState, scaledValue, upgradeScale, type AffixDef, type ItemBase, type ModOp, type StatDelta, type UniqueDef } from '../game/items';
 import { isShareStat } from '../game/stats';
 import { LOOK, RARITY_FG } from '../look';
 import { contentText, statName, t } from '../strings';
@@ -41,8 +41,13 @@ export function modText(c: Core, stat: Id, op: ModOp, value: number): string {
 /** A comparison line: what changes, the same way (a `mul` as its share). */
 export const deltaText = (c: Core, d: StatDelta): string => modText(c, d.stat, d.op === 'mul' ? 'add_pct' : d.op, d.delta);
 
-/** The item's name in the player's language (see the pattern above); one whose base is not loaded is "Unknown item". */
+/** The item's name in the player's language (see the pattern above), with its upgrade ("+2"); one whose base is not loaded is "Unknown item". */
 export function itemName(c: Core, it: ItemInstance): string {
+  const name = baseItemName(c, it);
+  return it.upgrade > 0 ? t(c, 'item.plus', { name, n: it.upgrade }) : name;
+}
+
+function baseItemName(c: Core, it: ItemInstance): string {
   const regs = c.api.world.registries;
   const base = regs.get<ItemBase>('items', it.base);
   if (base === undefined) return t(c, 'item.unknown');
@@ -90,13 +95,15 @@ export function describeItem(c: Core, it: ItemInstance): TextLine[] {
   out.push({ text: t(c, 'item.kind', { rarity: t(c, `rarity.${it.rarity}`), slot: t(c, `slot.${base.slot}`), ilvl: it.ilvl }), fg: LOOK.ash });
   if (base.twoHanded) out.push({ text: t(c, 'item.two_handed'), fg: LOOK.ash });
   const w = base.weapon;
+  const scale = upgradeScale(it);
+  if (it.upgrade > 0) out.push({ text: t(c, 'item.upgraded', { n: it.upgrade }), fg: LOOK.torch });
   if (w !== undefined) {
     const type = regs.get<DamageTypeDef>('damage_types', w.type);
     const typeName = type === undefined ? w.type : contentText(c, 'damage_types', w.type, 'name', type.name);
-    out.push({ text: t(c, 'item.damage', { min: num(w.damage[0]), max: num(w.damage[1]), type: typeName }), fg: LOOK.bone });
+    out.push({ text: t(c, 'item.damage', { min: num(w.damage[0] * scale), max: num(w.damage[1] * scale), type: typeName }), fg: LOOK.bone });
     out.push({ text: t(c, w.projectile !== undefined ? 'item.pace_ranged' : 'item.pace', { interval: num(w.interval), range: num(w.range) }), fg: LOOK.bone });
   }
-  for (const m of base.implicit) out.push({ text: modText(c, m.stat, m.op, m.value), fg: LOOK.bone });
+  for (const m of base.implicit) out.push({ text: modText(c, m.stat, m.op, scaledValue(m.op, m.value, scale)), fg: LOOK.bone });
   const mods = itemModifiers(it, regs) ?? [];
   // The modifiers past the base's own (and its weapon's damage) are the unique's or the affixes'.
   const own = base.implicit.length + (w !== undefined ? 1 : 0);

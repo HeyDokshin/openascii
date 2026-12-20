@@ -1,0 +1,32 @@
+[
+  {
+    "id": "marrow_draught",
+    "name": "Marrow Draught",
+    "icon": "!",
+    "desc": "Thick and bitter; the body holds together a while longer.",
+    "price": 60,
+    "mods": [{ "stat": "core:life", "op": "add_pct", "value": 0.15 }],
+    "tags": ["#core:tonics"]
+  },
+  {
+    "id": "cinder_tincture",
+    "name": "Cinder Tincture",
+    "icon": "!",
+    "desc": "Warms the blood: every blow lands harder.",
+    "price": 80,
+    "mods": [{ "stat": "core:damage_physical", "op": "add_pct", "value": 0.12 }],
+    "tags": ["#core:tonics"]
+  },
+  {
+    "id": "magpie_cordial",
+    "name": "Magpie Cordial",
+    "icon": "!",
+    "desc": "Sharpens the eye for anything that glints.",
+    "price": 70,
+    "mods": [
+      { "stat": "core:find_gold", "op": "flat", "value": 0.25 },
+      { "stat": "core:find_items", "op": "flat", "value": 0.15 }
+    ],
+    "tags": ["#core:tonics"]
+  }
+]

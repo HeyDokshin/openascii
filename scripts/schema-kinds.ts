@@ -12,6 +12,7 @@ import { RoomFeatureDefSchema } from '../src/mods/core/game/features';
 import { AffixDefSchema, ItemBaseSchema, MaterialDefSchema, UniqueDefSchema } from '../src/mods/core/game/items';
 import { LootTableDefSchema } from '../src/mods/core/game/loot';
 import { SkillTreeSchema } from '../src/mods/core/game/progression';
+import { TonicDefSchema, VendorDefSchema } from '../src/mods/core/game/vendors';
 import { EffectSpecSchema, EmitterDefSchema, IdSchema, PaletteDefSchema, RefSchema, TagSchema, TweenPresetSchema, type z } from '../src/sdk/index';
 
 export interface SchemaKind {
@@ -70,6 +71,8 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'uniques', owner: 'core', schema: UniqueDefSchema },
   { kind: 'materials', owner: 'core', schema: MaterialDefSchema },
   { kind: 'loot_tables', owner: 'core', schema: LootTableDefSchema },
+  { kind: 'vendors', owner: 'core', schema: VendorDefSchema },
+  { kind: 'tonics', owner: 'core', schema: TonicDefSchema },
   { kind: 'ai', owner: 'core', schema: null, fn: '(world, entity) => void' },
   { kind: 'feature_handlers', owner: 'core', schema: null, fn: '(world, use) => void' },
   { kind: 'boss_moves', owner: 'core', schema: null, fn: '(world, call) => void' },

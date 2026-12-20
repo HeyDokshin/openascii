@@ -42,6 +42,20 @@ export const ITEM_LIMITS = Object.freeze({
 });
 const L = ITEM_LIMITS;
 
+/**
+ * The Smith's upgrades of an item (`ItemInstance.upgrade`): the highest level, and how much each level adds to its
+ * base's own numbers (its implicit modifiers and a weapon's damage), as a share. Affixes and a unique's numbers are
+ * not scaled: they are rolled, not forged.
+ */
+export const UPGRADE_LIMITS = Object.freeze({ max: 10, step: 0.1 });
+
+/** What an item's upgrades multiply its base's numbers by (its level read within `0..max`). */
+export const upgradeScale = (it: ItemInstance): number =>
+  1 + UPGRADE_LIMITS.step * (Number.isFinite(it.upgrade) ? Math.min(UPGRADE_LIMITS.max, Math.max(0, Math.floor(it.upgrade))) : 0);
+
+/** A base's modifier value scaled by `scale`: a `mul` scales what it adds above 1. */
+export const scaledValue = (op: ModOp, value: number, scale: number): number => (op === 'mul' ? 1 + (value - 1) * scale : value * scale);
+
 /** Affixes per rarity: how many, and at most how many of one kind (prefix or suffix) a roll gives. */
 export const RARITY_AFFIXES = Object.freeze({
   magic: Object.freeze({ min: 1, max: 2, perKind: 1 }),
@@ -183,6 +197,9 @@ function rollIn(lo: number, hi: number, rng: Rng): number {
   return Math.min(hi, Math.max(lo, Math.round((lo + r * (hi - lo)) * ROLL_STEP) / ROLL_STEP));
 }
 
+/** Fresh rolls of affix `def`'s modifiers, one per modifier in order (as an item roll gives them). */
+export const rollAffix = (def: AffixDef, rng: Rng): number[] => def.mods.map((m) => rollIn(m.range[0], m.range[1], rng));
+
 /** Whether affix `a` may roll on base `baseId` (of `base`) at item level `ilvl`. */
 export function affixFits(regs: ItemRegs, a: AffixDef, baseId: Id, base: ItemBase, ilvl: number): boolean {
   if (!a.slots.includes(base.slot) || a.minIlvl > ilvl || !(a.weight > 0)) return false;
@@ -238,7 +255,7 @@ export function rollItem(ctx: RollCtx, ilvl: number, rng: Rng): ItemInstance | n
     if (id === undefined) break;
     const def = affixOf(regs, id)!;
     kinds[def.kind]++;
-    item.affixes.push({ id, rolls: def.mods.map((m) => rollIn(m.range[0], m.range[1], rng)) });
+    item.affixes.push({ id, rolls: rollAffix(def, rng) });
   }
   const n = item.affixes.length;
   item.rarity = n === 0 ? 'common' : n < RARITY_AFFIXES.rare.min ? 'magic' : 'rare';
@@ -292,7 +309,8 @@ const rollOf = (rolls: readonly number[], k: number, range: readonly [number, nu
 };
 
 /**
- * Pulls a loaded item into what its definitions allow, in place: its level into `1..maxIlvl`, each roll into its
+ * Pulls a loaded item into what its definitions allow, in place: its level into `1..maxIlvl`, its upgrade into
+ * `0..UPGRADE_LIMITS.max`, each roll into its
  * modifier's range (a missing roll becomes the minimum, rolls past the affix's modifiers are dropped). Returns
  * whether it changed. Affixes that are not loaded are left alone.
  */
@@ -301,6 +319,11 @@ export function sanitizeItem(it: ItemInstance, regs: ItemRegs): boolean {
   const ilvl = clamp(Math.floor(it.ilvl), 1, L.maxIlvl);
   if (ilvl !== it.ilvl) {
     it.ilvl = ilvl;
+    changed = true;
+  }
+  const upgrade = clamp(Math.floor(it.upgrade), 0, UPGRADE_LIMITS.max);
+  if (upgrade !== it.upgrade) {
+    it.upgrade = upgrade;
     changed = true;
   }
   for (const a of it.affixes) {
@@ -320,15 +343,17 @@ export const weaponMid = (w: WeaponDef): number => (w.damage[0] + w.damage[1]) /
 
 /**
  * The stat modifiers item `it` gives, with `source`: its base's implicit ones, its weapon's damage (the middle of
- * the range, on the type's damage stat), then its unique's or its affixes' (rolls pulled into range). null when its
+ * the range, on the type's damage stat) — both scaled by its upgrades (`upgradeScale`) — then its unique's or its
+ * affixes' (rolls pulled into range). null when its
  * base, unique or an affix is not loaded: it gives nothing then.
  */
 export function itemModifiers(it: ItemInstance, regs: ItemRegs, source = ''): Modifier[] | null {
   const base = baseOf(regs, it.base);
   if (base === undefined) return null;
   const out: Modifier[] = [];
-  for (const m of base.implicit) out.push({ stat: m.stat, op: m.op, value: m.value, source });
-  if (base.weapon !== undefined) out.push({ stat: damageStat(base.weapon.type), op: 'flat', value: weaponMid(base.weapon), source });
+  const scale = upgradeScale(it);
+  for (const m of base.implicit) out.push({ stat: m.stat, op: m.op, value: scaledValue(m.op, m.value, scale), source });
+  if (base.weapon !== undefined) out.push({ stat: damageStat(base.weapon.type), op: 'flat', value: weaponMid(base.weapon) * scale, source });
   if (it.unique !== undefined) {
     const u = uniqueOf(regs, it.unique);
     if (u === undefined) return null;

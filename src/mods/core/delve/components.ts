@@ -240,6 +240,12 @@ export interface DelveState {
   bossKills: Id[];
   /** Stairs rooms reached during this delve. */
   stairsReached: number;
+  /** For the summary (`DelveEnd`): the depth it started from, the tick and the hero's level then, foes slain, and the bosses banked (one id per kill). */
+  startDepth: number;
+  startTick: number;
+  startLevel: number;
+  kills: number;
+  bossesBanked: Id[];
   /** The last checkpoint written (also in the hero's save), or null before the first stairs. */
   checkpoint: DelveCheckpoint | null;
 }
@@ -321,6 +327,11 @@ const newDelve = (): DelveState => ({
   bossKills: [],
   stairsReached: 0,
   checkpoint: null,
+  startDepth: 1,
+  startTick: 0,
+  startLevel: 1,
+  kills: 0,
+  bossesBanked: [],
 });
 const resetDelve = (d: DelveState): void => {
   Object.assign(d, newDelve());

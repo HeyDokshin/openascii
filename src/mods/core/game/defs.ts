@@ -179,6 +179,8 @@ export const DungeonDefSchema = z.object({
   backdrop: IdSchema,
   /** The palette the dungeon is drawn with; the sprite default when absent. */
   palette: IdSchema.optional(),
+  /** The portal opens it once the hero has reached `depth` of `dungeon`; absent: open from the start. */
+  unlock: z.object({ dungeon: IdSchema, depth: z.number().int().min(1) }).optional(),
 });
 export type DungeonDef = z.infer<typeof DungeonDefSchema>;
 

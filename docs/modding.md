@@ -1070,6 +1070,10 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   } = {"life":0.12,"damage":0.08,"ilvlPerDepth":1.5,"xp":0.1}
   backdrop: id
   palette?: id
+  unlock?: {
+    dungeon: id
+    depth: integer (>= 1)
+  }
 }
 ```
 
@@ -1424,6 +1428,44 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   chance?: number (>= 0, <= 1) = 1
   rolls?: [integer (>= 0, <= 6), integer (>= 0, <= 6)] = [1,1]
   entries: any[] (at least 1)
+}
+```
+
+#### `vendors` (core)
+
+```
+{
+  name: string (min length 1)
+  desc?: string = ""
+  sprite: id
+  palette?: string (min length 1)
+  screen?: id = "core:shop"
+  order: number
+  x?: integer (>= 0, <= 400)
+  stock?: {
+    table: id or tag
+    size: integer (>= 0, <= 8)
+    markup?: number (>= 1, <= 100) = 4
+    ilvlPerDepth?: number (>= 0, <= 100) = 1.5
+    ilvlBonus?: integer (>= -100, <= 100) = 0
+  }
+  services?: any[] = []
+}
+```
+
+#### `tonics` (core)
+
+```
+{
+  name: string (min length 1)
+  icon: string
+  desc?: string = ""
+  price: integer (>= 0, <= 1000000)
+  mods: ({
+    stat: id
+    op: "flat" | "add_pct" | "mul"
+    value: number (>= -100000, <= 100000)
+  })[] (at least 1)
 }
 ```
 

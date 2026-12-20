@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SaveError, decode, encode, type Versioned } from '../src/engine/save/codec';
 import { AccountSaveDef, MIGRATED_CLASS_ID, SlotExportDef, createSlot, newAccount } from '../src/engine/save/schema';
-import { HeroSaveDef, MIGRATED_GOLD_CAP, newHero, type ItemInstance } from '../src/mods/core/game/hero';
+import { HeroSaveDef, MIGRATED_GOLD_CAP, PURSE_MAX, newHero, type ItemInstance } from '../src/mods/core/game/hero';
 import { ParkedItemDef, StoredItemDef, type ParkedItem } from '../src/mods/core/game/parking';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
@@ -162,8 +162,8 @@ describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes
 });
 
 describe("HeroSaveDef (core's hero in a slot)", () => {
-  it('is at version 5 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
-    expect(HeroSaveDef.version).toBe(5);
+  it('is at version 6 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
+    expect(HeroSaveDef.version).toBe(6);
     const h = newHero();
     expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
     h.checkpoint = { dungeon: 'core:crypt' as Id, depth: 3, banked: { gold: 40, materials: { ['core:bone_dust' as Id]: 2 }, items: 1, xp: 90 } };
@@ -211,7 +211,7 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
   });
 
   it('a hero from a newer version is refused', () => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 6, data: newHero() })).code).toBe('future');
+    expect(saveError(() => decode(HeroSaveDef, { v: 7, data: newHero() })).code).toBe('future');
   });
 });
 
@@ -257,6 +257,59 @@ describe('HeroSaveDef v4 → v5 (progression: levels from experience, skill poin
   });
 });
 
+describe('HeroSaveDef v5 → v6 (the hub: delves counted, tonics, what was bought this round; one rule for the purse)', () => {
+  // A stored version 5 hero, frozen as written by the game before the hub's vendors existed.
+  const stored = (): { v: number; data: Record<string, unknown> } =>
+    JSON.parse(`{
+      "v": 5,
+      "data": {
+        "level": 6, "xp": 41, "gold": 318, "materials": { "core:bone_dust": 7, "core:iron_scrap": 2 },
+        "tree": { "core:warden_guard": 1 }, "skillSlots": ["core:gate_sweep", null, null], "skillsSlotted": true,
+        "equipped": { "weapon": { "base": "core:barrow_blade", "ilvl": 5, "rarity": "magic", "affixes": [{ "id": "core:keen", "rolls": [4] }], "upgrade": 0 } },
+        "bag": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "potion": { "heal": 0.35, "charges": 2 },
+        "unlocked": { "core:crypt": 7 },
+        "checkpoint": null,
+        "bossKills": { "core:gravelord": 1 }
+      }
+    }`);
+
+  it('keeps everything; the hero has made no delve yet, carries no tonic and has bought nothing', () => {
+    const h = decode(HeroSaveDef, stored());
+    expect(h).toEqual({ ...stored().data, delves: 0, tonics: [], shop: {} });
+  });
+
+  it.each([
+    ['negative', -40, 0],
+    ['fractional', 12.7, 12],
+    ['above the most a purse holds', PURSE_MAX * 3, PURSE_MAX],
+    ['not a number', 'lots', 0],
+    ['null (a NaN or Infinity written as JSON)', null, 0],
+    ['huge (1e999 reads as Infinity)', Infinity, 0],
+  ])('gold that is %s is read by one rule (a whole number in 0..PURSE_MAX; anything not finite is 0), at any version', (_what, gold, want) => {
+    for (const v of [5, 6]) {
+      const s = stored();
+      s.data.gold = gold;
+      if (v === 6) Object.assign(s.data, { delves: 0, tonics: [], shop: {} });
+      s.v = v;
+      expect(decode(HeroSaveDef, s).gold).toBe(want);
+    }
+  });
+
+  it('material amounts follow the same rule; an amount that comes to 0 is dropped', () => {
+    const s = stored();
+    s.data.materials = { 'core:bone_dust': -3, 'core:iron_scrap': 4.5, 'core:ember_shard': null };
+    expect(decode(HeroSaveDef, s).materials).toEqual({ 'core:iron_scrap': 4 });
+  });
+
+  it('a version 6 hero with a bad delve count, tonic or purchase record is a SaveError(schema)', () => {
+    const v6 = { ...newHero() };
+    expect(saveError(() => decode(HeroSaveDef, { v: 6, data: { ...v6, delves: -1 } })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { v: 6, data: { ...v6, tonics: ['ember'] } })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { v: 6, data: { ...v6, shop: { 'core:smith': [-1] } } })).code).toBe('schema');
+  });
+});
+
 describe("core's items set aside and stored (ParkedItemDef, StoredItemDef)", () => {
   const item: ItemInstance = { base: 'gone:hammer' as Id, ilvl: 7, rarity: 'rare', affixes: [{ id: 'gone:tempered' as Id, rolls: [3.5] }], upgrade: 0 };
 
@@ -287,9 +340,9 @@ describe("core's items set aside and stored (ParkedItemDef, StoredItemDef)", () 
       }
     }`);
     // Version 4 added the bosses slain (a version 3 hero has slain none); version 5 dropped the stored skill points
-    // (37 xp at level 4 stays level 4).
+    // (37 xp at level 4 stays level 4); version 6 the hub's delve count, tonics and purchases.
     const { skillPoints: _, ...rest } = stored.data;
-    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual({ ...rest, bossKills: {} });
+    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual({ ...rest, bossKills: {}, delves: 0, tonics: [], shop: {} });
   });
 
   it('a version 3 hero (before bosses) has slain none; a count that is not a whole number from 0 or a key that is not an id is a SaveError(schema)', () => {

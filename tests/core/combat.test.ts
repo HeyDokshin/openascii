@@ -378,6 +378,7 @@ describe('the hero dies', () => {
   it('a killing blow plays the death, then the delve ends as died: a share of gold lost, xp and items kept, back in the hub', () => {
     const f = fight(arena([grunt({ attack: { damage: 500, type: 'core:physical', interval: 1, range: 1, windup: 0.3 } })], one(0.3)), { immortal: false });
     f.state()!.found.gold = 41;
+    const startTick = f.state()!.startTick;
     // Experience earned goes into the hero at once; `found.xp` counts it for the delve's summary.
     f.state()!.found.xp = 7;
     delveContext(f.core).heroSave!.xp = 7;
@@ -390,7 +391,13 @@ describe('the hero dies', () => {
     expect(f.saved()).toMatchObject({ gold: 21, xp: 7, checkpoint: null });
     untilEnded(f);
     expect(f.sim.tickCount - died).toBeGreaterThan(30);
-    expect(f.ofType('core:delve_end')).toEqual([{ reason: 'died', depth: 1, kept: { gold: 21, materials: {}, items: 0, xp: 7 }, lost: { gold: 20, materials: {}, items: 0, xp: 0 } }]);
+    expect(f.ofType('core:delve_end')).toEqual([
+      { reason: 'died', depth: 1, startDepth: 1, kept: { gold: 21, materials: {}, items: 0, xp: 7 }, lost: { gold: 20, materials: {}, items: 0, xp: 0 }, kills: 0, levels: 0, bosses: [], ticks: expect.any(Number) },
+    ]);
+    // The time it took is counted to the fall, not to the end of its animation.
+    const ticks = (f.ofType('core:delve_end')[0] as { ticks: number }).ticks;
+    expect(ticks).toBeGreaterThan(0);
+    expect(ticks).toBeLessThanOrEqual(died - startTick);
     f.frame();
     expect(f.stack.top()).toBe('core:hub');
   });

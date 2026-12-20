@@ -14,6 +14,7 @@ import { BossMoveHandlerSchema } from './delve/boss';
 import { BossDefSchema } from './game/bosses';
 import { LootTableDefSchema } from './game/loot';
 import { SkillTreeSchema } from './game/progression';
+import { TonicDefSchema, VendorDefSchema } from './game/vendors';
 
 export interface Core {
   readonly api: ModApi;
@@ -22,7 +23,7 @@ export interface Core {
 /**
  * Defines core's registry kinds (`classes`, `damage_types`, `dungeons`, `rooms`, `room_features`, `backdrops`, `enemies`,
  * `enemy_modifiers`, `bosses`, `skills`, `skill_trees`, the loot's `items`, `affixes`, `uniques`, `materials` and `loot_tables`, and `ai`,
- * `feature_handlers` and `boss_moves`, whose entries are functions; stats go into the SDK's `stats`), its settings, and the delve's
+ * `feature_handlers` and `boss_moves`, whose entries are functions; the hub's `vendors` and `tonics`; stats go into the SDK's `stats`), its settings, and the delve's
  * components and context on the api's simulation.
  */
 export function createCore(api: ModApi): Core {
@@ -45,6 +46,8 @@ export function createCore(api: ModApi): Core {
   api.registries.define('feature_handlers', FeatureHandlerSchema);
   api.registries.define('bosses', BossDefSchema);
   api.registries.define('boss_moves', BossMoveHandlerSchema);
+  api.registries.define('vendors', VendorDefSchema);
+  api.registries.define('tonics', TonicDefSchema);
   const core: Core = { api };
   defineDelveComponents(api.world.entities);
   createDelveContext(core, api.config.define(CoreConfigSchema));
