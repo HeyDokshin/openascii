@@ -149,4 +149,76 @@ describe('loadMods', () => {
     sim.tick();
     expect(ticked).toEqual([]);
   });
+
+  it('an installed mod reusing a built-in id is refused (even listed first); the built-in loads and its dependants too', () => {
+    const { sim, host, account } = setup();
+    const calls: string[] = [];
+    const r = loadMods(
+      sim,
+      host,
+      [
+        { ...mod('core', () => calls.push('fake-core')), manifest: manifest('core', { version: '9.9.9' }) },
+        mod('dep', () => calls.push('dep'), onCore),
+        mod('core', (api) => (enemies(api), calls.push('core')), {}, true),
+        mod('plain', () => calls.push('plain')),
+      ],
+      account,
+    );
+    expect(calls).toEqual(['core', 'dep', 'plain']);
+    expect(r.loaded).toEqual(['core', 'dep', 'plain']);
+    expect(r.failed).toHaveLength(1);
+    expect(r.failed[0]).toMatchObject({ id: 'core', kind: 'reserved-id', reason: expect.stringMatching(/reserved.*built-in/) });
+  });
+
+  it('two installed mods with one id: the first in the array wins, the second is reported as duplicate, dependants still load', () => {
+    const { sim, host, account } = setup();
+    const calls: string[] = [];
+    const r = loadMods(
+      sim,
+      host,
+      [
+        mod('x', () => calls.push('x1')),
+        mod('x', () => calls.push('x2')),
+        mod('y', () => calls.push('y'), { dependencies: { x: '*' } }),
+      ],
+      account,
+    );
+    expect(calls).toEqual(['x1', 'y']);
+    expect(r.loaded).toEqual(['x', 'y']);
+    expect(r.failed).toEqual([{ id: 'x', kind: 'duplicate', reason: expect.stringMatching(/duplicate/) }]);
+  });
+
+  it('unloadMod finishes every step on frozen registries and reports what it could not remove; loadMods does not throw', () => {
+    const { sim, host, account } = setup();
+    const ticked: string[] = [];
+    const r = loadMods(
+      sim,
+      host,
+      [
+        mod('core', (api) => {
+          enemies(api);
+          api.registries.add('enemies', 'goblin', { hp: 1 });
+        }, {}, true),
+        mod('bad', (api) => {
+          api.systems.add('tick', 0, () => ticked.push('bad'));
+          api.events.on('ping', () => ticked.push('ping'));
+          api.ui.screen('menu', { update() {}, draw() {} });
+          api.ui.menuEntry({ label: 'Bad', screen: 'bad:menu' as Id, order: 1 });
+          api.config.define(z.object({ x: z.number().default(1) }));
+          sim.registries.get('enemies').freeze();
+          throw new Error('boom');
+        }, onCore),
+      ],
+      account,
+    );
+    expect(r.loaded).toEqual(['core']);
+    expect(r.failed).toEqual([{ id: 'bad', reason: expect.stringContaining('boom') }]);
+    expect(host.screens.has('bad:menu' as Id)).toBe(false);
+    expect(host.menuEntries).toEqual([]);
+    expect(host.configSchemas.has('bad')).toBe(false);
+    sim.tick();
+    sim.events.emit('ping');
+    expect(ticked).toEqual([]);
+    expect(unloadMod(sim, host, 'bad').length).toBeGreaterThan(0);
+  });
 });

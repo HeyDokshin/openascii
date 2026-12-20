@@ -119,4 +119,15 @@ describe('resolveOrder', () => {
     expect(r.order).toEqual(['a']);
     expect(r.rejected).toEqual([{ id: 'a', reason: expect.stringMatching(/duplicate/) }]);
   });
+
+  it('built-in mods order before installed ones wherever dependencies allow', () => {
+    const r = resolveOrder([m('a'), m('b'), m('core'), m('c', { dependencies: { b: '*' } })], [], [], SDK, new Set(['core', 'b']));
+    expect(r.order).toEqual(['b', 'core', 'a', 'c']);
+  });
+
+  it('cycle reason lists members without implying edges', () => {
+    const r = resolveOrder([m('b', { dependencies: { a: '*' } }), m('a', { dependencies: { b: '*' } })], [], [], SDK);
+    expect(reasonOf(r, 'a')).toBe('dependency cycle among a, b');
+    expect(reasonOf(r, 'b')).toBe('dependency cycle among a, b');
+  });
 });

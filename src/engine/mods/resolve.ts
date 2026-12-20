@@ -12,7 +12,8 @@ export interface ResolveResult {
  * version-unsatisfied / rejected hard dependencies (transitively), every member of a
  * hard-dependency cycle, and a present optional dependency whose version does not match.
  * Disabled mods are neither ordered nor rejected.
- * Order: topological over hard dependencies; among mods ready to load, those whose
+ * Order: topological over hard dependencies; among mods ready to load, built-in mods (`builtIn`)
+ * go first, then those whose
  * present optional dependencies and `loadAfter` targets are already placed go first,
  * then by position in `userOrder` (unlisted mods after listed ones), then by id.
  * Optional dependencies and `loadAfter` are preferences: cycles among them never reject.
@@ -22,6 +23,7 @@ export function resolveOrder(
   userOrder: string[],
   disabled: string[],
   sdkVersion: string,
+  builtIn: ReadonlySet<string> = new Set(),
 ): ResolveResult {
   const rejected: ResolveResult['rejected'] = [];
   const installed = new Map<string, ModManifest>();
@@ -76,12 +78,12 @@ export function resolveOrder(
 
   settleDependencies();
   for (const cycle of dependencyCycles(active)) {
-    const path = [...cycle, cycle[0]].join(' -> ');
-    for (const id of cycle) reject(id, `dependency cycle: ${path}`);
+    const members = cycle.join(', ');
+    for (const id of cycle) reject(id, `dependency cycle among ${members}`);
   }
   settleDependencies();
 
-  return { order: topoOrder(active, userOrder), rejected };
+  return { order: topoOrder(active, userOrder, builtIn), rejected };
 }
 
 const hardDeps = (m: ModManifest): string[] => Object.keys(m.dependencies ?? {});
@@ -126,7 +128,7 @@ function dependencyCycles(active: Map<string, ModManifest>): string[][] {
   return out;
 }
 
-function topoOrder(active: Map<string, ModManifest>, userOrder: string[]): string[] {
+function topoOrder(active: Map<string, ModManifest>, userOrder: string[], builtIn: ReadonlySet<string>): string[] {
   const rank = new Map<string, number>();
   userOrder.forEach((id, i) => {
     if (!rank.has(id)) rank.set(id, i);
@@ -146,6 +148,9 @@ function topoOrder(active: Map<string, ModManifest>, userOrder: string[]): strin
     return soft.some((s) => s !== id && active.has(s) && !placed.has(s));
   };
   const before = (a: string, b: string): boolean => {
+    const ba = builtIn.has(a) ? 0 : 1;
+    const bb = builtIn.has(b) ? 0 : 1;
+    if (ba !== bb) return ba < bb;
     const sa = softPending(a) ? 1 : 0;
     const sb = softPending(b) ? 1 : 0;
     if (sa !== sb) return sa < sb;
