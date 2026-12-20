@@ -4,6 +4,8 @@ import { play } from '../../../src/engine/sprites/animator';
 import { drawInstance } from '../../../src/engine/sprites/draw';
 import { BUILTIN_EFFECTS, SILHOUETTE_GLYPH, type SpriteEffectDef } from '../../../src/engine/sprites/effects';
 import {
+  POOL_GROWTH_FACTOR,
+  POOL_MAX_CAPACITY,
   SPRITE_INSTANCE_LIMITS,
   SpritePool,
   TWEEN_SLOT,
@@ -27,6 +29,7 @@ const EYE = 0x445566;
 const STEEL = 0x8899aa;
 const BG = 0x010203;
 const FILL = 46; // '.'
+const FILL_CH = '.';
 
 function parse(text: string): SpriteModel {
   const { model, problems } = parseSprite(text, 't.sprite');
@@ -426,7 +429,7 @@ describe('tweens on instances', () => {
 describe('SpritePool', () => {
   it('reuses released instances, reset to a fresh state', () => {
     const pool = new SpritePool(2, () => {});
-    const a = pool.acquire(HERO, pal(HERO));
+    const a = pool.acquire(HERO, pal(HERO))!;
     a.x = 5;
     a.facing = -1;
     a.layer = 3;
@@ -441,7 +444,7 @@ describe('SpritePool', () => {
     pool.release(a);
     expect(pool.live).toBe(0);
     const palette = pal(SWORD);
-    const b = pool.acquire(SWORD, palette);
+    const b = pool.acquire(SWORD, palette)!;
     expect(b).toBe(a);
     expect(b.model).toBe(SWORD);
     expect(b.palette).toBe(palette);
@@ -454,29 +457,109 @@ describe('SpritePool', () => {
 
   it('releasing a base releases its pooled attachments too', () => {
     const pool = new SpritePool(4, () => {});
-    const base = pool.acquire(HERO, pal(HERO));
-    attach(base, 'hand', pool.acquire(SWORD, pal(SWORD)));
+    const base = pool.acquire(HERO, pal(HERO))!;
+    attach(base, 'hand', pool.acquire(SWORD, pal(SWORD))!);
     attach(base, 'head', createInstance(SWORD, pal(SWORD)));
     expect(pool.live).toBe(2);
     pool.release(base);
     expect(pool.live).toBe(0);
   });
 
-  it('grows past capacity, warning once', () => {
+  it('grows past capacity by POOL_GROWTH_FACTOR, warning once', () => {
     const warn = vi.fn();
     const pool = new SpritePool(2, warn);
     const got = new Set<SpriteInstance>();
-    for (let k = 0; k < 9; k++) got.add(pool.acquire(HERO, pal(HERO)));
+    for (let k = 0; k < 9; k++) got.add(pool.acquire(HERO, pal(HERO))!);
     expect(got.size).toBe(9);
     expect(pool.live).toBe(9);
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(pool.capacity).toBeGreaterThanOrEqual(9);
+    expect(pool.capacity).toBe(2 * POOL_GROWTH_FACTOR ** 3);
+  });
+
+  it('stops growing at its maximum: further acquires return null with one warning', () => {
+    const warn = vi.fn();
+    const pool = new SpritePool(2, warn, 5);
+    const got: (SpriteInstance | null)[] = [];
+    for (let k = 0; k < 8; k++) got.push(pool.acquire(HERO, pal(HERO)));
+    expect(got.slice(0, 5).every((i) => i !== null)).toBe(true);
+    expect(got.slice(5)).toEqual([null, null, null]);
+    expect(pool.capacity).toBe(5);
+    expect(pool.live).toBe(5);
+    expect(warn).toHaveBeenCalledTimes(2); // one for growing, one for the first drop
+    pool.release(got[0]!);
+    expect(pool.acquire(HERO, pal(HERO))).toBe(got[0]);
+  });
+
+  it('the default maximum is POOL_MAX_CAPACITY, raised to the initial capacity when that is larger', () => {
+    expect(new SpritePool(POOL_MAX_CAPACITY + 3, () => {}).capacity).toBe(POOL_MAX_CAPACITY + 3);
+    const pool = new SpritePool(POOL_MAX_CAPACITY, () => {});
+    for (let k = 0; k < POOL_MAX_CAPACITY; k++) pool.acquire(SWORD, pal(SWORD));
+    expect(pool.acquire(SWORD, pal(SWORD))).toBeNull();
+  });
+
+  it('has() tells live instances of this pool', () => {
+    const pool = new SpritePool(2, () => {});
+    const a = pool.acquire(HERO, pal(HERO))!;
+    expect(pool.has(a)).toBe(true);
+    expect(pool.has(createInstance(HERO, pal(HERO)))).toBe(false);
+    pool.release(a);
+    expect(pool.has(a)).toBe(false);
+  });
+
+  it('releasing an attached instance detaches it, so its base never draws or releases it after reuse', () => {
+    const pool = new SpritePool(4, () => {});
+    const base = pool.acquire(HERO, pal(HERO))!;
+    base.x = 10;
+    base.y = 10;
+    const sword = pool.acquire(SWORD, pal(SWORD))!;
+    attach(base, 'hand', sword);
+    expect(sword.parent).toBe(base);
+    pool.release(sword);
+    expect(base.attachmentCount).toBe(0);
+    expect(sword.parent).toBeNull();
+    // The pool hands the same object out for something else.
+    const other = pool.acquire(SWORD, pal(SWORD))!;
+    expect(other).toBe(sword);
+    other.x = 20;
+    other.y = 5;
+    const g = grid();
+    drawInstance(g, base, 0, ALL);
+    expect(at(g, 12, 9)).toBe(FILL_CH); // the hand point stays empty
+    pool.release(base);
+    expect(pool.has(other)).toBe(true);
+  });
+
+  it('attach sets the parent, detach clears it, and attaching elsewhere moves the child', () => {
+    const a = hero();
+    const b = hero();
+    const s = createInstance(SWORD, pal(SWORD));
+    expect(s.parent).toBeNull();
+    attach(a, 'hand', s);
+    expect(s.parent).toBe(a);
+    attach(b, 'hand', s);
+    expect(s.parent).toBe(b);
+    expect(a.attachmentCount).toBe(0);
+    expect(b.attachmentCount).toBe(1);
+    detach(b, s);
+    expect(s.parent).toBeNull();
+    attach(a, 'hand', s);
+    expect(detach(b, s)).toBe(false);
+    expect(s.parent).toBe(a);
+  });
+
+  it('releasing a base clears the parent of attachments it does not own', () => {
+    const pool = new SpritePool(2, () => {});
+    const base = pool.acquire(HERO, pal(HERO))!;
+    const foreign = createInstance(SWORD, pal(SWORD));
+    attach(base, 'hand', foreign);
+    pool.release(base);
+    expect(foreign.parent).toBeNull();
   });
 
   it('caches the mirrored model per model', () => {
     const pool = new SpritePool(2, () => {});
-    const a = pool.acquire(HERO, pal(HERO));
-    const b = pool.acquire(HERO, pal(HERO));
+    const a = pool.acquire(HERO, pal(HERO))!;
+    const b = pool.acquire(HERO, pal(HERO))!;
     expect(a.left).toBe(b.left);
     expect(a.left).not.toBe(HERO);
   });

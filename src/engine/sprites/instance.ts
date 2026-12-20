@@ -19,9 +19,14 @@
  *    are applied to it after its own. Drawing recurses one level.
  *  - Effects: re-adding an effect already active restarts it with the new `param`; with every slot in
  *    use the oldest is dropped. See `effects.ts` for timing.
- *  - Pool at capacity: it doubles its capacity (allocating the new instances in one go) and reports
- *    through `warn` the first time only. Releasing an instance also releases attachments that are
- *    live in the same pool; others are only detached.
+ *  - Parent back-pointer: an attached instance knows its base (`parent`). `attach` moves a child that
+ *    is already attached elsewhere; releasing an attached instance detaches it from its base first,
+ *    so a base never keeps a slot pointing at an instance the pool has handed out again.
+ *  - Pool at capacity: it grows by `POOL_GROWTH_FACTOR` (allocating the new instances in one go) up
+ *    to its maximum (`POOL_MAX_CAPACITY` unless given), reporting through `warn` the first time it
+ *    grows. At the maximum `acquire` returns null (the spawn is dropped) and warns the first time
+ *    only. Releasing an instance also releases attachments that are live in the same pool; others
+ *    are only detached.
  */
 import { newAnimState, stepAnim, type AnimState } from './animator';
 import type { ActiveEffect, SpriteEffectDef } from './effects';
@@ -34,6 +39,11 @@ export const SPRITE_INSTANCE_LIMITS = { maxAttachments: 4, maxEffects: 4 };
 /** Tween slot indices; the offsets of all slots add up. */
 export const TWEEN_SLOT = { motion: 0, bob: 1, shake: 2 } as const;
 export const TWEEN_SLOT_COUNT = 3;
+
+/** A full pool grows to this many times its size. */
+export const POOL_GROWTH_FACTOR = 2;
+/** Default upper bound of a pool's size; past it spawns are dropped. */
+export const POOL_MAX_CAPACITY = 1024;
 
 export interface Attachment {
   point: string;
@@ -61,6 +71,8 @@ export interface SpriteInstance {
   anim: AnimState;
   /** `TWEEN_SLOT_COUNT` slots. */
   tweens: TweenSlot[];
+  /** The instance this one is attached to, or null. Maintained by `attach`/`detach`. */
+  parent: SpriteInstance | null;
   /** `maxAttachments` slots; the first `attachmentCount` are in use. */
   attachments: Attachment[];
   attachmentCount: number;
@@ -101,6 +113,7 @@ export function createInstance(model: SpriteModel, palette: Uint32Array): Sprite
     visible: true,
     anim: newAnimState(),
     tweens,
+    parent: null,
     attachments,
     attachmentCount: 0,
     effects,
@@ -133,6 +146,7 @@ export function resetInstance(i: SpriteInstance, model: SpriteModel, palette: Ui
     t.t = 0;
     t.dir = 1;
   }
+  if (i.parent !== null) detach(i.parent, i);
   clearAttachments(i);
   for (const e of i.effects) {
     e.def = null;
@@ -142,8 +156,10 @@ export function resetInstance(i: SpriteInstance, model: SpriteModel, palette: Ui
   i.effectCount = 0;
 }
 
+/** Empties every slot, clearing the parent of the children that were pinned to `i`. */
 function clearAttachments(i: SpriteInstance): void {
   for (const at of i.attachments) {
+    if (at.inst !== null && at.inst.parent === i) at.inst.parent = null;
     at.inst = null;
     at.point = '';
     at.behind = false;
@@ -161,9 +177,14 @@ export function setModel(i: SpriteInstance, model: SpriteModel, palette?: Uint32
   if (palette !== undefined) i.palette = palette;
 }
 
-/** Pins `child` to `base`'s point `point`. False when the slots are full or `child` is `base`. */
+/**
+ * Pins `child` to `base`'s point `point`, first detaching it from any other base. False when the
+ * slots are full or `child` is `base` (then nothing changes).
+ */
 export function attach(base: SpriteInstance, point: string, child: SpriteInstance, behind = false): boolean {
   if (child === base || base.attachmentCount >= base.attachments.length) return false;
+  if (child.parent !== null) detach(child.parent, child);
+  child.parent = base;
   const slot = base.attachments[base.attachmentCount++]!;
   slot.point = point;
   slot.inst = child;
@@ -179,6 +200,7 @@ export function detach(base: SpriteInstance, child: SpriteInstance): boolean {
     if (list[k]!.inst !== child) continue;
     const removed = list[k]!;
     for (let j = k; j < n - 1; j++) list[j] = list[j + 1]!;
+    if (child.parent === base) child.parent = null;
     removed.inst = null;
     removed.point = '';
     removed.behind = false;
@@ -299,12 +321,18 @@ export class SpritePool {
   private readonly free: SpriteInstance[] = [];
   private readonly inUse = new Set<SpriteInstance>();
   private readonly warn: (message: string) => void;
-  private warned = false;
+  private warnedGrow = false;
+  private warnedDrop = false;
   private size = 0;
+  /** Largest size the pool grows to. */
+  readonly maxCapacity: number;
 
-  constructor(capacity: number, warn: (message: string) => void = (m) => console.warn(m)) {
+  /** `maxCapacity` defaults to `POOL_MAX_CAPACITY` and is never below `capacity`. */
+  constructor(capacity: number, warn: (message: string) => void = (m) => console.warn(m), maxCapacity = POOL_MAX_CAPACITY) {
     this.warn = warn;
-    this.grow(Math.max(1, Math.floor(capacity) || 1));
+    const initial = Math.max(1, Math.floor(capacity) || 1);
+    this.maxCapacity = Math.max(initial, Math.floor(maxCapacity) || 0);
+    this.grow(initial);
   }
 
   /** Instances owned by the pool, live or free. */
@@ -316,13 +344,27 @@ export class SpritePool {
     return this.inUse.size;
   }
 
-  acquire(model: SpriteModel, palette: Uint32Array): SpriteInstance {
+  /** Whether `i` is live in this pool. */
+  has(i: SpriteInstance): boolean {
+    return this.inUse.has(i);
+  }
+
+  /** An instance reset to a fresh state, or null when the pool is at its maximum and all are live. */
+  acquire(model: SpriteModel, palette: Uint32Array): SpriteInstance | null {
     if (this.free.length === 0) {
-      if (!this.warned) {
-        this.warned = true;
-        this.warn(`[sprites] pool of ${this.size} instances exhausted; growing to ${this.size * 2}`);
+      if (this.size >= this.maxCapacity) {
+        if (!this.warnedDrop) {
+          this.warnedDrop = true;
+          this.warn(`[sprites] pool at its maximum of ${this.maxCapacity} instances; dropping spawns`);
+        }
+        return null;
       }
-      this.grow(this.size);
+      const next = Math.min(this.maxCapacity, this.size * POOL_GROWTH_FACTOR);
+      if (!this.warnedGrow) {
+        this.warnedGrow = true;
+        this.warn(`[sprites] pool of ${this.size} instances exhausted; growing to ${next}`);
+      }
+      this.grow(next - this.size);
     }
     const i = this.free.pop()!;
     resetInstance(i, model, palette);
@@ -330,9 +372,13 @@ export class SpritePool {
     return i;
   }
 
-  /** Returns `i` (and its attachments from this pool) to the pool. Releasing twice is ignored. */
+  /**
+   * Returns `i` (and its attachments from this pool) to the pool, detaching `i` from its base if it
+   * is attached. Releasing twice is ignored.
+   */
   release(i: SpriteInstance): void {
     if (!this.inUse.delete(i)) return;
+    if (i.parent !== null) detach(i.parent, i);
     for (let k = 0; k < i.attachmentCount; k++) {
       const child = i.attachments[k]!.inst;
       if (child !== null && this.inUse.delete(child)) {
