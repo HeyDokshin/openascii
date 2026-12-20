@@ -61,13 +61,13 @@ tested).
 
 `npm run e2e` (Playwright; config `playwright.config.ts`, specs in `e2e/`) builds the game, serves it
 with `vite preview`, and opens it with `?debug`, which exposes read-only state as `window.__openascii`
-(`backend`, `screen()`, `stage()`, `tick()`, `noticeLine()`, `text()` — the grid as text). The game draws
+(`backend`, `screen()`, `tick()`, `noticeLine()`, `text()` — the grid as text). The game draws
 to a canvas, so tests read that grid text instead of matching pixels. `window.__openascii` is present in
 non-production builds and, in production builds, only with `?debug`.
 
 | Spec | Checks |
 | --- | --- |
-| `smoke.spec.ts` | boot → title → main menu; a new character's run ticks and the HUD is drawn; the backend is `webgpu` or `webgl2`; `valid-data.zip` dropped on the page → install dialog → Install → Reload now → listed enabled and loaded on the Mods screen; a script mod → trust warning (focus on Cancel) → install → reload → its menu entry and screen exist (the stored script was imported); the example pack (`examples/mods/example-pack`, zipped by `scripts/pack-mod.mjs`) → trust warning → install → reload → its menu page opens and the Mods screen lists it loaded; the build opened from `file://` boots, runs, and reads nothing from disk but itself; from `file://` a script mod installs and runs after the reload (Chromium only) |
+| `smoke.spec.ts` | boot → title → main menu (the backend is `webgpu` or `webgl2`); a new character is created and lands in its hub, and Play from the main menu returns to it; `valid-data.zip` dropped on the page → install dialog → Install → Reload now → listed enabled and loaded on the Mods screen; a script mod → trust warning (focus on Cancel) → install → reload → its menu entry and screen exist (the stored script was imported); the example pack (`examples/mods/example-pack`, zipped by `scripts/pack-mod.mjs`) → trust warning → install → reload → its menu page opens and the Mods screen lists it loaded; the build opened from `file://` boots, a character can be created there, and nothing is read from disk but the page itself; from `file://` a script mod installs and runs after the reload (Chromium only) |
 | `flows.spec.ts` | a character exported to a file (download) imports into another slot (file chooser); Russian chosen in Settings is kept over a reload, and on the main menu, Characters and Settings → Display every checked Russian string is shown whole and no box frame is overwritten |
 
 Unit tests (`npx vitest run`, `tests/**/*.test.ts`) and e2e specs (`e2e/*.spec.ts`) are kept apart.

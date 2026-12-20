@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decode, encode } from '../../src/engine/save/codec';
 import { AccountSaveDef, createSlot, newAccount, reconcileAccount } from '../../src/engine/save/schema';
 import {
@@ -18,6 +18,10 @@ import { bootCore, type CoreBoot } from './boot';
 
 const WARDEN = 'core:warden' as Id;
 const HEXWRIGHT = 'core:hexwright' as Id;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function go(b: CoreBoot, ...actions: string[]): void {
   for (const a of actions) {
@@ -223,7 +227,6 @@ describe('from boot to the hub', () => {
     // The hero is stored at the current version, so the next save writes it so.
     expect(account.slots[0]!.hero).toEqual(encode(HeroSaveDef, { ...newHero(), gold: MIGRATED_GOLD_CAP }));
     expect(warn).not.toHaveBeenCalled();
-    warn.mockRestore();
   });
 
   it('a character whose hero cannot be read does not open the hub; the slot is left alone and the player is told', () => {
@@ -236,7 +239,6 @@ describe('from boot to the hub', () => {
     expect(b.stack.top()).toBe('core:main_menu');
     expect(b.notices.join('\n')).toMatch(/Ada/);
     expect(account.slots[0]!.hero).toEqual({ v: 1, data: { level: 'high' } });
-    vi.restoreAllMocks();
   });
 
   it('a new character is stored without a hero until it is first played; the hub then stores a new one', () => {

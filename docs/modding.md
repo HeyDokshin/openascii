@@ -465,9 +465,9 @@ The account (characters, settings, installed-mod order) is stored in the browser
   migration) is kept unchanged — with a warning, `get()` returns `initial()` — until the mod calls `set`.
   `set(v)` updates the account in memory; `api.account.requestSave()` asks the game to write it.
 - **When a mod is missing**, its section is kept as it was, and so are the characters: a character whose
-  class's mod is missing is kept as it is but cannot play. Things of a missing mod a character or the stash
-  holds are set aside ("parked": `SlotSave.parked`, `AccountSave.parkedStash`) instead of being deleted, and
-  return when the mod is back. The player sees a notice listing the missing mods.
+  class's mod is missing is kept as it is but cannot play. `SlotSave.parked` and `AccountSave.parkedStash`
+  are reserved for setting aside the items of a missing mod instead of deleting them; nothing is parked
+  yet (item parking arrives with items). The player sees a notice listing the missing mods.
 - **Characters**: `api.account.slots()` is the live array of all character slots (any mod can read and
   change any character). A slot holds `name`, `classId`, `hero` (the game's own versioned value, owned by the
   mod that plays it; null until the character is first played), `parked`, `counters` (lifetime counters by

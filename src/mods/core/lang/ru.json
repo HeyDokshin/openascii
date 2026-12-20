@@ -180,5 +180,10 @@
   "classes.warden.name": "Страж",
   "classes.warden.description": "Присягнувший хранитель курганных врат. Встречает беспокойных мертвецов железом и поднятым щитом и не отступает.",
   "classes.hexwright.name": "Порчеплёт",
-  "classes.hexwright.description": "Мастер порчи, что пишет в воздухе тенью и пеплом. Бьёт издалека и ломается от ударов."
+  "classes.hexwright.description": "Мастер порчи, что пишет в воздухе тенью и пеплом. Бьёт издалека и ломается от ударов.",
+  "damage_types.physical.name": "Физический",
+  "damage_types.fire.name": "Огненный",
+  "damage_types.cold.name": "Холодный",
+  "damage_types.poison.name": "Ядовитый",
+  "damage_types.shadow.name": "Теневой"
 }
