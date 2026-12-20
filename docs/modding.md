@@ -609,6 +609,7 @@ A function `(world, enemy) => void`, added by a script with `api.registries.add`
   tags?: tag[] = []
   requires?: (id or tag)[]
   excludes?: (id or tag)[]
+  requiresWeapon?: id or tag
   effects: effect[]
 }
 ```

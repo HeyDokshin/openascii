@@ -187,6 +187,8 @@ export const UpgradeDefSchema = z.object({
   requires: z.array(RefSchema).optional(),
   /** Not offered while any ref is owned; owned upgrades' `excludes` also rule this one out. */
   excludes: z.array(RefSchema).optional(),
+  /** A weapon id or tag: offered only while the hero owns a matching weapon below its max level (for upgrades that level weapons). */
+  requiresWeapon: RefSchema.optional(),
   /** Applied on every take, with `stacks` = the new total. */
   effects: z.array(EffectSpecSchema),
 });

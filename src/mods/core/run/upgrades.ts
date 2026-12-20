@@ -5,12 +5,13 @@ import type { Upgrades } from './components';
 import { activeRun, coreOf, warnOnce, type Core } from './context';
 import type { SynergyDef, UpgradeDef, WeaponDef } from './defs';
 import { applyFrom, heal } from './effects';
-import { ownsRef, rollOffers } from './offers';
+import { coreOfferArsenal, ownsRef, rollOffers } from './offers';
 
 /** Screen id of the level-up picker. */
 export const LEVEL_UP_SCREEN = 'core:level_up' as Id;
 const LUCK = 'core:luck' as Id;
 const MAX_HP = 'core:max_hp' as Id;
+const NO_SLOTS: readonly { id: Id; level: number }[] = Object.freeze([]);
 
 /** The hero's owned upgrades as id → stacks. */
 export function ownedMap(u: Upgrades): Map<Id, number> {
@@ -107,7 +108,8 @@ export function levelUpSystem(c: Core): (w: World) => void {
     const u = c.upgrades.get(hero) ?? c.upgrades.add(hero);
     const cfg = c.cfg();
     const stats = w.stats(hero);
-    const offers = rollOffers(c.upgradePool, ownedMap(u), c.offersRng, cfg.offerCount, stats.get(LUCK), cfg);
+    const arsenal = coreOfferArsenal(w, c.arsenal.get(hero)?.slots ?? NO_SLOTS);
+    const offers = rollOffers(c.upgradePool, ownedMap(u), c.offersRng, cfg.offerCount, stats.get(LUCK), cfg, arsenal);
     if (offers.length === 0) {
       heal(c, w, hero, cfg.emptyOfferHealPct * stats.get(MAX_HP));
       run.pendingLevelUps--;

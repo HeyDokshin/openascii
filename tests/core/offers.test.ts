@@ -3,8 +3,10 @@ import { Registry } from '../../src/engine/registry';
 import { Rng } from '../../src/engine/rng';
 import type { Id } from '../../src/sdk/index';
 import { CoreConfigSchema } from '../../src/mods/core/run/config';
-import { UpgradeDefSchema, type UpgradeDef } from '../../src/mods/core/run/defs';
-import { rollOffers } from '../../src/mods/core/run/offers';
+import { UpgradeDefSchema, type UpgradeDef, type WeaponDef } from '../../src/mods/core/run/defs';
+import { coreOfferArsenal, rollOffers, type OfferArsenal } from '../../src/mods/core/run/offers';
+import { coreOf } from '../../src/mods/core/run/context';
+import { bootCore } from './boot';
 
 type Entry = Partial<UpgradeDef> & { rarity?: UpgradeDef['rarity'] };
 
@@ -90,5 +92,65 @@ describe('rollOffers', () => {
     // Weights come from the caller when given.
     const onlyEpic = rollOffers(p, none, new Rng(1), 1, 0, { rarityFactor: { common: 0, rare: 0, epic: 1 }, luckScale: 0 });
     expect(onlyEpic).toEqual(['t:e']);
+  });
+});
+
+describe('rollOffers and weapons (requiresWeapon)', () => {
+  const p = pool({
+    't:hone_dart': { requiresWeapon: 't:dart' as Id },
+    't:hone_any': { requiresWeapon: '#t:weapons' as never },
+    't:plain': {},
+  });
+  const LEVELS: Record<string, number> = { 't:dart': 3, 't:wisp': 2 };
+  const arsenal = (slots: [string, number][]): OfferArsenal => ({
+    slots: slots.map(([id, level]) => ({ id: id as Id, level })),
+    resolve: (ref) => (ref === '#t:weapons' ? (['t:dart', 't:wisp'] as Id[]) : LEVELS[ref] !== undefined ? [ref as Id] : []),
+    maxLevel: (id) => (LEVELS[id] ?? -1) + 1,
+  });
+  const offered = (a?: OfferArsenal): Set<Id> => {
+    const seen = new Set<Id>();
+    for (let seed = 0; seed < 20; seed++) for (const id of rollOffers(p, none, new Rng(seed), 3, 0, undefined, a)) seen.add(id);
+    return seen;
+  };
+
+  it('offers a weapon upgrade only while the hero owns a matching weapon below its max level', () => {
+    expect(offered(arsenal([['t:dart', 1]]))).toEqual(new Set(['t:hone_dart', 't:hone_any', 't:plain']));
+    expect(offered(arsenal([['t:wisp', 1]]))).toEqual(new Set(['t:hone_any', 't:plain']));
+    expect(offered(arsenal([['t:dart', 4]]))).toEqual(new Set(['t:plain']));
+    expect(offered(arsenal([['t:dart', 4], ['t:wisp', 2]]))).toEqual(new Set(['t:hone_any', 't:plain']));
+    expect(offered(arsenal([]))).toEqual(new Set(['t:plain']));
+    expect(offered()).toEqual(new Set(['t:plain']));
+  });
+});
+
+describe("core's level-up offers", () => {
+  it.each(['core:wanderer', 'core:lamplighter'])('%s is never offered an upgrade that only levels a weapon it cannot level', (classId) => {
+    const b = bootCore(1);
+    b.sim.events.emit('core:start_run', { classId, seed: 1, slot: 0 });
+    const c = coreOf(b.world);
+    const hero = c.heroes.ids[0]!;
+    const slots = c.arsenal.get(hero)!.slots;
+    const onlyLevels = (def: UpgradeDef): boolean => def.effects.length > 0 && def.effects.every((e) => e.effect === 'core:weapon_level');
+    const canLevel = (def: UpgradeDef): boolean => {
+      const params = def.effects[0]!.params as { id?: Id; tag?: never };
+      const ids = b.world.registries.resolve('weapons', params.id ?? params.tag!);
+      return slots.some((s) => ids.includes(s.id) && s.level <= b.world.registries.get<WeaponDef>('weapons', s.id)!.levels.length);
+    };
+    const check = (): number => {
+      let weaponOffers = 0;
+      for (let seed = 0; seed < 200; seed++) {
+        for (const id of rollOffers(c.upgradePool, none, new Rng(seed), 3, 0, undefined, coreOfferArsenal(b.world, slots))) {
+          const def = c.upgradePool.get(id)!;
+          if (!onlyLevels(def)) continue;
+          weaponOffers++;
+          expect(canLevel(def), `${classId} offered ${id}`).toBe(true);
+        }
+      }
+      return weaponOffers;
+    };
+    expect(check()).toBeGreaterThan(0);
+    // At max level, nothing levels the starting weapon any more.
+    for (const s of slots) s.level = b.world.registries.get<WeaponDef>('weapons', s.id)!.levels.length + 1;
+    expect(check()).toBe(0);
   });
 });

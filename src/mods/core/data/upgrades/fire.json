@@ -129,6 +129,7 @@
     "requires": [
       "core:wisp_lantern"
     ],
+    "requiresWeapon": "core:wisp",
     "effects": [
       {
         "effect": "core:weapon_level",

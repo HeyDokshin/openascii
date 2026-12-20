@@ -75,6 +75,7 @@
     "tags": [
       "#core:swift"
     ],
+    "requiresWeapon": "core:dart",
     "effects": [
       {
         "effect": "core:weapon_level",
@@ -94,6 +95,7 @@
     "tags": [
       "#core:swift"
     ],
+    "requiresWeapon": "#core:weapons",
     "effects": [
       {
         "effect": "core:weapon_level",
