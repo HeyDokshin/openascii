@@ -9,6 +9,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
+    "pack-mod": "node scripts/pack-mod.mjs",
+    "schema-docs": "node scripts/gen-schema-docs.mjs",
     "tauri": "tauri",
     "tauri:build": "tauri build --target universal-apple-darwin --bundles app"
   },

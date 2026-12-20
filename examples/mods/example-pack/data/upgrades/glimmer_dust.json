@@ -1,0 +1,20 @@
+[
+  {
+    "id": "glimmer_dust",
+    "name": "Glimmer Dust",
+    "desc": "+1 coin per kill (per stack)",
+    "rarity": "common",
+    "weight": 6,
+    "maxStacks": 3,
+    "tags": ["#example_pack:glimmer"],
+    "effects": [
+      {
+        "effect": "core:on_event",
+        "params": {
+          "event": "core:enemy_killed",
+          "effects": [{ "effect": "example_pack:add_coins", "params": { "amount": 1 } }]
+        }
+      }
+    ]
+  }
+]

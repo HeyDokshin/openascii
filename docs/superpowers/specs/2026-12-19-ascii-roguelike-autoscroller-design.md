@@ -3,6 +3,9 @@
 Date: 2026-12-19. Status: approved in conversation (approach + design); items marked
 **[call]** are the designer's choices, not explicit user decisions.
 
+Amended 2026-12-20 to match what was built: the mod loading order, the script API surface, the limits, and
+a list of what is [not in this release](#not-in-this-release).
+
 ## Intent
 
 A 2D roguelike in ASCII style, rendered with three.js, where the world scrolls on its
@@ -84,8 +87,8 @@ Everything below is data in registries; mechanics refer to tags (`#core:fire`), 
    without engine changes.
 
 Effects are implemented by *effect handlers* registered by id (`core:stat_mod`,
-`core:spawn_projectile`, …). Data-only mods compose existing handlers; scripted mods can
-register new ones.
+`core:grant_weapon`, `core:weapon_level`, `core:heal`, `core:on_event`). Data-only mods compose
+existing handlers; scripted mods can register new ones.
 
 ## Character slots
 
@@ -105,8 +108,9 @@ UI stays ASCII:
 `Run summary`.
 
 Mods can register additional menu entries and screens through the UI registry.
-Settings: key bindings, grid scale / font, colour theme, volume, renderer backend
-(auto / WebGPU / WebGL2), reduced motion.
+Settings: key bindings, renderer backend (auto / WebGPU / WebGL2), reduced motion, language,
+and every mod's config schema. Grid scale / font, colour theme and volume are **not in this
+release** (see below).
 
 ## Architecture
 
@@ -120,8 +124,13 @@ Layers, each importing only from the one(s) before it:
 - **render** — reads the grid buffer (glyph, fg, bg per cell) and draws it with
   three.js. Sits beside the engine; the simulation never calls it.
 - **sdk** — the single public, versioned API surface (`@openascii/sdk`) that mods get:
-  `registries`, `events`, `systems`, `effects`, `ui`, `config`, `save`, `rng`, `log`.
-  Mods never import engine modules.
+  `registries`, `events`, `systems`, `effects`, `ui`, `config`, `save`, `rng`, `log`, plus
+  `world` (entities, grid, input, stats), `t` / `lang` (strings), `account` (character slots,
+  export/import), `files`, `settings` and `mods`. Mods never import engine modules. A zip mod's
+  script receives only the `api` object; the SDK's module exports (zod, id schemas, helpers) are
+  reachable only by built-in mods, so a script that defines schemas bundles its own zod.
+  `SDK_VERSION` stays `0.1.0` until the first release; everything added during development is
+  part of `0.1.0`.
 - **core mod** — all base content and mechanics, registered through the SDK.
 
 Pure modules (grid, RNG, stat computation, offer rolling, segment generation, save
@@ -148,7 +157,10 @@ for schema validation, Playwright for a small end-to-end smoke suite.
   (Apple Silicon + Intel). It wraps the same web build; drag-and-drop of zips works on
   the window. Signing/notarisation is left to release time.
 - Verification: Playwright WebKit smoke test in CI; manual check on a real Mac for
-  WebGPU and the Tauri bundle, since CI containers have no Metal device.
+  WebGPU and the Tauri bundle, since CI containers have no Metal device. As of this release
+  neither has been done: the WebGPU/Metal path has never run and the macOS app has never been
+  built or launched on a Mac (`docs/platforms.md` keeps the checklist). Only the WebGL2 path in
+  headless Chromium is verified.
 
 ## Mods
 
@@ -158,7 +170,7 @@ for schema validation, Playwright for a small end-to-end smoke suite.
 mod.json            manifest (required)
 data/**/*.json      content: enemies, upgrades, biomes, classes, weapons, trees, ...
 lang/<locale>.json  strings (optional)
-assets/**           fonts / palettes / sounds (optional)
+assets/**           accepted, but nothing reads them in this release
 main.js             ES module script (optional)
 ```
 
@@ -168,31 +180,58 @@ main.js             ES module script (optional)
 
 **Content ids** are `namespace:name`; tags are `#namespace:name`. A data file may add an
 entry, add entries to a tag, or patch an existing entry from another mod (explicit
-`"patch": "core:goblin"` with a shallow-merge / list-append operation set). Later mods
-in load order win; conflicts are listed on the Mods screen.
+`"patch": "core:bog_imp"` with `set` (shallow merge), `append` and `remove` (list) operations).
+An added entry may carry a top-level `tags` list. Later mods in load order win; conflicts
+(entries patched by several mods) are listed on the Mods screen.
 
-**Install flow:** drop zip anywhere on the game (or pick a file on the Mods screen) →
-unzip in memory → validate manifest and every data file against registry schemas →
-show a summary (what it adds, whether it contains a script) → on confirm, store the zip
-in IndexedDB. Changes to the mod set apply by reloading the game to the main menu
-(no hot-swap mid-run) **[call]**.
+**Install flow:** drop zip anywhere on the game → unzip in memory → validate the zip and
+the manifest, and check the data against the content loaded now (unknown kinds, unknown
+patch targets, entries without `id`/`patch`) → show a summary (what it adds and patches,
+whether it contains a script) → on confirm, store the zip in IndexedDB. Entries are checked
+against their registry schemas when the mod loads; schema errors are then listed on the
+Mods screen. Changes to the mod set apply by reloading the game to the main menu
+(no hot-swap mid-run) **[call]**. There is no file picker on the Mods screen in this
+release: install is by drag-and-drop only.
 
-**Loading:** resolve dependencies and order (topological, then `loadAfter`, then user
-order), check SDK range, load data into registries, then import `main.js` from a Blob
-URL and call its default export `(api) => void`. A mod that fails to validate or throws
-during load is disabled with its error shown on the Mods screen; the game still starts.
+**Loading:** resolve dependencies and order (built-in mods first; then topological over
+hard dependencies, preferring mods whose optional dependencies and `loadAfter` targets
+have loaded, then user order, then id), check SDK range. Then, per mod: add its `lang/`
+strings, import `main.js` from a Blob URL and call its default export `(api) => void`,
+and only then apply its `data/` files — the script runs first so it can define the
+registry kinds and effect handlers its own data uses (it cannot read its own data during
+its entry). A mod that fails to validate or throws during load is unloaded (everything it
+registered is removed) and reported as failed with its error on the Mods screen; the game
+still starts. It is not disabled: it is tried again at the next start. A system of an
+installed mod that throws mid-run unloads that mod until the next reload.
 
 **Script API:** the `api` object is the SDK scoped to that mod (its namespace, its
 config, its save section). Scripts can register systems (ordered tick functions),
-effect handlers, event listeners, generators, UI screens/menu entries, and config
-schemas with defaults (which appear automatically in Settings).
+effect handlers, event listeners, registry kinds and entries, UI screens/menu entries,
+and config schemas with defaults (which appear automatically in Settings; numbers,
+booleans and enums are editable there, strings are shown read-only). Systems read input
+with `pressedTick` inside ticks; screens read `pressed` per frame. Third-party mods reach
+core's components by name (`world.entities.component(name)`); core's component names
+and shapes and its events (`core:start_run`, `core:run_ended`, `core:level_up`,
+`core:enemy_killed`, `core:boss_killed`, `core:weapon_evolved`, `core:pause` /
+`core:resume`, `core:take_upgrade`, …) are its public contract, listed in
+`docs/modding.md`.
 
-**Mod trust [call]:** mod scripts run in the page, unsandboxed — they are trusted code,
-as in most moddable games. The install dialog says so plainly whenever a zip contains a
-script, and data-only mods are labelled as such. A real sandbox is a non-goal.
+**Mod trust [call]:** mod scripts run in the page, unsandboxed — they are trusted code
+with full access to the page, as in most moddable games. The install dialog says so
+plainly whenever a zip contains a script and asks for confirmation (focus on Cancel);
+data-only mods are labelled as such and need no trust confirmation. Mods cannot change
+the dialog's text (its strings are protected from other mods' language files). A real
+sandbox is a non-goal.
 
-**Limits:** zip size cap (default 50 MB), entry count cap, no path traversal, text
+**Limits:** zip at most 50 MB, at most 2000 entries, at most 200 MB unpacked; no
+absolute paths, drive letters, `..` segments or NUL in entry names; JSON and script
 files must be UTF-8.
+
+**Languages:** `lang/<locale>.json` (locale names like `en`, `pt-BR`); `api.t` looks a key
+up in the player's language, then English. A mod may override another mod's strings with
+`ns:key` keys, except protected keys (core's and the app's install/trust strings). Core
+shows data entries' text translated through the `<kind>.<name>.<field>` keys of the
+entry's mod — a core convention, not an SDK function.
 
 ## Saves
 
@@ -201,9 +240,34 @@ files must be UTF-8.
   Mods own a namespaced section in the save with their own version and migration.
 - A save records the mod ids and versions it was written with. Loading with a mod
   missing warns, keeps that mod's section untouched (so re-installing restores it), and
-  drops unknown content ids from the live state rather than failing.
+  moves unknown content ids out of the live state into parked lists rather than failing;
+  they return when the mod does. A character whose class is missing is kept but cannot
+  play. `writtenWith` is rewritten on each save, so a missing mod's version is forgotten
+  once the account is saved without it.
+- Mod save sections go through `api.save` (version + migrate). `api.account.slots()`
+  exposes the live slots of all characters to every mod.
 - Runs are not resumable across reloads in the first release **[call]**; only meta
   progress persists.
+
+## Not in this release
+
+Parts of this design that were not built, so the release does not claim them:
+
+- **Settings:** colour theme, grid scale / font, and volume (there is no audio system). The
+  "theme hooks" named in the plan's Task 19 title were not built.
+- **Active abilities:** classes have an `abilities` field and two ability keys are bound,
+  but no ability exists and nothing uses the field.
+- **Shop / shrine cells** in biome segments.
+- **Account-wide unlocks:** the save has an `unlocks` list (parked like other content), but
+  no content grants or reads unlocks.
+- **Run history:** a character keeps aggregate statistics (runs, wins, kills, best
+  distance), not a history of runs.
+- **Resumable runs** (as planned: runs are not resumable).
+- **Installing from a file picker** (drag-and-drop only), and mod `assets/` (accepted in a
+  zip, read by nothing).
+- **Gamepad** (a later milestone, as planned).
+- **macOS verification:** the WebGPU/Metal path and the macOS Tauri bundle have not been
+  run on a real Mac (see `docs/platforms.md`).
 
 ## Testing
 

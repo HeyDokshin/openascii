@@ -1,12 +1,13 @@
 /**
  * Smoke tests of the production build: boot to the menu, a run that ticks, mods installed by dropping a
- * zip on the page (data only, and with a script imported after the reload), and the build opened from
- * `file://`.
+ * zip on the page (data only, with a script imported after the reload, and the example pack as the pack
+ * script zips it), and the build opened from `file://`.
  */
 
 import { expect, test, type Page } from '@playwright/test';
 import { strToU8 } from 'fflate';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { packMod } from '../scripts/pack-mod.mjs';
 import { FIXTURES, json, manifest, zip } from '../tests/fixtures/mods/index';
 import { backend, boot, createCharacter, dropFile, grid, moveTo, openFromMenu, press, screen, ticks, waitForScreen } from './game';
 
@@ -97,6 +98,23 @@ async function installScriptMod(page: Page, url?: string): Promise<void> {
   await openFromMenu(page, 'Script probe', 'e2e_script:hello');
   expect(await grid(page)).toContain('Hello from a mod script');
 }
+
+test('the example pack, zipped by the pack script, installs and its menu page opens after the reload', async ({ page }) => {
+  await boot(page);
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:main_menu');
+  const example = fileURLToPath(new URL('../examples/mods/example-pack', import.meta.url));
+  await dropFile(page, 'example_pack-1.0.0.zip', packMod(example).bytes);
+  await waitForScreen(page, 'core:mod_install');
+  expect(await grid(page)).toContain('This mod contains code that runs with full access');
+  await installAndReload(page);
+  await openFromMenu(page, 'Example pack', 'example_pack:about');
+  expect(await grid(page)).toContain('Glimmerflies (f) now flit through the Mire.');
+  await press(page, 'Escape');
+  await waitForScreen(page, 'core:main_menu');
+  await openFromMenu(page, 'Mods', 'core:mods');
+  expect(await grid(page)).toMatch(/\[x\] Example Pack: Glimmer +1\.0\.0 +loaded +script/);
+});
 
 const builtFile = (): string => pathToFileURL(fileURLToPath(new URL('../dist/index.html', import.meta.url))).href;
 
