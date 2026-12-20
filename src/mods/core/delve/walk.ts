@@ -1,7 +1,7 @@
 /**
  * The hero's walk: each tick while the delve is walked (`walk`, or `fight` within the room), the hero moves right at
  * `walkSpeed` columns per second, never past where it must stop (`stopAt`) nor into a unit of the other team. It
- * stands (`engaged`) while it attacks, while an enemy is within its reach, while an enemy within `engageRange`
+ * stands (`engaged`) while it attacks or is stunned, while an enemy is within its reach, while an enemy within `engageRange`
  * columns is still coming at it, or while a unit of the other team that does not fight stands within `engageRange`.
  * Otherwise it walks on, also toward enemies that stand off (an archer at its range), until they are within its reach.
  * Its sprite walks or idles accordingly, and the camera keeps it on screen column `heroScreenX`. Also steps the scene
@@ -25,7 +25,7 @@ export function walkSystem(c: Core): (w: World) => void {
     if (pos === undefined || unit === undefined) return;
     const cfg = ctx.config();
     const hf = ctx.fighters.get(ctx.hero);
-    let engaged = hf !== undefined && hf.windup >= 0;
+    let engaged = hf !== undefined && (hf.windup >= 0 || hf.stunTicks > 0);
     let limit = s.phase === 'fight' ? Math.min(s.stopAt, s.roomEnd - cfg.doorLead) : s.stopAt;
     const ids = ctx.unitQuery.ids;
     for (let k = 0; k < ids.length; k++) {

@@ -5,14 +5,14 @@ import { CoreConfigSchema } from './config';
 import { defineDelveComponents } from './delve/components';
 import { createDelveContext } from './delve/context';
 import { AiHandlerSchema } from './delve/ai';
-import { BackdropDefSchema, ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, EnemyDefSchema, RoomDefSchema } from './game/defs';
+import { BackdropDefSchema, ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, EnemyDefSchema, RoomDefSchema, SkillDefSchema } from './game/defs';
 
 export interface Core {
   readonly api: ModApi;
 }
 
 /**
- * Defines core's registry kinds (`classes`, `damage_types`, `dungeons`, `rooms`, `backdrops`, `enemies`, and `ai`, whose
+ * Defines core's registry kinds (`classes`, `damage_types`, `dungeons`, `rooms`, `backdrops`, `enemies`, `skills`, and `ai`, whose
  * entries are functions; stats go into the SDK's `stats`), its settings, and the delve's components and context on
  * the api's simulation.
  */
@@ -23,6 +23,7 @@ export function createCore(api: ModApi): Core {
   api.registries.define('rooms', RoomDefSchema);
   api.registries.define('backdrops', BackdropDefSchema);
   api.registries.define('enemies', EnemyDefSchema);
+  api.registries.define('skills', SkillDefSchema);
   api.registries.define('ai', AiHandlerSchema);
   const core: Core = { api };
   defineDelveComponents(api.world.entities);

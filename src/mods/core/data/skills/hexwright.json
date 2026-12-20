@@ -1,0 +1,101 @@
+[
+  {
+    "id": "cinder_script",
+    "name": "Cinder Script",
+    "desc": "Three burning letters written into the air, flung one after another.",
+    "class": "core:hexwright",
+    "icon": "**",
+    "color": "#e09048",
+    "cost": 12,
+    "cooldown": 2.5,
+    "windup": 0.35,
+    "anim": "cast",
+    "emitter": "core:embers",
+    "effects": [{ "effect": "core:projectile", "params": { "sprite": "core:bolt", "palette": "ember", "speed": 45, "count": 3, "damage": 0.7, "type": "core:fire" } }],
+    "ranks": { "perRank": { "damage": 0.1 } }
+  },
+  {
+    "id": "hollow_ward",
+    "name": "Hollow Ward",
+    "desc": "A shell of nothing drawn about the body; blows sink into it and are gone.",
+    "class": "core:hexwright",
+    "icon": "()",
+    "color": "#9ab0c0",
+    "cost": 15,
+    "cooldown": 12,
+    "windup": 0.3,
+    "anim": "cast",
+    "emitter": "core:ward",
+    "effects": [{ "effect": "core:shield", "params": { "amount": 0.4, "seconds": 5 } }],
+    "ranks": { "perRank": { "amount": 0.05 } }
+  },
+  {
+    "id": "rime_sigil",
+    "name": "Rime Sigil",
+    "desc": "A sigil of frost that bites and leaves its mark: the struck move and strike slower.",
+    "class": "core:hexwright",
+    "icon": "<*",
+    "color": "#b0d0e0",
+    "cost": 14,
+    "cooldown": 6,
+    "windup": 0.4,
+    "anim": "cast",
+    "effects": [
+      {
+        "effect": "core:projectile",
+        "params": { "sprite": "core:bolt", "palette": "frost", "speed": 35, "damage": 1.2, "type": "core:cold", "cast": [{ "effect": "core:chill", "params": { "slow": 0.4, "seconds": 3 } }] }
+      }
+    ],
+    "ranks": { "perRank": { "damage": 0.15 } }
+  },
+  {
+    "id": "hex_binding",
+    "name": "Hex of Binding",
+    "desc": "A knot tied in the nearest foe's shadow: it stands rooted, unable to strike.",
+    "class": "core:hexwright",
+    "icon": "#@",
+    "color": "#a888e0",
+    "cost": 16,
+    "cooldown": 10,
+    "windup": 0.45,
+    "anim": "cast",
+    "emitter": "core:magic",
+    "effects": [
+      {
+        "effect": "core:damage_target",
+        "params": { "range": 30, "damage": 0.6, "type": "core:shadow", "emitter": "core:magic", "cast": [{ "effect": "core:stun", "params": { "seconds": 2 } }] }
+      }
+    ],
+    "ranks": { "perRank": { "seconds": 0.25 } }
+  },
+  {
+    "id": "ashen_mend",
+    "name": "Ashen Mend",
+    "desc": "Ash pressed into the wounds; they close grey and hold.",
+    "class": "core:hexwright",
+    "icon": "+",
+    "color": "#6a7a4a",
+    "cost": 25,
+    "cooldown": 15,
+    "windup": 0.5,
+    "anim": "cast",
+    "emitter": "core:mend",
+    "effects": [{ "effect": "core:heal", "params": { "share": 0.3 } }],
+    "ranks": { "perRank": { "share": 0.03 } }
+  },
+  {
+    "id": "raise_wisp",
+    "name": "Raise Wisps",
+    "desc": "Two grave-lights coaxed out of the dark; they hover at the caster's shoulder and spit hexes.",
+    "class": "core:hexwright",
+    "icon": "o~",
+    "color": "#a888e0",
+    "cost": 30,
+    "cooldown": 25,
+    "windup": 0.6,
+    "anim": "cast",
+    "emitter": "core:magic",
+    "effects": [{ "effect": "core:summon", "params": { "enemy": "core:grave_wisp", "count": 2, "seconds": 12 } }],
+    "ranks": { "perRank": { "seconds": 1 } }
+  }
+]

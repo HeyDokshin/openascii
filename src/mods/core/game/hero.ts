@@ -68,8 +68,13 @@ export interface HeroSave {
   skillPoints: number;
   /** Skill-tree node id → rank. */
   tree: Record<Id, number>;
-  /** Active skill in each of the `SKILL_SLOTS` slots, or null. */
+  /**
+   * Active skill in each of the `SKILL_SLOTS` slots (keys 1–3), or null. A skill whose mod is not loaded stays here
+   * (its key does nothing) and works again when the mod is back.
+   */
   skillSlots: (Id | null)[];
+  /** The slots have been filled once (with the class's defaults, or by the player); until then the next delve fills them. */
+  skillsSlotted: boolean;
   equipped: Partial<Record<EquipSlot, ItemInstance>>;
   /** Bag cells; null is an empty cell. */
   bag: (ItemInstance | null)[];
@@ -117,6 +122,7 @@ const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   skillPoints: count,
   tree: idRecord(count),
   skillSlots: z.array(IdSchema.nullable()).length(SKILL_SLOTS),
+  skillsSlotted: z.boolean(),
   equipped: z.partialRecord(z.enum(EQUIP_SLOTS), ItemInstanceSchema),
   bag: z.array(ItemInstanceSchema.nullable()),
   potion: z.object({ heal: z.number().gt(0).max(1), charges: count }),
@@ -134,6 +140,7 @@ export function newHero(): HeroSave {
     skillPoints: 0,
     tree: {},
     skillSlots: Array.from({ length: SKILL_SLOTS }, () => null),
+    skillsSlotted: false,
     equipped: {},
     bag: Array.from({ length: BAG_SIZE }, () => null),
     potion: { heal: POTION_START.heal, charges: POTION_START.charges },
@@ -142,12 +149,14 @@ export function newHero(): HeroSave {
   };
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
 /** Version 0: what the account migration hands over from a lane-runner character, its coins. */
 const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 2,
+  version: 3,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -157,7 +166,9 @@ export const HeroSaveDef: Versioned<HeroSave> = {
       return { ...newHero(), gold: Math.min(Math.floor(r.data.coins), MIGRATED_GOLD_CAP) };
     },
     // v2: delves keep a checkpoint; a v1 hero is between delves.
-    1: (old: unknown) => (typeof old === 'object' && old !== null && !Array.isArray(old) ? { ...old, checkpoint: null } : old),
+    1: (old: unknown) => (isRecord(old) ? { ...old, checkpoint: null } : old),
+    // v3: skills; a v2 hero whose slots are all empty gets its class's defaults when it is next played.
+    2: (old: unknown) => (isRecord(old) ? { ...old, skillsSlotted: Array.isArray(old.skillSlots) && old.skillSlots.some((s) => s !== null) } : old),
   },
 };
 

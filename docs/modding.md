@@ -413,9 +413,20 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
 ### Content kinds
 
 - **`classes`**: a hero class, chosen when a character is created: `name`, `description`, `base` (stat id →
-  the hero's value at level 1) and `growth` (stat id → added per level above 1). Core ships `core:warden`
+  the hero's value at level 1) and `growth` (stat id → added per level above 1), `attack` (the hero's own attack
+  until a weapon gives one) and `skills` (the skills a new hero has on keys 1–3). Core ships `core:warden`
   (melee) and `core:hexwright` (caster). A mod may add classes; a character of a class whose mod is not loaded
   is kept but cannot play.
+- **`skills`**: an active skill, cast with keys 1–3 when slotted: `name`, `desc`, `class` (the class, an id or a
+  tag of classes, that teaches it), `cost` (mana), `cooldown` and `windup` (seconds), `anim` (`attack` or `cast`:
+  the hero's action, played so its `hit` frame shows when the wind-up runs out), `effects` (effect specs that land
+  in order when the wind-up runs out, applied with the hero as `target`), `ranks.perRank` (numbers added per rank
+  above 1 to the effect params of those names: `{ "damage": 0.15 }`), `icon` (one or two glyphs for the HUD), an
+  optional `color` and an optional wind-up `emitter`. A skill is data: it composes effects, core's or other mods'.
+  Core ships six per class: `core:gate_sweep`, `core:bulwark_oath`, `core:barrow_slam`, `core:grave_rally`,
+  `core:iron_lance`, `core:call_shades` (Warden) and `core:cinder_script`, `core:hollow_ward`, `core:rime_sigil`,
+  `core:hex_binding`, `core:ashen_mend`, `core:raise_wisp` (Hexwright). A hero's rank in a skill is its skill-tree
+  rank (`tree[skill id]`, at least 1, at most 20).
 - **`stats`** (the SDK's kind): core adds `core:life`, `core:mana`, `core:mana_regen`, `core:attack_speed`,
   `core:armour`, `core:crit_chance`, `core:crit_mult`, `core:block`, `core:life_on_hit`, `core:move_speed`,
   `core:find_gold`, `core:find_items`, `core:cooldown_rate`, and a damage and a resistance stat per damage type.
@@ -453,12 +464,29 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   enemies fall back to core's.
 - **Effects** for `cast`: core adds `core:poison` (`{ dps, seconds }`, damage over time) and `core:chill`
   (`{ slow, seconds }`, a share off speed and attack pace, at most 0.75).
+- **Effects** for skills (a skill applies its effects with the caster as `target`; times in seconds, distances in
+  columns): from the caster on its foes, dealing `damage` times the caster's own blow, as damage `type` when given
+  (else as the blow's own types), putting `cast` (effects such as `core:stun`, `core:chill`, `core:poison`) on whoever
+  they damage, with an optional `emitter` for their burst: `core:damage_area` `{ range, damage, type?, cast?,
+  emitter? }` (every foe within `range`), `core:damage_target` (the same params; the nearest foe within `range`),
+  `core:projectile` `{ sprite, palette?, speed, count?, damage, type?, cast? }` (up to 5 projectiles that strike the
+  first foe in their way); and `core:summon` `{ enemy, count?, seconds }` (up to 4 of the `enemies` entry `enemy` as
+  allies: they stand behind the hero, are never targeted, strike the nearest monster within their attack's range of
+  the hero's front with that entry's attack, and leave after `seconds`; core's are `core:barrow_shade` and
+  `core:grave_wisp`, in no room's tag). On the target itself: `core:shield` `{ amount, seconds }` (absorbs `amount`
+  times its max life of damage before life), `core:heal` `{ share }` (never past the maximum), `core:buff` `{ stat,
+  op, value, seconds }` (a stat modifier, `op` `flat`, `add_pct` or `mul`; the same stat and op renewed, not
+  stacked) and `core:stun` `{ seconds }` (no step, no attack, no skill; the wind-up in progress is lost). Their params
+  are bounded (`SKILL_LIMITS` in `src/mods/core/game/defs.ts`): a skill whose core effect params are out of bounds is
+  refused when it loads, and after rank scaling they are pulled back into bounds.
 
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 2): level, experience,
-gold, materials, skill points and tree ranks, the three skill slots, equipment and bag (items stored as ids
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 3): level, experience,
+gold, materials, skill points and tree ranks, the three skill slots (`skillSlots`, skill ids or null; a skill whose
+mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
+slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
 plus their rolled numbers), the potion, the deepest depth reached per dungeon, and `checkpoint`: the delve in
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves). `hero: null` is a
 character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
@@ -477,7 +505,15 @@ the main menu. Its first post goes down into `core:crypt` at depth 1 (until the 
 `core:delve` is the delve being played: the hero walks right through the rooms of a floor on its own; at a fork
 `core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
 to the hub; `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
-game speeds of core's settings (`speeds`, default 1×, 2×, 3×). Core's settings also hold `heroScreenX`,
+game speeds of core's settings (`speeds`, default 1×, 2×, 3×); `skill1`–`skill3` (keys 1, 2, 3) cast the slotted
+skills and `potion` (Q) drinks the potion (`potion.heal` of max life; `potion.charges` per delve, at most one every
+`potionCooldown` seconds, refused at full life). A key does something only while the delve is walked: pressed while
+paused, at a fork or the stairs, or while the hero falls, it does nothing and is not kept for later. A skill starts
+when the hero has its cost in mana (exactly the cost is enough; mana regenerates by `core:mana_regen` per second up to
+`core:mana`), is not stunned, casts nothing else and the skill's cooldown is over; it winds up (the hero's own attack
+waits), lands its effects, and only then spends its mana and starts its cooldown (less `core:cooldown_rate`). A key
+pressed during another skill's wind-up is refused, never queued; of two keys on one tick the lower slot casts. A
+refused key blinks its slot in the HUD. Core's settings also hold `heroScreenX`,
 `walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `deathLossShare`, and for fights
 `meleeSlots` (how many enemies strike the hero at once up close; the rest queue behind), `queueGap` (columns between
 queued enemies), `maxEnemiesOnScreen` (the rest of a room wait and come in as others fall), `aggroRange`,
@@ -490,7 +526,8 @@ hero's death plays before the delve ends).
 | --- | --- | --- |
 | `core:pos` | `{ x, w }` | a unit's world column (its anchor) and width along the corridor |
 | `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side, 1 the monsters'; its scene instance (or null); whether it stands and fights |
-| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison and chill, and the line fields an `ai` reads and writes |
+| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, and the line fields an `ai` reads and writes |
+| `core:skills` | `HeroSkills` (`src/mods/core/delve/components.ts`) | on the hero during a delve: `mana`, the `slots` (each its skill, `cooldown` in ticks, and the last refusal), `casting` (the slot winding up, -1: none) and `windup`, `potions` left and `potionCooldown` |
 | `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `dying`, `ended`), `found` (`{ gold, materials, items, xp }` since the delve began), `checkpoint` |
 
 A room with a unit of team 1 in it is fought (`phase` `fight`) until none is left: the hero does not leave it, and
@@ -515,13 +552,15 @@ death plays for `deathPause` seconds, then `core:delve_end` is sent.
 | `core:door_chosen` | `{ door }` | the player took door `door` (an index into the room's doors) |
 | `core:floor_done` | `{ depth }` | the hero reached the floor's stairs room |
 | `core:delve_end` | `{ reason, depth, kept, lost }` | the delve ended, once: `reason` `left` (by the stairs), `died` or `closed` (abandoned, or the game was closed); `kept` and `lost` are what it found, as `found` |
-| `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last) |
+| `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard, skill or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last; `amount` includes what a shield absorbed) |
+| `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
+| `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |
 | `core:killed` | `{ e, def, by }` | enemy `e` (of `enemies` entry `def`) died, last hurt by `by`; it is already destroyed when this is sent |
 | `core:hero_died` | `{ by }` | the hero fell; the delve is lost |
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
 The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
-`core:hit`, `core:killed` and `core:hero_died` are
+`core:hit`, `core:killed`, `core:hero_died`, `core:skill_cast` and `core:potion` are
 reused from one event to the next: copy what you keep.
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
@@ -622,6 +661,9 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
   alive now (also ones made from its content) and stat modifiers it added to them; and its screens already
   open on the screen stack. A mod failing while it loads is unloaded the same way.
 - An effect handler that throws (or an unknown effect id) is logged once and skipped; the other effects run.
+  A skill's effects are run by core instead: an unknown effect is warned about once and skipped, but one that
+  throws makes the cast fail (nothing more of it lands, no mana or cooldown is spent) and reports its mod with
+  `host:mod_failed`, once.
 - An event listener that throws is logged; the other listeners still get the event.
 - A screen that throws shows a notice; after three failed frames in a row it is closed.
 - Data problems skip the entry concerned (see [Content](#content-ids-tags-data-files-and-patches)).
@@ -663,6 +705,8 @@ in code are noted here instead:
 - `dungeons`: `floorRooms` and each `count` have `min <= max`; enemies, features and bosses are only named, and an id or tag that matches nothing yields none.
 - `rooms`: `packs[].at` is `[from, to]` fractions of the room's width with `from <= to`; `packs[].count` has `min <= max`.
 - `stats`: a stat's `base`, and optional `min`/`max`.
+- `skills`: `icon` is one or two glyphs; at most 8 `effects`; the params of core's effects are checked against
+  their bounds (see the skill effects under [Content kinds](#content-kinds)).
 
 <!-- schema-docs:begin (generated by scripts/gen-schema-docs.mjs; do not edit by hand) -->
 #### `stats` (sdk)
@@ -742,6 +786,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
       speed: number (>= 1, <= 120)
     }
   } = {"range":2,"interval":1,"windup":0.3}
+  skills?: id[] = []
 }
 ```
 
@@ -853,6 +898,27 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   resist?: { [key: string]: number }
   armour?: number (>= 0, <= 1000000)
   hitEmitter?: id = "core:blood"
+}
+```
+
+#### `skills` (core)
+
+```
+{
+  name: string (min length 1)
+  desc?: string = ""
+  class?: id or tag
+  cost: number (>= 0, <= 1000)
+  cooldown: number (>= 0, <= 120)
+  windup?: number (>= 0.02, <= 5) = 0.3
+  anim?: "attack" | "cast" = "cast"
+  effects: effect[] (at least 1)
+  ranks?: {
+    perRank: { [key: string]: number (>= -10000, <= 10000) }
+  }
+  icon: string
+  color?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+  emitter?: id
 }
 ```
 

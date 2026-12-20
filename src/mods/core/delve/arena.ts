@@ -64,7 +64,8 @@ export interface Corpse {
 /** Part objects kept for each snapshot (`parts` is a view over them, so filling it allocates nothing). */
 const partPools = new WeakMap<HitSnapshot, DamagePart[]>();
 
-function snapshot(): HitSnapshot {
+/** A new empty snapshot with its own part pool (made once, then reused). */
+export function newSnapshot(): HitSnapshot {
   const s: HitSnapshot = { parts: [], critChance: 0, critMult: 1, cast: null };
   partPools.set(
     s,
@@ -113,13 +114,13 @@ export class Arena {
   /** Live enemies nearest the hero first, rebuilt each tick. */
   readonly order: number[] = [];
   /** Scratch: the blow being dealt, and the result of resolving it. */
-  readonly blow: HitSnapshot = snapshot();
+  readonly blow: HitSnapshot = newSnapshot();
   readonly result = newHitResult();
 
   constructor() {
     for (let i = 0; i < ARENA_LIMITS.projectiles; i++)
-      this.projectiles.push({ active: false, x: 0, dir: 1, speed: 0, left: 0, team: 0, src: 0, hit: snapshot(), sprite: null });
-    for (let i = 0; i < ARENA_LIMITS.hazards; i++) this.hazards.push({ active: false, x: 0, width: 0, warn: 0, team: 0, src: 0, hit: snapshot(), sprite: null });
+      this.projectiles.push({ active: false, x: 0, dir: 1, speed: 0, left: 0, team: 0, src: 0, hit: newSnapshot(), sprite: null });
+    for (let i = 0; i < ARENA_LIMITS.hazards; i++) this.hazards.push({ active: false, x: 0, width: 0, warn: 0, team: 0, src: 0, hit: newSnapshot(), sprite: null });
     for (let i = 0; i < ARENA_LIMITS.waiting; i++) this.waiting.push({ def: '' as Id, x: 0 });
     for (let i = 0; i < ARENA_LIMITS.corpses; i++) this.corpses.push({ sprite: null, ticks: 0 });
   }

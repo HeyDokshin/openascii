@@ -161,8 +161,8 @@ describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes
 });
 
 describe("HeroSaveDef (core's hero in a slot)", () => {
-  it('is at version 2 and round-trips a new hero, and one with a delve checkpoint', () => {
-    expect(HeroSaveDef.version).toBe(2);
+  it('is at version 3 and round-trips a new hero, and one with a delve checkpoint', () => {
+    expect(HeroSaveDef.version).toBe(3);
     const h = newHero();
     expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
     h.checkpoint = { dungeon: 'core:crypt' as Id, depth: 3, banked: { gold: 40, materials: { ['core:bone_dust' as Id]: 2 }, items: 1, xp: 90 } };
@@ -175,12 +175,26 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
     expect(decode(HeroSaveDef, { v: 1, data: v1 })).toEqual({ ...newHero(), gold: 75, level: 4, checkpoint: null });
   });
 
+  it("a version 2 hero (before skills) keeps everything; its slots get its class's defaults when it is next played", () => {
+    const { skillsSlotted: _, ...v2 } = { ...newHero(), gold: 75 };
+    expect(decode(HeroSaveDef, { v: 2, data: v2 })).toEqual({ ...newHero(), gold: 75, skillsSlotted: false });
+    // A version 2 hero whose slots were somehow filled keeps them as chosen.
+    const filled = { ...v2, skillSlots: ['core:gate_sweep', null, null] };
+    expect(decode(HeroSaveDef, { v: 2, data: filled })).toEqual({ ...newHero(), gold: 75, skillSlots: ['core:gate_sweep', null, null], skillsSlotted: true });
+  });
+
+  it('a hero without the skills-slotted flag, or with a skill slot that is not an id, is a SaveError(schema)', () => {
+    const { skillsSlotted: _, ...noFlag } = newHero();
+    expect(saveError(() => decode(HeroSaveDef, { v: 3, data: noFlag })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { v: 3, data: { ...newHero(), skillSlots: ['sweep', null, null] } })).code).toBe('schema');
+  });
+
   it.each([
     ['a dungeon that is not an id', { dungeon: 'crypt', depth: 1, banked: { gold: 0, materials: {}, items: 0, xp: 0 } }],
     ['a depth below 1', { dungeon: 'core:crypt', depth: 0, banked: { gold: 0, materials: {}, items: 0, xp: 0 } }],
     ['negative banked gold', { dungeon: 'core:crypt', depth: 1, banked: { gold: -1, materials: {}, items: 0, xp: 0 } }],
   ])('a checkpoint with %s is a SaveError(schema)', (_what, checkpoint) => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 2, data: { ...newHero(), checkpoint } })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { v: 3, data: { ...newHero(), checkpoint } })).code).toBe('schema');
   });
 
   it("a migrated runner character's hero (version 0) is a new hero whose gold is its coins, up to the cap", () => {
@@ -195,7 +209,7 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
   });
 
   it('a hero from a newer version is refused', () => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 3, data: newHero() })).code).toBe('future');
+    expect(saveError(() => decode(HeroSaveDef, { v: 4, data: newHero() })).code).toBe('future');
   });
 });
 

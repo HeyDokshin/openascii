@@ -7,7 +7,7 @@
  *   new chill keeps the stronger slow and the longer time.
  *
  * Both live on the victim's `core:fighter` (`poisonDps`/`poisonTicks`, `chill`/`chillTicks`), which combat counts
- * down each tick. Params are read defensively: anything that is not a finite positive number does nothing.
+ * down each tick, as it does a skill's stun (`stunTicks`) and shield (`shield`/`shieldTicks`, see `skillEffects.ts`). Params are read defensively: anything that is not a finite positive number does nothing.
  */
 
 import { TICK_HZ, type EffectHandler, type ModApi } from '@openascii/sdk';
@@ -50,13 +50,28 @@ export function registerStatusEffects(api: ModApi): void {
 }
 
 /**
- * Counts down `f`'s effects by one tick; returns the poison damage (before resistance) due this tick, 0 if none.
+ * Counts down `f`'s effects by one tick (chill, stun, shield, poison); returns the poison damage (before resistance)
+ * due this tick, 0 if none.
  */
 export function stepStatus(f: Fighter): number {
   if (f.chillTicks > 0 && --f.chillTicks === 0) f.chill = 0;
+  if (f.stunTicks > 0) f.stunTicks--;
+  if (f.shieldTicks > 0 && --f.shieldTicks === 0) f.shield = 0;
   if (f.poisonTicks <= 0) return 0;
   f.poisonTicks--;
   const due = f.poisonTicks % POISON_PULSE_TICKS === 0 ? (f.poisonDps * POISON_PULSE_TICKS) / TICK_HZ : 0;
   if (f.poisonTicks === 0) f.poisonDps = 0;
   return due;
+}
+
+/** Takes `amount` of damage off `f`'s shield first; returns what gets through to its life. */
+export function absorb(f: Fighter, amount: number): number {
+  if (f.shield <= 0 || amount <= 0) return amount;
+  const held = Math.min(f.shield, amount);
+  f.shield -= held;
+  if (f.shield <= 0) {
+    f.shield = 0;
+    f.shieldTicks = 0;
+  }
+  return amount - held;
 }

@@ -33,8 +33,11 @@ const FADE = 'core:fade' as Id;
 /** Deals blow `hit` from `src` to `dst`, pushed toward `dir`. */
 export type Deal = (src: number, dst: number, hit: HitSnapshot, dir: 1 | -1) => void;
 
-/** Looses a projectile of model `sprite` from `src` (side `team`) at column `x`, flying toward `dir` at `speed` columns/s. */
-export function fireProjectile(c: Core, ctx: DelveContext, src: number, team: 0 | 1, x: number, dir: 1 | -1, sprite: Id, speed: number, hit: HitSnapshot): void {
+/**
+ * Looses a projectile of model `sprite` (in `palette`, else its first) from `src` (side `team`) at column `x`, flying
+ * toward `dir` at `speed` columns/s.
+ */
+export function fireProjectile(c: Core, ctx: DelveContext, src: number, team: 0 | 1, x: number, dir: 1 | -1, sprite: Id, speed: number, hit: HitSnapshot, palette?: string): void {
   const p = free(ctx.arena.projectiles);
   if (p === undefined) return;
   p.active = true;
@@ -46,7 +49,7 @@ export function fireProjectile(c: Core, ctx: DelveContext, src: number, team: 0 
   p.src = src;
   copySnapshot(p.hit, hit);
   const model = c.api.sprites.model(sprite);
-  const inst = ctx.scene.add(model, c.api.sprites.palette(model));
+  const inst = ctx.scene.add(model, c.api.sprites.palette(model, palette));
   inst.x = x;
   inst.y = SCENE_ROWS.floor - PROJECTILE_RISE;
   inst.facing = dir;

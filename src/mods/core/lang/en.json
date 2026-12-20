@@ -183,8 +183,8 @@
   "delve.life": "Life",
   "delve.mana": "Mana",
   "delve.skill_empty": "{n} ·····",
-  "delve.potion": "Potion ×{n}",
-  "delve.hint": "Tab speed   Esc pause",
+  "delve.potion": "Q Potion ×{n}",
+  "delve.hint": "1 2 3 skills   Q potion   Tab speed   Esc pause",
   "delve.block": "Block",
   "mods.failure_ai": "Enemy behaviour {id} failed: {why}",
   "delve.no_dungeon": "The dungeon {id} is not loaded.",
@@ -210,5 +210,12 @@
   "config.armourScale": "Armour that halves physical damage",
   "config.deathPause": "Death shown for (seconds)",
   "config.doorSpacing": "Columns between doors",
-  "config.doorLead": "Stop before doors (columns)"
+  "config.doorLead": "Stop before doors (columns)",
+  "mods.failure_effect": "Effect {id} failed: {why}",
+  "action.skill1": "Skill 1",
+  "action.skill2": "Skill 2",
+  "action.skill3": "Skill 3",
+  "action.potion": "Potion",
+  "delve.no_mana": "no mana",
+  "config.potionCooldown": "Pause between potions (seconds)"
 }

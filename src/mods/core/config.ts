@@ -35,5 +35,7 @@ export const CoreConfigSchema = z.object({
   doorSpacing: z.number().int().min(11).max(30).default(12),
   /** Columns between where the hero stops at a fork or the stairs and the first door. */
   doorLead: z.number().int().min(4).max(40).default(12),
+  /** Seconds after a potion before the next can be drunk (two presses never drink two by accident). */
+  potionCooldown: z.number().min(0).max(30).default(1.5),
 });
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

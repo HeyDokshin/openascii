@@ -64,5 +64,49 @@
     "gravity": 0.05,
     "life": [12, 24],
     "layer": 1
+  },
+  {
+    "id": "sweep",
+    "glyphs": "~-=)",
+    "colors": ["#f0e6d0", "#c8b898", "#7a6a58"],
+    "count": [6, 10],
+    "speed": [0.25, 0.6],
+    "angle": [-20, 25],
+    "gravity": 0.005,
+    "life": [12, 22],
+    "layer": 2
+  },
+  {
+    "id": "ward",
+    "glyphs": "*'.",
+    "colors": ["#c0d0e8", "#7a90c0", "#3a4868"],
+    "count": [6, 10],
+    "speed": [0.3, 0.55],
+    "angle": [0, 360],
+    "gravity": 0,
+    "life": [14, 24],
+    "layer": 2
+  },
+  {
+    "id": "mend",
+    "glyphs": "+'.",
+    "colors": ["#a8b878", "#6a7a4a", "#3a4428"],
+    "count": [4, 7],
+    "speed": [0.05, 0.15],
+    "angle": [75, 105],
+    "gravity": -0.004,
+    "life": [20, 36],
+    "layer": 2
+  },
+  {
+    "id": "daze",
+    "glyphs": "*'",
+    "colors": ["#e8c870", "#a88a48"],
+    "count": [2, 3],
+    "speed": [0.03, 0.08],
+    "angle": [60, 120],
+    "gravity": 0,
+    "life": [16, 24],
+    "layer": 2
   }
 ]

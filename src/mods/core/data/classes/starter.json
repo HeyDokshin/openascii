@@ -22,7 +22,8 @@
       "range": 2,
       "interval": 0.8,
       "windup": 0.25
-    }
+    },
+    "skills": ["core:gate_sweep", "core:bulwark_oath", "core:barrow_slam"]
   },
   {
     "id": "hexwright",
@@ -51,6 +52,7 @@
         "sprite": "core:bolt",
         "speed": 40
       }
-    }
+    },
+    "skills": ["core:cinder_script", "core:hex_binding", "core:ashen_mend"]
   }
 ]

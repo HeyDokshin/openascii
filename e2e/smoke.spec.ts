@@ -83,6 +83,10 @@ test('from the hub the hero walks a crypt floor, taking doors at forks, to the s
   const walking = await grid(page);
   expect(walking).toContain('Ashen Crypt · Depth 1 · Room 1 of');
   expect(walking).toContain('Speed 1×');
+  // The class's skills are slotted on keys 1–3, and the potion has its charges.
+  expect(walking).toContain('1 ~> Gate Sweep');
+  expect(walking).toContain('3 \\v Barrow Slam');
+  expect(walking).toContain('Q Potion ×2');
   // The speed key: 3×, so the floor goes by quickly.
   await press(page, 'Tab', 'Tab');
   await expect.poll(() => grid(page)).toContain('Speed 3×');

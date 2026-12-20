@@ -1,7 +1,7 @@
 /**
  * Starting a delve: the active character's hero goes into `dungeon` at `depth`. A checkpoint left by a delve that was
  * closed is resolved first. Creates the delve's entity and the hero's (its sprite from its class, its stats from the
- * class at its level, its attack from the class, full life), builds the first floor, sends
+ * class at its level, its attack from the class, full life; its skills and potion: `skills.ts`), builds the first floor, sends
  * `core:delve_start` and opens the delve screen. The `core:start_delve` event `{ dungeon, depth?, seed? }` does the
  * same (the dev path `?delve=` and other mods use it).
  */
@@ -10,6 +10,7 @@ import { IdSchema, TICK_HZ, createRng, z, type Id } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { ClassDef, DungeonDef } from '../game/defs';
 import { readHero } from '../game/hero';
+import { slotClassSkills } from '../game/skills';
 import { STATS } from '../game/stats';
 import { DELVE_SCREEN } from '../screens/ids';
 import { t } from '../strings';
@@ -62,6 +63,8 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
   }
   // A checkpoint left by a delve that was closed is resolved first, so its banked finds never meet this delve's.
   if (resolveStaleCheckpoint(c, hero)) writeHero(c, index, hero);
+  // A hero not played yet, or from before skills, gets its class's skills in its slots.
+  if (slotClassSkills(hero, cls)) writeHero(c, index, hero);
   const world = api.world;
   const seed = req.seed ?? Math.floor(world.rng.next() * SEED_RANGE);
   const entities = world.entities;

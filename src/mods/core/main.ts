@@ -7,6 +7,7 @@ import { createCombat } from './delve/attack';
 import { applySpeed, delveContext } from './delve/context';
 import { flowSystem } from './delve/flow';
 import { startDelve, type DelveRequest } from './delve/start';
+import { createSkills } from './delve/skills';
 import { registerStatusEffects } from './delve/status';
 import { sceneSystem, walkSystem } from './delve/walk';
 import { hubScreen } from './hub/hub';
@@ -46,7 +47,8 @@ const ORDER = Object.freeze({ walk: 10, combat: 15, flow: 20, scene: 90 });
 
 /**
  * The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`; the fight: core's
- * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters.
+ * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters; the player's
+ * skills, their effects and the potion.
  */
 function registerDelve(c: Core): void {
   const api = c.api;
@@ -54,6 +56,7 @@ function registerDelve(c: Core): void {
   for (const [name, fn] of Object.entries(coreAis())) api.registries.add('ai', name, fn);
   registerStatusEffects(api);
   const combat = createCombat(c);
+  createSkills(c, combat);
   api.ui.screen('delve', delveScreen(c));
   api.ui.screen('fork', forkScreen(c));
   api.ui.screen('pause', pauseScreen(c));

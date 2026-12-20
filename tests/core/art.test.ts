@@ -15,6 +15,8 @@ import { bootCore } from './boot';
 const HEROES = ['warden', 'hexwright'];
 const ENEMIES = ['corpse', 'skeleton', 'skeleton_archer', 'bat_swarm', 'cultist', 'rat_pack', 'slime', 'ghost', 'brute', 'mimic'];
 const BOSSES: Record<string, [number, number]> = { gravelord: [12, 8], deep_maw: [14, 8] };
+/** Allies the heroes' skills call (`core:summon`): creatures like the rest, never hurt for long but drawn to be. */
+const SUMMONS = ['shade', 'wisp'];
 const HUB: Record<string, string[]> = {
   smith: ['idle', 'work'],
   alchemist: ['idle', 'work'],
@@ -26,6 +28,7 @@ const GEAR = ['sword', 'staff', 'shield', 'bow', 'helm', 'aura_elite'];
 const PROPS: Record<string, string[]> = {
   arrow: ['idle', 'die'],
   bolt: ['idle', 'die'],
+  spear: ['idle', 'die'],
   door: ['idle', 'open', 'close'],
   stairs: ['idle'],
   torch: ['idle'],
@@ -68,7 +71,7 @@ const model = (name: string): SpriteModel => {
   if (m === undefined) throw new Error(`no model ${name}`);
   return m;
 };
-const creatures = [...HEROES, ...ENEMIES, ...Object.keys(BOSSES)];
+const creatures = [...HEROES, ...ENEMIES, ...SUMMONS, ...Object.keys(BOSSES)];
 const artSet = [...creatures, ...Object.keys(HUB), ...GEAR, ...Object.keys(PROPS)];
 
 /** A frame's point: its own, else the model's. */
@@ -96,14 +99,25 @@ describe('core sprite files', () => {
     const ids = b.world.registries.ids('sprites');
     for (const name of artSet) expect(ids).toContain(`core:${name}`);
     expect(b.world.registries.ids('palettes')).toEqual(['core:base', 'core:frost', 'core:plague', 'core:ember', 'core:gilded']);
-    expect(b.world.registries.ids('emitters')).toEqual(['core:hit_spark', 'core:blood', 'core:dust', 'core:embers', 'core:magic', 'core:ooze']);
+    expect(b.world.registries.ids('emitters')).toEqual([
+      'core:hit_spark',
+      'core:blood',
+      'core:dust',
+      'core:embers',
+      'core:magic',
+      'core:ooze',
+      'core:sweep',
+      'core:ward',
+      'core:mend',
+      'core:daze',
+    ]);
   });
 });
 
 describe('the actions each kind of model needs', () => {
   it('heroes have all six standard actions; enemies and bosses idle, walk, attack or cast, hurt and die', () => {
     for (const name of HEROES) for (const a of HERO_ACTIONS) expect(model(name).actions.has(a), `${name} ${a}`).toBe(true);
-    for (const name of [...ENEMIES, ...Object.keys(BOSSES)]) {
+    for (const name of [...ENEMIES, ...SUMMONS, ...Object.keys(BOSSES)]) {
       const m = model(name);
       for (const a of CREATURE_ACTIONS) expect(m.actions.has(a), `${name} ${a}`).toBe(true);
       expect(m.actions.has('attack') || m.actions.has('cast'), `${name} attack or cast`).toBe(true);
@@ -118,7 +132,7 @@ describe('the actions each kind of model needs', () => {
 
   it('bosses have their larger sizes; the rest of the creatures are 6x4', () => {
     for (const [name, [w, h]] of Object.entries(BOSSES)) expect([model(name).w, model(name).h], name).toEqual([w, h]);
-    for (const name of [...HEROES, ...ENEMIES]) expect([model(name).w, model(name).h], name).toEqual([6, 4]);
+    for (const name of [...HEROES, ...ENEMIES, ...SUMMONS]) expect([model(name).w, model(name).h], name).toEqual([6, 4]);
   });
 
   it('every attack and cast lands a hit, after a wind-up and before a recovery', () => {

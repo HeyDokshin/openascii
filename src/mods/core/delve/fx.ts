@@ -31,8 +31,11 @@ const FX = Object.freeze({
   /** A hit flash's colour on monsters and on the hero. */
   flash: 0xf0e6d0,
   heroFlash: 0xd04030,
+  /** The colour of damage a shield takes. */
+  ward: 0x9ab0c0,
 });
 
+const EMITTER = Object.freeze({ ward: 'core:ward' as Id });
 const TWEEN = Object.freeze({ lunge: 'core:lunge' as Id, knockback: 'core:knockback' as Id });
 const EFFECT = Object.freeze({ flash: 'core:flash' as Id, dissolve: 'core:dissolve' as Id, fade: 'core:fade' as Id });
 const FORCE = Object.freeze({ force: true });
@@ -80,6 +83,8 @@ export interface Fx {
    * an attack, which the hurt would hide), particles and the number. `hero`: the victim is the hero.
    */
   hit(sprite: SpriteInstance | null, dir: 1 | -1, amount: number, crit: boolean, blocked: boolean, type: Id, emitter: Id, hero: boolean, winding: boolean, share: number): void;
+  /** A shield on `sprite` took `amount` of a blow: its ward flares, and the number shows in the ward's colour. */
+  warded(sprite: SpriteInstance | null, amount: number): void;
   /** `sprite` falls (its `die` action); it dissolves once the fall ends. */
   fall(sprite: SpriteInstance | null): void;
   /** Advances the falls of the dead: each dissolves when its `die` ends. */
@@ -130,6 +135,12 @@ export function createFx(c: Core, ctx: DelveContext): Fx {
       const s = numberText(amount, crit);
       scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), top, hero ? LOOK.blood : typeColor(type), FX.numberTicks);
       if (crit || (hero && share >= FX.shake.heroShare)) scene.shake(FX.shake.amplitude, FX.shake.ticks);
+    },
+    warded(sprite, amount) {
+      if (sprite === null) return;
+      burst(EMITTER.ward, sprite.x, sprite.y - (sprite.model.h >> 1));
+      const s = numberText(Math.round(amount), false);
+      scene.particles.text(s, Math.round(sprite.x) - (s.length >> 1), sprite.y - sprite.model.h - 1, FX.ward, FX.numberTicks);
     },
     fall(sprite) {
       if (sprite === null) return;

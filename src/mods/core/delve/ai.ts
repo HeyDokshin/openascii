@@ -144,7 +144,7 @@ function aiFailed(c: Core, ctx: DelveContext, w: World, f: Fighter, err: unknown
 
 /**
  * Moves the line toward the hero, nearest first: each enemy that may (`advance`, noticed the hero, not in the middle of
- * an attack) walks its speed, slowed by chill, but never closer than its stand-off to the unit in front. An enemy
+ * an attack, not stunned) walks its speed, slowed by chill, but never closer than its stand-off to the unit in front. An enemy
  * whose left edge is past `reachEdge` (the farthest column the hero can strike from where it may stand in this room)
  * walks in whatever its ai says, until the hero can reach it, so the room always ends.
  */
@@ -155,7 +155,7 @@ export function moveLine(ctx: DelveContext, order: readonly number[], hero: Pos,
     const p = ctx.pos.get(e)!;
     const f = ctx.fighters.get(e)!;
     const pulled = !f.advance && leftOf(p) > reachEdge;
-    if ((f.advance || pulled) && f.aggro && f.windup < 0 && f.speed > 0) {
+    if ((f.advance || pulled) && f.aggro && f.windup < 0 && f.stunTicks === 0 && f.speed > 0) {
       const stand = k > 0 ? queueGap : f.advance ? f.standOff : 0;
       let nearest = leftOf(ahead) + ahead.w + stand + (p.w >> 1);
       if (pulled) nearest = Math.max(nearest, reachEdge + (p.w >> 1));

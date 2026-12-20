@@ -2,9 +2,15 @@
  * The delve's heads-up display, drawn over the scene: a top line (dungeon, depth, room of the floor, gold found, game
  * speed), the labels of the doors and stairs ahead, and a bottom panel (life and mana bars, the three skill slots,
  * potion charges, the keys). Text is rebuilt only when what it shows changes; drawing allocates nothing.
+ *
+ * A skill slot (one row each, right of the bars) shows its key, icon and name: bright when it can be cast, in
+ * torchlight while it winds up, dim while it cools down (a bar beside it fills as it comes back), with "no mana"
+ * beside it when the hero is short of its cost. The potion's charges sit under the bars. A
+ * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion.
  */
 
 import { box, type GridBuffer, type Id } from '@openascii/sdk';
+import type { SkillDef } from '../game/defs';
 import type { Core } from '../core';
 import { ROOM_KINDS, type DungeonDef, type RoomKind } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
@@ -15,13 +21,19 @@ import { codes, highlight, put } from '../screens/text';
 import { contentText, localized, t } from '../strings';
 import { SCENE_ROWS } from './backdrop';
 import { chosenSpeed, delveContext } from './context';
-import type { DelveState } from './components';
+import { SKILLS, type DelveState, type HeroSkills, type SkillSlot } from './components';
 
 /** The bottom panel: a box over rows `top`..`top + h - 1`. */
 const PANEL = Object.freeze({ top: SCENE_ROWS.bottom, h: 6 });
 const BAR = Object.freeze({ x: 8, w: 24, numbersX: 34 });
+/** The skill slots, one row each: key, icon and name (`SLOT.label` columns), then the cooldown bar or "no mana". */
 const SKILLS_X = 46;
-const SKILL_W = 8;
+const SLOT = Object.freeze({ label: 20, bar: 10 });
+const POTION_X = 2;
+/** A refused key blinks its slot for this many ticks, switching every `BLINK.every`. */
+const BLINK = Object.freeze({ ticks: 24, every: 6 });
+const REFUSED_BG = 0x4a1612;
+const CASTING_BG = 0x3a2a18;
 const TOP_W = 78;
 /** Door labels stand this many rows above the floor line (above the door's top); every other door's one row higher, so neighbours' labels never overlap. */
 const LABEL_RISE = 6;
@@ -42,7 +54,19 @@ interface Numbers {
   life: number;
   maxLife: number;
   mana: number;
+  maxMana: number;
   charges: number;
+}
+
+/** The text of a slot, made for the skill entry it shows. */
+interface SlotLabel {
+  def: SkillDef | null;
+  id: Id | null;
+  revision: number;
+  key: number[];
+  icon: number[];
+  name: number[];
+  color: number;
 }
 
 export interface Hud {
@@ -56,10 +80,14 @@ export function createHud(c: Core): Hud {
     life: codes(t(c, 'delve.life'), BAR.x - 2),
     mana: codes(t(c, 'delve.mana'), BAR.x - 2),
     hint: codes(t(c, 'delve.hint'), TOP_W),
-    skills: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(t(c, 'delve.skill_empty', { n: i + 1 }), SKILL_W - 1)),
+    skills: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(t(c, 'delve.skill_empty', { n: i + 1 }), SLOT.label)),
+    keys: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(`${i + 1} `, 2)),
+    noMana: codes(t(c, 'delve.no_mana'), SLOT.bar),
     doors: Object.fromEntries(ROOM_KINDS.map((k) => [k, codes(t(c, `door.${k}`), LABEL_W - 2)])) as Record<RoomKind, number[]>,
   }));
-  const last: Numbers = { revision: NaN, dungeon: '', depth: NaN, step: NaN, steps: NaN, gold: NaN, speed: NaN, life: NaN, maxLife: NaN, mana: NaN, charges: NaN };
+  const last: Numbers = { revision: NaN, dungeon: '', depth: NaN, step: NaN, steps: NaN, gold: NaN, speed: NaN, life: NaN, maxLife: NaN, mana: NaN, maxMana: NaN, charges: NaN };
+  const skillStore = api.world.entities.component<HeroSkills>(SKILLS);
+  const labels: SlotLabel[] = Array.from({ length: SKILL_SLOTS }, () => ({ def: null, id: null, revision: NaN, key: [], icon: [], name: [], color: LOOK.magic }));
   let left: number[] = [];
   let right: number[] = [];
   let lifeText: number[] = [];
@@ -70,7 +98,7 @@ export function createHud(c: Core): Hud {
   let labelsFor = -1;
   let labelsRevision = NaN;
 
-  const rebuild = (s: DelveState, speed: number, life: number, maxLife: number, mana: number, charges: number): void => {
+  const rebuild = (s: DelveState, speed: number, life: number, maxLife: number, mana: number, maxMana: number, charges: number): void => {
     last.revision = api.lang.revision();
     last.dungeon = s.dungeon;
     last.depth = s.depth;
@@ -81,14 +109,63 @@ export function createHud(c: Core): Hud {
     last.life = life;
     last.maxLife = maxLife;
     last.mana = mana;
+    last.maxMana = maxMana;
     last.charges = charges;
     const def = api.registries.get<DungeonDef>('dungeons', s.dungeon as Id);
     const name = def === undefined ? s.dungeon : contentText(c, 'dungeons', s.dungeon, 'name', def.name);
     left = codes(` ${t(c, 'delve.where', { dungeon: name, depth: s.depth, step: s.step, steps: s.steps })}`, TOP_W);
     right = codes(`${t(c, 'delve.found', { gold: s.found.gold })}   ${t(c, 'delve.speed', { n: speed })} `, TOP_W);
     lifeText = codes(`${Math.ceil(life)}/${Math.round(maxLife)}`, SKILLS_X - BAR.numbersX - 1);
-    manaText = codes(`${Math.round(mana)}/${Math.round(mana)}`, SKILLS_X - BAR.numbersX - 1);
-    potion = codes(t(c, 'delve.potion', { n: charges }), TOP_W - SKILLS_X);
+    manaText = codes(`${mana}/${maxMana}`, SKILLS_X - BAR.numbersX - 1);
+    potion = codes(t(c, 'delve.potion', { n: charges }), BAR.numbersX - POTION_X);
+  };
+
+  /** Slot `i`'s label, made again only when its skill entry or the language changed. */
+  const labelOf = (i: number, slot: SkillSlot): SlotLabel => {
+    const l = labels[i]!;
+    const rev = api.lang.revision();
+    if (l.def === slot.def && l.id === slot.id && l.revision === rev) return l;
+    l.def = slot.def;
+    l.id = slot.id;
+    l.revision = rev;
+    const def = slot.def;
+    if (def === null || slot.id === null) return l;
+    l.key = fixed().keys[i]!;
+    l.icon = codes(`${def.icon} `, 3);
+    l.name = codes(contentText(c, 'skills', slot.id, 'name', def.name), SLOT.label - 1 - l.key.length - l.icon.length);
+    l.color = def.color ?? LOOK.magic;
+    return l;
+  };
+
+  const blinking = (at: number): boolean => {
+    const age = api.world.tickCount - at;
+    return age >= 0 && age < BLINK.ticks && Math.floor(age / BLINK.every) % 2 === 0;
+  };
+
+  /** Slot `i` at column x of `row`: its label, then its cooldown bar or "no mana". */
+  const drawSlot = (g: GridBuffer, x: number, row: number, i: number, k: HeroSkills): void => {
+    const f = fixed();
+    const slot = k.slots[i]!;
+    if (slot.def === null) {
+      put(g, x, row, f.skills[i]!, LOOK.stone);
+      if (blinking(slot.refusedAt)) highlight(g, x, row, SLOT.label, REFUSED_BG);
+      return;
+    }
+    const l = labelOf(i, slot);
+    const casting = k.casting === i;
+    const cooling = slot.cooldown > 0;
+    const short = k.mana < slot.def.cost;
+    const ready = !cooling && !short;
+    put(g, x, row, l.key, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
+    put(g, x + l.key.length, row, l.icon, ready || casting ? l.color : LOOK.stone);
+    put(g, x + l.key.length + l.icon.length, row, l.name, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
+    if (casting) highlight(g, x, row, SLOT.label, CASTING_BG);
+    else if (blinking(slot.refusedAt)) highlight(g, x, row, SLOT.label, REFUSED_BG);
+    const bx = x + SLOT.label + 1;
+    if (cooling) {
+      const back = slot.cooldownTotal > 0 ? Math.round(SLOT.bar * (1 - slot.cooldown / slot.cooldownTotal)) : SLOT.bar;
+      for (let i2 = 0; i2 < SLOT.bar; i2++) g.set(bx + i2, row, i2 < back ? FULL : EMPTY, i2 < back ? LOOK.ash : LOOK.stone);
+    } else if (short) put(g, bx, row, f.noMana, LOOK.blood);
   };
 
   const bar = (g: GridBuffer, y: number, share: number, fg: number): void => {
@@ -103,8 +180,10 @@ export function createHud(c: Core): Hud {
       const hf = ctx.fighters.get(ctx.hero);
       const maxLife = hf?.maxLife ?? 0;
       const life = Math.max(0, hf?.life ?? 0);
-      const mana = stats?.get(STATS.mana) ?? 0;
-      const charges = ctx.heroSave?.potion.charges ?? 0;
+      const k = ctx.hero !== 0 ? skillStore.get(ctx.hero) : undefined;
+      const maxMana = Math.round(stats?.get(STATS.mana) ?? 0);
+      const mana = Math.floor(k?.mana ?? 0);
+      const charges = k?.potions ?? 0;
       const speed = chosenSpeed(ctx);
       if (
         last.revision !== api.lang.revision() ||
@@ -117,9 +196,10 @@ export function createHud(c: Core): Hud {
         last.life !== life ||
         last.maxLife !== maxLife ||
         last.mana !== mana ||
+        last.maxMana !== maxMana ||
         last.charges !== charges
       )
-        rebuild(s, speed, life, maxLife, mana, charges);
+        rebuild(s, speed, life, maxLife, mana, maxMana, charges);
 
       // Top line.
       put(g, 0, 0, left, LOOK.bone);
@@ -157,10 +237,13 @@ export function createHud(c: Core): Hud {
       bar(g, row, maxLife > 0 ? life / maxLife : 0, LOOK.blood);
       put(g, BAR.numbersX, row, lifeText, LOOK.bone);
       put(g, 2, row + 1, f.mana, LOOK.ash);
-      bar(g, row + 1, mana > 0 ? 1 : 0, LOOK.magic);
+      bar(g, row + 1, maxMana > 0 ? (k?.mana ?? 0) / maxMana : 0, LOOK.magic);
       put(g, BAR.numbersX, row + 1, manaText, LOOK.bone);
-      for (let i = 0; i < f.skills.length; i++) put(g, SKILLS_X + i * SKILL_W, row, f.skills[i]!, LOOK.stone);
-      put(g, SKILLS_X, row + 1, potion, LOOK.moss);
+      if (k !== undefined) for (let i = 0; i < k.slots.length && i < SKILL_SLOTS; i++) drawSlot(g, SKILLS_X, row + i, i, k);
+      else for (let i = 0; i < f.skills.length; i++) put(g, SKILLS_X, row + i, f.skills[i]!, LOOK.stone);
+      const potionRow = row + 2;
+      put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
+      if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
       put(g, 2, PANEL.top + PANEL.h - 2, f.hint, LOOK.ash);
     },
   };

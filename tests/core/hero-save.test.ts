@@ -40,6 +40,7 @@ describe('newHero', () => {
       skillPoints: 0,
       tree: {},
       skillSlots: Array.from({ length: SKILL_SLOTS }, () => null),
+      skillsSlotted: false,
       equipped: {},
       bag: Array.from({ length: BAG_SIZE }, () => null),
       potion: { heal: POTION_START.heal, charges: POTION_START.charges },

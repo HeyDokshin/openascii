@@ -4,12 +4,14 @@
  *  1. Enemies waiting to enter are let in (`admit`); the line is sorted, observed and its `ai`s run (`ai.ts`), then it
  *     moves.
  *  2. Cooldowns count down; enemies start attacks (only the first `meleeSlots` of the line up close; ranged ones with
- *     the hero in range), then the hero starts one at the nearest enemy within its reach.
+ *     the hero in range); the player's part runs (`skills.ts`: mana, the potion is drunk, a skill key starts a skill's
+ *     wind-up, allies start attacks); then the hero, unless it casts, starts one at the nearest enemy within its reach.
+ *     A stunned fighter starts nothing.
  *  3. What is already in flight moves: projectiles, then hazards (a projectile or hazard loosed this tick first moves
  *     on the next one).
- *  4. Blows whose wind-up runs out this tick land: the hero's first, then the enemies' from the nearest out. A ranged
- *     blow looses its projectile, a caster's places its hazard.
- *  5. Poison pulses.
+ *  4. Blows whose wind-up runs out this tick land: the hero's first, then its skill's effects and its allies' blows,
+ *     then the enemies' from the nearest out. A ranged blow looses its projectile, a caster's places its hazard.
+ *  5. Poison pulses; chill, stun and shields count down.
  *  6. Deaths, checked once: every enemy at 0 life dies (`core:killed`, its xp is found), then the hero, if at 0 life,
  *     falls (`heroDied`). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
  *     and a hero and an enemy can kill each other. A dead hero wins nothing: the delve is lost (`died`) even if the
@@ -31,10 +33,10 @@ import { gapBetween, moveLine, observeLine, runAis, sortLine } from './ai';
 import type { DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
 import { endDelve, heroDied } from './flow';
-import { createFx, playWindup } from './fx';
-import { fireProjectile, placeHazard, stepHazards, stepProjectiles } from './projectiles';
+import { createFx, playWindup, type Fx } from './fx';
+import { fireProjectile, placeHazard, stepHazards, stepProjectiles, type Deal } from './projectiles';
 import { admit, queueRoom } from './spawn';
-import { stepStatus } from './status';
+import { absorb, stepStatus } from './status';
 
 const POISON = 'core:poison' as Id;
 /** The least reach counted for the hero when pulling far enemies in, so a hero without reach still meets them. */
@@ -44,11 +46,28 @@ const HAZARD_SPRITE = 'core:bolt' as Id;
 /** The emitter of the hero's own wounds. */
 const HERO_EMITTER = 'core:blood' as Id;
 
+/** The player's part in the fight (`skills.ts`), run by combat at its places in the tick. */
+export interface PlayerPart {
+  /** Step 2, before the hero may start an attack: mana and cooldowns, the potion, a skill key, allies' attacks. */
+  begin(w: World): void;
+  /** Whether the hero is busy with a skill (it starts no attack of its own). */
+  busy(): boolean;
+  /** Step 4, after the hero's own blow: a skill whose wind-up runs out lands, then allies' blows. */
+  land(w: World): void;
+}
+
 export interface Combat {
   /** The combat system. */
   system(w: World): void;
   /** On `core:room_entered`: the room's enemies wait to enter, and the first of them do. */
   roomEntered(): void;
+  /** Deals a blow (defences, shield, life, `core:hit`, its effects, its pictures); deaths are checked later in the tick. */
+  readonly deal: Deal;
+  /** Fills `out` with fighter `e`'s blow now: the hero's from its damage stats, an enemy's from its attack. */
+  blowOf(e: number, out: HitSnapshot): void;
+  readonly fx: Fx;
+  /** Set by the skills (`skills.ts`). */
+  player: PlayerPart | null;
 }
 
 export function createCombat(c: Core): Combat {
@@ -109,7 +128,8 @@ export function createCombat(c: Core): Combat {
     defence.block = stats.get(STATS.block);
     defence.armourScale = ctx.config().armourScale;
     const r = resolveHit(hit, defence, ctx.rolls, arena.result);
-    f.life -= r.amount;
+    const taken = absorb(f, r.amount);
+    f.life -= taken;
     f.lastHitBy = src;
     f.aggro = true;
     if (src === ctx.hero && !r.blocked) {
@@ -127,14 +147,16 @@ export function createCombat(c: Core): Combat {
     api.events.emit('core:hit', p);
     if (!r.blocked && hit.cast !== null && hit.cast.length > 0) api.effects.apply(dst, hit.cast);
     const hero = dst === ctx.hero;
-    fx.hit(ctx.units.get(dst)?.sprite ?? null, dir, r.amount, r.crit, r.blocked, r.type, hero ? HERO_EMITTER : f.hitEmitter, hero, f.windup >= 0, r.amount / Math.max(1, f.maxLife));
+    const sprite = ctx.units.get(dst)?.sprite ?? null;
+    if (taken < r.amount) fx.warded(sprite, r.amount - taken);
+    if (taken > 0 || r.blocked) fx.hit(sprite, dir, taken, r.crit, r.blocked, r.type, hero ? HERO_EMITTER : f.hitEmitter, hero, f.windup >= 0, taken / Math.max(1, f.maxLife));
   };
 
   /** Poison damage `amount` (before resistance) to `dst`: no block, no crit, no armour. */
   const poison = (dst: number, f: Fighter, amount: number): void => {
     const resist = world.stats(dst).get(cached(resistIds, POISON, resistStat));
     const done = Math.max(1, Math.round(amount * (1 - Math.min(DEFENCE_CAPS.resist, Math.max(HIT_LIMITS.resistFloor, resist || 0)))));
-    f.life -= done;
+    f.life -= absorb(f, done);
     const p = payload.hit;
     p.src = f.lastHitBy;
     p.dst = dst;
@@ -252,7 +274,20 @@ export function createCombat(c: Core): Combat {
     sortLine(ctx, order);
   };
 
-  return {
+  const blowOf = (e: number, out: HitSnapshot): void => {
+    if (e === ctx.hero) heroBlow(out);
+    else {
+      const f = ctx.fighters.get(e);
+      if (f !== undefined) enemyBlow(e, f, out);
+      else clearSnapshot(out);
+    }
+  };
+
+  const combat: Combat = {
+    deal,
+    blowOf,
+    fx,
+    player: null,
     roomEntered() {
       const s = activeDelve(ctx);
       if (s === undefined) return;
@@ -289,17 +324,20 @@ export function createCombat(c: Core): Combat {
         const e = order[k]!;
         const f = ctx.fighters.get(e)!;
         if (f.cooldown > 0) f.cooldown--;
-        if (!f.aggro || !f.strike || f.cooldown > 0 || f.windup >= 0) continue;
+        if (!f.aggro || !f.strike || f.cooldown > 0 || f.windup >= 0 || f.stunTicks > 0) continue;
         const allowed = f.role === 'melee' ? f.inLine && k < cfg.meleeSlots : f.heroGap <= f.range;
         if (allowed) startAttack(e, f, ctx.hero, f.interval, f.role === 'caster' ? 'cast' : 'attack');
       }
+      combat.player?.begin(w);
       const nearest = order[0];
-      if (nearest !== undefined && hf.windup < 0 && hf.cooldown <= 0 && gapBetween(hero, ctx.pos.get(nearest)!) <= hf.range) startAttack(ctx.hero, hf, nearest, hf.interval, 'attack');
+      const free = hf.stunTicks === 0 && combat.player?.busy() !== true;
+      if (nearest !== undefined && free && hf.windup < 0 && hf.cooldown <= 0 && gapBetween(hero, ctx.pos.get(nearest)!) <= hf.range) startAttack(ctx.hero, hf, nearest, hf.interval, 'attack');
 
       // In flight, then the blows due.
       stepProjectiles(c, ctx, fx, deal);
       stepHazards(c, ctx, fx, deal);
       if (due(hf)) land(ctx.hero, hf);
+      combat.player?.land(w);
       for (let k = 0; k < order.length; k++) {
         const e = order[k]!;
         const f = ctx.fighters.get(e);
@@ -323,4 +361,5 @@ export function createCombat(c: Core): Combat {
       syncSprites();
     },
   };
+  return combat;
 }

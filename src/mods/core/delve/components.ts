@@ -7,9 +7,12 @@
  * - `core:fighter` — a unit that fights (see `Fighter`): life, its attack and where it is in it, and what an `ai`
  *   entry reads (`gapAhead`, `heroGap`, `queue`, `inLine`) and decides (`advance`, `strike`) each tick.
  * - `core:delve` — the delve in progress, on one entity while a delve runs (see `DelveState`).
+ * - `core:skills` — the hero's mana, skill slots and potion during a delve (see `HeroSkills`).
  */
 
-import type { Id, SpriteInstance, WorldEntities } from '@openascii/sdk';
+import type { EffectSpec, Id, SpriteInstance, WorldEntities } from '@openascii/sdk';
+import type { SkillDef } from '../game/defs';
+import { SKILL_SLOTS } from '../game/hero';
 import type { EnemyAttack } from '../game/defs';
 import type { DelveCheckpoint, Found } from '../game/hero';
 import type { FloorPlan } from '../game/generate';
@@ -18,6 +21,7 @@ export const POS = 'core:pos';
 export const UNIT = 'core:unit';
 export const DELVE = 'core:delve';
 export const FIGHTER = 'core:fighter';
+export const SKILLS = 'core:skills';
 
 export interface Pos {
   x: number;
@@ -92,6 +96,45 @@ export interface Fighter {
   /** Chill: share (0..1) taken off its speed and attack pace, and ticks left. */
   chill: number;
   chillTicks: number;
+  /** Shield: damage it absorbs before life, and ticks left. */
+  shield: number;
+  shieldTicks: number;
+  /** Stun: ticks left of standing helpless (no step, no attack, no skill). */
+  stunTicks: number;
+}
+
+/** Why a key was refused (the HUD blinks it): '' none yet. */
+export type Refusal = '' | 'empty' | 'cooldown' | 'mana' | 'busy' | 'stunned' | 'full';
+
+/** One of the hero's skill slots in a delve. */
+export interface SkillSlot {
+  /** The skill slotted (from the hero's save), loaded or not; null when the slot is empty. */
+  id: Id | null;
+  /** Its entry as loaded, or null (not loaded: the key does nothing); the effects at the hero's rank. */
+  def: SkillDef | null;
+  effects: readonly EffectSpec[];
+  /** Ticks until it may be cast again, and the whole cooldown last started (for the HUD). */
+  cooldown: number;
+  cooldownTotal: number;
+  /** The tick its key was last refused, and why. */
+  refusedAt: number;
+  refusal: Refusal;
+}
+
+/**
+ * The hero's part in a fight, on the hero during a delve. `mana` is its current mana (its `core:mana` stat is the
+ * most); `casting` the slot whose skill winds up (-1: none), landing when `windup` runs out like an attack's.
+ */
+export interface HeroSkills {
+  mana: number;
+  slots: SkillSlot[];
+  casting: number;
+  windup: number;
+  /** Potion charges left in this delve, ticks until the next may be drunk, and the last refusal. */
+  potions: number;
+  potionCooldown: number;
+  potionRefusedAt: number;
+  potionRefusal: Refusal;
 }
 
 /**
@@ -175,6 +218,9 @@ const newFighter = (): Fighter => ({
   poisonTicks: 0,
   chill: 0,
   chillTicks: 0,
+  shield: 0,
+  shieldTicks: 0,
+  stunTicks: 0,
 });
 /** A fresh fighter's values, copied over a reused one (no allocation). */
 const FIGHTER_DEFAULTS: Readonly<Fighter> = Object.freeze(newFighter());
@@ -204,10 +250,41 @@ const resetDelve = (d: DelveState): void => {
   Object.assign(d, newDelve());
 };
 
-/** Defines the four components on the shared entity store (once per simulation). */
+const resetSlot = (k: SkillSlot): void => {
+  k.id = null;
+  k.def = null;
+  k.effects = NO_EFFECTS;
+  k.cooldown = 0;
+  k.cooldownTotal = 0;
+  k.refusedAt = -Infinity;
+  k.refusal = '';
+};
+const NO_EFFECTS: readonly EffectSpec[] = Object.freeze([]);
+const newSkills = (): HeroSkills => {
+  const slots: SkillSlot[] = [];
+  for (let i = 0; i < SKILL_SLOTS; i++) {
+    const k = {} as SkillSlot;
+    resetSlot(k);
+    slots.push(k);
+  }
+  return { mana: 0, slots, casting: -1, windup: -1, potions: 0, potionCooldown: 0, potionRefusedAt: -Infinity, potionRefusal: '' };
+};
+const resetSkills = (k: HeroSkills): void => {
+  k.mana = 0;
+  for (const s of k.slots) resetSlot(s);
+  k.casting = -1;
+  k.windup = -1;
+  k.potions = 0;
+  k.potionCooldown = 0;
+  k.potionRefusedAt = -Infinity;
+  k.potionRefusal = '';
+};
+
+/** Defines the five components on the shared entity store (once per simulation). */
 export function defineDelveComponents(entities: WorldEntities): void {
   entities.defineComponent(POS, newPos, resetPos);
   entities.defineComponent(UNIT, newUnit, resetUnit);
   entities.defineComponent(FIGHTER, newFighter, resetFighter);
   entities.defineComponent(DELVE, newDelve, resetDelve);
+  entities.defineComponent(SKILLS, newSkills, resetSkills);
 }

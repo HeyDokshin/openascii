@@ -2,6 +2,7 @@
 
 import { EffectSpecSchema, IdSchema, RefSchema, TagSchema, z, type Id, type Tag } from '@openascii/sdk';
 import { BACKDROP, BACKDROP_GLYPHS } from '../look';
+import { SKILL_SLOTS } from './hero';
 
 /** 0xRRGGBB as a number, or a `"#rrggbb"` string (stored as the number). */
 export const ColorSchema = z.union([
@@ -73,6 +74,8 @@ export const ClassDefSchema = z.object({
    * projectile. Its damage is the hero's damage stats (`core:damage_<type>`).
    */
   attack: HeroAttackSchema.default({ range: 2, interval: 1, windup: 0.3 }),
+  /** The `skills` a new hero of the class has in its slots (keys 1–3), in order. */
+  skills: z.array(IdSchema).max(SKILL_SLOTS).default([]),
 });
 export type ClassDef = z.infer<typeof ClassDefSchema>;
 
@@ -293,3 +296,115 @@ export const EnemyDefSchema = z.object({
   hitEmitter: IdSchema.default('core:blood' as Id),
 });
 export type EnemyDef = z.infer<typeof EnemyDefSchema>;
+
+/**
+ * Bounds of skill data (mod data is untrusted). Times in seconds, distances in columns; `maxDamage` is a multiple of
+ * the caster's own blow, shield and heal amounts are shares of its max life.
+ */
+export const SKILL_LIMITS = Object.freeze({
+  maxCost: 1000,
+  maxCooldown: 120,
+  maxWindup: 5,
+  maxEffects: 8,
+  maxRank: 20,
+  maxDamage: 50,
+  maxRange: 80,
+  maxSeconds: 60,
+  maxShield: 2,
+  maxSummons: 4,
+  maxProjectiles: 5,
+  maxProjectileSpeed: COMBAT_LIMITS.maxProjectileSpeed,
+  /** A buff's flat or percentage value, and its largest multiplier. */
+  maxBuff: 1e4,
+  maxBuffMul: 10,
+});
+const S = SKILL_LIMITS;
+
+/** A number within `lo..hi`: refused outside it (`strict`, for data as it loads), or pulled into it (for params after rank scaling). */
+const within = (lo: number, hi: number, strict: boolean) =>
+  strict ? z.number().min(lo).max(hi) : z.number().finite().transform((v) => Math.min(hi, Math.max(lo, v)));
+
+/**
+ * The params of core's skill effects, refused out of bounds (`strict`) or pulled into them. Damage effects deal
+ * `damage` times the caster's blow, as damage `type` when given (else as the blow's own types), and put `cast` on
+ * whoever they damage; `emitter` is their burst.
+ */
+function skillEffectParams(strict: boolean) {
+  const n = (lo: number, hi: number) => within(lo, hi, strict);
+  const blow = {
+    damage: n(0, S.maxDamage),
+    type: IdSchema.optional(),
+    cast: z.array(EffectSpecSchema).max(S.maxEffects).optional(),
+    emitter: IdSchema.optional(),
+  };
+  const seconds = n(1 / 60, S.maxSeconds);
+  const whole = (lo: number, hi: number) => (strict ? z.number().int().min(lo).max(hi) : z.number().finite().transform((v) => Math.min(hi, Math.max(lo, Math.round(v)))));
+  return {
+    /** Every foe within `range` columns of the caster. */
+    'core:damage_area': z.object({ range: n(0, S.maxRange), ...blow }),
+    /** The nearest foe within `range` columns. */
+    'core:damage_target': z.object({ range: n(0, S.maxRange), ...blow }),
+    /** `count` projectiles of model `sprite` (palette `palette`) loosed at the foes at `speed` columns per second. */
+    'core:projectile': z.object({
+      sprite: IdSchema,
+      palette: z.string().min(1).optional(),
+      speed: n(1, S.maxProjectileSpeed),
+      count: whole(1, S.maxProjectiles).default(1),
+      ...blow,
+    }),
+    /** Absorbs `amount` (a share of max life) of damage for `seconds`. */
+    'core:shield': z.object({ amount: n(0, S.maxShield), seconds }),
+    /** Heals `share` of max life. */
+    'core:heal': z.object({ share: n(0, 1) }),
+    /** A stat modifier for `seconds`. */
+    'core:buff': z
+      .object({ stat: IdSchema, op: z.enum(['flat', 'add_pct', 'mul']), value: n(-S.maxBuff, S.maxBuff), seconds })
+      .refine((b) => b.op !== 'mul' || (b.value > 0 && b.value <= S.maxBuffMul), `a "mul" buff's value must be above 0 and at most ${S.maxBuffMul}`),
+    /** `count` allies of `enemies` entry `enemy` at the caster's side for `seconds`. */
+    'core:summon': z.object({ enemy: IdSchema, count: whole(1, S.maxSummons).default(1), seconds }),
+    /** The target stands helpless for `seconds`. */
+    'core:stun': z.object({ seconds }),
+  } as const;
+}
+
+/** Core's skill effect ids → their params, refused out of bounds (checked when skill data loads). */
+export const SKILL_EFFECT_PARAMS = skillEffectParams(true);
+/** The same, pulled into bounds (read by the handlers, after rank scaling). */
+export const SKILL_EFFECT_PARAMS_CLAMPED = skillEffectParams(false);
+export type SkillEffectId = keyof typeof SKILL_EFFECT_PARAMS;
+
+const isCoreSkillEffect = (id: string): id is SkillEffectId => Object.hasOwn(SKILL_EFFECT_PARAMS, id);
+
+/**
+ * An active skill, cast with a key (1–3) when slotted. It costs `cost` mana, winds up for `windup` seconds (the
+ * hero's `anim` action is played so its `hit` frame shows then), then its `effects` land in order, from the caster;
+ * then it cools down for `cooldown` seconds. `ranks.perRank` adds to the named numeric params of its effects per rank
+ * above 1. `class`: the class (an id or a tag of classes) whose mentor teaches it.
+ */
+export const SkillDefSchema = z
+  .object({
+    name: z.string().min(1),
+    desc: z.string().default(''),
+    class: RefSchema.optional(),
+    cost: z.number().min(0).max(S.maxCost),
+    cooldown: z.number().min(0).max(S.maxCooldown),
+    windup: z.number().min(0.02).max(S.maxWindup).default(0.3),
+    anim: z.enum(['attack', 'cast']).default('cast'),
+    effects: z.array(EffectSpecSchema).min(1).max(S.maxEffects),
+    ranks: z.object({ perRank: z.record(z.string(), z.number().finite().min(-S.maxBuff).max(S.maxBuff)) }).optional(),
+    /** One or two glyphs shown in the HUD. */
+    icon: z.string().refine((s) => [...s].length >= 1 && [...s].length <= 2, 'must be one or two glyphs'),
+    /** The icon's colour; the magic accent when absent. */
+    color: ColorSchema.optional(),
+    /** Particles raised at the caster during the wind-up (an `emitters` entry). */
+    emitter: IdSchema.optional(),
+  })
+  .superRefine((def, ctx) => {
+    def.effects.forEach((spec, i) => {
+      if (!isCoreSkillEffect(spec.effect)) return;
+      const r = SKILL_EFFECT_PARAMS[spec.effect].safeParse(spec.params ?? {});
+      if (!r.success)
+        for (const issue of r.error.issues) ctx.addIssue({ code: 'custom', path: ['effects', i, 'params', ...issue.path.map(String)], message: issue.message });
+    });
+  });
+export type SkillDef = z.infer<typeof SkillDefSchema>;
