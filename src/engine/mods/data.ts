@@ -68,11 +68,22 @@ function applyEntry(reg: Registry<unknown>, kind: string, modId: string, entry: 
 
   const { id: rawId, ...fields } = entry;
   if (typeof rawId !== 'string') throw new Error('"id" must be a string');
+  const tags = entryTags(entry);
   const id = qualify(modId, rawId);
   const parsed = parseId(id);
   if (!parsed) throw new Error(`invalid id "${rawId}"`);
   if (parsed.ns !== modId) throw new Error(`mod "${modId}" cannot add "${id}" outside its own namespace`);
   reg.add(id, fields, modId);
+  for (const tag of tags) reg.tag(tag, [id]);
+}
+
+/** The entry's top-level `tags` (tag strings the entry joins), validated; absent → none. */
+function entryTags(entry: Record<string, unknown>): Tag[] {
+  const raw = entry.tags;
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('"tags" must be an array of tags like "#namespace:name"');
+  for (const t of raw) if (typeof t !== 'string' || !isTag(t)) throw new Error(`invalid tag ${JSON.stringify(t)}; use "#namespace:name"`);
+  return raw as Tag[];
 }
 
 function applyTags(reg: Registry<unknown>, modId: string, content: unknown, errors: DataError[], file: string): void {

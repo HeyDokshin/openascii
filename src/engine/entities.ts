@@ -147,6 +147,17 @@ export class EntityStore {
     return pool;
   }
 
+  /** The store defined under `name`. Lets a mod reach another mod's components without importing it. */
+  component<T extends object>(name: string): ComponentStore<T> {
+    const pool = this.pools.get(name);
+    if (!pool) throw new Error(`component "${name}" is not defined`);
+    return pool as unknown as ComponentStore<T>;
+  }
+
+  hasComponent(name: string): boolean {
+    return this.pools.has(name);
+  }
+
   /** Obtain a cached Query once (e.g. at plugin setup) and read `.ids` each tick. */
   defineQuery(...names: string[]): Query {
     const key = names.join('\u0000');

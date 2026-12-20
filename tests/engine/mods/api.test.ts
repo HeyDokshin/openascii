@@ -274,6 +274,8 @@ describe('createModApi', () => {
     expect(a.world.entities).toBe(sim.entities);
     const hp = a.world.entities.defineComponent('m:hp', () => ({ n: 0 }), (c) => void (c.n = 0));
     expect(hp).toBeDefined();
+    expect(a.world.entities.component('m:hp')).toBe(hp);
+    expect(a.world.entities.hasComponent('m:hp')).toBe(true);
   });
 
   it('api.effects.apply runs data-declared effects with the shared world, target and stacks (default 1)', () => {

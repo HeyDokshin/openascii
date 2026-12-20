@@ -139,6 +139,23 @@ describe('applyData: patches', () => {
   });
 });
 
+describe('applyData: tags declared on entries', () => {
+  it('a top-level tags array on an entry tags its id', () => {
+    const r = regs();
+    const out = applyData(r, 'm', { 'data/enemies/a.json': [{ id: 'a', hp: 1, tags: ['#m:fast', '#core:beasts'] }, { id: 'b', hp: 1, tags: ['#m:fast'] }] });
+    expect(out.errors).toEqual([]);
+    expect(enemies(r).resolve('#m:fast' as Tag)).toEqual(['m:a', 'm:b']);
+    expect(enemies(r).resolve('#core:beasts' as Tag)).toEqual(['m:a']);
+  });
+
+  it('an invalid tag string is an error for that entry, which is not added', () => {
+    const r = regs();
+    const out = applyData(r, 'm', { 'data/enemies/a.json': [{ id: 'a', hp: 1, tags: ['fast'] }, { id: 'b', hp: 1, tags: 'x' }, { id: 'c', hp: 1 }] });
+    expect(out.errors).toHaveLength(2);
+    expect(enemies(r).ids()).toEqual(['m:c']);
+  });
+});
+
 describe('applyData: tags', () => {
   it('a tags file mixes qualified and unqualified ids', () => {
     const r = regs();

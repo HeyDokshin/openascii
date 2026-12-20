@@ -145,4 +145,19 @@ describe('EntityStore', () => {
     s.destroy(a);
     expect(heard).toEqual([a, b]);
   });
+
+  it('component(name) returns the store defined under that name; hasComponent reports it', () => {
+    const { s, pos } = setup();
+    expect(s.component('pos')).toBe(pos);
+    expect(s.hasComponent('pos')).toBe(true);
+    expect(s.hasComponent('nope')).toBe(false);
+    const e = s.create();
+    s.component<{ x: number; y: number }>('pos').add(e).x = 4;
+    expect(pos.get(e)!.x).toBe(4);
+  });
+
+  it('component(name) throws an error naming an undefined component', () => {
+    const { s } = setup();
+    expect(() => s.component('ghost')).toThrow(/component "ghost"/);
+  });
 });

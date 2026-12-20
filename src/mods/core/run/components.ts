@@ -2,6 +2,19 @@ import type { Id } from '@openascii/sdk';
 import type { PickupKind } from './defs';
 import type { PlannedSegment } from './segments';
 
+/**
+ * Core's component stores are public to other mods, by name:
+ * `api.world.entities.component<T>('<name>')` (`hasComponent` tests for one). Names and shapes:
+ *
+ * - `pos`: {@link Pos}                 - `hero`: {@link Hero}            - `glyph`: {@link Glyph}
+ * - `health`: {@link Health}           - `scrolls`: {@link Scrolls}      - `run`: {@link Run}
+ * - `enemy`: {@link Enemy}             - `body`: {@link Body}            - `projectile`: {@link Projectile}
+ * - `pickup`: {@link Pickup}           - `hazard`: {@link Hazard}        - `arsenal`: {@link Arsenal}
+ *
+ * A `behaviors` entry `(w, enemy) => void` reads and moves its enemy through `pos` and `enemy`.
+ * Changing a shape is a mod-facing change: bump core's version.
+ */
+
 /** World position: x in cells (fractional while scrolling), lane index (0 = top). */
 export interface Pos {
   x: number;

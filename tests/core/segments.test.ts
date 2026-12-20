@@ -240,7 +240,7 @@ describe('long run', () => {
     }
     expect(spawned.size).toBeGreaterThan(20);
     expect(c.health.get(hero)!.hp).toBe(100);
-    expect(peak).toBeLessThan(400);
+    expect(peak).toBeLessThan(100);
     expect(c.run.get(runEntity(c))!.ended).toBe(false);
   });
 });
