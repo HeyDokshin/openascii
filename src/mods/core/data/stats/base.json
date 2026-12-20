@@ -1,8 +1,0 @@
-[
-  { "id": "max_hp", "base": 100, "min": 1 },
-  { "id": "damage", "base": 10, "min": 0 },
-  { "id": "attack_rate", "base": 1, "min": 0 },
-  { "id": "pickup_range", "base": 2, "min": 0 },
-  { "id": "xp_gain", "base": 1, "min": 0 },
-  { "id": "luck", "base": 0 }
-]

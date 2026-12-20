@@ -5,9 +5,7 @@ import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
 import { prepareInstalled, type InstalledMods } from '../../src/engine/mods/loader';
 import { openModStore, type ModStore } from '../../src/engine/mods/store';
 import { loadAccount, openKV, type KV } from '../../src/engine/save/idb';
-import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
-import { coreOf } from '../../src/mods/core/run/context';
-import { spawnEnemy } from '../../src/mods/core/run/spawn';
+import { newAccount, type AccountSave } from '../../src/engine/save/schema';
 import { createModApi, type Id, type LoadedMod, type Tag } from '../../src/sdk/index';
 import { bootCore } from './boot';
 import { strToU8 } from 'fflate';
@@ -109,42 +107,35 @@ describe('installed mods at boot', () => {
     account.mods.disabled = ['valid_script'];
     const b = await boot({ install: [FIXTURES['valid-script']()], account });
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
-    expect(b.game.sim.registries.get('behaviors').has('valid_script:idle' as Id)).toBe(false);
+    expect(b.game.sim.registries.get('effects').has('valid_script:idle' as Id)).toBe(false);
     expect(listing(b, 'valid_script')).toMatchObject({ status: 'disabled', enabled: false, hasScript: true });
   });
 
   it('an enabled script mod is loaded', async () => {
     const b = await boot({ install: [FIXTURES['valid-script']()] });
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core', 'valid_script']);
-    expect(b.game.sim.registries.get('behaviors').has('valid_script:idle' as Id)).toBe(true);
+    expect(b.game.sim.registries.get('effects').has('valid_script:idle' as Id)).toBe(true);
     expect(listing(b, 'valid_script')).toMatchObject({ status: 'loaded', enabled: true, version: '1.0.0', errors: [] });
   });
 
   it('?nomods: no installed mod is imported or loaded, they are still listed, and the account keeps the player\'s choices', async () => {
     const b = await boot({ install: [FIXTURES['valid-data'](), FIXTURES['valid-script']()], noMods: true });
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
-    expect(b.game.sim.registries.get('behaviors').has('valid_script:idle' as Id)).toBe(false);
-    expect(b.game.sim.registries.get('enemies').has('valid_data:mudling' as Id)).toBe(false);
+    expect(b.game.sim.registries.get('effects').has('valid_script:idle' as Id)).toBe(false);
+    expect(b.game.sim.registries.get('damage_types').has('valid_data:acid' as Id)).toBe(false);
     expect(manager(b).list().map((m) => m.id)).toEqual(['core', 'valid_data', 'valid_script']);
     expect(b.account.mods.disabled).toEqual([]);
     expect(b.game.noticeText()).toContain('nomods');
   });
 
-  it('a data-only zip adding an enemy to #core:mire_enemies makes it eligible for spawning', async () => {
+  it('a data-only zip adding a damage type registers it, its stats and their tag', async () => {
     const kv = await openKV(`task17-mods-${dbs++}`);
     const store = openModStore(kv);
     await store.put(FIXTURES['valid-data']());
     const { mods } = await prepareInstalled(store, newAccount(), importForTests);
     const b = bootCore(3, mods);
-    expect(b.world.registries.resolve('enemies', '#core:mire_enemies' as Tag)).toContain('valid_data:mudling');
-    b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 3, slot: 0 });
-    const c = coreOf(b.world);
-    let spawned = false;
-    for (let t = 0; t < 1200 && !spawned; t++) {
-      b.step();
-      for (const e of c.enemies.ids) if (c.enemy.get(e)!.def === 'valid_data:mudling') spawned = true;
-    }
-    expect(spawned).toBe(true);
+    expect(b.world.registries.get('damage_types', 'valid_data:acid' as Id)).toEqual({ name: 'Acid', color: 0x9ab040 });
+    expect(b.world.registries.resolve('stats', '#valid_data:acid' as Tag)).toEqual(['valid_data:damage_acid', 'valid_data:resist_acid']);
   });
 });
 
@@ -218,7 +209,7 @@ describe('install dialog', () => {
   );
 
   it("a data-only mod cannot reword the app's messages or the Mods screen's status and kind labels", async () => {
-    const keys = ['$app:mod_unloaded', '$app:save_failed', 'core:mods.status_failed', 'core:mods.status_loaded', 'core:mods.builtin', 'core:mods.script', 'core:mods.data', 'core:mods.failure_behavior'];
+    const keys = ['$app:mod_unloaded', '$app:save_failed', 'core:mods.status_failed', 'core:mods.status_loaded', 'core:mods.builtin', 'core:mods.script', 'core:mods.data'];
     const fake = Object.fromEntries(keys.map((k) => [k, 'FAKE']));
     const reskin = zip({ 'mod.json': json(manifest('reskin')), 'lang/en.json': json(fake) });
     const b = await boot({ install: [reskin] });
@@ -280,8 +271,8 @@ describe('install dialog', () => {
     const text = b.text();
     expect(text).not.toContain('full access');
     expect(text).toContain('Data only');
-    expect(text).toContain('1 enemies, 1 segments');
-    expect(text).toContain('Adds a mudling to the Mire.');
+    expect(text).toContain('1 damage_types, 2 stats');
+    expect(text).toContain('Adds acid damage.');
     expect(text).toMatch(/> Install/);
     b.press('confirm');
     await flush();
@@ -325,21 +316,17 @@ describe('install dialog', () => {
     expect(await b.store.list()).toEqual([]);
   });
 
-  it('opened over a run, the dialog pauses the run until it closes', async () => {
-    const account = newAccount();
-    createSlot(account, 0, 'Ada', 'core:wanderer' as Id);
-    const b = await boot({ account });
-    b.press('confirm');
-    b.press('confirm');
-    expect(b.game.screen()).toBe('core:run');
+  it('while open, the dialog asks the game under it to pause, and to resume when it closes', async () => {
+    const b = await boot();
+    const heard: string[] = [];
+    for (const type of ['core:pause', 'core:resume']) b.game.sim.events.on(type, () => heard.push(type), 'tests');
     b.game.offerInstall(FIXTURES['valid-data'](), 'v.zip');
-    const ticks = b.game.sim.tickCount;
-    for (let i = 0; i < 20; i++) b.game.frame(DT);
-    expect(b.game.sim.tickCount).toBe(ticks);
+    b.game.frame(DT);
+    expect(b.game.screen()).toBe('core:mod_install');
+    expect(heard).toEqual(['core:pause']);
     b.press('back');
-    expect(b.game.screen()).toBe('core:run');
-    for (let i = 0; i < 5; i++) b.game.frame(DT);
-    expect(b.game.sim.tickCount).toBeGreaterThan(ticks);
+    expect(b.game.screen()).toBe('core:title');
+    expect(heard).toEqual(['core:pause', 'core:resume']);
   });
 });
 
@@ -403,11 +390,11 @@ describe('Mods screen', () => {
 
   it('lists patch conflicts: an entry patched by two mods', async () => {
     const patch = (id: string, hp: number): Uint8Array =>
-      zip({ 'mod.json': json(manifest(id)), 'data/enemies/p.json': json({ patch: 'core:bog_imp', set: { hp } }) });
+      zip({ 'mod.json': json(manifest(id)), 'data/classes/p.json': json({ patch: 'core:warden', set: { base: { 'core:life': hp } } }) });
     const b = await boot({ install: [patch('pa', 1), patch('pb', 2)] });
-    expect(manager(b).conflicts()).toEqual([{ kind: 'enemies', id: 'core:bog_imp', sources: ['core', 'pa', 'pb'] }]);
+    expect(manager(b).conflicts()).toEqual([{ kind: 'classes', id: 'core:warden', sources: ['core', 'pa', 'pb'] }]);
     openMods(b);
-    expect(b.text()).toMatch(/core:bog_imp \(enemies\): core → pa → pb/);
+    expect(b.text()).toMatch(/core:warden \(classes\): core → pa → pb/);
   });
 
   it('without a mod manager it lists the loaded mods read-only', () => {
@@ -418,10 +405,13 @@ describe('Mods screen', () => {
   });
 });
 
-describe('a third-party system that throws during a run', () => {
-  it('unloads its mod, shows it on the notice line and the Mods screen; the run keeps going', async () => {
-    const account = newAccount();
-    createSlot(account, 0, 'Ada', 'core:wanderer' as Id);
+/** Runs `n` simulation ticks the way the game will while something is played (the menus run none). */
+function tick(b: Booted, n: number): void {
+  for (let i = 0; i < n; i++) b.game.sim.tick();
+}
+
+describe('a third-party system that throws', () => {
+  it('unloads its mod, shows it on the notice line and the Mods screen; the simulation keeps going', async () => {
     let calls = 0;
     const flaky: LoadedMod = {
       manifest: { id: 'flaky', name: 'Flaky', version: '0.3.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } },
@@ -435,12 +425,10 @@ describe('a third-party system that throws during a run', () => {
       },
     };
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const b = await boot({ account, extra: [flaky] });
+    const b = await boot({ extra: [flaky] });
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core', 'flaky']);
-    b.press('confirm');
-    b.press('confirm');
-    expect(b.game.screen()).toBe('core:run');
-    for (let i = 0; i < 20; i++) b.game.frame(DT);
+    tick(b, 20);
+    b.game.frame(DT);
     expect(calls).toBe(5);
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
     expect(b.game.host.menuEntries.some((e) => e.owner === 'flaky')).toBe(false);
@@ -448,17 +436,14 @@ describe('a third-party system that throws during a run', () => {
     expect(b.game.noticeText()).toContain('flaky blew up');
     expect(listing(b, 'flaky')).toMatchObject({ status: 'failed', errors: [expect.stringContaining('flaky blew up')] });
     const ticks = b.game.sim.tickCount;
-    for (let i = 0; i < 10; i++) b.game.frame(DT);
-    expect(b.game.sim.tickCount).toBeGreaterThan(ticks);
-    expect(b.game.screen()).toBe('core:run');
+    tick(b, 10);
+    expect(b.game.sim.tickCount).toBe(ticks + 10);
     expect(err).toHaveBeenCalled();
   });
 });
 
 describe('a mod removed this session whose system then throws', () => {
   it('is still unloaded (it is still running until the reload)', async () => {
-    const account = newAccount();
-    createSlot(account, 0, 'Ada', 'core:wanderer' as Id);
     const gone: LoadedMod = {
       manifest: { id: 'gone', name: 'Gone', version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } },
       data: {},
@@ -470,11 +455,10 @@ describe('a mod removed this session whose system then throws', () => {
       },
     };
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const b = await boot({ account, extra: [gone] });
+    const b = await boot({ extra: [gone] });
     await manager(b).remove('gone');
-    b.press('confirm');
-    b.press('confirm');
-    for (let i = 0; i < 5; i++) b.game.frame(DT);
+    tick(b, 5);
+    b.game.frame(DT);
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
     expect(b.game.noticeText()).toContain('Gone');
     expect(b.game.noticeText()).toContain('gone blew up');
@@ -482,54 +466,12 @@ describe('a mod removed this session whose system then throws', () => {
   });
 });
 
-describe('third-party code that core calls, failing during a run', () => {
-  const MANIFEST = (id: string) => ({ id, name: `Mod ${id}`, version: '0.2.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } });
-
-  async function playing(extra: LoadedMod[]): Promise<Booted> {
-    const account = newAccount();
-    createSlot(account, 0, 'Ada', 'core:wanderer' as Id);
-    const b = await boot({ account, extra });
-    b.press('confirm');
-    b.press('confirm');
-    expect(b.game.screen()).toBe('core:run');
-    return b;
-  }
-
-  it("a throwing behaviour: the enemy marches instead, core:behaviors stays, and the behaviour's mod is unloaded with a notice", async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const bad: LoadedMod = {
-      manifest: MANIFEST('badbeh'),
-      builtIn: false,
-      data: { 'data/enemies/bomber.json': { id: 'bomber', glyph: 'b', hp: 999, speed: 3, contactDamage: 1, xp: 1, coin: 0, behavior: 'badbeh:boom' } },
-      entry(api) {
-        api.registries.add('behaviors', 'boom', () => {
-          throw new Error('behaviour blew up');
-        });
-      },
-    };
-    const b = await playing([bad]);
-    const world = createModApi(b.game.sim, b.game.host, 'tests').world;
-    const c = coreOf(world);
-    const e = spawnEnemy(c, world, 'badbeh:bomber' as Id, 60, 0);
-    const x0 = c.pos.get(e)!.x;
-    for (let i = 0; i < 5; i++) b.game.frame(DT);
-    expect(b.game.sim.systemIds()).toContain('core:behaviors');
-    expect(c.enemy.get(e)!.behavior).toBe('core:march');
-    expect(c.pos.get(e)!.x).toBeLessThan(x0);
-    expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
-    expect(b.game.noticeText()).toContain('Mod badbeh');
-    expect(b.game.noticeText()).toContain('behaviour blew up');
-    expect(listing(b, 'badbeh')).toMatchObject({ status: 'failed', errors: [expect.stringContaining('behaviour blew up')] });
-    expect(warn).toHaveBeenCalled();
-    expect(err).toHaveBeenCalled();
-  });
-
-  it("a throwing entity-destroyed listener: core's systems stay, and the listener's mod is unloaded with a notice", async () => {
+describe('a third-party entity-destroyed listener that throws', () => {
+  it('unloads its mod with a notice; its listener is gone', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     let calls = 0;
     const bad: LoadedMod = {
-      manifest: MANIFEST('baddestroy'),
+      manifest: { id: 'baddestroy', name: 'Mod baddestroy', version: '0.2.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } },
       builtIn: false,
       data: {},
       entry(api) {
@@ -539,20 +481,15 @@ describe('third-party code that core calls, failing during a run', () => {
         });
       },
     };
-    const b = await playing([bad]);
+    const b = await boot({ extra: [bad] });
     const world = createModApi(b.game.sim, b.game.host, 'tests').world;
-    const c = coreOf(world);
-    // An enemy already past the despawn line: core:scroll destroys it on the next tick.
-    spawnEnemy(c, world, 'core:bog_imp' as Id, -50, 0);
-    for (let i = 0; i < 5; i++) b.game.frame(DT);
+    world.entities.destroy(world.entities.create());
+    b.game.frame(DT);
     expect(calls).toBe(1);
-    for (const id of ['core:scroll', 'core:collide', 'core:projectiles', 'core:behaviors']) expect(b.game.sim.systemIds()).toContain(id);
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
     expect(b.game.noticeText()).toContain('Mod baddestroy');
     expect(listing(b, 'baddestroy')).toMatchObject({ status: 'failed', errors: [expect.stringContaining('listener blew up')] });
-    // Unloaded: its listener is gone.
-    spawnEnemy(c, world, 'core:bog_imp' as Id, -50, 0);
-    for (let i = 0; i < 5; i++) b.game.frame(DT);
+    world.entities.destroy(world.entities.create());
     expect(calls).toBe(1);
     expect(err).toHaveBeenCalled();
   });

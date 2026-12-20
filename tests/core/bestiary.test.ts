@@ -10,7 +10,6 @@ import { openModStore } from '../../src/engine/mods/store';
 import { openKV } from '../../src/engine/save/idb';
 import { newAccount } from '../../src/engine/save/schema';
 import { coreMod } from '../../src/mods/core/index';
-import { coreOf } from '../../src/mods/core/run/context';
 import { BESTIARY_SCREEN } from '../../src/mods/core/screens/ids';
 import { bestiaryScreen } from '../../src/mods/core/screens/bestiary';
 import { SPRITE_LIMITS, SPRITE_PREVIEW_SCREEN, TICK_HZ, createModHost, type Id, type LoadedMod, type ModApi, type SpritePreview } from '../../src/sdk/index';
@@ -79,7 +78,7 @@ describe('core sprites', () => {
     const b = bootCore(1);
     const sprites = b.world.registries;
     expect(sprites.ids('sprites')).toEqual(['core:fallback', 'core:test_dummy']);
-    const api = coreOf(b.world).api;
+    const api = b.core.api;
     expect(api.sprites.problems()).toEqual([]);
     const dummy = api.sprites.model(DUMMY);
     expect([...dummy.actions.keys()].sort()).toEqual(['attack', 'cast', 'die', 'hurt', 'idle', 'walk']);
@@ -202,7 +201,7 @@ describe('the Bestiary', () => {
   it('follows live edits: a sprite updated while it is open is shown at once', () => {
     const b = openBestiary();
     select(b, DUMMY);
-    const core = coreOf(b.world).api;
+    const core = b.core.api;
     const text = coreMod.sprites!.find((s) => s.path === 'sprites/test_dummy.sprite')!.text;
     core.sprites.update('sprites/test_dummy.sprite', text.replaceAll('(x)', '(o)'));
     b.frame();
@@ -233,7 +232,7 @@ describe('the Bestiary', () => {
 
   it('behaves when the scene has no room (the pool hands back a hidden stand-in)', () => {
     const b = bootCore(1, [], TITLE);
-    const c = coreOf(b.world);
+    const c = b.core;
     const full = c.api.sprites.scene({ instances: 1, maxInstances: 1 });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const filler = c.api.sprites.model(DUMMY);

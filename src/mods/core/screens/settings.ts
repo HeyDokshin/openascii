@@ -8,7 +8,7 @@
  */
 
 import { DISPLAY_SETTINGS, DisplaySettingsSchema, box, z, type Screen } from '@openascii/sdk';
-import type { Core } from '../run/context';
+import type { Core } from '../core';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
 import { localized, t, type CoreKey } from '../strings';
 import { formFields, formatValue, getAt, humanize, setAt, stepNumber, type Field, type Path } from './schemaForm';

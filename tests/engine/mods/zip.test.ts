@@ -39,9 +39,9 @@ describe('readModZip: fixtures', () => {
     const p = readModZip(FIXTURES['valid-data']());
     expect(p.manifest.id).toBe('valid_data');
     expect(p.manifest.version).toBe('1.2.0');
-    expect(Object.keys(p.data).sort()).toEqual(['data/enemies/mudling.json', 'data/segments/mud.json']);
-    expect((p.data['data/enemies/mudling.json'] as { id: string }[])[0]!.id).toBe('mudling');
-    expect(p.lang).toEqual({ en: { 'enemies.mudling.name': 'Mudling' } });
+    expect(Object.keys(p.data).sort()).toEqual(['data/damage_types/acid.json', 'data/stats/acid.json']);
+    expect((p.data['data/damage_types/acid.json'] as { id: string }[])[0]!.id).toBe('acid');
+    expect(p.lang).toEqual({ en: { 'damage_types.acid.name': 'Acid' } });
     expect(p.hasScript).toBe(false);
     expect(p.script).toBeUndefined();
   });

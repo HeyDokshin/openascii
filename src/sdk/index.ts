@@ -16,7 +16,7 @@ import type { ModManifest } from '../engine/mods/manifest';
 import { defineSpriteRegistries, spriteProblems, spriteProblemsOf, spriteRevision, updateSprite, SPRITE_KINDS } from '../engine/mods/sprites';
 import { Registry, UNSAFE_KEYS } from '../engine/registry';
 import { Rng } from '../engine/rng';
-import { decode, encode, type Versioned } from '../engine/save/codec';
+import { SaveError, decode, encode, type SaveErrorCode, type Versioned } from '../engine/save/codec';
 import {
   MAX_NAME_LENGTH,
   SLOT_COUNT,
@@ -78,6 +78,13 @@ export const SDK_VERSION = '0.1.0';
 
 /** `box(g, x, y, w, h, title?, fg?)`: a light-line frame for mod screens. */
 export { z, EffectSpecSchema, applyEffects, TICK_HZ, box, SLOT_COUNT, MAX_NAME_LENGTH };
+/**
+ * Versioned persisted values: `encode(def, value)` gives `{ v, data }`; `decode(def, stored)` migrates and validates it,
+ * throwing a `SaveError` (codes `malformed`, `future`, `gap`, `schema`) when it cannot be read. For data a mod keeps
+ * outside its `save` section, e.g. core's hero in `SlotSave.hero`.
+ */
+export { encode, decode, SaveError };
+export type { SaveErrorCode };
 export type { EffectSpec };
 /** The sprite engine: animation, attachments, effects and tweens on scene instances (see `api.sprites`). */
 export {
@@ -291,8 +298,8 @@ export interface ModInstallOffer {
 }
 
 /**
- * Event a mod emits when code of another mod that it called failed (e.g. core's `behaviors` system when a
- * behaviour throws); the app unloads mod `mod` for the session, as for a throwing system. Payload: `ModFailedEvent`.
+ * Event a mod emits when code of another mod that it called failed (e.g. a mod running other mods' handlers
+ * when one throws); the app unloads mod `mod` for the session, as for a throwing system. Payload: `ModFailedEvent`.
  */
 export const MOD_FAILED_EVENT = 'host:mod_failed';
 
@@ -500,8 +507,9 @@ export interface ModApi {
     /** The live slot array (`SLOT_COUNT` entries, null = free). */
     slots(): readonly (SlotSave | null)[];
     /**
-     * Creates a character in free slot `index` (name trimmed, 1..MAX_NAME_LENGTH chars) and makes it active.
-     * Throws on an occupied or out-of-range slot or a bad name. Does not save: call `requestSave()`.
+     * Creates a character in free slot `index` (name trimmed, 1..MAX_NAME_LENGTH chars, created now, `hero` null: not
+     * played yet) and makes it active. Throws on an occupied or out-of-range slot or a bad name. Does not save: call
+     * `requestSave()`.
      */
     createSlot(index: number, name: string, classId: Id): void;
     /** Empties slot `index`; clears the active slot if it was that one. Does not save. */
@@ -930,7 +938,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       },
       activeSlotIndex: () => host.account.activeSlot,
       slots: () => host.account.slots,
-      createSlot: (index, name, classId) => createSlot(host.account, index, name, classId),
+      createSlot: (index, name, classId) => createSlot(host.account, index, name, classId, Date.now()),
       deleteSlot: (index) => deleteSlot(host.account, index),
       setActiveSlot: (index) => setActiveSlot(host.account, index),
       requestSave() {
@@ -1005,6 +1013,9 @@ const SDK_EXPORTS = Object.freeze({
   box,
   SLOT_COUNT,
   MAX_NAME_LENGTH,
+  encode,
+  decode,
+  SaveError,
   IdSchema,
   TagSchema,
   RefSchema,

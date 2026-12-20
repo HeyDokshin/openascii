@@ -1,0 +1,136 @@
+/**
+ * The hero kept in a character slot (`SlotSave.hero`, as its own `{ v, data }` envelope): level, progress,
+ * gold and materials, skills, equipment and bag, potion and unlocked depths. Pure: no world access.
+ */
+
+import { IdSchema, SaveError, decode, z, type Id, type Versioned } from '@openascii/sdk';
+
+/** Equipment slots, in the order screens list them. */
+export const EQUIP_SLOTS = ['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2'] as const;
+export type EquipSlot = (typeof EQUIP_SLOTS)[number];
+
+/** Active skill slots (keys 1–3 in a delve). */
+export const SKILL_SLOTS = 3;
+/** Cells in a new hero's bag. */
+export const BAG_SIZE = 24;
+/** A new hero's potion: share of max life it heals, and charges per delve. */
+export const POTION_START = Object.freeze({ heal: 0.35, charges: 2 });
+/** A lane-runner character's coins become gold one to one, up to this many. */
+export const MIGRATED_GOLD_CAP = 500;
+
+export const RARITIES = ['common', 'magic', 'rare', 'unique'] as const;
+export type Rarity = (typeof RARITIES)[number];
+
+/** An item as stored: ids of its definitions plus what was rolled for it, never a copy of the definitions. */
+export interface ItemInstance {
+  /** Its base (an `items` entry). */
+  base: Id;
+  /** Item level. */
+  ilvl: number;
+  rarity: Rarity;
+  /** The `uniques` entry, for a unique. */
+  unique?: Id;
+  /** Rolled affixes: the `affixes` entry and its rolled numbers. */
+  affixes: { id: Id; rolls: number[] }[];
+  /** Upgrade level from the smith. */
+  upgrade: number;
+}
+
+export interface HeroSave {
+  level: number;
+  /** Experience into the current level. */
+  xp: number;
+  gold: number;
+  /** Material id → amount. */
+  materials: Record<Id, number>;
+  /** Unspent skill points. */
+  skillPoints: number;
+  /** Skill-tree node id → rank. */
+  tree: Record<Id, number>;
+  /** Active skill in each of the `SKILL_SLOTS` slots, or null. */
+  skillSlots: (Id | null)[];
+  equipped: Partial<Record<EquipSlot, ItemInstance>>;
+  /** Bag cells; null is an empty cell. */
+  bag: (ItemInstance | null)[];
+  /** The potion as improved by the alchemist: share of max life healed, charges per delve. */
+  potion: { heal: number; charges: number };
+  /** Dungeon id → deepest depth reached (a starting depth the portal offers). */
+  unlocked: Record<Id, number>;
+}
+
+const count = z.number().int().min(0);
+
+/** A record keyed by qualified ids. */
+const idRecord = <T extends z.ZodType>(value: T) =>
+  z.record(z.string(), value).refine((r) => Object.keys(r).every((k) => IdSchema.safeParse(k).success), 'keys must be qualified ids');
+
+const ItemInstanceSchema: z.ZodType<ItemInstance> = z.object({
+  base: IdSchema,
+  ilvl: z.number().int().min(1),
+  rarity: z.enum(RARITIES),
+  unique: IdSchema.optional(),
+  affixes: z.array(z.object({ id: IdSchema, rolls: z.array(z.number().finite()) })),
+  upgrade: count,
+});
+
+const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
+  level: z.number().int().min(1),
+  xp: z.number().finite().min(0),
+  gold: count,
+  materials: idRecord(count),
+  skillPoints: count,
+  tree: idRecord(count),
+  skillSlots: z.array(IdSchema.nullable()).length(SKILL_SLOTS),
+  equipped: z.partialRecord(z.enum(EQUIP_SLOTS), ItemInstanceSchema),
+  bag: z.array(ItemInstanceSchema.nullable()),
+  potion: z.object({ heal: z.number().gt(0).max(1), charges: count }),
+  unlocked: idRecord(z.number().int().min(1)),
+}) as z.ZodType<HeroSave>;
+
+/** A hero of level 1 with nothing yet. */
+export function newHero(): HeroSave {
+  return {
+    level: 1,
+    xp: 0,
+    gold: 0,
+    materials: {},
+    skillPoints: 0,
+    tree: {},
+    skillSlots: Array.from({ length: SKILL_SLOTS }, () => null),
+    equipped: {},
+    bag: Array.from({ length: BAG_SIZE }, () => null),
+    potion: { heal: POTION_START.heal, charges: POTION_START.charges },
+    unlocked: {},
+  };
+}
+
+/** Version 0: what the account migration hands over from a lane-runner character, its coins. */
+const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
+
+/** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
+export const HeroSaveDef: Versioned<HeroSave> = {
+  version: 1,
+  schema: HeroSaveSchema,
+  migrate: {
+    // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
+    0: (old: unknown) => {
+      const r = RunnerLeftoverSchema.safeParse(old);
+      if (!r.success) return old;
+      return { ...newHero(), gold: Math.min(Math.floor(r.data.coins), MIGRATED_GOLD_CAP) };
+    },
+  },
+};
+
+/**
+ * The hero stored in a slot: a new hero for a character not played yet (`null`), else decoded (and migrated)
+ * with `HeroSaveDef`. null when it cannot be read; the stored value is left for the caller to keep as it is.
+ */
+export function readHero(stored: unknown): HeroSave | null {
+  if (stored === null) return newHero();
+  try {
+    return decode(HeroSaveDef, stored);
+  } catch (err) {
+    if (err instanceof SaveError) return null;
+    throw err;
+  }
+}

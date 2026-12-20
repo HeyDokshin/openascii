@@ -1,5 +1,0 @@
-[
-  { "id": "ember_mote", "glyph": "e", "fg": "#ffb04a", "hp": 14, "speed": 2, "contactDamage": 9, "xp": 2, "coin": 1, "behavior": "core:lane_chaser", "tags": ["#core:cinder_enemies"] },
-  { "id": "slag_spitter", "glyph": "v", "fg": "#d0603a", "hp": 28, "speed": 0, "contactDamage": 8, "xp": 3, "coin": 2, "behavior": "core:shooter", "tags": ["#core:cinder_enemies"] },
-  { "id": "ash_golem", "glyph": "G", "fg": "#a09080", "hp": 110, "speed": 0.4, "contactDamage": 26, "xp": 8, "coin": 5, "behavior": "core:march", "tags": ["#core:cinder_enemies"] }
-]

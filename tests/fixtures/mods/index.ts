@@ -14,22 +14,16 @@ export function manifest(id: string, extra: Record<string, unknown> = {}): Recor
 
 export const zip = (files: Zippable): Uint8Array => zipSync(files);
 
-/** An enemy in `#core:mire_enemies`, and a heavy mire segment that spawns from that tag. */
+/** A damage type (acid) with its damage and resistance stats, its name in English, and a tag on its stats. */
 const validData = (): Uint8Array =>
   zip({
-    'mod.json': json(manifest('valid_data', { version: '1.2.0', author: 'Tester', description: 'Adds a mudling to the Mire.' })),
-    'data/enemies/mudling.json': json([
-      { id: 'mudling', glyph: 'm', hp: 9, speed: 0, contactDamage: 4, xp: 1, coin: 1, behavior: 'core:march', tags: ['#core:mire_enemies'] },
+    'mod.json': json(manifest('valid_data', { version: '1.2.0', author: 'Tester', description: 'Adds acid damage.' })),
+    'data/damage_types/acid.json': json([{ id: 'acid', name: 'Acid', color: '#9ab040' }]),
+    'data/stats/acid.json': json([
+      { id: 'damage_acid', base: 0, min: 0, tags: ['#valid_data:acid'] },
+      { id: 'resist_acid', base: 0, tags: ['#valid_data:acid'] },
     ]),
-    'data/segments/mud.json': json({
-      id: 'mud_rush',
-      length: 40,
-      weight: 1000,
-      minDifficulty: 0,
-      tags: ['#core:mire_segments'],
-      spawns: Array.from({ length: 10 }, (_, i) => ({ at: i * 4, lane: 'any', ref: '#core:mire_enemies', kind: 'enemy' })),
-    }),
-    'lang/en.json': json({ 'enemies.mudling.name': 'Mudling' }),
+    'lang/en.json': json({ 'damage_types.acid.name': 'Acid' }),
   });
 
 export const FIXTURES = {
@@ -37,7 +31,7 @@ export const FIXTURES = {
   'valid-script': (): Uint8Array =>
     zip({
       'mod.json': json(manifest('valid_script')),
-      'main.js': strToU8('export default function main(api) { api.registries.add("behaviors", "idle", () => {}); }'),
+      'main.js': strToU8('export default function main(api) { api.effects.register("idle", () => {}); }'),
     }),
   'bad-manifest': (): Uint8Array => zip({ 'mod.json': json({ id: 'Not A Valid Id', name: '', version: 'one' }) }),
   traversal: (): Uint8Array => zip({ 'mod.json': json(manifest('traversal')), '../evil.json': json({}) }),

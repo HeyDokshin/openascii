@@ -1,5 +1,5 @@
 /**
- * Smoke tests of the production build: boot to the menu, a run that ticks, mods installed by dropping a
+ * Smoke tests of the production build: boot to the menu, a new character in its hub, mods installed by dropping a
  * zip on the page (data only, with a script imported after the reload, and the example pack as the pack
  * script zips it), and the build opened from `file://`.
  */
@@ -9,7 +9,7 @@ import { strToU8 } from 'fflate';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { packMod } from '../scripts/pack-mod.mjs';
 import { FIXTURES, json, manifest, zip } from '../tests/fixtures/mods/index';
-import { backend, boot, createCharacter, dropFile, grid, moveTo, openFromMenu, press, screen, ticks, waitForScreen } from './game';
+import { backend, boot, createCharacter, dropFile, grid, moveTo, openFromMenu, press, screen, waitForScreen } from './game';
 
 const BACKENDS = ['webgpu', 'webgl2'];
 
@@ -47,24 +47,23 @@ test('boots to the title, then the main menu', async ({ page }) => {
   await press(page, 'Enter');
   await waitForScreen(page, 'core:main_menu');
   const text = await grid(page);
-  for (const entry of ['Play', 'Characters', 'Upgrades', 'Mods', 'Settings', 'Credits']) expect(text).toContain(entry);
+  for (const entry of ['Play', 'Characters', 'Mods', 'Settings', 'Credits']) expect(text).toContain(entry);
 });
 
-test('a new character starts a run that ticks, with the HUD drawn', async ({ page }) => {
+test('a new character lands in its hub, and Play returns to it', async ({ page }) => {
   await boot(page);
   await openFromMenu(page, 'Play', 'core:characters');
   await createCharacter(page, 'Rook');
-  await press(page, 'Escape');
+  const hub = await grid(page);
+  expect(hub).toContain('Rook the Warden, level 1');
+  expect(hub).toContain('Gold 0');
+  expect(hub).toContain('Leave to menu');
+  await press(page, 'Enter');
   await waitForScreen(page, 'core:main_menu');
   await moveTo(page, 'Play');
   await press(page, 'Enter');
-  await waitForScreen(page, 'core:run');
-  const start = await ticks(page);
-  await expect.poll(() => ticks(page)).toBeGreaterThan(start + 30);
+  await waitForScreen(page, 'core:hub');
   expect(BACKENDS).toContain(await backend(page));
-  // The HUD names the biome and shows the hero's health.
-  await expect.poll(() => grid(page)).toMatch(/HP .*LV 1/);
-  expect(await grid(page)).toContain('The Mire');
 });
 
 test('a data mod dropped on the page installs and is listed as enabled after the reload', async ({ page }) => {
@@ -109,11 +108,11 @@ test('the example pack, zipped by the pack script, installs and its menu page op
   expect(await grid(page)).toContain('This mod contains code that runs with full access');
   await installAndReload(page);
   await openFromMenu(page, 'Example pack', 'example_pack:about');
-  expect(await grid(page)).toContain('Glimmerflies (f) now flit through the Mire.');
+  expect(await grid(page)).toContain('A moth drawn in sprites/moth.sprite');
   await press(page, 'Escape');
   await waitForScreen(page, 'core:main_menu');
   await openFromMenu(page, 'Mods', 'core:mods');
-  expect(await grid(page)).toMatch(/\[x\] Example Pack: Glimmer +1\.0\.0 +loaded +script/);
+  expect(await grid(page)).toMatch(/\[x\] Example Pack: Lantern Moth +1\.0\.0 +loaded +script/);
 });
 
 const builtFile = (): string => pathToFileURL(fileURLToPath(new URL('../dist/index.html', import.meta.url))).href;
@@ -136,13 +135,14 @@ test('the build runs when opened from file://, with nothing requested from disk'
   expect(BACKENDS).toContain(await backend(page));
   await press(page, 'Enter');
   await waitForScreen(page, 'core:main_menu');
-  // A run from file:// ticks too (the `?run` dev path).
-  await boot(page, '&run', file);
-  await waitForScreen(page, 'core:run');
-  await expect.poll(() => ticks(page)).toBeGreaterThan(30);
+  // A character can be made and its hub opened from file:// too.
+  await moveTo(page, 'Play');
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:characters');
+  await createCharacter(page, 'Rook');
   expect(failed).toEqual([]);
   // Only the page itself is read from disk: everything else is inside it.
-  expect(new Set(files)).toEqual(new Set([`${file}?debug`, `${file}?debug&run`]));
+  expect(new Set(files)).toEqual(new Set([`${file}?debug`]));
 });
 
 test('from file://, a dropped script mod is stored and its script imported after the reload', async ({ page, browserName }) => {

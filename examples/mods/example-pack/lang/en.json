@@ -1,10 +1,9 @@
 {
   "menu.about": "Example pack",
-  "about.title": "Example Pack: Glimmer",
-  "about.line1": "Glimmerflies (f) now flit through the Mire.",
-  "about.line2": "Glimmer Dust: each kill pays 1 coin per stack × Coin multiplier.",
-  "about.line3": "Bog imps carry 2 coins instead of 1.",
-  "about.paid": "Glimmer Dust has paid {coins} coins so far.",
+  "about.title": "Example Pack: Lantern Moth",
+  "about.line1": "A moth drawn in sprites/moth.sprite, in the colours chosen in Settings.",
+  "about.line2": "Its frost colours are a data file: data/palettes/frost.json.",
+  "about.visits": "This page has been opened {n} time(s).",
   "about.hint": "Esc / Enter back",
-  "config.coinMultiplier": "Coin multiplier"
+  "config.wings": "Wing colours"
 }

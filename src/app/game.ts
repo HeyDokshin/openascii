@@ -1,7 +1,7 @@
 /**
  * The game as the player boots it: the stored account, the mods, the screen stack from core's title,
- * a fixed-tick simulation that only ticks while a run is being played, saves on request, and a notice
- * line on the bottom grid row. DOM-free apart from the storage it is handed.
+ * the simulation (which does not tick yet: nothing is played outside the screens), saves on request, and a
+ * notice line on the bottom grid row. DOM-free apart from the storage it is handed.
  */
 
 import { SaveError } from '../engine/save/codec';
@@ -9,12 +9,11 @@ import { ACCOUNT_KEY, saveAccount, type KV } from '../engine/save/idb';
 import { newAccount, reconcileAccount, type AccountSave, type ModVersion } from '../engine/save/schema';
 import type { GridBuffer } from '../engine/grid';
 import type { InputMap } from '../engine/input';
-import { FixedLoop } from '../engine/loop';
 import { loadMods, type InstalledMods } from '../engine/mods/loader';
 import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { MOD_FAILED_EVENT, SPRITE_PREVIEW_SCREEN, applySavedBindings, box, createModApi, createModHost, type HostFiles, type Id, type ModFailedEvent, type ModHost, type SpritePreview } from '../sdk/index';
+import { MOD_FAILED_EVENT, SPRITE_PREVIEW_SCREEN, applySavedBindings, box, createModHost, type HostFiles, type Id, type ModFailedEvent, type ModHost, type SpritePreview } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { createModManager } from './mods';
 import { addAppStrings, appText, type AppText } from './strings';
@@ -125,9 +124,8 @@ export interface Game {
   offerInstall(bytes: Uint8Array, file: string): void;
   /** A `.sprite` file dropped on the game: shown in the Bestiary (`SPRITE_PREVIEW_SCREEN`), never installed or kept. */
   previewSprite(text: string, file: string): void;
-  /** For automated checks: the top screen, the run's stage, the notice shown. */
+  /** For automated checks: the top screen and the notice shown. */
   screen(): string;
-  stage(): string;
   noticeText(): string;
 }
 
@@ -214,10 +212,6 @@ export function createGame(opts: GameOptions): Game {
     'app',
   );
 
-  /** Reads core's public `run` component once core is loaded. */
-  let runActive = (): boolean => false;
-  let stage = (): string => '';
-
   const start = (): void => {
     const result = loadMods(sim, host, opts.noMods === true ? [coreMod] : [coreMod, ...installed.mods], account);
     mods.booted(result);
@@ -232,19 +226,6 @@ export function createGame(opts: GameOptions): Game {
     if (corrupt !== null && account.mods.disabled.length > 0) notes.push(text('mods_disabled'));
     if (opts.noMods === true && installed.mods.length > 0) notes.push(text('mods_off'));
     if (notes.length > 0) notice(notes.join(' '));
-    const world = createModApi(sim, host, 'app').world;
-    const runQuery = world.entities.defineQuery('run');
-    const runs = world.entities.component<{ paused: number; ended: boolean; stage: string }>('run');
-    runActive = () => {
-      const e = runQuery.ids[0];
-      if (e === undefined) return false;
-      const r = runs.get(e)!;
-      return r.paused === 0 && !r.ended;
-    };
-    stage = () => {
-      const e = runQuery.ids[0];
-      return e === undefined ? '' : runs.get(e)!.stage;
-    };
     if (stack.top() === undefined) stack.push(TITLE);
     else stack.replace(TITLE);
   };
@@ -271,11 +252,6 @@ export function createGame(opts: GameOptions): Game {
     );
     stack.push(SAVE_ERROR);
   }
-
-  const loop = new FixedLoop(() => {
-    if (runActive()) sim.tick();
-    input.endTick();
-  });
 
   /** The screen that failed on the last frame(s) and how many frames in a row. */
   let failedTop: string | undefined;
@@ -304,12 +280,11 @@ export function createGame(opts: GameOptions): Game {
       let error: { err: unknown } | null = null;
       try {
         stack.update(dt);
-        loop.advance(dt);
       } catch (err) {
         error = { err };
       } finally {
-        // Presses made while the run is not being played do not reach it later (also when a screen threw).
-        if (!runActive()) input.endTick();
+        // No tick runs, so presses must not reach a later one (also when a screen threw).
+        input.endTick();
       }
       input.endFrame();
       try {
@@ -335,7 +310,6 @@ export function createGame(opts: GameOptions): Game {
       }
     },
     screen: () => stack.top() ?? '',
-    stage: () => stage(),
     noticeText: () => notices.current(),
   };
 }

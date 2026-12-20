@@ -1,0 +1,15 @@
+[
+  { "id": "life", "base": 1, "min": 1 },
+  { "id": "mana", "base": 0, "min": 0 },
+  { "id": "mana_regen", "base": 0, "min": 0 },
+  { "id": "attack_speed", "base": 1, "min": 0.1 },
+  { "id": "armour", "base": 0, "min": 0 },
+  { "id": "crit_chance", "base": 0.05, "min": 0, "max": 1 },
+  { "id": "crit_mult", "base": 1.5, "min": 1 },
+  { "id": "block", "base": 0, "min": 0, "max": 0.75 },
+  { "id": "life_on_hit", "base": 0, "min": 0 },
+  { "id": "move_speed", "base": 1, "min": 0.1 },
+  { "id": "find_gold", "base": 0, "min": 0 },
+  { "id": "find_items", "base": 0, "min": 0 },
+  { "id": "cooldown_rate", "base": 0, "min": 0, "max": 0.8 }
+]

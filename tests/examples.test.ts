@@ -5,34 +5,48 @@ import { loadMods, type LoadedMod } from '../src/engine/mods/loader';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { newAccount } from '../src/engine/save/schema';
 import { Simulation } from '../src/engine/sim';
-import { createModApi, createModHost, type EffectHandler, type Id } from '../src/sdk/index';
+import { createModApi, createModHost, type Id, type PaletteDef } from '../src/sdk/index';
 import { coreMod } from '../src/mods/core/index';
 import { formFields } from '../src/mods/core/screens/schemaForm';
 import { packMod } from '../scripts/pack-mod.mjs';
-import { bootCore } from './core/boot';
+import { bootCore, type CoreBoot } from './core/boot';
 import { importForTests } from './fixtures/mods/index';
 
 const EXAMPLE = fileURLToPath(new URL('../examples/mods/example-pack', import.meta.url));
+const MOTH = 'example_pack:moth' as Id;
+const PAGE = 'example_pack:about' as Id;
+const RU = { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } };
 
 /** The example folder packed with the pack script, read back the way the game reads a dropped zip. */
 async function examplePack(): Promise<LoadedMod> {
   const pkg = readModZip(packMod(EXAMPLE).bytes);
-  return { manifest: pkg.manifest, data: pkg.data, lang: pkg.lang, entry: await importForTests(pkg.script!), builtIn: false };
+  return { manifest: pkg.manifest, data: pkg.data, lang: pkg.lang, sprites: pkg.sprites, entry: await importForTests(pkg.script!), builtIn: false };
+}
+
+/** Rows above the moth: the page's text. */
+const TEXT_ROWS = 12;
+
+/** The colour of the first cell below the page's text drawn with `glyph` (the moth's eyes are its only `o` cells there). */
+function colourOf(b: CoreBoot, glyph: string): number {
+  b.screen();
+  const g = b.sim.grid;
+  const i = g.glyph.indexOf(glyph.codePointAt(0)!, TEXT_ROWS * g.cols);
+  expect(i).toBeGreaterThanOrEqual(0);
+  return g.fg[i]!;
 }
 
 describe('examples/mods/example-pack', () => {
-  it('packs into a zip that loads after core with no problems', async () => {
+  it('packs into a zip that loads after core with no problems: its model, its palette entry, its strings', async () => {
     const mod = await examplePack();
     expect(mod.manifest.id).toBe('example_pack');
+    expect(mod.sprites!.map((s) => s.path)).toEqual(['sprites/moth.sprite']);
     const b = bootCore(1, [mod]);
     expect(b.host.mods.map((m) => m.id)).toEqual(['core', 'example_pack']);
-    // Its enemy joins the tag core's Mire segments spawn from, its upgrade and effect handler exist, and its patch changed a core enemy.
     const reg = b.world.registries;
-    expect(reg.get('enemies', 'example_pack:glimmerfly' as Id)).toBeDefined();
-    expect(reg.resolve('enemies', '#core:mire_swarm')).toContain('example_pack:glimmerfly');
-    expect(reg.get('upgrades', 'example_pack:glimmer_dust' as Id)).toBeDefined();
-    expect(typeof reg.get<EffectHandler>('effects', 'example_pack:add_coins' as Id)).toBe('function');
-    expect(reg.get<{ coin: number }>('enemies', 'core:bog_imp' as Id)!.coin).toBe(2);
+    expect(reg.get('sprites', MOTH)).toBeDefined();
+    expect(b.core.api.sprites.problemsOf(MOTH)).toEqual([]);
+    expect(b.core.api.sprites.model(MOTH).palettes.map((p) => p.name)).toEqual(['default', 'ember']);
+    expect(reg.get<PaletteDef>('palettes', 'example_pack:frost' as Id)).toEqual({ roles: { wing: '#9fb4c4', body: '#5a6a78', eyes: '#d8e8f0' } });
   });
 
   it('is reported loaded by loadMods, with no failures or data errors', async () => {
@@ -43,105 +57,79 @@ describe('examples/mods/example-pack', () => {
     expect(host.mods.find((m) => m.id === 'example_pack')).toMatchObject({ version: '1.0.0', builtIn: false });
   });
 
-  it("its texts about the upgrade name the multiplier setting, so they stay true when it is changed", async () => {
-    const pack = await examplePack();
-    const upgrade = (pack.data['data/upgrades/glimmer_dust.json'] as { desc: string }[])[0]!;
-    expect(upgrade.desc).toMatch(/multiplier/i);
-    for (const table of Object.values(pack.lang!)) {
-      expect(table['upgrades.glimmer_dust.desc'] ?? upgrade.desc).toMatch(/multiplier|множитель/i);
-      expect(table['about.line2']).toMatch(/multiplier|множитель/i);
-    }
-  });
-
-  it('its upgrade pays a coin per kill through its effect handler', async () => {
+  it('adds a main-menu entry whose page shows its text and its moth, in English and Russian', async () => {
     const b = bootCore(1, [await examplePack()]);
-    b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
-    const runs = b.world.entities.component<{ coins: number }>('run');
-    const run = runs.get(b.world.entities.defineQuery('run').ids[0]!)!;
-    b.sim.events.emit('core:take_upgrade', { id: 'example_pack:glimmer_dust' });
-    const before = run.coins;
-    b.sim.events.emit('core:enemy_killed', { enemy: 0, id: 'core:bog_imp' });
-    expect(run.coins).toBe(before + 1);
-    // A second stack adds a second trigger.
-    b.sim.events.emit('core:take_upgrade', { id: 'example_pack:glimmer_dust' });
-    b.sim.events.emit('core:enemy_killed', { enemy: 0, id: 'core:bog_imp' });
-    expect(run.coins).toBe(before + 3);
-  });
-
-  it('adds a main-menu entry whose screen shows its text, in English and Russian', async () => {
-    const b = bootCore(1, [await examplePack()], 'core:title' as Id);
     const entry = b.host.menuEntries.find((e) => e.owner === 'example_pack');
-    expect(entry?.screen).toBe('example_pack:about');
+    expect(entry?.screen).toBe(PAGE);
     expect(typeof entry!.label === 'function' ? entry!.label() : entry!.label).toBe('Example pack');
     b.stack.push(entry!.screen);
-    expect(b.screen()).toContain('Glimmerflies (f) now flit through the Mire.');
+    const text = b.screen();
+    expect(text).toContain('A moth drawn in sprites/moth.sprite');
+    expect(text).toContain('\\oo/'); // its first idle frame
+    b.frame(20); // a third of a second at 4 fps: the second frame
+    expect(b.screen()).toContain('--oo--');
     b.press('back');
     b.frame();
     expect(b.stack.top()).toBe('core:title');
 
-    const ru = bootCore(1, [await examplePack()], 'core:title' as Id, { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } });
+    const ru = bootCore(1, [await examplePack()], 'core:title' as Id, RU);
     const ruEntry = ru.host.menuEntries.find((e) => e.owner === 'example_pack')!;
     expect(typeof ruEntry.label === 'function' ? ruEntry.label() : ruEntry.label).toBe('Пример мода');
+    ru.stack.push(PAGE);
+    expect(ru.screen()).toContain('Моль нарисована в sprites/moth.sprite');
   });
 
-  it("core's level-up screen offers its upgrade by the name in the mod's own language file", async () => {
-    const ru = bootCore(1, [await examplePack()], 'core:run' as Id, { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } });
-    ru.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
-    ru.stack.push('core:level_up' as Id, { offers: ['example_pack:glimmer_dust'] });
-    const text = ru.screen();
-    expect(text).toContain('Мерцающая пыль');
-    expect(text).toContain('1 монета за убийство за уровень × множитель');
-  });
-
-  it('defines its setting with api.z; Settings shows it as an editable number, and its effect follows it', async () => {
-    const b = bootCore(1, [await examplePack()], 'core:title' as Id);
+  it('defines its setting with api.z; Settings shows it as a choice, and the moth is drawn in the chosen colours', async () => {
+    const b = bootCore(1, [await examplePack()]);
     const settings = createModApi(b.sim, b.host, 'tests').settings;
     const schema = settings.schemas().get('example_pack');
     expect(schema).toBeDefined();
-    const label = (path: readonly string[]): string | undefined => b.host.i18n.find(`example_pack:config.${path.join('.')}`);
-    expect(formFields(schema!, label)).toEqual([
-      { kind: 'number', label: 'Coin multiplier', depth: 0, path: ['coinMultiplier'], min: 1, max: 5, step: 1, int: true },
-    ]);
-    expect(settings.get('example_pack')).toEqual({ coinMultiplier: 1 });
+    const label = (path: readonly string[]): string | undefined => b.host.i18n.find(`example_pack.config.${path.join('.')}`);
+    expect(formFields(schema!, label)).toEqual([{ kind: 'enum', label: 'Wing colours', depth: 0, path: ['wings'], options: ['pale', 'ember', 'frost'] }]);
+    expect(settings.get('example_pack')).toEqual({ wings: 'pale' });
 
-    // The Settings screen lists the mod's section by its name (cut to the sidebar's width); right steps the value up.
+    b.stack.push(PAGE);
+    expect(colourOf(b, 'o')).toBe(0xe0d070);
+    b.press('back');
+    b.frame();
+
+    // The Settings screen lists the mod's section by its name (cut to the sidebar's width); right steps the value.
     b.stack.push('core:settings' as Id);
     b.frame();
-    for (let i = 0; i < 10 && !b.screen().includes('> Example Pack: Glim'); i++) {
+    for (let i = 0; i < 10 && !b.screen().includes('> Example Pack: Lan'); i++) {
       b.press('down');
       b.frame();
     }
-    expect(b.screen()).toContain('> Example Pack: Glim');
+    expect(b.screen()).toContain('> Example Pack: Lan');
     b.press('confirm');
     b.frame();
-    expect(b.screen()).toMatch(/Coin multiplier\s+1/);
+    expect(b.screen()).toMatch(/Wing colours\s+pale/);
     b.press('right');
     b.frame();
-    expect(b.screen()).toMatch(/Coin multiplier\s+2/);
-    expect(settings.get('example_pack')).toEqual({ coinMultiplier: 2 });
-
-    // Glimmer Dust now pays two coins per kill.
-    b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
-    const runs = b.world.entities.component<{ coins: number }>('run');
-    const run = runs.get(b.world.entities.defineQuery('run').ids[0]!)!;
-    b.sim.events.emit('core:take_upgrade', { id: 'example_pack:glimmer_dust' });
-    const before = run.coins;
-    b.sim.events.emit('core:enemy_killed', { enemy: 0, id: 'core:bog_imp' });
-    expect(run.coins).toBe(before + 2);
+    expect(settings.get('example_pack')).toEqual({ wings: 'ember' });
+    b.stack.push(PAGE);
+    expect(colourOf(b, 'o')).toBe(0xf0a040);
+    b.press('back');
+    b.frame();
+    settings.set('example_pack', { wings: 'frost' });
+    b.stack.push(PAGE);
+    expect(colourOf(b, 'o')).toBe(0xd8e8f0); // the data palette's `eyes`
   });
 
-  it('keeps a saved count of the coins its upgrade paid, which a new game reads back and its page shows', async () => {
+  it('keeps a saved count of visits to its page, which a new game reads back', async () => {
     const b = bootCore(1, [await examplePack()]);
     expect(b.account.modData.example_pack).toBeUndefined();
-    b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
-    b.sim.events.emit('core:take_upgrade', { id: 'example_pack:glimmer_dust' });
-    for (let i = 0; i < 3; i++) b.sim.events.emit('core:enemy_killed', { enemy: 0, id: 'core:bog_imp' });
-    expect(b.account.modData.example_pack).toEqual({ v: 1, data: { coinsPaid: 3 } });
+    for (let i = 0; i < 3; i++) {
+      b.stack.push(PAGE);
+      b.press('back');
+      b.frame();
+    }
+    expect(b.account.modData.example_pack).toEqual({ v: 1, data: { visits: 3 } });
 
     // The section as storage keeps it (JSON), read by a fresh game with the pack loaded.
     const stored = JSON.parse(JSON.stringify(b.account.modData)) as typeof b.account.modData;
     const again = bootCore(1, [await examplePack()], 'core:title' as Id, {}, stored);
-    again.stack.push('example_pack:about' as Id);
-    expect(again.screen()).toContain('Glimmer Dust has paid 3 coins so far.');
+    again.stack.push(PAGE);
+    expect(again.screen()).toContain('This page has been opened 4 time(s).');
   });
 });

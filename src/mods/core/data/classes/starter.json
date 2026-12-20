@@ -1,0 +1,42 @@
+[
+  {
+    "id": "warden",
+    "name": "Warden",
+    "description": "A sworn keeper of the barrow gates. Meets the restless dead with iron and a raised shield, and does not step back.",
+    "base": {
+      "core:life": 120,
+      "core:mana": 30,
+      "core:mana_regen": 1.5,
+      "core:damage_physical": 10,
+      "core:attack_speed": 1,
+      "core:armour": 20,
+      "core:block": 0.1
+    },
+    "growth": {
+      "core:life": 12,
+      "core:mana": 2,
+      "core:damage_physical": 1.5,
+      "core:armour": 3
+    }
+  },
+  {
+    "id": "hexwright",
+    "name": "Hexwright",
+    "description": "A maker of hexes who writes shadow and cinder into the air. Strikes from afar and breaks when struck.",
+    "base": {
+      "core:life": 80,
+      "core:mana": 80,
+      "core:mana_regen": 4,
+      "core:damage_shadow": 9,
+      "core:attack_speed": 0.9,
+      "core:crit_chance": 0.08,
+      "core:resist_shadow": 0.1
+    },
+    "growth": {
+      "core:life": 7,
+      "core:mana": 7,
+      "core:mana_regen": 0.3,
+      "core:damage_shadow": 1.6
+    }
+  }
+]

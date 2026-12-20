@@ -1,6 +1,6 @@
 /**
  * Driving the game from Playwright: it renders to a canvas, so state is read through the debug hook
- * (`window.__openascii`, present with `?debug`): the top screen, ticks, and the grid as text.
+ * (`window.__openascii`, present with `?debug`): the top screen and the grid as text.
  */
 
 import { expect, type Page } from '@playwright/test';
@@ -35,7 +35,6 @@ export async function type(page: Page, text: string): Promise<void> {
 }
 
 export const screen = (page: Page): Promise<string> => page.evaluate(() => window.__openascii!.screen());
-export const ticks = (page: Page): Promise<number> => page.evaluate(() => window.__openascii!.tick());
 export const backend = (page: Page): Promise<string | null> => page.evaluate(() => window.__openascii!.backend);
 /** The grid as drawn on the last frame, one line per row. */
 export const grid = async (page: Page): Promise<string> => {
@@ -66,14 +65,14 @@ export async function openFromMenu(page: Page, label: string, id: string): Promi
   await waitForScreen(page, id);
 }
 
-/** On Characters with the cursor on an empty card: names a new character and takes the first class. */
+/** On Characters with the cursor on an empty card: names a new character, takes the first class and lands in its hub. */
 export async function createCharacter(page: Page, name: string): Promise<void> {
   await press(page, 'Enter');
   await type(page, name);
   await press(page, 'Enter');
   await waitForScreen(page, 'core:class_select');
   await press(page, 'Enter');
-  await waitForScreen(page, 'core:characters');
+  await waitForScreen(page, 'core:hub');
   await expect.poll(() => grid(page)).toContain(name);
 }
 

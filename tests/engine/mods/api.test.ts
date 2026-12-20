@@ -348,11 +348,11 @@ describe('createModApi', () => {
     const { sim, account, api } = setup();
     const a = api('m');
     expect(a.account.activeSlot()).toBeNull();
-    createSlot(account, 3, 'Ash', 'core:wanderer' as Id);
+    createSlot(account, 3, 'Ash', 'core:warden' as Id);
     const slot = a.account.activeSlot()!;
     expect(slot).toBe(account.slots[3]);
-    slot.metaCurrency += 7;
-    expect(account.slots[3]!.metaCurrency).toBe(7);
+    slot.counters.kills = 7;
+    expect(account.slots[3]!.counters).toEqual({ kills: 7 });
     account.activeSlot = null;
     expect(a.account.activeSlot()).toBeNull();
     const seen: unknown[] = [];
@@ -405,10 +405,13 @@ describe('account slots', () => {
     sim.events.on('host:save_requested', (p) => saves.push(p), 'host');
     expect(a.account.slots()).toBe(account.slots);
     expect(a.account.activeSlotIndex()).toBeNull();
-    a.account.createSlot(2, ' Ada ', 'core:wanderer' as Id);
-    expect(account.slots[2]).toMatchObject({ name: 'Ada', classId: 'core:wanderer', metaCurrency: 0 });
+    const before = Date.now();
+    a.account.createSlot(2, ' Ada ', 'core:warden' as Id);
+    expect(account.slots[2]).toMatchObject({ name: 'Ada', classId: 'core:warden', hero: null, parked: [], counters: {} });
+    expect(account.slots[2]!.createdAt).toBeGreaterThanOrEqual(before);
+    expect(account.slots[2]!.createdAt).toBeLessThanOrEqual(Date.now());
     expect(a.account.activeSlotIndex()).toBe(2);
-    a.account.createSlot(4, 'Bo', 'core:wanderer' as Id);
+    a.account.createSlot(4, 'Bo', 'core:warden' as Id);
     a.account.setActiveSlot(2);
     expect(a.account.activeSlot()).toBe(account.slots[2]);
     a.account.setActiveSlot(null);
@@ -423,10 +426,10 @@ describe('account slots', () => {
   it('createSlot refuses occupied slots and bad names; setActiveSlot refuses an empty or out-of-range slot', () => {
     const { api } = setup();
     const a = api('m');
-    a.account.createSlot(0, 'Ada', 'core:wanderer' as Id);
-    expect(() => a.account.createSlot(0, 'Bo', 'core:wanderer' as Id)).toThrow(/occupied/);
-    expect(() => a.account.createSlot(1, '   ', 'core:wanderer' as Id)).toThrow(/empty/);
-    expect(() => a.account.createSlot(6, 'Cy', 'core:wanderer' as Id)).toThrow(/range/);
+    a.account.createSlot(0, 'Ada', 'core:warden' as Id);
+    expect(() => a.account.createSlot(0, 'Bo', 'core:warden' as Id)).toThrow(/occupied/);
+    expect(() => a.account.createSlot(1, '   ', 'core:warden' as Id)).toThrow(/empty/);
+    expect(() => a.account.createSlot(6, 'Cy', 'core:warden' as Id)).toThrow(/range/);
     expect(() => a.account.setActiveSlot(1)).toThrow(/empty/);
     expect(() => a.account.setActiveSlot(9)).toThrow(/range/);
   });
@@ -545,7 +548,7 @@ describe('settings', () => {
   it('rebind refuses an empty key list for any action', () => {
     const { account, host, api } = setup();
     const s = api('m').settings;
-    for (const action of ['confirm', 'back', 'ability1']) expect(() => s.rebind(action, [])).toThrow();
+    for (const action of ['confirm', 'back', 'sprite_mirror']) expect(() => s.rebind(action, [])).toThrow();
     expect(host.input.bindings().confirm).toEqual(['Enter', 'Space']);
     expect(account.settings.$input).toBeUndefined();
   });

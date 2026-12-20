@@ -6,7 +6,7 @@ import { SaveError, decode } from '../../src/engine/save/codec';
 import { ACCOUNT_KEY, loadAccount, openKV, type KV } from '../../src/engine/save/idb';
 import { AccountSaveDef, createSlot, newAccount } from '../../src/engine/save/schema';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
-import { createModApi, type Id } from '../../src/sdk/index';
+import type { Id } from '../../src/sdk/index';
 
 const DT = 1 / 60;
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
@@ -46,23 +46,17 @@ describe('createGame', () => {
     expect(bottomRow(game)).not.toContain('Hello there');
   });
 
-  it('only ticks the simulation while a run is being played', () => {
+  it('does not tick the simulation in the menus and the hub; presses do not wait for a later tick', () => {
     const account = newAccount();
-    createSlot(account, 0, 'Ada', 'core:wanderer' as never);
-    const { game, press } = boot(null, account);
+    createSlot(account, 0, 'Ada', 'core:warden' as never);
+    const { game, press, input } = boot(null, account);
     for (let i = 0; i < 30; i++) game.frame(DT);
-    expect(game.sim.tickCount).toBe(0);
     press('confirm'); // title → main menu
     press('confirm'); // Play
-    expect(game.screen()).toBe('core:run');
-    const before = game.sim.tickCount;
+    expect(game.screen()).toBe('core:hub');
     for (let i = 0; i < 30; i++) game.frame(DT);
-    expect(game.sim.tickCount).toBeGreaterThan(before);
-    press('pause');
-    const paused = game.sim.tickCount;
-    for (let i = 0; i < 30; i++) game.frame(DT);
-    expect(game.screen()).toBe('core:pause');
-    expect(game.sim.tickCount).toBe(paused);
+    expect(game.sim.tickCount).toBe(0);
+    expect(input.pressedTick('confirm')).toBe(false);
   });
 
   it('saves on request; the slot persists', async () => {
@@ -76,8 +70,9 @@ describe('createGame', () => {
     input.textInput('Ada\n');
     game.frame(DT);
     press('confirm');
+    expect(game.screen()).toBe('core:hub');
     await flush();
-    expect((await loadAccount(kv)).slots[0]).toMatchObject({ name: 'Ada', classId: 'core:wanderer' });
+    expect((await loadAccount(kv)).slots[0]).toMatchObject({ name: 'Ada', classId: 'core:warden' });
   });
 
   it('applies saved key bindings at boot', () => {
@@ -124,28 +119,6 @@ describe('createGame', () => {
   });
 });
 
-/** Boots with a character and starts a run on `core:run`. */
-function bootRun(): ReturnType<typeof boot> & { lane(): number; tap(action: string): void } {
-  const account = newAccount();
-  createSlot(account, 0, 'Ada', 'core:wanderer' as never);
-  const b = boot(null, account);
-  b.press('confirm'); // title → main menu
-  b.press('confirm'); // Play
-  expect(b.game.screen()).toBe('core:run');
-  const world = createModApi(b.game.sim, b.game.host, 'tests').world;
-  const heroes = world.entities.defineQuery('hero');
-  const pos = world.entities.component<{ lane: number }>('pos');
-  return {
-    ...b,
-    lane: () => pos.get(heroes.ids[0]!)!.lane,
-    tap(action) {
-      const code = DEFAULT_BINDINGS[action]![0]!;
-      b.input.keyDown(code);
-      b.input.keyUp(code);
-    },
-  };
-}
-
 describe('the app\'s text', () => {
   it('is English by default and follows the stored language (notices and core\'s screens)', () => {
     const en = boot(null);
@@ -172,36 +145,6 @@ describe('the app\'s text', () => {
   });
 });
 
-describe('input reaches the simulation', () => {
-  it('at 120 Hz a press made before a frame that runs no tick still moves the hero exactly one lane', () => {
-    const r = bootRun();
-    const t0 = r.game.sim.tickCount;
-    // Find a frame that runs a tick: the next 1/120 s frame then runs none.
-    for (let i = 0; i < 4 && r.game.sim.tickCount === t0; i++) r.game.frame(1 / 120);
-    expect(r.game.sim.tickCount).toBeGreaterThan(t0);
-    const lane = r.lane();
-    const dir = lane > 0 ? 'up' : 'down';
-    r.tap(dir);
-    const before = r.game.sim.tickCount;
-    r.game.frame(1 / 120);
-    expect(r.game.sim.tickCount).toBe(before); // the press's frame ran no tick
-    for (let i = 0; i < 6; i++) r.game.frame(1 / 120);
-    expect(r.game.sim.tickCount).toBeGreaterThan(before);
-    expect(r.lane()).toBe(lane + (dir === 'up' ? -1 : 1));
-  });
-
-  it('a single press does not move two lanes when one frame runs two ticks', () => {
-    const r = bootRun();
-    const lane = r.lane();
-    const dir = lane > 0 ? 'up' : 'down';
-    r.tap(dir);
-    const before = r.game.sim.tickCount;
-    r.game.frame(2 / 60 + 1e-6);
-    expect(r.game.sim.tickCount).toBe(before + 2);
-    expect(r.lane()).toBe(lane + (dir === 'up' ? -1 : 1));
-  });
-});
-
 describe('a screen that keeps throwing', () => {
   const boom = { update() { throw new Error('boom'); }, draw() {} };
 
@@ -223,17 +166,17 @@ describe('a screen that keeps throwing', () => {
     expect(game.screen()).toBe('core:characters');
   });
 
-  it('a press made while it throws (no run being played) does not reach the simulation later', () => {
+  it('a press made while it throws does not reach the simulation later', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { game, input } = boot(null);
     game.frame(DT);
     game.host.screens.add('tests:boom' as Id, { id: 'tests:boom' as Id, ...boom }, 'tests');
     game.host.stack!.push('tests:boom' as Id);
-    const code = DEFAULT_BINDINGS.dash![0]!;
+    const code = DEFAULT_BINDINGS.confirm![0]!;
     input.keyDown(code);
     game.frame(DT);
     input.keyUp(code);
-    expect(input.pressedTick('dash')).toBe(false);
+    expect(input.pressedTick('confirm')).toBe(false);
   });
 
   it('when it is the last screen, it is replaced by the main menu', () => {

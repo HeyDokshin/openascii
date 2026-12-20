@@ -9,62 +9,100 @@ export const MAX_NAME_LENGTH = 24;
 export interface SlotSave {
   name: string;
   classId: Id;
-  metaCurrency: number;
-  treeNodes: Id[];
-  /** Tree nodes set aside because their content is not loaded now (its mod is missing); they return when it is. */
-  parkedNodes: Id[];
-  stats: { runs: number; wins: number; bestDistance: number; kills: number };
+  /**
+   * The character's game state, owned by the mod that plays it (core's hero, as its own `{ v, data }` envelope).
+   * null: a character not played yet.
+   */
+  hero: unknown;
+  /** The character's things set aside because their content is not loaded now (its mod is missing); they return when it is. */
+  parked: unknown[];
+  /** Lifetime counters, by name. */
+  counters: Record<string, number>;
+  /** When the character was created (ms since 1970), 0 when unknown. */
+  createdAt: number;
 }
 
 export interface AccountSave {
   slots: (SlotSave | null)[];
   activeSlot: number | null;
-  unlocks: Id[];
-  /** Unlocks set aside because their content is not loaded now; they return when it is. */
-  parkedUnlocks: Id[];
   settings: Record<string, unknown>;
   mods: { order: string[]; disabled: string[] };
   /** mod id → version that last wrote the save */
   writtenWith: Record<string, string>;
   modData: Record<string, { v: number; data: unknown }>;
+  /** Storage shared by every character of the account (items, owned by the game's mod). */
+  stash: unknown[];
+  /** Stash entries set aside because their content is not loaded now; they return when it is. */
+  parkedStash: unknown[];
 }
 
 const idSchema = z.custom<Id>((s) => typeof s === 'string' && parseId(s) !== null, 'invalid id');
 const count = z.number().finite().nonnegative();
+const anything = z.custom<unknown>(() => true);
 
 const slotSchema: z.ZodType<SlotSave> = z.object({
   name: z.string(),
   classId: idSchema,
-  metaCurrency: count,
-  treeNodes: z.array(idSchema),
-  parkedNodes: z.array(idSchema),
-  stats: z.object({ runs: count, wins: count, bestDistance: count, kills: count }),
+  hero: anything,
+  parked: z.array(anything),
+  counters: z.record(z.string(), count),
+  createdAt: count,
 });
 
 const accountSchema: z.ZodType<AccountSave> = z.object({
   slots: z.array(slotSchema.nullable()).length(SLOT_COUNT),
   activeSlot: z.number().int().min(0).max(SLOT_COUNT - 1).nullable(),
-  unlocks: z.array(idSchema),
-  parkedUnlocks: z.array(idSchema),
   settings: z.record(z.string(), z.unknown()),
   mods: z.object({ order: z.array(z.string()), disabled: z.array(z.string()) }),
   writtenWith: z.record(z.string(), z.string()),
-  modData: z.record(z.string(), z.object({ v: z.number().int(), data: z.custom<unknown>(() => true) })),
+  modData: z.record(z.string(), z.object({ v: z.number().int(), data: anything })),
+  stash: z.array(anything),
+  parkedStash: z.array(anything),
 });
 
+/** The class every character of the lane-runner era (account v2 and older) becomes: core's default melee class. */
+export const MIGRATED_CLASS_ID = 'core:warden' as Id;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * A lane-runner character (v2) as a v3 one: its name, `MIGRATED_CLASS_ID`, and its meta-currency handed to the
+ * game's hero as a version-0 hero `{ coins }` (core turns it into gold). Upgrade trees and run records are dropped.
+ * A value that is not an object is passed through for schema validation to reject.
+ */
+function slotFromRunner(old: unknown): unknown {
+  if (!isRecord(old)) return old;
+  const coins = typeof old.metaCurrency === 'number' && Number.isFinite(old.metaCurrency) && old.metaCurrency > 0 ? old.metaCurrency : 0;
+  return { name: old.name, classId: MIGRATED_CLASS_ID, hero: { v: 0, data: { coins } }, parked: [], counters: {}, createdAt: 0 };
+}
+
 export const AccountSaveDef: Versioned<AccountSave> = {
-  version: 2,
+  version: 3,
   schema: accountSchema,
   migrate: {
     // v2: content of missing mods is set aside instead of dropped (`parkedNodes`, `parkedUnlocks`).
     1: (old: unknown) => {
       // a non-object payload is passed through for schema validation to reject
-      if (typeof old !== 'object' || old === null || Array.isArray(old)) return old;
-      const { slots } = old as { slots?: unknown };
+      if (!isRecord(old)) return old;
+      const { slots } = old;
       return {
         ...old,
         parkedUnlocks: [],
         slots: Array.isArray(slots) ? slots.map((s: unknown) => (typeof s === 'object' && s !== null ? { ...s, parkedNodes: [] } : s)) : slots,
+      };
+    },
+    // v3: the lane runner is gone. Characters become heroes (`slotFromRunner`); account unlocks and core's runner
+    // settings are dropped; the account gains a shared stash.
+    2: (old: unknown) => {
+      if (!isRecord(old)) return old;
+      const { unlocks: _unlocks, parkedUnlocks: _parked, slots, settings, ...rest } = old;
+      const { core: _runnerConfig, ...otherSettings } = isRecord(settings) ? settings : {};
+      return {
+        ...rest,
+        settings: isRecord(settings) ? otherSettings : settings,
+        slots: Array.isArray(slots) ? slots.map((s: unknown) => (s === null ? null : slotFromRunner(s))) : slots,
+        stash: [],
+        parkedStash: [],
       };
     },
   },
@@ -74,12 +112,12 @@ export function newAccount(): AccountSave {
   return {
     slots: Array.from({ length: SLOT_COUNT }, () => null),
     activeSlot: null,
-    unlocks: [],
-    parkedUnlocks: [],
     settings: {},
     mods: { order: [], disabled: [] },
     writtenWith: {},
     modData: {},
+    stash: [],
+    parkedStash: [],
   };
 }
 
@@ -88,21 +126,16 @@ function checkIndex(index: number): void {
     throw new Error(`slot index ${index} out of range 0..${SLOT_COUNT - 1}`);
 }
 
-export function createSlot(a: AccountSave, index: number, name: string, classId: Id): void {
+/** Creates a character in free slot `index` (not played yet: `hero` null) and makes it active. `createdAt` in ms since 1970. */
+export function createSlot(a: AccountSave, index: number, name: string, classId: Id, createdAt = 0): void {
   checkIndex(index);
   if (a.slots[index]) throw new Error(`slot ${index} is occupied`);
   const trimmed = name.trim();
   if (trimmed.length === 0) throw new Error('slot name is empty');
   if (trimmed.length > MAX_NAME_LENGTH) throw new Error(`slot name longer than ${MAX_NAME_LENGTH}`);
   if (!parseId(classId)) throw new Error(`invalid class id: ${classId}`);
-  a.slots[index] = {
-    name: trimmed,
-    classId,
-    metaCurrency: 0,
-    treeNodes: [],
-    parkedNodes: [],
-    stats: { runs: 0, wins: 0, bestDistance: 0, kills: 0 },
-  };
+  if (!Number.isFinite(createdAt) || createdAt < 0) throw new Error(`invalid creation time: ${createdAt}`);
+  a.slots[index] = { name: trimmed, classId, hero: null, parked: [], counters: {}, createdAt };
   a.activeSlot = index;
 }
 
@@ -137,7 +170,7 @@ export function writtenWithOf(loaded: readonly ModVersion[]): Record<string, str
 }
 
 export interface Reconciled {
-  /** One readable line per problem: a mod that is not loaded, ids of a loaded mod that it no longer has, an unplayable character. */
+  /** One readable line per problem: a mod that is not loaded, an unplayable character. */
   warnings: string[];
   /** Mods the save has content of (or was written with) that are not loaded, sorted. */
   missingMods: string[];
@@ -145,81 +178,37 @@ export interface Reconciled {
   unplayable: number[];
 }
 
-/** The id a stored id refers to: tree nodes are stored as `<tree id>/<node>`, which refers to the tree. */
-const baseOf = (id: Id): Id => {
-  const i = id.indexOf('/');
-  return (i < 0 ? id : id.slice(0, i)) as Id;
-};
 const nsOf = (id: Id): string => id.slice(0, id.indexOf(':'));
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
- * Fits `a` to the content loaded now, in place. An id is known when its mod is loaded and some registry
- * has it (a tree node by its tree). Unknown ids move from `treeNodes` / `unlocks` to `parkedNodes` /
- * `parkedUnlocks`, and parked ids that are known again move back, so a mod that is re-installed finds
- * its content where it left it. A slot whose class is unknown is kept and reported in `unplayable`.
- * Mod save sections (`modData`) and settings are never touched.
+ * Fits `a` to the content loaded now, in place, and reports what does not fit. A slot whose class is unknown
+ * (its mod is not loaded, or no longer has it) is kept and reported in `unplayable`. Mod save sections
+ * (`modData`), the characters' heroes, parked things, the stash and settings are never touched here.
  */
 export function reconcileAccount(a: AccountSave, loaded: readonly ModVersion[], regs: Registries): Reconciled {
   const loadedIds = new Set(loaded.map((m) => m.id));
   const kinds = regs.kinds().map((k) => regs.get(k));
-  const known = (id: Id): boolean => {
-    const base = baseOf(id);
-    return loadedIds.has(nsOf(base)) && kinds.some((r) => r.has(base));
-  };
-  /** Unknown ids by mod id, in the order found. */
-  const unknown = new Map<string, { nodes: number; unlocks: number; ids: Id[] }>();
-  const note = (id: Id, what: 'nodes' | 'unlocks'): void => {
-    const ns = nsOf(id);
-    let u = unknown.get(ns);
-    if (u === undefined) unknown.set(ns, (u = { nodes: 0, unlocks: 0, ids: [] }));
-    u[what]++;
-    u.ids.push(id);
-  };
-  /** Splits `live` + `parked` (deduplicated, live first) into the two arrays, in place. */
-  const sort = (live: Id[], parked: Id[], what: 'nodes' | 'unlocks'): void => {
-    const all = [...new Set([...live, ...parked])];
-    live.length = 0;
-    parked.length = 0;
-    for (const id of all) {
-      if (known(id)) live.push(id);
-      else {
-        parked.push(id);
-        note(id, what);
-      }
-    }
-  };
+  const known = (id: Id): boolean => loadedIds.has(nsOf(id)) && kinds.some((r) => r.has(id));
 
   const warnings: string[] = [];
   const unplayable: number[] = [];
   const unplayableNs = new Set<string>();
   for (let i = 0; i < a.slots.length; i++) {
     const slot = a.slots[i];
-    if (!slot) continue;
-    sort(slot.treeNodes, slot.parkedNodes, 'nodes');
-    if (!known(slot.classId)) {
-      unplayable.push(i);
-      unplayableNs.add(nsOf(slot.classId));
-    }
+    if (!slot || known(slot.classId)) continue;
+    unplayable.push(i);
+    unplayableNs.add(nsOf(slot.classId));
   }
-  sort(a.unlocks, a.parkedUnlocks, 'unlocks');
 
-  const mentioned = new Set([...Object.keys(a.writtenWith), ...Object.keys(a.modData), ...unknown.keys(), ...unplayableNs]);
+  const mentioned = new Set([...Object.keys(a.writtenWith), ...Object.keys(a.modData), ...unplayableNs]);
   const missingMods = [...mentioned].filter((id) => !loadedIds.has(id)).sort();
   for (const id of missingMods) {
-    const u = unknown.get(id);
-    const parts: string[] = [];
-    if (u !== undefined && u.nodes > 0) parts.push(plural(u.nodes, 'upgrade'));
-    if (u !== undefined && u.unlocks > 0) parts.push(plural(u.unlocks, 'unlock'));
-    if (a.modData[id] !== undefined) parts.push('its saved data');
     const version = a.writtenWith[id];
     const name = `Mod "${id}"${version === undefined ? '' : ` ${version}`}`;
-    if (parts.length > 0) warnings.push(`${name} is not loaded; its content in this save (${parts.join(', ')}) is kept until it is back.`);
+    if (a.modData[id] !== undefined) warnings.push(`${name} is not loaded; its content in this save (its saved data) is kept until it is back.`);
     // Otherwise only a character's class names it (reported below), or the save was merely written with it.
     else if (version !== undefined) warnings.push(`${name} is not loaded (this save was written with it).`);
   }
-  for (const [id, u] of unknown)
-    if (loadedIds.has(id)) warnings.push(`Mod "${id}" no longer has ${u.ids.join(', ')}; kept aside in case it returns.`);
   for (const i of unplayable) {
     const slot = a.slots[i]!;
     warnings.push(`Character "${slot.name}" (slot ${i + 1}) cannot play: its class "${slot.classId}" is not loaded.`);
@@ -237,12 +226,15 @@ const validName = (n: string): boolean => n.trim() === n && n.length > 0 && n.le
 
 /** Persisted shape of an exported slot (a file the player keeps), `{ v, data }` as JSON. */
 export const SlotExportDef: Versioned<SlotExport> = {
-  version: 1,
+  version: 2,
   schema: z.object({
     slot: slotSchema.refine((s) => validName(s.name), `name must be 1..${MAX_NAME_LENGTH} characters without surrounding spaces`),
     writtenWith: z.record(z.string(), z.string()),
   }),
-  migrate: {},
+  migrate: {
+    // v2: a lane-runner character becomes a hero, as in AccountSaveDef v3.
+    1: (old: unknown) => (isRecord(old) ? { ...old, slot: slotFromRunner(old.slot) } : old),
+  },
 };
 
 /** Slot `index` as JSON text (`SlotExportDef`), with `a.writtenWith`. Throws on an empty or out-of-range slot. */

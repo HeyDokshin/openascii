@@ -52,6 +52,8 @@ test('a character exported to a file imports into another slot', async ({ page }
   await boot(page);
   await openFromMenu(page, 'Characters', 'core:characters');
   await createCharacter(page, 'Rook');
+  await press(page, 'Escape');
+  await openFromMenu(page, 'Characters', 'core:characters');
 
   const download = page.waitForEvent('download');
   await press(page, 'e');
@@ -110,7 +112,6 @@ test('Russian is kept over a reload and the menus fit it', async ({ page }) => {
   expectFits({ en: enMenu, ru: await grid(page) }, [
     'menu.play',
     'menu.characters',
-    'menu.upgrades',
     'menu.mods',
     'menu.settings',
     'menu.credits',

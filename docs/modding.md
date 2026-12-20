@@ -1,7 +1,7 @@
 # Modding OpenASCII
 
-A mod is a `.zip` the player drops on the game window. It can add content (enemies, upgrades, biomes,
-classes, …) as JSON data, draw creatures as `.sprite` text files, change content of other mods with patches,
+A mod is a `.zip` the player drops on the game window. It can add content (classes, stats, damage types,
+palettes, …) as JSON data, draw creatures as `.sprite` text files, change content of other mods with patches,
 ship translations, and — with an
 optional script — add new mechanics: systems that run every tick, effect handlers, screens, menu entries,
 settings and saved data.
@@ -31,11 +31,13 @@ When this guide says "core's schema" or "core's events", the source of truth is 
 | File | What it shows |
 | --- | --- |
 | `mod.json` | a manifest that depends on `core` |
-| `data/enemies/glimmerfly.json` | a new enemy that joins core's `#core:mire_swarm` tag, so the Mire's segments spawn it |
-| `data/enemies/core_patches.json` | a patch of a core enemy (`core:bog_imp` carries 2 coins) |
-| `data/upgrades/glimmer_dust.json` | an in-run upgrade built from core's `core:on_event` effect and the pack's own `example_pack:add_coins` |
-| `main.js` | the entry script: a setting and a saved section (schemas built with `api.z`), one effect handler (`add_coins`) and one main-menu entry opening a page |
-| `lang/en.json`, `lang/ru.json` | its strings (the setting's label among them), plus a Russian name for its upgrade |
+| `sprites/moth.sprite` | a creature model, `example_pack:moth`: one action, two palettes (`default`, `ember`) |
+| `data/palettes/frost.json` | a palette entry, `example_pack:frost`, that recolours the moth's roles by name |
+| `main.js` | the entry script: a setting and a saved section (schemas built with `api.z`) and one main-menu entry opening a page that draws the moth in a sprite scene |
+| `lang/en.json`, `lang/ru.json` | its strings, the setting's label among them |
+
+The game around it is being rebuilt (a dungeon crawler replaces the lane runner), so for now the pack only
+uses what exists: sprites, palettes, settings, saved data, screens and menu entries. It grows with the game.
 
 Pack it and install it:
 
@@ -46,8 +48,8 @@ npm run pack-mod -- examples/mods/example-pack          # writes example_pack-1.
 
 Run the game (`npm run dev`, or open a built `dist/index.html`), drop the zip on the window, read the
 install dialog (it warns that the mod contains code), choose **Install**, then **Reload now**. The pack is
-listed as loaded on the Mods screen, "Example pack" is in the main menu, Settings has a section for it
-("Coin multiplier"), and glimmerflies (`f`) appear in the Mire. `tests/examples.test.ts` packs the folder with the same script and loads it through the
+listed as loaded on the Mods screen, "Example pack" is in the main menu and its page shows the moth, and
+Settings has a section for it ("Wing colours") that changes the moth's colours. `tests/examples.test.ts` packs the folder with the same script and loads it through the
 real loader; the e2e suite installs it by drop.
 
 `scripts/pack-mod.mjs` zips every file of the folder except hidden files and folders (names starting with
@@ -101,13 +103,12 @@ A mod cannot depend on itself. A mod that changes core's content should list `"d
 ## Content: ids, tags, data files and patches
 
 **Ids** are `namespace:name`, where the namespace is a mod id and the name is `[a-z0-9_/]+`. In a mod's
-data files an unqualified name (`"glimmerfly"`) means the mod's own namespace. A mod can only add ids in its
+data files an unqualified name (`"frost"`) means the mod's own namespace. A mod can only add ids in its
 own namespace.
 
 **Tags** are `#namespace:name` and name a set of ids of one kind. Mechanics refer to tags, not to concrete
-ids — a segment spawns "an enemy from `#core:mire_swarm`", a weapon evolves "while the hero owns an upgrade
-tagged `#core:fire`" — so a mod adds to the game by adding ids to existing tags. Any mod may add ids to any
-tag, its own or another mod's.
+ids — "an enemy from `#core:crypt_melee`" rather than one enemy — so a mod adds to the game by adding ids to
+existing tags. Any mod may add ids to any tag, its own or another mod's.
 
 **A data file** `data/<kind>/<anything>.json` holds one entry or an array of entries. Each entry has exactly
 one of `id` or `patch`:
@@ -122,7 +123,7 @@ one of `id` or `patch`:
   schema, the patch is an error and the entry is unchanged. A patch can only target an entry that is already
   loaded, so depend on (or `loadAfter`) the mod you patch.
 
-**A tag file** `data/tags/<kind>.json` maps tags to ids: `{ "#core:mire_swarm": ["glimmerfly"] }`. An
+**A tag file** `data/tags/<kind>.json` maps tags to ids: `{ "#core:crypt_melee": ["ghoul"] }`. An
 unqualified tag or id means the mod's own namespace.
 
 Entry files apply first, in sorted path order, then tag files. A problem in one entry (bad schema, unknown
@@ -241,7 +242,7 @@ mod that added it and the mods that patched it, in order.
 
 **Changes apply by reload.** Installing, removing, enabling, disabling or reordering mods is saved at once,
 but the mods running now never change: the Mods screen's "Apply changes and reload" (or the install dialog's
-"Reload now") restarts the game with the new set. A run in progress is lost (runs are not resumable).
+"Reload now") restarts the game with the new set.
 
 ## Script API
 
@@ -250,7 +251,7 @@ mod's `api`:
 
 ```js
 export default function main(api) {
-  api.effects.register('add_coins', (world, target, params, stacks) => { /* … */ });
+  api.ui.screen('about', { update(ctx) { if (ctx.input.pressed('back')) ctx.stack.pop(); }, draw(ctx, grid) { /* … */ } });
   api.ui.menuEntry({ label: () => api.t('menu.about'), screen: 'example_pack:about', order: 70 });
 }
 ```
@@ -263,7 +264,8 @@ game's own build, not something a Blob-URL module can resolve), so `api` carries
   bundled into a script would make schemas they cannot read.
 - `api.sdk` holds every other runtime export of the SDK module, the same objects a built-in mod imports:
   the content schemas `IdSchema`, `TagSchema`, `RefSchema` and `EffectSpecSchema`; `applyEffects`; the
-  widget `box` and `menuLabel`; `createRng`; the constants `SDK_VERSION`, `TICK_HZ`, `SLOT_COUNT`,
+  widget `box` and `menuLabel`; `createRng`; the versioned-data codec `encode`, `decode` and its error
+  `SaveError` (for data kept outside a `save` section, see [Saved data](#saved-data)); the constants `SDK_VERSION`, `TICK_HZ`, `SLOT_COUNT`,
   `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE`, `MOD_INSTALL_SCREEN`, `MOD_FAILED_EVENT`, `SPRITE_PREVIEW_SCREEN` and
   `SPRITE_SCENE_DEFAULTS`; the sprite engine's functions on scene instances `play`, `queue`, `attach`, `detach`,
   `addEffect`, `removeEffect`, `tween`, `startTween`, `currentFrame`, `recolorParam` and `fallbackModel`, its
@@ -277,9 +279,9 @@ The example pack defines its setting and its saved section this way:
 
 ```js
 const z = api.z;
-const settings = api.config.define(z.object({ coinMultiplier: z.number().int().min(1).max(5).default(1) }));
-const saved = api.save.define({ version: 1, schema: z.object({ coinsPaid: z.number().int().min(0) }), migrate: {} }, () => ({
-  coinsPaid: 0,
+const settings = api.config.define(z.object({ wings: z.enum(['pale', 'ember', 'frost']).default('pale') }));
+const saved = api.save.define({ version: 1, schema: z.object({ visits: z.number().int().min(0) }), migrate: {} }, () => ({
+  visits: 0,
 }));
 ```
 
@@ -344,16 +346,14 @@ One `World` per simulation is passed to every system tick and effect handler (an
   computed from the `stats` registry as `(base + Σflat) × (1 + Σadd_pct) × Πmul`, clamped to `min`/`max`.
 - `input`, `rng`, `tickCount`.
 
-**Systems and input.** The game runs the simulation at 60 ticks per second, and only while a run is being
-played (started, not paused, not ended); in the menus no system runs. Core's systems use these orders, so a
-mod can place its own between them: `core:pause_key` 50, `core:input` 100, `core:spawn` 150, `core:biome`
-160, `core:scroll` 200, `core:behaviors` 250, `core:weapons` 300, `core:projectiles` 350, `core:collide`
-400, `core:boss` 420, `core:pickups` 450, `core:xp` 500, `core:levelup` 550, `core:draw` 900.
+**Systems and input.** The simulation runs at 60 ticks per second, and only while something is being
+played; in the menus and the hub no system runs. (The game is being rebuilt as a dungeon crawler: until the
+dungeon arrives, nothing is played, so systems never run in the game; core has none.)
 Systems read key presses with `world.input.pressedTick(action)` (each press is seen by exactly one tick);
 screens read them with `ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks,
 so neither can stand in for the other. `held(action)` tells whether a key of the action is down. The actions are `up`,
-`down`, `left`, `right`, `confirm`, `back`, `pause`, `dash`, `ability1`, `ability2`, `delete`, `export`,
-`import`; the player can rebind them.
+`down`, `left`, `right`, `confirm`, `back`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
+`sprite_mirror`, `sprite_effect`, `sprite_step`, `sprite_points`; the player can rebind them.
 
 Code that runs every tick or frame should not allocate: keep queries, arrays and translated text from the
 entry and reuse them (the example's page rebuilds its text only when `api.lang.revision()` changes).
@@ -369,77 +369,44 @@ values live in the account (`account.settings[<modId>]`); stored values that do 
 read as the defaults, with a warning. The schema appears in Settings automatically, as a section named
 after the mod: numbers (stepped within their bounds), booleans and enums are editable there, nested objects
 show as groups, and strings and anything else are shown read-only. A field's label is the mod's string
-`config.<field path>` (e.g. `config.coinsPerKill`) when it has one, else the field name made readable
-(`coinsPerKill` → "Coins per kill").
+`config.<field path>` (e.g. `config.wings`) when it has one, else the field name made readable
+(`moveSpeed` → "Move speed").
 
-## Core's public contract: components and events
+## Core's public contract: content, saves and events
 
-### Components
+Core is being rebuilt from a lane runner into a dungeon crawler. What it offers mods now:
 
-Core's component stores are public by name — `api.world.entities.component('<name>')` — with the shapes
-declared in `src/mods/core/run/components.ts`. Changing a name or a shape is a mod-facing change and bumps
-core's version.
+### Content kinds
 
-| Component | Fields |
-| --- | --- |
-| `pos` | `x` (cells, fractional while scrolling), `lane` (0 = top) |
-| `hero` | `dashLeft`, `dashCharges`, `dashCd`, `invulnerable`, `laneCd` |
-| `glyph` | `ch` (code point), `fg` (`0xRRGGBB`) |
-| `health` | `hp` (max hp is the stat `core:max_hp`) |
-| `scrolls` | marker: moved left by the biome's scroll and destroyed off screen |
-| `enemy` | `def` (its `enemies` id), `speed`, `contactDamage`, `xp`, `coin`, `behavior`, `timer` (free for the behaviour) |
-| `body` | `lastX` (for swept collisions) |
-| `projectile` | `damage`, `speed`, `pierce`, `hostile`, `hits` |
-| `pickup` | `kind` (`xp`, `coin`, `heal`), `amount` |
-| `hazard` | `damage`, `spent` |
-| `arsenal` | `slots`: `{ id, level, cd }[]`, the hero's weapons |
-| `upgrades` | `ids`, `stacks`, `synergies`, `triggers`: the hero's in-run upgrades |
-| `boss` | `def`, `maxHp`, `phase`, `sweep` |
-| `run` | the current run, on one entity: `runDef`, `biomes`, `biomeIndex`, `biome`, `classId`, `seed`, `slot`, `distance`, `biomeDistance`, `stage` (`travel`, `boss`, `cleared`), `scrollScale`, `boss`, `transitionLeft`, `hero`, `level`, `xp`, `coins`, `kills`, `ended`, `paused`, `pendingLevelUps`, … |
+- **`classes`**: a hero class, chosen when a character is created: `name`, `description`, `base` (stat id →
+  the hero's value at level 1) and `growth` (stat id → added per level above 1). Core ships `core:warden`
+  (melee) and `core:hexwright` (caster). A mod may add classes; a character of a class whose mod is not loaded
+  is kept but cannot play.
+- **`stats`** (the SDK's kind): core adds `core:life`, `core:mana`, `core:mana_regen`, `core:attack_speed`,
+  `core:armour`, `core:crit_chance`, `core:crit_mult`, `core:block`, `core:life_on_hit`, `core:move_speed`,
+  `core:find_gold`, `core:find_items`, `core:cooldown_rate`, and a damage and a resistance stat per damage type.
+- **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
+  and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
+  a type adds those two stats too.
 
-The example pack finds the run with `defineQuery('run')` and adds to `coins`. A `behaviors` entry
-`(world, enemy) => void` moves its enemy through `pos` and `enemy`.
+### The hero in a character slot
 
-### Events
+Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 1): level, experience,
+gold, materials, skill points and tree ranks, the three skill slots, equipment and bag (items stored as ids
+plus their rolled numbers), the potion, and the deepest depth reached per dungeon. `hero: null` is a character
+not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
+
+### Screens and events
+
+`core:hub` is where a loaded character lands (Play in the main menu, or creating a character); it returns to
+the main menu.
 
 | Event | Payload | |
 | --- | --- | --- |
-| `core:start_run` | `{ classId, seed, slot?, run?, biome? }` | core listens: starts a run (any mod may send it) |
-| `core:run_started` | `{ classId, seed, slot, run, biome, hero }` | `hero` is the hero entity |
-| `core:biome_started` | `{ biome, index }` | |
-| `core:enemy_killed` | `{ enemy, id }` | `enemy` is the entity (destroyed right after), `id` its `enemies` id |
-| `core:hero_damaged` | `{ amount }` | |
-| `core:level_up` | `{ level }` | once per level gained; core then opens the level-up pick |
-| `core:take_upgrade` | `{ id }` | core listens: gives the hero that upgrade (a stack), as if picked |
-| `core:synergy_activated` | `{ id }` | |
-| `core:weapon_evolved` | `{ from, to }` | weapon ids |
-| `core:boss_spawned` | `{ boss, id, biome }` | `boss` is the entity |
-| `core:boss_phase` | `{ boss, id, phase, behavior }` | |
-| `core:boss_killed` | `{ boss, biome }` | `boss` is the `bosses` id |
-| `core:pause`, `core:resume` | none | core listens: pause depth +1 / −1 (gameplay stops while it is above 0) |
-| `core:run_ended` | `{ won, distance, kills, coins, level, biome, biomeIndex }` | core listens: pays the meta-currency reward and shows the summary |
-| `core:run_closed` | `{ won }` | the player left the summary |
+| `core:pause`, `core:resume` | none | core sends them while its install dialog or the Bestiary is open, so whatever is being played under them can pause |
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
-
-`core:on_event` (an effect, below) applies effects to the hero whenever a named event fires — the example's
-upgrade uses it with `core:enemy_killed`.
-
-### Core's effects and behaviours
-
-Effects usable from any data (`{ "effect": …, "params": … }`):
-
-- `core:stat_mod { stat, op: "flat" | "add_pct" | "mul", value }` — one stat modifier per application.
-- `core:grant_weapon { id }` — adds the weapon at level 1 unless already owned.
-- `core:weapon_level { id } | { tag }` — one level to that weapon / to every owned weapon with the tag.
-- `core:heal { amount: n | { pct } }` — heals, capped at max hp.
-- `core:on_event { event, effects }` — for the rest of the run, applies `effects` to the hero whenever `event` fires.
-
-Core's stats: `core:max_hp`, `core:damage`, `core:attack_rate`, `core:pickup_range`,
-`core:xp_gain`, `core:luck`. Behaviours: `core:march`, `core:lane_chaser`, `core:shooter` (enemies),
-`core:lane_volley`, `core:summon` (boss phases). Tags core reads: a biome's `segments` tag, the refs of
-segment spawns, a boss's `summon`, weapon `evolvesTo.requires`, upgrade `requires`/`excludes`,
-synergy `tag`, and `#core:xp_drops` / `#core:coin_drops` for what enemies drop.
 
 ## Languages
 
@@ -453,12 +420,12 @@ among every locale some loaded mod has strings for; the picker shows each langua
   `"core:menu.play": "…"` to reword core's text, or a whole new language for core (`lang/de.json` with
   `"core:language.name": "Deutsch"` and core's keys). Later mods override earlier ones. Protected keys cannot
   be overridden: core's install-dialog strings (`core:install.*`, including the warning about scripts), the
-  Mods screen's status and kind labels and failure reasons (`core:mods.status_*`, `core:mods.failure_*`,
-  `core:mods.builtin`, `core:mods.script`, `core:mods.data`), and all of the app's own strings (refusals,
+  Mods screen's status and kind labels (`core:mods.status_*`, `core:mods.builtin`, `core:mods.script`,
+  `core:mods.data`), and all of the app's own strings (refusals,
   failures, notices). A mod can protect its own keys with `api.lang.protect(prefix)`.
-- **Content text.** Core shows the text of data entries (a class's or upgrade's `name`, a `desc`, …) in the
-  player's language when the entry's mod has the string `<kind>.<name>.<field>`, e.g. the example's
-  `"upgrades.glimmer_dust.name"` in `lang/ru.json`. This is core's convention for its screens, not an SDK
+- **Content text.** Core shows the text of data entries (a class's `name` and `description`, …) in the
+  player's language when the entry's mod has the string `<kind>.<name>.<field>`, e.g. core's own
+  `"classes.warden.name"` in its `lang/ru.json`. This is core's convention for its screens, not an SDK
   function: other mods' screens can follow it with `api.lang.find('<ns>:<kind>.<name>.<field>')`.
 - Text drawn every frame should be cached and rebuilt only when `api.lang.revision()` changes.
 
@@ -472,17 +439,22 @@ The account (characters, settings, installed-mod order) is stored in the browser
   step for every change of the shape, even a new field. Data that cannot be read (a newer version, a failed
   migration) is kept unchanged — with a warning, `get()` returns `initial()` — until the mod calls `set`.
   `set(v)` updates the account in memory; `api.account.requestSave()` asks the game to write it.
-- **When a mod is missing**, its section is kept as it was, and content of it in the characters (permanent
-  upgrades bought from its trees, account unlocks) is set aside ("parked") instead of being deleted. When
-  the mod is back, the parked content returns. A character whose class's mod is missing is kept but cannot
-  play. The player sees a notice listing the missing mods.
+- **When a mod is missing**, its section is kept as it was, and so are the characters: a character whose
+  class's mod is missing is kept as it is but cannot play. Things of a missing mod a character or the stash
+  holds are set aside ("parked": `SlotSave.parked`, `AccountSave.parkedStash`) instead of being deleted, and
+  return when the mod is back. The player sees a notice listing the missing mods.
 - **Characters**: `api.account.slots()` is the live array of all character slots (any mod can read and
-  change any character); `activeSlot()`, `activeSlotIndex()`, `createSlot`, `deleteSlot`, `setActiveSlot`,
-  `exportSlot(index)` (JSON text, recording the mods loaded now) and `importSlot(index, json)` (into a
-  free slot; content of mods that are not loaded is parked). None of them writes to storage by itself: call
-  `requestSave()`.
-- **Runs are not saved.** A run in progress ends with the page; only its result (meta-currency, statistics)
-  is kept.
+  change any character). A slot holds `name`, `classId`, `hero` (the game's own versioned value, owned by the
+  mod that plays it; null until the character is first played), `parked`, `counters` (lifetime counters by
+  name) and `createdAt`. The account also has a `stash` shared by all characters. `activeSlot()`,
+  `activeSlotIndex()`, `createSlot`, `deleteSlot`, `setActiveSlot`, `exportSlot(index)` (JSON text, recording
+  the mods loaded now) and `importSlot(index, json)` (into a free slot) act on them. None of them writes to
+  storage by itself: call `requestSave()`.
+- **Data kept outside a section**, like core's hero in `SlotSave.hero`, uses the same rules: store
+  `encode(def, value)` and read it with `decode(def, stored)` (both in `api.sdk`), which migrates and validates
+  it and throws a `SaveError` when it cannot be read; leave such a value as it is rather than overwrite it.
+- **Characters from the lane-runner version** are carried over: each keeps its name, becomes a level-1
+  Warden, and its coins become gold, up to 500. Its upgrades and run records are dropped.
 
 ## Trust, limits and failures
 
@@ -518,10 +490,9 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
   installed mod, as when the stored account cannot be read; the Mods screen still lists them. Use it when a
   mod's script hangs or breaks the page at start: disable or remove it there, then open the game without
   `?nomods`. The player's mod choices are not changed by it.
-- A system of an installed mod that throws during a run is removed, and that mod is unloaded for the rest of
-  the session and shown as failed. So is the mod of an entity-destroyed listener (`api.entities.onDestroy`)
-  that throws, and the mod of a behaviour that throws when core's `core:behaviors` runs it (the enemy marches
-  from then on). A mod whose code calls another mod's code can report such a failure the same way by emitting
+- A system of an installed mod that throws is removed, and that mod is unloaded for the rest of the session
+  and shown as failed. So is the mod of an entity-destroyed listener (`api.entities.onDestroy`) that throws.
+  A mod whose code calls another mod's code can report such a failure the same way by emitting
   `MOD_FAILED_EVENT` (`host:mod_failed`) with `{ mod, reason }`. The failed mod is not disabled: it loads
   again after the next reload. This also applies to a mod installed or removed since the game started: it
   runs until the reload.
@@ -541,8 +512,9 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
 
 `SDK_VERSION` is `0.1.0`. The SDK is still in its first, unreleased version: it has grown during
 development — the files (`api.files`), character export/import (`account.exportSlot`/`importSlot`), the
-`lang` members and `api.t`, `api.settings`, `api.z` and `api.sdk`, `api.sprites` with the sprite registries, and menu entry labels that may be a function (`MenuLabel`,
-`menuLabel()`) were all added under `0.1.0` — and it stays `0.1.0` until the first release.
+`lang` members and `api.t`, `api.settings`, `api.z` and `api.sdk`, `api.sprites` with the sprite registries,
+`encode`/`decode`/`SaveError`, the slot shape of the dungeon crawler (`hero`, `parked`, `counters`, `createdAt`)
+and menu entry labels that may be a function (`MenuLabel`, `menuLabel()`) were all added under `0.1.0` — and it stays `0.1.0` until the first release.
 
 After that, the version follows the same range rules as the manifest (`^0.1.0` means `>=0.1.0 <0.2.0`;
 `^1.2.0` means `>=1.2.0 <2.0.0`), so that existing mods keep loading after a compatible change:
@@ -564,27 +536,12 @@ and `tweens`; core defines the rest. A mod can define more with
 `api.registries.define`. In the listings below, `?` marks an optional field, `= v` its default, `id` a
 qualified id (`ns:name`), `tag` a qualified tag (`#ns:name`), and `effect` an effect spec
 `{ effect: id, params?: any }`. The listings are generated from the schemas; constraints that are checked
-in code (one-character `glyph`s, `#rrggbb` colours, spawns inside a segment's length, a tree's node
-references) are noted here instead:
+in code are noted here instead:
 
-- `classes`: a playable class. `glyph` is one character; `baseStats` maps stat ids to base values;
-  `tree` is its permanent-upgrade tree. `abilities` is accepted but nothing uses it yet.
-- `biomes`: `scrollSpeed` in cells/second; `length` cells before the boss; `segments` is the tag of the
-  segments it is built from; `palette` maps roles (`enemy`, `hazard`, `projectile`, `xp`, `coin`, `heal`,
-  `boss`, …) to colours (`0xRRGGBB` numbers or `"#rrggbb"`); `difficulty` is `[start, end]`.
-- `enemies`: `glyph` one character; `speed` its own leftward speed on top of the scroll; `behavior` a
-  `behaviors` id.
-- `weapons`: `levels[n]` are the effects applied going from level n + 1 to n + 2; `evolvesTo` turns it into
-  another weapon at max level while the hero owns `requires`.
-- `segments`: a piece of a biome; each spawn's `at` must be below `length`; `ref` is an id or tag of the
-  spawn's `kind`.
-- `upgrades`: in-run picks. `weight` × the rarity factor decides how often it is offered; `requires` /
-  `excludes` are refs to owned upgrades; `effects` apply on each take with the new stack count.
-- `synergies`: applied once when the hero owns `threshold` distinct upgrades carrying `tag`.
-- `bosses`: `glyphs` are rows of art; `phases` pick the behaviour by remaining hp (`below` is a fraction).
-- `runs`: the biomes a run goes through, in order.
-- `trees`: permanent upgrades bought with meta-currency; node ids are unique and `requires` names nodes of
-  the same tree.
+- `classes`: a hero class. `base` maps stat ids to the hero's values at level 1, `growth` maps stat ids to
+  what each level above 1 adds; both name stats that must exist.
+- `damage_types`: `color` is `#rrggbb`; type `ns:name` goes with the stats `ns:damage_name` and
+  `ns:resist_name`.
 - `stats`: a stat's `base`, and optional `min`/`max`.
 
 <!-- schema-docs:begin (generated by scripts/gen-schema-docs.mjs; do not edit by hand) -->
@@ -653,175 +610,17 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 {
   name: string (min length 1)
   description?: string = ""
-  glyph: string
-  baseStats: { [key: string]: number }
-  startingWeapons: id[]
-  abilities: id[]
-  tree: id
+  base: { [key: string]: number }
+  growth?: { [key: string]: number } = {}
 }
 ```
 
-#### `biomes` (core)
+#### `damage_types` (core)
 
 ```
 {
   name: string (min length 1)
-  scrollSpeed: number (> 0)
-  length: number (> 0)
-  segments: tag
-  boss: id
-  palette: { [key: string]: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/) }
-  difficulty: [number, number]
-}
-```
-
-#### `enemies` (core)
-
-```
-{
-  glyph: string
-  fg?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
-  hp: number (> 0)
-  speed: number (>= 0)
-  contactDamage: number (>= 0)
-  xp: number (>= 0)
-  coin: number (>= 0)
-  behavior: id
-  tags?: tag[]
-}
-```
-
-#### `behaviors` (core)
-
-A function `(world, enemy) => void`, added by a script with `api.registries.add`; data files cannot add these.
-
-#### `weapons` (core)
-
-```
-{
-  cooldownTicks: number (> 0)
-  damage: number (>= 0)
-  projectile: {
-    glyph: string
-    speed: number (> 0)
-    pierce: integer (>= 0)
-  }
-  targeting: "lane" | "nearest"
-  levels: effect[][]
-  evolvesTo?: {
-    id: id
-    requires: id or tag
-  }
-}
-```
-
-#### `segments` (core)
-
-```
-{
-  length: number (> 0)
-  weight?: number (> 0) = 1
-  minDifficulty?: number = 0
-  spawns: ({
-    at: number (>= 0)
-    lane: integer (>= 0) | "any"
-    ref: id or tag
-    kind: "enemy" | "hazard" | "pickup"
-  })[]
-}
-```
-
-#### `pickups` (core)
-
-```
-{
-  glyph: string
-  fg?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
-  kind: "xp" | "coin" | "heal"
-  amount: number (> 0)
-}
-```
-
-#### `hazards` (core)
-
-```
-{
-  glyph: string
-  fg?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
-  contactDamage: number (>= 0)
-}
-```
-
-#### `upgrades` (core)
-
-```
-{
-  name: string (min length 1)
-  desc: string
-  rarity: "common" | "rare" | "epic"
-  weight?: number (>= 0) = 1
-  maxStacks?: integer (>= 1) = 1
-  tags?: tag[] = []
-  requires?: (id or tag)[]
-  excludes?: (id or tag)[]
-  requiresWeapon?: id or tag
-  effects: effect[]
-}
-```
-
-#### `synergies` (core)
-
-```
-{
-  name: string (min length 1)
-  tag: tag
-  threshold: integer (>= 1)
-  effects: effect[]
-}
-```
-
-#### `bosses` (core)
-
-```
-{
-  name: string (min length 1)
-  glyphs: (string (min length 1))[] (at least 1)
-  fg?: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
-  hp: number (> 0)
-  lane?: integer (>= 0) = 0
-  lanes?: integer[] (at least 1) = [0]
-  xp?: number (>= 0) = 0
-  summon?: id or tag
-  phases: ({
-    below: number (> 0, <= 1)
-    behavior: id
-  })[] (at least 1)
-}
-```
-
-#### `runs` (core)
-
-```
-{
-  name: string (min length 1)
-  biomes: id[] (at least 1)
-}
-```
-
-#### `trees` (core)
-
-```
-{
-  name: string (min length 1)
-  nodes: ({
-    id: string (matching /^[a-z0-9_]+$/)
-    name: string (min length 1)
-    desc: string
-    cost: integer (>= 0)
-    requires?: string[] = []
-    effects: effect[]
-    pos: [integer (>= 0), integer (>= 0)]
-  })[] (at least 1)
+  color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
 }
 ```
 <!-- schema-docs:end -->

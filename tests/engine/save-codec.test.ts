@@ -96,15 +96,10 @@ describe('account and slots', () => {
   it('createSlot fills the slot and activates it', () => {
     const a = newAccount();
     createSlot(a, 2, 'Ada', 'core:warrior');
-    expect(a.slots[2]).toEqual({
-      name: 'Ada',
-      classId: 'core:warrior',
-      metaCurrency: 0,
-      treeNodes: [],
-      parkedNodes: [],
-      stats: { runs: 0, wins: 0, bestDistance: 0, kills: 0 },
-    });
+    expect(a.slots[2]).toEqual({ name: 'Ada', classId: 'core:warrior', hero: null, parked: [], counters: {}, createdAt: 0 });
     expect(a.activeSlot).toBe(2);
+    createSlot(a, 3, 'Cy', 'core:warrior', 1_700_000_000_000);
+    expect(a.slots[3]!.createdAt).toBe(1_700_000_000_000);
   });
 
   it('createSlot trims the name and rejects bad input', () => {
@@ -119,6 +114,8 @@ describe('account and slots', () => {
     expect(() => createSlot(a, 1, 'x'.repeat(25), 'core:warrior')).toThrow();
     expect(() => createSlot(a, 1, 'x'.repeat(24), 'core:warrior')).not.toThrow();
     expect(() => createSlot(a, 2, 'Ok', 'BAD ID' as never)).toThrow();
+    expect(() => createSlot(a, 2, 'Ok', 'core:warrior', -1)).toThrow(/creation time/);
+    expect(() => createSlot(a, 2, 'Ok', 'core:warrior', Number.NaN)).toThrow(/creation time/);
   });
 
   it('deleteSlot clears the slot and activeSlot only if it pointed there', () => {
@@ -166,5 +163,5 @@ describe('account and slots', () => {
 });
 
 describe('AccountSaveDef', () => {
-  it('is version 2', () => expect(AccountSaveDef.version).toBe(2));
+  it('is version 3', () => expect(AccountSaveDef.version).toBe(3));
 });

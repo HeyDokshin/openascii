@@ -1,24 +1,21 @@
 /**
  * Boot: storage and the account, installed mods (read and their scripts imported), the renderer on the page
  * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it, a `.sprite`
- * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
- * draws the renderer test pattern. Outside production builds, or with `?debug`, `window.__openascii` exposes
+ * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths:
+ * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern. Outside production builds, or with `?debug`, `window.__openascii` exposes
  * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
  */
 
 import { z } from 'zod';
 import { GridBuffer } from '../engine/grid';
 import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
-import { FixedLoop } from '../engine/loop';
-import { loadMods, prepareInstalled, type InstalledMods } from '../engine/mods/loader';
+import { prepareInstalled, type InstalledMods } from '../engine/mods/loader';
 import { importScript, openModStore } from '../engine/mods/store';
 import { Registry } from '../engine/registry';
 import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
 import { newAccount, type AccountSave } from '../engine/save/schema';
-import { Simulation } from '../engine/sim';
-import { coreMod } from '../mods/core/index';
-import { createModApi, storedDisplaySettings, createModHost, type Id } from '../sdk/index';
+import { storedDisplaySettings } from '../sdk/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
@@ -34,8 +31,6 @@ export interface DebugHook {
   readonly notice?: string;
   /** Id of the screen on top of the stack ('' when there is none). */
   screen(): string;
-  /** The run's stage ('' outside a run). */
-  stage(): string;
   /** Simulation ticks so far. */
   tick(): number;
   /** The notice line's text ('' when none is shown). */
@@ -121,7 +116,7 @@ function drawTestPattern(grid: GridBuffer): void {
 /** `?uidemo`: a titled box, a three-item menu (one disabled) and a bar, to eyeball the widgets. */
 function createDemoScreen(): Screen {
   const menu = new MenuList([
-    { label: 'Start run', id: 'start' },
+    { label: 'Start', id: 'start' },
     { label: 'Characters (soon)', id: 'chars', disabled: true },
     { label: 'Settings', id: 'settings' },
   ]);
@@ -145,88 +140,6 @@ const intParam = (name: string, fallback: number): number => {
   const v = Number.parseInt(params.get(name) ?? '', 10);
   return Number.isFinite(v) ? v : fallback;
 };
-
-/** `?debug&god`: the hero's damage and max hp are multiplied by this. */
-const GOD_FACTOR = 1000;
-/** `?debug&god`: dash ticks left, i.e. invulnerable for the whole run (until a dash restarts the timer). */
-const GOD_DASH_TICKS = 1e9;
-
-/**
- * `?run`: core loaded through the mod loader, a run started for the wanderer on core's `core:run`
- * screen. Each frame: the screen stack updates, the simulation ticks at a fixed rate unless the run is
- * paused (read from core's public `run` component: e.g. the level-up or pause screen is open), then the
- * stack draws. Debug only (`?debug`): `xp=<n>` grants starting xp, `biomeLength=<n>` shortens every
- * biome to n cells, `god` makes each run's hero invulnerable and very strong.
- */
-function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): void; screen(): string; stage(): string; tick(): number } {
-  const seed = intParam('seed', 1);
-  const debug = params.has('debug');
-  const account = newAccount();
-  const sim = new Simulation({ seed });
-  const host = createModHost(account, input);
-  const stack = new ScreenStack(host.screens, { input, services: {} });
-  host.stack = stack;
-  const result = loadMods(sim, host, [coreMod], account);
-  for (const f of result.failed) console.error(`mod "${f.id}" failed: ${f.reason}`);
-  for (const d of result.dataErrors) console.error(`mod "${d.mod}" ${d.file}: ${d.message}`);
-  const world = createModApi(sim, host, 'app').world;
-  // The dev account is a throwaway (no slot is active, so core never asks); a stored account is saved by the menu boot.
-  sim.events.on('host:save_requested', () => console.info('[app] save requested: the ?run dev account is not persisted'), 'app');
-  const biomeLength = intParam('biomeLength', 0);
-  if (debug && biomeLength > 0)
-    for (const id of world.registries.ids('biomes')) {
-      const biome = world.registries.get<{ length: number }>('biomes', id);
-      if (biome !== undefined) biome.length = biomeLength;
-    }
-  if (debug && params.has('god')) {
-    const heroes = world.entities.component<{ dashLeft: number }>('hero');
-    const health = world.entities.component<{ hp: number }>('health');
-    sim.events.on(
-      'core:run_started',
-      (payload) => {
-        const hero = (payload as { hero: number }).hero;
-        const stats = world.stats(hero);
-        for (const stat of ['core:damage', 'core:max_hp'] as Id[]) stats.add({ stat, op: 'mul', value: GOD_FACTOR, source: 'debug:god' });
-        health.get(hero)!.hp = stats.get('core:max_hp' as Id);
-        heroes.get(hero)!.dashLeft = GOD_DASH_TICKS;
-      },
-      'app',
-    );
-  }
-  stack.push('core:run' as Id);
-  sim.events.emit('core:start_run', { classId: 'core:wanderer', seed, slot: 0 });
-  const runQuery = world.entities.defineQuery('run');
-  const runs = world.entities.component<{ xp: number; paused: number; stage: string }>('run');
-  const xp = intParam('xp', 0);
-  if (debug && xp > 0) {
-    const runE = runQuery.ids[0];
-    if (runE !== undefined) runs.get(runE)!.xp += xp;
-  }
-  const paused = (): boolean => {
-    const runE = runQuery.ids[0];
-    return runE !== undefined && runs.get(runE)!.paused > 0;
-  };
-  const loop = new FixedLoop(() => {
-    if (!paused()) sim.tick();
-    input.endTick();
-  });
-  return {
-    grid: sim.grid,
-    screen: () => stack.top() ?? '',
-    tick: () => sim.tickCount,
-    stage: () => {
-      const runE = runQuery.ids[0];
-      return runE === undefined ? '' : runs.get(runE)!.stage;
-    },
-    frame(dt) {
-      stack.update(dt);
-      loop.advance(dt);
-      if (paused()) input.endTick();
-      input.endFrame();
-      stack.draw(sim.grid);
-    },
-  };
-}
 
 /** Keys go to the input map by code, and typed characters to its text channel (Enter as '\n', Backspace as '\b'). */
 function setupInput(input: InputMap): void {
@@ -265,8 +178,7 @@ async function boot(): Promise<void> {
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#game canvas is missing');
 
   const standalone = params.has('pattern') || params.has('uidemo');
-  const devRun = params.has('run');
-  const storage = standalone || devRun ? null : await openStorage();
+  const storage = standalone ? null : await openStorage();
   const pref = backendPref(storage === null || storage.account instanceof SaveError ? null : storage.account);
   const choice = pickBackend(pref, await probeBackendCaps());
   if (choice.backend === null) {
@@ -275,7 +187,6 @@ async function boot(): Promise<void> {
         backend: null,
         ...(choice.notice !== undefined ? { notice: choice.notice } : {}),
         screen: () => '',
-        stage: () => '',
         tick: () => 0,
         noticeLine: () => '',
         text: () => '',
@@ -286,7 +197,6 @@ async function boot(): Promise<void> {
 
   const input = new InputMap(DEFAULT_BINDINGS);
   setupInput(input);
-  const run = devRun ? startDevRun(input) : null;
   const store = storage?.kv ? openModStore(storage.kv) : null;
   // An unreadable account imports no script: which mods the player disabled is unknown (fail closed). `?nomods`
   // takes the same path on purpose, so a mod whose script hangs or breaks the page can still be removed.
@@ -315,7 +225,7 @@ async function boot(): Promise<void> {
       { onZip: (bytes, file) => game.offerInstall(bytes, file), onSprite: (text, file) => game.previewSprite(text, file), onRefused: (text) => game.notice(text) },
       game.text,
     );
-  const grid = run ? run.grid : game ? game.grid : new GridBuffer();
+  const grid = game ? game.grid : new GridBuffer();
   if (params.has('pattern')) drawTestPattern(grid);
   const renderer = await GridRenderer.create(canvas, grid, pref);
   if (renderer.notice) {
@@ -331,9 +241,8 @@ async function boot(): Promise<void> {
       get notice() {
         return renderer.notice;
       },
-      screen: () => run?.screen() ?? game?.screen() ?? '',
-      stage: () => run?.stage() ?? game?.stage() ?? '',
-      tick: () => run?.tick() ?? game?.sim.tickCount ?? 0,
+      screen: () => game?.screen() ?? '',
+      tick: () => game?.sim.tickCount ?? 0,
       noticeLine: () => game?.noticeText() ?? '',
       text: () => gridText(grid),
     };
@@ -357,8 +266,7 @@ async function boot(): Promise<void> {
     const dt = last === null ? 0 : (now - last) / 1000;
     last = now;
     try {
-      if (run) run.frame(dt);
-      else if (game) game.frame(dt);
+      if (game) game.frame(dt);
       else {
         stack.update(dt);
         input.endFrame();

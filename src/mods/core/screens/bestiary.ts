@@ -12,7 +12,8 @@
  * Models are re-read when `api.sprites.revision()` changes (with the dev server, an edited core sprite shows at once).
  *
  * Its scene holds one instance; when the scene has no room (`add` hands back a hidden stand-in) it says so and keeps
- * working. Text is built when the selection changes; drawing and stepping allocate nothing.
+ * working. Text is built when the selection changes; drawing and stepping allocate nothing. While open it asks the game
+ * under it to pause (`core:pause`, then `core:resume` on exit).
  */
 
 import {
@@ -34,7 +35,7 @@ import {
   type SpriteProblem,
   type SpriteScene,
 } from '@openascii/sdk';
-import type { Core } from '../run/context';
+import type { Core } from '../core';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
 import { localized, t } from '../strings';
 import { codes, highlight, put, wrap } from './text';
@@ -157,6 +158,7 @@ export function bestiaryScreen(c: Core, opts: BestiaryOptions = {}): Omit<Screen
   let held = 0;
   let spriteRevision = NaN;
   let langRevision = NaN;
+  /** Whether this screen asked the game under it to pause (and so resumes it on exit). */
   let pausing = false;
 
   // Text of the selection, built when it changes.
@@ -447,7 +449,6 @@ export function bestiaryScreen(c: Core, opts: BestiaryOptions = {}): Omit<Screen
       preview = null;
       if (!pausing) return;
       pausing = false;
-      c.pauseClosedTick = api.world.tickCount;
       api.events.emit('core:resume');
     },
   };

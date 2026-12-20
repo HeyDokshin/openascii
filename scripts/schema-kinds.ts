@@ -5,20 +5,7 @@
  */
 
 import { StatDefSchema } from '../src/engine/stats';
-import { TreeDefSchema } from '../src/mods/core/meta/tree';
-import {
-  BiomeDefSchema,
-  BossDefSchema,
-  ClassDefSchema,
-  EnemyDefSchema,
-  HazardDefSchema,
-  PickupDefSchema,
-  RunDefSchema,
-  SegmentDefSchema,
-  SynergyDefSchema,
-  UpgradeDefSchema,
-  WeaponDefSchema,
-} from '../src/mods/core/run/defs';
+import { ClassDefSchema, DamageTypeDefSchema } from '../src/mods/core/game/defs';
 import { EffectSpecSchema, EmitterDefSchema, IdSchema, PaletteDefSchema, RefSchema, TagSchema, TweenPresetSchema, type z } from '../src/sdk/index';
 
 export interface SchemaKind {
@@ -62,16 +49,5 @@ export const SCHEMA_KINDS: readonly SchemaKind[] = [
   },
   { kind: 'tweens', owner: 'sdk', schema: TweenPresetSchema },
   { kind: 'classes', owner: 'core', schema: ClassDefSchema },
-  { kind: 'biomes', owner: 'core', schema: BiomeDefSchema },
-  { kind: 'enemies', owner: 'core', schema: EnemyDefSchema },
-  { kind: 'behaviors', owner: 'core', schema: null, fn: '(world, enemy) => void' },
-  { kind: 'weapons', owner: 'core', schema: WeaponDefSchema },
-  { kind: 'segments', owner: 'core', schema: SegmentDefSchema },
-  { kind: 'pickups', owner: 'core', schema: PickupDefSchema },
-  { kind: 'hazards', owner: 'core', schema: HazardDefSchema },
-  { kind: 'upgrades', owner: 'core', schema: UpgradeDefSchema },
-  { kind: 'synergies', owner: 'core', schema: SynergyDefSchema },
-  { kind: 'bosses', owner: 'core', schema: BossDefSchema },
-  { kind: 'runs', owner: 'core', schema: RunDefSchema },
-  { kind: 'trees', owner: 'core', schema: TreeDefSchema },
+  { kind: 'damage_types', owner: 'core', schema: DamageTypeDefSchema },
 ];

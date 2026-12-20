@@ -2,7 +2,7 @@
 
 import type { I18nVars, Id } from '@openascii/sdk';
 import type en from './lang/en.json';
-import type { Core } from './run/context';
+import type { Core } from './core';
 
 /** A key of core's UI strings (`lang/<locale>.json`; `en` has every key). */
 export type CoreKey = keyof typeof en;
@@ -29,7 +29,7 @@ export function localized<T>(c: Core, build: () => T): () => T {
 
 /**
  * `field` of data entry `id` of `kind` in the player's language: the string with key `<kind>.<name>.<field>`
- * of the entry's mod (`core:upgrades.ember_edge.name`) when a language file has one, else `text`, the data file's own.
+ * of the entry's mod (`core:classes.warden.name`) when a language file has one, else `text`, the data file's own.
  */
 export function contentText(c: Core, kind: string, id: Id, field: string, text: string): string {
   const colon = id.indexOf(':');

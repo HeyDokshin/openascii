@@ -5,11 +5,12 @@
  * Cancel), or why it is refused. Text from the zip is length-capped and always follows a fixed label. Its `install.*` strings are
  * protected (`api.lang.protect`), so other mods' language files cannot reword them. Install stores it through
  * `api.mods.manager()`, then offers Reload now / Later. A zip that cannot be installed only has Close.
- * ←/→ (or ↑/↓) choose, Enter acts, `back` cancels. Pauses a run under it while open.
+ * ←/→ (or ↑/↓) choose, Enter acts, `back` cancels. While open it asks the game under it to pause
+ * (`core:pause`, then `core:resume` on exit).
  */
 
 import { box, type ModInstallOffer, type Screen, type ScreenCtx } from '@openascii/sdk';
-import type { Core } from '../run/context';
+import type { Core } from '../core';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG } from './frame';
 import { localized, t } from '../strings';
 import { blank, codes, highlight, put, wrap } from './text';
@@ -72,7 +73,7 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
   let state: State = 'ask';
   let buttons: Action[] = [];
   let selected = 0;
-  /** Whether this dialog paused the run under it (and so resumes it on exit). */
+  /** Whether this dialog asked the game under it to pause (and so resumes it on exit). */
   let pausing = false;
 
   const setState = (next: State, text = '', fg = TEXT_FG): void => {
@@ -208,8 +209,6 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
       offer = null;
       if (!pausing) return;
       pausing = false;
-      // The key that closed the dialog (Escape is also `pause`) must not open the pause screen on the next tick.
-      c.pauseClosedTick = c.api.world.tickCount;
       c.api.events.emit('core:resume');
     },
   };

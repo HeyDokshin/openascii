@@ -4,6 +4,7 @@ import { Simulation } from '../../src/engine/sim';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
 import { loadMods } from '../../src/engine/mods/loader';
 import { newAccount, type AccountSave } from '../../src/engine/save/schema';
+import type { Core } from '../../src/mods/core/core';
 import { coreMod } from '../../src/mods/core/index';
 import { ScreenStack } from '../../src/ui/screens';
 
@@ -14,11 +15,13 @@ export interface CoreBoot {
   account: AccountSave;
   /** The simulation's shared World, as mods see it. */
   world: World;
+  /** What core's screens are built with: an api scoped to `core`. */
+  core: Core;
   /** Runs `n` ticks; `input.endTick()` after each, so a `pressedTick` edge is seen by exactly one tick (and `endFrame()`, as a frame per tick). */
   step(n?: number): void;
-  /** The app's screen stack (`host.stack`), with core's `core:run` screen at the bottom. */
+  /** The app's screen stack (`host.stack`), with the `base` screen at the bottom. */
   stack: ScreenStack;
-  /** One UI frame, like the app: `stack.update(1/60)`, one sim tick unless the run is paused, `input.endTick()`, then `input.endFrame()`. */
+  /** One UI frame, like the app: `stack.update(1/60)`, `input.endTick()` (no tick runs), then `input.endFrame()`. */
   frame(n?: number): void;
   /** keyDown + keyUp of the first code bound to `action`: the next frame sees `pressed(action)`, the next tick `pressedTick(action)`. */
   press(action: string): void;
@@ -28,18 +31,18 @@ export interface CoreBoot {
 
 /**
  * A real Simulation with `core` (and `extraMods`) loaded through `loadMods`; fails the test on any load problem.
- * `base` is the screen at the bottom of the stack (default core's `core:run`; `core:title` boots like the app).
- * `settings` are stored in the account before boot (e.g. `$display` with a language), and so are mods' saved
- * sections `modData` (mod id → `{ v, data }`).
+ * `base` is the screen at the bottom of the stack (default core's `core:title`, as the app boots).
+ * `settings` are stored in `account` (default a new one) before boot (e.g. `$display` with a language), and so are
+ * mods' saved sections `modData` (mod id → `{ v, data }`).
  */
 export function bootCore(
   seed: number,
   extraMods: LoadedMod[] = [],
-  base: Id = 'core:run' as Id,
+  base: Id = 'core:title' as Id,
   settings: Record<string, unknown> = {},
   modData: AccountSave['modData'] = {},
+  account: AccountSave = newAccount(),
 ): CoreBoot {
-  const account = newAccount();
   Object.assign(account.settings, settings);
   Object.assign(account.modData, modData);
   const input = new InputMap(DEFAULT_BINDINGS);
@@ -52,24 +55,18 @@ export function bootCore(
   expect(result.dataErrors).toEqual([]);
   stack.push(base);
   const world = createModApi(sim, host, 'tests').world;
-  // Read the way a host does: through core's public `run` component.
-  const runs = world.entities.component<{ paused: number }>('run');
-  const runQuery = world.entities.defineQuery('run');
-  const paused = (): boolean => {
-    const e = runQuery.ids[0];
-    return e !== undefined && runs.get(e)!.paused > 0;
-  };
+  const core: Core = { api: createModApi(sim, host, 'core') };
   return {
     sim,
     host,
     input,
     account,
     world,
+    core,
     stack,
     frame(n = 1) {
       for (let i = 0; i < n; i++) {
         stack.update(1 / 60);
-        if (!paused()) sim.tick();
         input.endTick();
         input.endFrame();
       }

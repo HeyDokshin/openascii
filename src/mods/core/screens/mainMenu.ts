@@ -2,17 +2,16 @@
  * `core:main_menu`: every mod's menu entries (`api.ui.menuEntries()`, disabled ones dimmed and skipped)
  * and a side panel with the active character. Confirm opens the highlighted entry's screen (one that
  * cannot be opened is reported with a notice and the menu stays), `back`
- * returns to the title. `core:play` is the Play entry's screen: it starts a run for the active
- * character on `core:run`, or opens Characters when there are none yet.
+ * returns to the title. `core:play` is the Play entry's screen: it opens the hub of the active character,
+ * or Characters when there are none yet.
  */
 
 import { box, menuLabel, type MenuEntry, type Screen, type SlotSave } from '@openascii/sdk';
-import type { Core } from '../run/context';
-import type { ClassDef } from '../run/defs';
-import { currentRun } from '../run/context';
+import type { Core } from '../core';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
-import { contentText, localized, t } from '../strings';
-import { CHARACTERS_SCREEN, RUN_SCREEN } from './ids';
+import { localized, t } from '../strings';
+import { CHARACTERS_SCREEN, HUB_SCREEN } from './ids';
+import { className, heroLine } from './slot';
 import { codes, highlight, put, wrap } from './text';
 
 const MENU_X = 6;
@@ -22,13 +21,11 @@ const PANEL_X = 38;
 const PANEL_Y = 4;
 const PANEL_W = 38;
 const PANEL_H = 12;
-/** Upper bound of a run's seed drawn for Play. */
-const SEED_RANGE = 0x7fffffff;
 
-/** The active slot if its class is loaded (so a run can start), else null. */
+/** The active slot if its class is loaded (so it can play), else null. */
 export function playableSlot(c: Core): SlotSave | null {
   const slot = c.api.account.activeSlot();
-  if (slot === null || c.api.registries.get<ClassDef>('classes', slot.classId) === undefined) return null;
+  if (slot === null || className(c, slot) === undefined) return null;
   return slot;
 }
 
@@ -72,11 +69,8 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
       lines.push([t(c, 'menu.none'), TEXT_FG]);
       for (const l of wrap(t(c, 'menu.none_hint'), PANEL_W - 4)) lines.push([l, LABEL_FG]);
     } else {
-      const cls = c.api.registries.get<ClassDef>('classes', slot.classId);
-      const className = cls === undefined ? slot.classId : contentText(c, 'classes', slot.classId, 'name', cls.name);
-      lines.push([slot.name, TEXT_FG], [className, LABEL_FG], ['', 0], [`✦ ${slot.metaCurrency}`, ACCENT_FG]);
-      const s = slot.stats;
-      lines.push([t(c, 'slot.stats', { runs: s.runs, wins: s.wins, best: s.bestDistance }), LABEL_FG]);
+      const cls = className(c, slot);
+      lines.push([slot.name, TEXT_FG], [cls ?? slot.classId, LABEL_FG], ['', 0], [heroLine(c, slot), ACCENT_FG]);
       if (cls === undefined) for (const l of wrap(t(c, 'menu.missing_class'), PANEL_W - 4)) lines.push([l, DIM_FG]);
     }
     panel = lines.map(([l]) => codes(l, PANEL_W - 4));
@@ -134,27 +128,14 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
 }
 
 /**
- * `core:play`: on enter, opens Characters when there are no characters at all; otherwise starts a run for
- * the active character (a fresh seed, its slot index) and becomes `core:run`. If the run cannot start
- * (the reason is shown as a notice by `core:start_run`), it closes and the menu stays.
+ * `core:play`: on enter, opens Characters when there are no characters at all, the hub of the active character
+ * when it can play, and otherwise closes (the menu stays).
  */
 export function playScreen(c: Core): Omit<Screen, 'id'> {
-  const seeds = c.api.rng('run_seeds');
   return {
     enter(ctx) {
-      if (hasNoSlots(c)) {
-        ctx.stack.replace(CHARACTERS_SCREEN);
-        return;
-      }
-      const slot = playableSlot(c);
-      const index = c.api.account.activeSlotIndex();
-      if (slot === null || index === null) {
-        ctx.stack.pop();
-        return;
-      }
-      c.api.events.emit('core:start_run', { classId: slot.classId, seed: seeds.int(SEED_RANGE), slot: index });
-      const run = currentRun(c);
-      if (run !== undefined && !run.ended && run.slot === index && run.classId === slot.classId) ctx.stack.replace(RUN_SCREEN);
+      if (hasNoSlots(c)) ctx.stack.replace(CHARACTERS_SCREEN);
+      else if (playableSlot(c) !== null) ctx.stack.replace(HUB_SCREEN);
       else ctx.stack.pop();
     },
     update() {},

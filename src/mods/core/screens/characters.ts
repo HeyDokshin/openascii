@@ -1,19 +1,19 @@
 /**
- * `core:characters`: the character slots as cards (name, class, ✦, runs / wins / best distance; "empty"
+ * `core:characters`: the character slots as cards (name, class, the hero's level and gold; "empty"
  * for free ones). Arrows move between cards. Enter on an occupied card makes it the active character;
  * on a free card it asks for a name (typed through the input's text channel: Backspace edits, Enter
- * confirms, Escape cancels), then opens `core:class_select`, which creates the character there.
+ * confirms, Escape cancels), then opens `core:class_select`, which creates the character there and enters its hub.
  * Delete / X asks "Delete <name>? This cannot be undone." with Keep focused; only Delete deletes.
  * E exports the highlighted character to a file (`api.files.save`); I on a free card asks for such a
  * file (`api.files.open`) and imports it there. A character whose class is not loaded says it cannot play.
  */
 
 import { MAX_NAME_LENGTH, SLOT_COUNT, box, type Screen, type SlotSave } from '@openascii/sdk';
-import type { Core } from '../run/context';
-import type { ClassDef } from '../run/defs';
+import type { Core } from '../core';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
-import { contentText, localized, t } from '../strings';
+import { localized, t } from '../strings';
 import { CLASS_SELECT_SCREEN } from './ids';
+import { className, heroLine } from './slot';
 import { blank, codes, highlight, put, putCentered } from './text';
 
 const COLS = 2;
@@ -69,24 +69,19 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
   const cardOf = (slot: SlotSave | null, i: number): Card => {
     const w = CARD_W - 4;
     if (slot === null) return { lines: [codes(`${i + 1}`, 2), codes(t(c, 'chars.empty'), w), [], codes(t(c, 'chars.empty_hint'), w)], fg: [DIM_FG, DIM_FG, DIM_FG, DIM_FG] };
-    const cls = c.api.registries.get<ClassDef>('classes', slot.classId);
-    const s = slot.stats;
+    const cls = className(c, slot);
     return {
       lines: [
         codes(`${i + 1}  ${slot.name}`, w),
-        codes(
-          cls === undefined ? t(c, 'chars.not_loaded', { id: slot.classId }) : `${cls.glyph} ${contentText(c, 'classes', slot.classId, 'name', cls.name)}`,
-          w - strings().active.length - 1,
-        ),
-        codes(`✦ ${slot.metaCurrency}`, w),
-        codes(t(c, 'slot.stats', { runs: s.runs, wins: s.wins, best: s.bestDistance }), w),
+        codes(cls ?? t(c, 'chars.not_loaded', { id: slot.classId }), w - strings().active.length - 1),
+        codes(heroLine(c, slot), w),
         cls === undefined
           ? codes(t(c, 'chars.unplayable'), w)
-          : slot.parkedNodes.length > 0
-            ? codes(t(c, 'chars.parked', { n: slot.parkedNodes.length }), w)
+          : slot.parked.length > 0
+            ? codes(t(c, 'chars.parked', { n: slot.parked.length }), w)
             : [],
       ],
-      fg: [TEXT_FG, cls === undefined ? BAD_FG : LABEL_FG, ACCENT_FG, LABEL_FG, cls === undefined ? BAD_FG : DIM_FG],
+      fg: [TEXT_FG, cls === undefined ? BAD_FG : LABEL_FG, ACCENT_FG, cls === undefined ? BAD_FG : DIM_FG],
     };
   };
 

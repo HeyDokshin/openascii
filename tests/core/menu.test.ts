@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createModApi, menuLabel, z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
+import { createModApi, encode, menuLabel, z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
 import { SLOT_COUNT, createSlot } from '../../src/engine/save/schema';
-import { coreOf, runEntity } from '../../src/mods/core/run/context';
+import { HeroSaveDef, newHero } from '../../src/mods/core/game/hero';
 import { bootCore, type CoreBoot } from './boot';
 
 const TITLE = 'core:title' as Id;
 
 afterEach(() => vi.restoreAllMocks());
-const WANDERER = 'core:wanderer' as Id;
+const WARDEN = 'core:warden' as Id;
 
 function testMod(id: string, entry: (api: ModApi) => void): LoadedMod {
   return { manifest: { id, name: id[0]!.toUpperCase() + id.slice(1), version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } }, builtIn: false, data: {}, entry };
@@ -73,7 +73,7 @@ describe('title and main menu', () => {
     })]);
     toMenu(b);
     const text = b.screen();
-    const rows = ['Play', 'Characters', 'Upgrades', 'Mods', 'Extras', 'Settings', 'Credits'].map((l) => lineOf(text, ` ${l}`));
+    const rows = ['Play', 'Characters', 'Mods', 'Extras', 'Settings', 'Credits'].map((l) => lineOf(text, ` ${l}`));
     expect(rows.every((r) => r > 0)).toBe(true);
     expect([...rows].sort((x, y) => x - y)).toEqual(rows);
     open(b, 'Extras');
@@ -97,23 +97,23 @@ describe('title and main menu', () => {
     expect(b.stack.top()).toBe('core:credits');
   });
 
-  it('Play and Upgrades are disabled until a playable slot is active; Play with no slots at all is allowed', () => {
+  it('Play is disabled until a playable slot is active; Play with no slots at all is allowed', () => {
     const b = boot();
-    const api = coreOf(b.world).api;
+    const api = b.core.api;
     const enabled = (label: string): boolean => api.ui.menuEntries().find((e) => menuLabel(e) === label)!.enabled!();
-    expect([enabled('Play'), enabled('Upgrades')]).toEqual([true, false]);
-    createSlot(b.account, 0, 'Ada', WANDERER);
+    expect(enabled('Play')).toBe(true);
+    createSlot(b.account, 0, 'Ada', WARDEN);
     b.account.activeSlot = null;
-    expect([enabled('Play'), enabled('Upgrades')]).toEqual([false, false]);
+    expect(enabled('Play')).toBe(false);
     b.account.activeSlot = 0;
-    expect([enabled('Play'), enabled('Upgrades')]).toEqual([true, true]);
+    expect(enabled('Play')).toBe(true);
     b.account.slots[0]!.classId = 'gone:knight' as Id; // its mod was removed
-    expect([enabled('Play'), enabled('Upgrades')]).toEqual([false, false]);
+    expect(enabled('Play')).toBe(false);
   });
 
   it('a disabled entry cannot be highlighted; the side panel says why', () => {
     const b = boot();
-    createSlot(b.account, 0, 'Ada', WANDERER);
+    createSlot(b.account, 0, 'Ada', WARDEN);
     b.account.activeSlot = null;
     toMenu(b);
     const text = b.screen();
@@ -131,57 +131,47 @@ describe('title and main menu', () => {
     expect(b.stack.top()).toBe('core:main_menu');
   });
 
-  it('the side panel shows the active character: name, class and ✦', () => {
+  it("the side panel shows the active character: name, class, its hero's level and gold", () => {
     const b = boot();
-    createSlot(b.account, 3, 'Ada', WANDERER);
-    b.account.slots[3]!.metaCurrency = 120;
+    createSlot(b.account, 3, 'Ada', WARDEN);
+    b.account.slots[3]!.hero = encode(HeroSaveDef, { ...newHero(), level: 4, gold: 120 });
     toMenu(b);
     const text = b.screen();
     expect(text).toContain('Ada');
-    expect(text).toContain('Wanderer');
-    expect(text).toMatch(/✦ 120/);
+    expect(text).toContain('Warden');
+    expect(text).toMatch(/Level 4 +Gold 120/);
   });
 
-  it('Play starts a run for the active slot; after the summary the player is back on the main menu with the reward', () => {
+  it('Play opens the hub of the active character; leaving it returns to the main menu', () => {
     const b = boot();
-    createSlot(b.account, 2, 'Ada', WANDERER);
+    createSlot(b.account, 2, 'Ada', WARDEN);
     toMenu(b);
     open(b, 'Play');
-    expect(b.stack.top()).toBe('core:run');
-    const c = coreOf(b.world);
-    const run = c.run.get(runEntity(c))!;
-    expect(run).toMatchObject({ slot: 2, classId: WANDERER, ended: false });
-    run.distance = 500;
-    go(b, 'pause', 'down', 'confirm');
-    expect(b.stack.top()).toBe('core:summary');
+    expect(b.stack.top()).toBe('core:hub');
+    expect(b.screen()).toContain('Ada the Warden, level 1');
     go(b, 'confirm');
     expect(b.stack.top()).toBe('core:main_menu');
-    expect(b.account.slots[2]!.metaCurrency).toBe(50);
-    expect(b.screen()).toMatch(/✦ 50/);
-    expect(b.saves.length).toBeGreaterThan(0);
   });
 });
 
 describe('characters', () => {
-  it('shows six cards: occupied ones with name, class, ✦ and record; free ones as empty', () => {
+  it("shows six cards: occupied ones with name, class, the hero's level and gold; free ones as empty", () => {
     const b = boot();
-    createSlot(b.account, 0, 'Ada', WANDERER);
-    Object.assign(b.account.slots[0]!.stats, { runs: 3, wins: 1, bestDistance: 812 });
+    createSlot(b.account, 0, 'Ada', WARDEN);
+    b.account.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), level: 3, gold: 812 });
     toMenu(b);
     open(b, 'Characters');
     const text = b.screen();
     expect(text).toContain('Ada');
-    expect(text).toContain('Wanderer');
-    expect(text).toMatch(/Runs 3/);
-    expect(text).toMatch(/Wins 1/);
-    expect(text).toMatch(/Best 812/);
+    expect(text).toContain('Warden');
+    expect(text).toMatch(/Level 3 +Gold 812/);
     expect(text.split('empty').length - 1).toBe(SLOT_COUNT - 1);
     expect(text).toMatch(/X delete  E export  I import/);
   });
 
-  it('creating a character: name (Backspace edits) → class → slot created where chosen, active and saved', () => {
+  it('creating a character: name (Backspace edits) → class → slot created where chosen, active, saved, and its hub opens', () => {
     const b = boot();
-    createSlot(b.account, 0, 'Bo', WANDERER);
+    createSlot(b.account, 0, 'Bo', WARDEN);
     toMenu(b);
     open(b, 'Characters');
     go(b, 'right'); // slot 1, free
@@ -194,19 +184,21 @@ describe('characters', () => {
     type(b, '\n');
     expect(b.stack.top()).toBe('core:class_select');
     const text = b.screen();
-    expect(text).toContain('Wanderer');
-    expect(text).toContain('Lamplighter');
-    expect(text).toMatch(/sturdy traveller/);
+    expect(text).toContain('Warden');
+    expect(text).toContain('Hexwright');
+    expect(text).toMatch(/keeper of the barrow gates/);
+    expect(text).toMatch(/Life +120/);
+    expect(text).toMatch(/Block +10%/);
     go(b, 'confirm');
-    expect(b.stack.top()).toBe('core:characters');
-    expect(b.account.slots[1]).toMatchObject({ name: 'Ada', classId: WANDERER });
+    expect(b.stack.top()).toBe('core:hub');
+    expect(b.account.slots[1]).toMatchObject({ name: 'Ada', classId: WARDEN });
     expect(b.account.activeSlot).toBe(1);
     expect(b.saves).toHaveLength(1);
   });
 
   it('a new import request supersedes one the browser never answered; a late answer to the old one is ignored', async () => {
     const b = boot();
-    createSlot(b.account, 0, 'Ada', WANDERER);
+    createSlot(b.account, 0, 'Ada', WARDEN);
     const exported = (() => {
       const view = createModApi(b.sim, b.host, 'tests');
       return view.account.exportSlot(0);
@@ -238,7 +230,7 @@ describe('characters', () => {
     type(b, 'Lux');
     type(b, '\n');
     go(b, 'down', 'confirm');
-    expect(b.account.slots[0]).toMatchObject({ name: 'Lux', classId: 'core:lamplighter' });
+    expect(b.account.slots[0]).toMatchObject({ name: 'Lux', classId: 'core:hexwright' });
   });
 
   it('name entry: Escape cancels; an empty name cannot be confirmed; at most 24 characters; actions typed as letters do nothing', () => {
@@ -273,8 +265,8 @@ describe('characters', () => {
 
   it('Enter on an occupied card makes it the active character', () => {
     const b = boot();
-    createSlot(b.account, 0, 'Ada', WANDERER);
-    createSlot(b.account, 1, 'Bo', WANDERER);
+    createSlot(b.account, 0, 'Ada', WARDEN);
+    createSlot(b.account, 1, 'Bo', WARDEN);
     toMenu(b);
     open(b, 'Characters');
     // The cursor starts on the active card (1); move to 0.
@@ -285,7 +277,7 @@ describe('characters', () => {
 
   it('delete asks for a second confirm with Keep focused; Delete removes the slot and clears the active slot', () => {
     const b = boot();
-    createSlot(b.account, 0, 'Ada', WANDERER);
+    createSlot(b.account, 0, 'Ada', WARDEN);
     toMenu(b);
     open(b, 'Characters');
     go(b, 'delete');
@@ -303,7 +295,7 @@ describe('characters', () => {
 
   it('a 7th character cannot be created: with every slot taken no card starts a new one', () => {
     const b = boot();
-    for (let i = 0; i < SLOT_COUNT; i++) createSlot(b.account, i, `C${i}`, WANDERER);
+    for (let i = 0; i < SLOT_COUNT; i++) createSlot(b.account, i, `C${i}`, WARDEN);
     toMenu(b);
     open(b, 'Characters');
     for (const move of ['left', 'up', 'right', 'down', 'down', 'left', 'down']) {
@@ -311,49 +303,7 @@ describe('characters', () => {
       expect(b.screen()).not.toMatch(/New character/);
     }
     expect(b.account.slots).toHaveLength(SLOT_COUNT);
-    expect(() => coreOf(b.world).api.account.createSlot(SLOT_COUNT, 'G', WANDERER)).toThrow(/range/);
-  });
-});
-
-describe('upgrades (meta tree)', () => {
-  it('Enter buys the highlighted node, deducts ✦ and saves; the panel says why others cannot be bought', () => {
-    const b = boot();
-    createSlot(b.account, 0, 'Ada', WANDERER);
-    b.account.slots[0]!.metaCurrency = 15;
-    toMenu(b);
-    open(b, 'Upgrades');
-    expect(b.stack.top()).toBe('core:meta_tree');
-    let text = b.screen();
-    expect(text).toMatch(/Vigor/);
-    expect(text).toMatch(/Cost 10 ✦/);
-    expect(text).toMatch(/Hardy/); // labels on the canvas
-    go(b, 'confirm');
-    expect(b.account.slots[0]).toMatchObject({ metaCurrency: 5, treeNodes: ['core:wanderer/vigor'] });
-    expect(b.saves).toHaveLength(1);
-    expect(b.screen()).toMatch(/Owned/);
-    go(b, 'confirm'); // owned: nothing happens
-    expect(b.saves).toHaveLength(1);
-    go(b, 'down'); // Keen: 20 ✦
-    expect(b.screen()).toMatch(/Not enough ✦/);
-    go(b, 'left', 'down'); // Hardy, then Bulwark (requires Hardy)
-    text = b.screen();
-    expect(text).toMatch(/Bulwark/);
-    expect(text).toMatch(/Requires Hardy/);
-    go(b, 'confirm');
-    expect(b.account.slots[0]!.metaCurrency).toBe(5);
-    go(b, 'back');
-    expect(b.stack.top()).toBe('core:main_menu');
-  });
-
-  it('draws connecting lines between prerequisite and dependent nodes', () => {
-    const b = boot();
-    createSlot(b.account, 0, 'Ada', WANDERER);
-    toMenu(b);
-    open(b, 'Upgrades');
-    const text = b.screen();
-    expect(text).toMatch(/[┬┴┼├┤]/);
-    expect(text).toMatch(/[─]{3}/);
-    expect(text).toMatch(/│/);
+    expect(() => b.core.api.account.createSlot(SLOT_COUNT, 'G', WARDEN)).toThrow(/range/);
   });
 });
 
@@ -386,7 +336,7 @@ describe('settings', () => {
     toMenu(b);
     open(b, 'Settings');
     const text = b.screen();
-    for (const s of ['Controls', 'Display', 'OpenASCII Core', 'Tuner']) expect(text).toContain(s);
+    for (const s of ['Controls', 'Display', 'Tuner']) expect(text).toContain(s);
   });
 
   it('a mod\'s number, boolean and enum fields change its config getter\'s values and request a save; reset restores defaults', () => {
@@ -419,15 +369,6 @@ describe('settings', () => {
     expect(t.get().speed).toBe(10);
   });
 
-  it('core\'s nested config objects are shown as groups; values are listed', () => {
-    const b = boot();
-    section(b, 'OpenASCII Core');
-    const text = b.screen();
-    expect(text).toMatch(/Lanes\s+5/);
-    for (let i = 0; i < 60; i++) go(b, 'down');
-    expect(b.screen()).toMatch(/Reward/);
-  });
-
   it('Controls: Enter waits for a key (Escape cancels); a key bound to another action swaps', () => {
     const b = boot();
     section(b, 'Controls');
@@ -441,7 +382,7 @@ describe('settings', () => {
     b.input.keyDown('KeyI');
     b.frame();
     b.input.keyUp('KeyI');
-    const s = coreOf(b.world).api.settings;
+    const s = b.core.api.settings;
     expect(s.bindings().up).toEqual(['KeyI', 'KeyW']);
     expect((b.account.settings.$input as { data: Record<string, string[]> }).data.up).toEqual(['KeyI', 'KeyW']);
     go(b, 'down', 'confirm'); // Down
@@ -456,7 +397,7 @@ describe('settings', () => {
   /** Opens Controls and starts capturing a key for the row of `action`. */
   function capture(b: CoreBoot, action: string): void {
     section(b, 'Controls');
-    const actions = Object.keys(coreOf(b.world).api.settings.bindings());
+    const actions = Object.keys(b.core.api.settings.bindings());
     for (let i = 0; i < actions.indexOf(action); i++) go(b, 'down');
     go(b, 'confirm');
     expect(b.screen()).toMatch(/press a key/i);
@@ -470,24 +411,24 @@ describe('settings', () => {
 
   it('Controls: taking the only key of another action gives that action this one\'s previous key', () => {
     const b = boot();
-    capture(b, 'ability2');
-    key(b, 'KeyJ');
-    const s = coreOf(b.world).api.settings;
-    expect(s.bindings().ability2).toEqual(['KeyJ']);
-    expect(s.bindings().ability1).toEqual(['KeyK']);
+    capture(b, 'sprite_points');
+    key(b, 'KeyM');
+    const s = b.core.api.settings;
+    expect(s.bindings().sprite_points).toEqual(['KeyM']);
+    expect(s.bindings().sprite_mirror).toEqual(['KeyO']);
   });
 
   it('Controls: a rebind that would leave another action without a key is refused with a notice', () => {
     const b = boot();
-    b.input.rebind('ability2', []); // an action with no key to hand over
+    b.input.rebind('sprite_points', []); // an action with no key to hand over
     const notices: string[] = [];
     b.sim.events.on('host:notice', (p) => notices.push((p as { text: string }).text), 'tests');
-    capture(b, 'ability2');
-    key(b, 'KeyJ');
-    const s = coreOf(b.world).api.settings;
-    expect(s.bindings().ability1).toEqual(['KeyJ']);
-    expect(notices.join('\n')).toMatch(/J is the only key of Ability 1/);
-    for (const [action, codes] of Object.entries(s.bindings())) if (action !== 'ability2') expect(codes.length).toBeGreaterThan(0);
+    capture(b, 'sprite_points');
+    key(b, 'KeyM');
+    const s = b.core.api.settings;
+    expect(s.bindings().sprite_mirror).toEqual(['KeyM']);
+    expect(notices.join('\n')).toMatch(/M is the only key of Bestiary: mirror/);
+    for (const [action, codes] of Object.entries(s.bindings())) if (action !== 'sprite_points') expect(codes.length).toBeGreaterThan(0);
     expect(b.saves).toHaveLength(0);
   });
 
@@ -517,7 +458,7 @@ describe('settings', () => {
     go(b, 'back', 'back');
     expect(b.stack.top()).toBe('core:main_menu');
     const menu = b.screen();
-    for (const label of ['Играть', 'Персонажи', 'Улучшения', 'Моды', 'Настройки', 'Титры']) expect(menu).toContain(label);
+    for (const label of ['Играть', 'Персонажи', 'Моды', 'Настройки', 'Титры']) expect(menu).toContain(label);
     expect(menu).not.toContain('Characters');
     go(b, 'back');
     expect(b.screen()).toContain('Нажмите Enter');

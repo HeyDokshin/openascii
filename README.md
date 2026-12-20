@@ -1,15 +1,15 @@
 # OpenASCII
 
-An ASCII roguelike autoscroller drawn with three.js. The world scrolls on its own; the hero switches between
-five lanes, dashes through danger and fires automatically, levels up into in-run upgrades, fights a boss at
-the end of each biome, and brings meta-currency home to buy permanent upgrades for the character. Up to six
-characters, a main menu, settings with key rebinding, English and Russian.
+An ASCII dungeon crawler drawn with three.js, being rebuilt from an earlier lane-runner game. Each character
+is a persistent hero (class, level, gold, equipment) kept across sessions; the dungeon itself is still to
+come, so for now a character lands in an empty hub. Up to six characters, a main menu, settings with key
+rebinding, a Bestiary of the game's sprites, English and Russian.
 
 The whole base game is a built-in mod (`core`) written only against the public mod SDK, and players can
 install more mods by dropping a `.zip` on the game window.
 
-The content is a starter set: 2 classes, 2 biomes with a boss each, 7 enemies, 3 weapons (one an
-evolution), 20 upgrades and 4 synergies. The mechanics are data-driven, so mods can add to all of it.
+The content is a starter set: 2 classes (the Warden and the Hexwright), their stats and 5 damage types. The
+mechanics are data-driven, so mods can add to all of it.
 
 ## Run it
 
@@ -24,23 +24,20 @@ font) is inside it; saves and installed mods are kept in the browser's IndexedDB
 
 URL options: `?backend=webgl2` (or `webgpu`) forces a renderer. `?debug` exposes read-only game state to
 automated tests as `window.__openascii` (builds other than the production build always expose it), and it
-also turns on options that change gameplay: `seed=<n>` fixes the seed of new runs, and with `?run` (a run
-started straight away) `god` makes the hero invulnerable and very strong, `xp=<n>` grants starting xp and
-`biomeLength=<n>` shortens every biome.
+also lets `seed=<n>` fix the game's random seed.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
-| ↑ / ↓ (W / S) | change lane; move in menus |
+| ↑ / ↓ (W / S) | move in menus |
 | ← / → (A / D) | choose in menus and dialogs |
-| Left Shift | dash (short invulnerable hop) |
 | Enter / Space | confirm |
-| Esc | back; pause during a run |
+| Esc | back |
 | Del / X, E, I | delete, export and import a character (Characters screen) |
+| P, M, E, ., O | palette, mirror, effect, step and points in the Bestiary's sprite preview |
 
-Keys can be rebound in Settings → Controls. (J and K are bound to two ability actions, but no class has an
-active ability in this release.)
+Keys can be rebound in Settings → Controls.
 
 ## Mods
 
@@ -51,10 +48,10 @@ installed mod (no script is even imported) but still lists them on the Mods scre
 the game at start can be disabled or removed; then open the game without `?nomods`.
 
 - **[docs/modding.md](docs/modding.md)** — the modding guide: package layout, manifest, data files, tags
-  and patches, load order, the script API, core's public components and events, languages, saves, the
+  and patches, load order, the script API, core's public content, saves and events, languages, saves, the
   trust model and limits, SDK versioning, and every registry kind's schema.
-- **`examples/mods/example-pack/`** — a complete example mod: an enemy, an upgrade, a patch of a core
-  enemy, a script with an effect handler and a menu page, two languages.
+- **`examples/mods/example-pack/`** — an example mod: a sprite, a palette, a script with a setting, saved
+  data and a menu page that draws the sprite, two languages. It grows as the dungeon crawler is built.
 - `npm run pack-mod -- <mod folder> [out.zip]` zips a mod folder for installing (`scripts/pack-mod.mjs`).
 - `npm run schema-docs` regenerates the guide's schema reference from the zod schemas
   (`scripts/gen-schema-docs.mjs`).

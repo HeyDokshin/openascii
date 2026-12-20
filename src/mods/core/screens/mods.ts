@@ -7,7 +7,7 @@
  */
 
 import { box, type GridBuffer, type ModListing, type ModManager, type Screen } from '@openascii/sdk';
-import type { Core } from '../run/context';
+import type { Core } from '../core';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, GOOD_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
 import { localized, t, type CoreKey } from '../strings';
 import { blank, codes, highlight, put, wrap } from './text';

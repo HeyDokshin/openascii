@@ -3,5 +3,5 @@
   "name": "OpenASCII Core",
   "version": "0.1.3",
   "sdk": "^0.1.0",
-  "description": "The base game: the title, main menu, character slots, permanent upgrade trees and settings; runs through biomes and their bosses with the hero, lanes, enemies, weapons, pickups, levels, in-run upgrades and the run summary with its meta-currency reward."
+  "description": "The base game: the title, main menu, character slots with their persistent heroes, the hub, the Bestiary and settings; hero classes, stats and damage types."
 }

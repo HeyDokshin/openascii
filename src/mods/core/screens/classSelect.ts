@@ -1,14 +1,16 @@
 /**
- * `core:class_select` `{ slot, name }`: the classes of the `classes` registry (glyph, name) with the
- * highlighted one's description, base stats and starting weapons. Confirm creates the character in that
- * slot (it becomes active), requests a save and returns to Characters; `back` returns without creating.
+ * `core:class_select` `{ slot, name }`: the classes of the `classes` registry with the highlighted one's
+ * description and level-1 stats. Confirm creates the character in that slot (it becomes active), requests a
+ * save and enters its hub in place of Characters; `back` returns to Characters without creating.
  */
 
 import { SLOT_COUNT, box, z, type Id, type Screen } from '@openascii/sdk';
-import type { Core } from '../run/context';
-import type { ClassDef } from '../run/defs';
+import type { Core } from '../core';
+import type { ClassDef } from '../game/defs';
+import { isShareStat } from '../game/stats';
 import { ACCENT_FG, CURSOR_BG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
-import { contentText, localized, t, type CoreKey } from '../strings';
+import { contentText, localized, t } from '../strings';
+import { HUB_SCREEN } from './ids';
 import { codes, highlight, put, wrap } from './text';
 
 const ParamsSchema = z.object({ slot: z.number().int().min(0).max(SLOT_COUNT - 1), name: z.string().min(1) });
@@ -20,22 +22,18 @@ const DETAIL_X = 32;
 const DETAIL_Y = 3;
 const DETAIL_W = 46;
 const DETAIL_H = 18;
-const STAT_LABEL_W = 14;
-/** Stats listed for each class, with their labels' keys. */
-const STATS: readonly [Id, CoreKey][] = [
-  ['core:max_hp' as Id, 'stat.max_hp'],
-  ['core:damage' as Id, 'stat.damage'],
-  ['core:attack_rate' as Id, 'stat.attack_rate'],
-  ['core:pickup_range' as Id, 'stat.pickup_range'],
-  ['core:xp_gain' as Id, 'stat.xp_gain'],
-  ['core:luck' as Id, 'stat.luck'],
-];
+const STAT_LABEL_W = 16;
+const PERCENT = 100;
 
-/** A weapon id shown as a name: the `weapons.<name>.name` string of its mod, else from the id (`core:fire_bolt` → "Fire bolt"). */
-const weaponName = (c: Core, id: Id): string => {
-  const n = id.slice(id.indexOf(':') + 1).replace(/_/g, ' ');
-  return contentText(c, 'weapons', id, 'name', n.charAt(0).toUpperCase() + n.slice(1));
+/** A stat id as a label: the `stat.<name>` string of its mod (`core:life` → core's `stat.life`), else the id. */
+const statLabel = (c: Core, stat: Id): string => {
+  const colon = stat.indexOf(':');
+  const ns = stat.slice(0, colon);
+  const key = `stat.${stat.slice(colon + 1)}`;
+  return c.api.lang.find(ns === c.api.modId ? key : `${ns}:${key}`) ?? stat;
 };
+
+const statValue = (stat: Id, v: number): string => (isShareStat(stat) ? `${Math.round(v * PERCENT)}%` : `${v}`);
 
 export function classSelectScreen(c: Core): Omit<Screen, 'id'> {
   const strings = localized(c, () => ({ hint: codes(t(c, 'classes.hint'), 76) }));
@@ -55,7 +53,7 @@ export function classSelectScreen(c: Core): Omit<Screen, 'id'> {
       ids = c.api.world.registries.ids('classes');
       const defs = ids.map((id) => c.api.registries.get<ClassDef>('classes', id)!);
       const nameOf = (i: number): string => contentText(c, 'classes', ids[i]!, 'name', defs[i]!.name);
-      names = defs.map((d, i) => codes(`${d.glyph}  ${nameOf(i)}`, LIST_W - 2));
+      names = defs.map((_d, i) => codes(nameOf(i), LIST_W - 2));
       details = [];
       detailFg = [];
       for (let i = 0; i < defs.length; i++) {
@@ -63,12 +61,7 @@ export function classSelectScreen(c: Core): Omit<Screen, 'id'> {
         const lines: [string, number][] = [[nameOf(i), ACCENT_FG], ['', 0]];
         for (const l of wrap(contentText(c, 'classes', ids[i]!, 'description', d.description), DETAIL_W - 4)) lines.push([l, TEXT_FG]);
         lines.push(['', 0]);
-        for (const [stat, label] of STATS) {
-          const v = d.baseStats[stat];
-          if (v !== undefined) lines.push([`${t(c, label).padEnd(STAT_LABEL_W)}${v}`, LABEL_FG]);
-        }
-        const weapons = d.startingWeapons.map((w) => weaponName(c, w)).join(', ') || '—';
-        lines.push([`${t(c, 'stat.weapons').padEnd(STAT_LABEL_W)}${weapons}`, LABEL_FG]);
+        for (const [stat, v] of Object.entries(d.base) as [Id, number][]) lines.push([`${statLabel(c, stat).padEnd(STAT_LABEL_W)}${statValue(stat, v)}`, LABEL_FG]);
         details.push(lines.map(([l]) => codes(l, DETAIL_W - 4)));
         detailFg.push(lines.map(([, fg]) => fg));
       }
@@ -91,8 +84,12 @@ export function classSelectScreen(c: Core): Omit<Screen, 'id'> {
         c.api.account.requestSave();
       } catch (err) {
         c.api.ui.notice(t(c, 'classes.create_failed', { why: err instanceof Error ? err.message : String(err) }));
+        ctx.stack.pop();
+        return;
       }
+      // The new character plays at once: Characters gives way to its hub, which returns to the menu.
       ctx.stack.pop();
+      ctx.stack.replace(HUB_SCREEN);
     },
     draw(_ctx, g) {
       drawFrame(g, title, strings().hint);

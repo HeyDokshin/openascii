@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SaveError, decode, encode, type Versioned } from '../src/engine/save/codec';
-import { AccountSaveDef, SlotExportDef, createSlot, newAccount } from '../src/engine/save/schema';
+import { AccountSaveDef, MIGRATED_CLASS_ID, SlotExportDef, createSlot, newAccount } from '../src/engine/save/schema';
+import { HeroSaveDef, MIGRATED_GOLD_CAP, newHero } from '../src/mods/core/game/hero';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
 import { StoredModDef } from '../src/engine/mods/store';
@@ -59,47 +60,145 @@ describe('AccountSaveDef', () => {
   });
 });
 
+/** A runner-era character (account v1/v2): coins, an upgrade tree, run records. */
+const runnerSlot = (name: string, classId: string, coins: number) => ({
+  name,
+  classId,
+  metaCurrency: coins,
+  treeNodes: [`${classId}/vigor`],
+  stats: { runs: 4, wins: 1, bestDistance: 900, kills: 30 },
+});
+
+/** A runner-era account at version 1 (no parked lists yet): two characters, runner settings of core, a mod's section. */
+const runnerAccountV1 = () => ({
+  slots: [runnerSlot('Ada', 'core:wanderer', 120), null, runnerSlot('Bo', 'core:lamplighter', 2400), null, null, null],
+  activeSlot: 2,
+  unlocks: ['core:wanderer', 'core:lamplighter'],
+  settings: { core: { lanes: 5 }, $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } },
+  mods: { order: ['x'], disabled: [] },
+  writtenWith: { core: '0.1.3', x: '1.0.0' },
+  modData: { x: { v: 1, data: { medals: 3 } } },
+});
+
+/** The same account as version 2 wrote it. */
+const runnerAccountV2 = () => {
+  const v1 = runnerAccountV1();
+  return { ...v1, parkedUnlocks: [], slots: v1.slots.map((s) => (s === null ? null : { ...s, parkedNodes: [] })) };
+};
+
+/** What a runner-era character becomes in version 3: its name, the default class, its coins handed to core's hero. */
+const migratedSlot = (name: string, coins: number) => ({
+  name,
+  classId: MIGRATED_CLASS_ID,
+  hero: { v: 0, data: { coins } },
+  parked: [],
+  counters: {},
+  createdAt: 0,
+});
+
+const migratedAccount = () => ({
+  slots: [migratedSlot('Ada', 120), null, migratedSlot('Bo', 2400), null, null, null],
+  activeSlot: 2,
+  settings: { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } },
+  mods: { order: ['x'], disabled: [] },
+  writtenWith: { core: '0.1.3', x: '1.0.0' },
+  modData: { x: { v: 1, data: { medals: 3 } } },
+  stash: [],
+  parkedStash: [],
+});
+
+function saveError(run: () => unknown): SaveError {
+  let err: unknown;
+  try {
+    run();
+  } catch (e) {
+    err = e;
+  }
+  expect(err).toBeInstanceOf(SaveError);
+  return err as SaveError;
+}
+
 describe('AccountSaveDef v1 → v2 (content of missing mods is set aside)', () => {
-  it('adds parkedUnlocks to the account and parkedNodes to every character; everything else is kept', () => {
-    const slot = { name: 'Ada', classId: 'core:wanderer', metaCurrency: 9, treeNodes: ['core:wanderer/vigor'], stats: { runs: 1, wins: 0, bestDistance: 50, kills: 3 } };
-    const v1 = {
-      slots: [slot, null, null, null, null, null],
-      activeSlot: 0,
-      unlocks: ['core:wanderer'],
-      settings: { core: { lanes: 5 } },
-      mods: { order: ['x'], disabled: [] },
-      writtenWith: { core: '0.1.2', x: '1.0.0' },
-      modData: { x: { v: 1, data: { medals: 3 } } },
-    };
-    expect(decode(AccountSaveDef, { v: 1, data: v1 })).toEqual({
-      ...v1,
-      parkedUnlocks: [],
-      slots: [{ ...slot, parkedNodes: [] }, null, null, null, null, null],
-    });
+  it('adds parkedUnlocks to the account and parkedNodes to every character (the v1 step alone)', () => {
+    expect(AccountSaveDef.migrate[1]!(runnerAccountV1())).toEqual(runnerAccountV2());
+  });
+
+  it.each([null, 'x', 5, []])('a non-object payload %j is a SaveError(schema), not a TypeError', (data) => {
+    expect(saveError(() => decode(AccountSaveDef, { v: 1, data })).code).toBe('schema');
   });
 });
 
-describe('AccountSaveDef v1 with a non-object payload', () => {
-  it.each([null, 'x', 5, []])('%j is a SaveError(schema), not a TypeError', (data) => {
-    let err: unknown;
-    try {
-      decode(AccountSaveDef, { v: 1, data });
-    } catch (e) {
-      err = e;
-    }
-    expect(err).toBeInstanceOf(SaveError);
-    expect((err as SaveError).code).toBe('schema');
+describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes)', () => {
+  it('is at version 3; migrated characters get the default melee class', () => {
+    expect(AccountSaveDef.version).toBe(3);
+    expect(MIGRATED_CLASS_ID).toBe('core:warden');
+  });
+
+  it("keeps each used slot's name, gives it the default class, hands its coins to core's hero and drops the rest of the runner", () => {
+    expect(decode(AccountSaveDef, { v: 2, data: runnerAccountV2() })).toEqual(migratedAccount());
+  });
+
+  it('a version 1 save goes through both steps to the same result', () => {
+    expect(decode(AccountSaveDef, { v: 1, data: runnerAccountV1() })).toEqual(migratedAccount());
+  });
+
+  it('a character with no class and no readable coins still gets the default class, and no coins', () => {
+    const v2 = runnerAccountV2();
+    v2.slots[0] = { name: 'Cy' } as never;
+    expect(decode(AccountSaveDef, { v: 2, data: v2 }).slots[0]).toEqual(migratedSlot('Cy', 0));
+  });
+
+  it.each([null, 'x', 5, [], { slots: 'garbage' }, { ...runnerAccountV2(), slots: [1, 2, 3, 4, 5, 6] }])(
+    'a broken version 2 payload %j is a SaveError(schema), not a TypeError',
+    (data) => {
+      expect(saveError(() => decode(AccountSaveDef, { v: 2, data })).code).toBe('schema');
+    },
+  );
+
+  it('a save from a newer version is refused as before', () => {
+    expect(saveError(() => decode(AccountSaveDef, { v: 4, data: migratedAccount() })).code).toBe('future');
+  });
+});
+
+describe("HeroSaveDef (core's hero in a slot)", () => {
+  it('is at version 1 and round-trips a new hero', () => {
+    expect(HeroSaveDef.version).toBe(1);
+    const h = newHero();
+    expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
+  });
+
+  it("a migrated runner character's hero (version 0) is a new hero whose gold is its coins, up to the cap", () => {
+    expect(MIGRATED_GOLD_CAP).toBe(500);
+    const a = decode(AccountSaveDef, { v: 2, data: runnerAccountV2() });
+    expect(decode(HeroSaveDef, a.slots[0]!.hero)).toEqual({ ...newHero(), gold: 120 });
+    expect(decode(HeroSaveDef, a.slots[2]!.hero)).toEqual({ ...newHero(), gold: MIGRATED_GOLD_CAP });
+  });
+
+  it.each([null, 'x', { coins: -5 }, { coins: 'many' }])('a broken version 0 hero %j is a SaveError(schema)', (data) => {
+    expect(saveError(() => decode(HeroSaveDef, { v: 0, data })).code).toBe('schema');
+  });
+
+  it('a hero from a newer version is refused', () => {
+    expect(saveError(() => decode(HeroSaveDef, { v: 2, data: newHero() })).code).toBe('future');
   });
 });
 
 describe('SlotExportDef (exported character files)', () => {
-  it('round-trips at version 1 (no migrations yet)', () => {
-    expect(SlotExportDef.version).toBe(1);
-    expect(SlotExportDef.migrate).toEqual({});
+  it('round-trips at version 2', () => {
+    expect(SlotExportDef.version).toBe(2);
     const a = newAccount();
-    createSlot(a, 0, 'Ada', 'core:wanderer' as never);
+    createSlot(a, 0, 'Ada', 'core:warden' as never);
     const x = { slot: a.slots[0]!, writtenWith: { core: '0.1.3' } };
     expect(decode(SlotExportDef, encode(SlotExportDef, x))).toEqual(x);
+  });
+
+  it('a runner-era export (version 1) reads as a migrated character', () => {
+    const v1 = { slot: { ...runnerSlot('Rook', 'core:wanderer', 77), parkedNodes: [] }, writtenWith: { core: '0.1.3' } };
+    expect(decode(SlotExportDef, { v: 1, data: v1 })).toEqual({ slot: migratedSlot('Rook', 77), writtenWith: { core: '0.1.3' } });
+  });
+
+  it.each([null, 'x', { slot: 5, writtenWith: {} }])('a broken version 1 export %j is a SaveError(schema)', (data) => {
+    expect(saveError(() => decode(SlotExportDef, { v: 1, data })).code).toBe('schema');
   });
 });
 

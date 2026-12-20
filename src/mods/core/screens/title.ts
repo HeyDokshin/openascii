@@ -4,7 +4,7 @@
  */
 
 import { DisplaySettingsSchema, type Screen } from '@openascii/sdk';
-import type { Core } from '../run/context';
+import type { Core } from '../core';
 import { DIM_FG, HINT_FG, TEXT_FG } from './frame';
 import { localized, t } from '../strings';
 import { codes, put, putCentered } from './text';

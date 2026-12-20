@@ -1,4 +1,0 @@
-[
-  { "id": "bramble", "glyph": "#", "contactDamage": 12 },
-  { "id": "sinkhole", "glyph": "o", "fg": "#4a5a7a", "contactDamage": 18 }
-]

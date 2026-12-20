@@ -359,8 +359,8 @@ describe('installed mods', () => {
     ]);
     expect(imported).toHaveLength(1);
     expect([...prepared.withScript].sort()).toEqual(['off', 'valid_script']);
-    expect(Object.keys(prepared.mods[1]!.data)).toEqual(['data/enemies/mudling.json', 'data/segments/mud.json']);
-    expect(prepared.mods[1]!.lang).toEqual({ en: { 'enemies.mudling.name': 'Mudling' } });
+    expect(Object.keys(prepared.mods[1]!.data)).toEqual(['data/damage_types/acid.json', 'data/stats/acid.json']);
+    expect(prepared.mods[1]!.lang).toEqual({ en: { 'damage_types.acid.name': 'Acid' } });
   });
 
   it('a script that fails to import, or a stored zip that no longer reads, becomes an error on that mod only', async () => {
