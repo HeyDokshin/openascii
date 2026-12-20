@@ -13,7 +13,7 @@ import { DELVE_SCREEN } from '../screens/ids';
 import { t } from '../strings';
 import { SCENE_ROWS } from './backdrop';
 import { activeDelve, applySpeed, delveContext } from './context';
-import { LAYER, buildFloor } from './flow';
+import { LAYER, buildFloor, resolveStaleCheckpoint, writeHero } from './flow';
 
 /** A delve's seed is a whole number in `[0, SEED_RANGE)`. */
 const SEED_RANGE = 2 ** 32;
@@ -58,6 +58,8 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
     api.log.warn(`a delve cannot start: the hero of "${slot.name}" cannot be played`);
     return false;
   }
+  // A checkpoint left by a delve that was closed is resolved first, so its banked finds never meet this delve's.
+  if (resolveStaleCheckpoint(c, hero)) writeHero(c, index, hero);
   const world = api.world;
   const seed = req.seed ?? Math.floor(world.rng.next() * SEED_RANGE);
   const entities = world.entities;

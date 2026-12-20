@@ -35,7 +35,7 @@ function account(hero?: HeroSave): AccountSave {
 }
 
 /** Core booted to its title with Ada's hub opened over it; `enter` (default) opens the delve post. */
-function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean; seed?: number } = {}): Delve {
+function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean; seed?: number; hub?: boolean } = {}): Delve {
   const acc = opts.account ?? account();
   const b = bootCore(opts.seed ?? 1, opts.mods ?? [], 'core:title' as Id, {}, {}, acc);
   const events: [string, unknown][] = [];
@@ -83,7 +83,7 @@ function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean
     },
     hero: () => decode(HeroSaveDef, acc.slots[0]!.hero),
   };
-  b.stack.push('core:hub' as Id);
+  if (opts.hub !== false) b.stack.push('core:hub' as Id);
   if (opts.enter !== false) {
     b.press('confirm');
     b.frame();
@@ -154,8 +154,9 @@ describe('a delve', () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  it('writes a checkpoint at the stairs room (a save is requested) and unlocks the next depth the first time', () => {
+  it('writes a checkpoint at the stairs room (a save is requested); a depth unlocks when the hero arrives on it', () => {
     const d = boot();
+    expect(d.hero().unlocked[CRYPT]).toBe(1);
     d.state()!.found.gold = 25;
     const saves = d.saves;
     const s = walkFloor(d);
@@ -163,9 +164,41 @@ describe('a delve', () => {
     const hero = d.hero();
     expect(hero.checkpoint).toEqual({ dungeon: CRYPT, depth: 1, banked: { gold: 25, materials: {}, items: 0, xp: 0 } });
     expect(hero.gold).toBe(25);
-    expect(hero.unlocked[CRYPT]).toBe(2);
+    expect(hero.unlocked[CRYPT]).toBe(1);
     expect(s.checkpoint).toEqual(hero.checkpoint);
     expect(d.saves).toBeGreaterThan(saves);
+    // Descending: depth 2 is reached, unlocked and written at once.
+    const before = d.saves;
+    d.choose(0);
+    expect(d.hero().unlocked[CRYPT]).toBe(2);
+    expect(d.saves).toBeGreaterThan(before);
+  });
+
+  it('a stale checkpoint is resolved before a delve starts, so its banked finds are never taken off new ones', () => {
+    const hero = { ...newHero(), gold: 70 };
+    hero.checkpoint = { dungeon: CRYPT, depth: 1, banked: { gold: 40, materials: {}, items: 0, xp: 0 } };
+    const acc = account(hero);
+    acc.activeSlot = 0;
+    const d = boot({ account: acc, enter: false, hub: false });
+    d.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 5 });
+    expect(d.events[0]).toEqual(['core:delve_end', { reason: 'closed', depth: 1, kept: { gold: 40, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 } }]);
+    expect(d.events[1]![0]).toBe('core:delve_start');
+    expect(d.hero().checkpoint).toBeNull();
+    d.state()!.found.gold = 10;
+    walkFloor(d);
+    expect(d.hero().gold).toBe(80);
+  });
+
+  it('a fork or stairs choice that goes away without a choice is opened again by the delve screen', () => {
+    const d = boot();
+    const s = d.untilChoice();
+    d.stack.pop();
+    expect(d.stack.top()).toBe('core:delve');
+    d.frame();
+    expect(d.stack.top()).toBe('core:fork');
+    expect(d.state()!.phase).toBe(s.phase);
+    d.choose(0);
+    expect(d.stack.top()).toBe('core:delve');
   });
 
   it('the stairs offer Descend and Return to hub; returning ends the delve as left, keeping what was found, back in the hub', () => {
@@ -197,7 +230,7 @@ describe('a delve', () => {
     expect(d.events.filter(([t]) => t === 'core:room_entered').at(-1)).toEqual(['core:room_entered', { index: 0, kind: s.floor.rooms[0]!.kind }]);
     walkFloor(d);
     expect(d.hero().checkpoint).toMatchObject({ dungeon: CRYPT, depth: 2 });
-    expect(d.hero().unlocked[CRYPT]).toBe(3);
+    expect(d.hero().unlocked[CRYPT]).toBe(2);
   });
 
   it('the delve ends once: a second end of the same delve does nothing', () => {

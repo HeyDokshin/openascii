@@ -202,6 +202,5 @@
   "config.speeds": "Game speeds",
   "config.deathLossShare": "Share of finds lost on death",
   "config.doorSpacing": "Columns between doors",
-  "config.doorLead": "Stop before doors (columns)",
-  "config.checkpointEvery": "Save at every Nth stairs"
+  "config.doorLead": "Stop before doors (columns)"
 }

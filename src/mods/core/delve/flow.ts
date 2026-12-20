@@ -9,8 +9,8 @@
  *
  * Entering a room sends `core:room_entered`; other mods (combat, features) spawn into it then. A room with no
  * monster (`core:unit` of team 1) is clear at once (`core:room_cleared`), else the phase is `fight` until the last
- * one is gone; the hero does not leave a room while it fights. Entering a stairs room is a checkpoint (`checkpointEvery`
- * of core's settings): what was found goes into the hero and the game saves.
+ * one is gone; the hero does not leave a room while it fights. Entering a stairs room is a checkpoint: what was found
+ * goes into the hero and the game saves. Arriving on a depth unlocks it as a starting depth (written at once).
  *
  * `endDelve(c, reason)` decides how a delve ends — `left` by the stairs, `died`, or `closed` (abandoned, or the game was
  * closed: see `resolveStaleCheckpoint`) — once: a second call for the same delve does nothing.
@@ -19,7 +19,7 @@
 import { createRng, encode, play, type Id, type SpriteEffectDef, type SpriteInstance, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { fallbackRoom, ROOM_KINDS, type BackdropDef, type DungeonDef, type RoomDef, type RoomKind } from '../game/defs';
-import { bankCheckpoint, settleDelve, type DelveEndReason, type Found } from '../game/checkpoint';
+import { bankCheckpoint, reachDepth, settleDelve, type DelveEndReason, type Found } from '../game/checkpoint';
 import { generateFloor, type RoomPlan } from '../game/generate';
 import { HeroSaveDef, type HeroSave } from '../game/hero';
 import { LOOK } from '../look';
@@ -110,6 +110,8 @@ export function buildFloor(c: Core, ctx: DelveContext, s: DelveState, depth: num
   const pool = api.registries.resolve('rooms', dungeon.rooms).map((id) => [id, api.registries.get<RoomDef>('rooms', id)!] as const);
   s.floor = generateFloor(dungeon, depth, pool, createRng(s.seed));
   s.depth = s.floor.depth;
+  const hero = ctx.heroSave;
+  if (hero !== null && reachDepth(hero, s.dungeon, s.depth)) writeHero(c, s.slot, hero);
   if (s.floor.problems.length > 0) warnOnce(c, ctx, `floor:${s.dungeon}`, `dungeon ${s.dungeon}: ${s.floor.problems.join('; ')}`);
   let steps = 1;
   for (let k = s.floor.start, guard = 0; s.floor.rooms[k]!.doors.length > 0 && guard < s.floor.rooms.length; guard++, steps++) k = s.floor.rooms[k]!.doors[0]!.room;
@@ -176,14 +178,14 @@ export function enterRoom(c: Core, ctx: DelveContext, s: DelveState, index: numb
   else api.events.emit('core:room_cleared');
 }
 
-/** A stairs room: the floor is done; a checkpoint is written (every `checkpointEvery`-th time). */
+/** A stairs room: the floor is done; a checkpoint is written (the game saves at every stairs room). */
 function reachStairs(c: Core, ctx: DelveContext, s: DelveState): void {
   s.stairsReached++;
   const floor = ctx.payloads.floor;
   floor.depth = s.depth;
   c.api.events.emit('core:floor_done', floor);
   const hero = ctx.heroSave;
-  if (hero === null || (s.stairsReached - 1) % ctx.config().checkpointEvery !== 0) return;
+  if (hero === null) return;
   bankCheckpoint(hero, s.dungeon, s.depth, s.found);
   s.checkpoint = structuredClone(hero.checkpoint);
   writeHero(c, s.slot, hero);

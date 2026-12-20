@@ -448,11 +448,11 @@ plus their rolled numbers), the potion, the deepest depth reached per dungeon, a
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves). `hero: null` is a
 character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
 
-A delve itself is not saved. At every stairs room (`checkpointEvery` of core's settings) what the delve has found
-goes into the hero, the stairs' depth + 1 is unlocked as a starting depth, the checkpoint is recorded and the game
-saves. A hero loaded with a checkpoint was closed mid-delve: the hub ends that delve as `closed` — it keeps what was
-banked, what was found after those stairs is gone, and nothing else is lost (the checkpoint's dungeon need not be
-loaded).
+A delve itself is not saved. At every stairs room what the delve has found goes into the hero, the checkpoint is
+recorded and the game saves. A depth unlocks as a starting depth when the hero arrives on it (`unlocked` is the
+deepest depth reached), and the hero is written then. A hero loaded with a checkpoint was closed mid-delve: the hub,
+or the start of the next delve, ends that delve as `closed` — it keeps what was banked, what was found after those
+stairs is gone, and nothing else is lost (the checkpoint's dungeon need not be loaded).
 
 ### Screens and events
 
@@ -463,8 +463,7 @@ the main menu. Its first post goes down into `core:crypt` at depth 1 (until the 
 `core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
 to the hub; `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
 game speeds of core's settings (`speeds`, default 1×, 2×, 3×). Core's settings also hold `heroScreenX`,
-`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `checkpointEvery` and
-`deathLossShare`.
+`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead` and `deathLossShare`.
 
 **Components** (core's public contract; reach them with `world.entities.component(name)`):
 

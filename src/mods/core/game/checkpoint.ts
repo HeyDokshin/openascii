@@ -55,14 +55,22 @@ const NOTHING: Found = Object.freeze({ gold: 0, materials: Object.freeze({}), it
 
 /**
  * The hero reached the stairs room of `depth` in `dungeon` having found `found` this delve: what is new since the last
- * checkpoint goes into the hero, the checkpoint is recorded, and the depth the stairs lead to (`depth + 1`) is unlocked
- * as a starting depth if it was not.
+ * checkpoint goes into the hero and the checkpoint is recorded. Nothing is unlocked here (see `reachDepth`).
  */
 export function bankCheckpoint(hero: HeroSave, dungeon: Id, depth: number, found: Found): void {
   const banked = hero.checkpoint?.banked ?? NOTHING;
   applyDelta(hero, found, banked);
   hero.checkpoint = { dungeon, depth, banked: copyFound(found) };
-  hero.unlocked[dungeon] = Math.max(hero.unlocked[dungeon] ?? 0, depth + 1);
+}
+
+/**
+ * The hero arrived on `depth` of `dungeon`: it becomes the deepest depth reached there (a starting depth the portal
+ * offers) if it is deeper than the one recorded. Returns whether the hero changed.
+ */
+export function reachDepth(hero: HeroSave, dungeon: Id, depth: number): boolean {
+  if ((hero.unlocked[dungeon] ?? 0) >= depth) return false;
+  hero.unlocked[dungeon] = depth;
+  return true;
 }
 
 /** Share of `n` lost on death, rounded down; `share` is clamped to 0..1 (NaN reads as 0). */

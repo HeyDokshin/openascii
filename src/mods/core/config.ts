@@ -20,7 +20,5 @@ export const CoreConfigSchema = z.object({
   doorSpacing: z.number().int().min(11).max(30).default(12),
   /** Columns between where the hero stops at a fork or the stairs and the first door. */
   doorLead: z.number().int().min(4).max(40).default(12),
-  /** The game saves at every this-many-th stairs room of a delve (the first one always). */
-  checkpointEvery: z.number().int().min(1).max(20).default(1),
 });
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

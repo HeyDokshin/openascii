@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bankCheckpoint, newFound, settleDelve, type Found } from '../../src/mods/core/game/checkpoint';
+import { bankCheckpoint, newFound, reachDepth, settleDelve, type Found } from '../../src/mods/core/game/checkpoint';
 import { newHero } from '../../src/mods/core/game/hero';
 import type { Id } from '../../src/sdk/index';
 
@@ -34,13 +34,22 @@ describe('bankCheckpoint (a stairs room reached)', () => {
     expect(hero.checkpoint!.banked).toEqual(found(5, 0, { [DUST]: 1 }));
   });
 
-  it('unlocks the depth the stairs lead to the first time, and never lowers what was unlocked', () => {
+  it('does not unlock anything: a depth unlocks when the hero arrives on it', () => {
     const hero = newHero();
     bankCheckpoint(hero, CRYPT, 1, newFound());
-    expect(hero.unlocked).toEqual({ [CRYPT]: 2 });
-    hero.unlocked[CRYPT] = 9;
-    bankCheckpoint(hero, CRYPT, 2, newFound());
-    expect(hero.unlocked[CRYPT]).toBe(9);
+    expect(hero.unlocked).toEqual({});
+  });
+});
+
+describe('reachDepth (the hero arrives on a depth)', () => {
+  it('records the deepest depth reached per dungeon, never lowering it; says whether it changed', () => {
+    const hero = newHero();
+    expect(reachDepth(hero, CRYPT, 1)).toBe(true);
+    expect(hero.unlocked).toEqual({ [CRYPT]: 1 });
+    expect(reachDepth(hero, CRYPT, 1)).toBe(false);
+    expect(reachDepth(hero, CRYPT, 3)).toBe(true);
+    expect(reachDepth(hero, CRYPT, 2)).toBe(false);
+    expect(hero.unlocked).toEqual({ [CRYPT]: 3 });
   });
 });
 

@@ -223,7 +223,6 @@
   "config.deathLossShare": "Доля находок, теряемая при смерти",
   "config.doorSpacing": "Колонок между дверями",
   "config.doorLead": "Остановка перед дверями (колонок)",
-  "config.checkpointEvery": "Сохранять на каждой N-й лестнице",
   "action.pause": "Пауза",
   "action.speed": "Скорость игры"
 }
