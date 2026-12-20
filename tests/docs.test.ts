@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ZIP_LIMITS } from '../src/engine/mods/zip';
 import { IdSchema, RefSchema, SDK_VERSION, TagSchema, z } from '../src/sdk/index';
+import * as sdkModule from '../src/sdk/index';
 import { SCHEMA_BEGIN, SCHEMA_END, renderSchemaDocs } from '../scripts/gen-schema-docs.mjs';
 import { NAMED_SCHEMAS, SCHEMA_KINDS } from '../scripts/schema-kinds';
 import { bootCore } from './core/boot';
@@ -79,5 +80,14 @@ describe('docs/modding.md', () => {
     expect(doc).toContain(`${ZIP_LIMITS.maxBytes / MB} MB`);
     expect(doc).toContain(`${ZIP_LIMITS.maxEntries} files`);
     expect(doc).toContain(`${ZIP_LIMITS.maxUnpackedBytes / MB} MB unpacked`);
+  });
+
+  it('tells script authors to use api.z and api.sdk, and lists every export api.sdk has', () => {
+    const doc = guide();
+    const script = doc.slice(doc.indexOf('## Script API'), doc.indexOf('### The World'));
+    expect(script).toContain('`api.z`');
+    expect(script).toContain('`api.sdk`');
+    expect(doc).not.toMatch(/own zod|bundle[sd]? (it|its own|zod)/i);
+    for (const name of Object.keys(sdkModule)) expect(script, name).toContain(`\`${name}\``);
   });
 });

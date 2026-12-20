@@ -277,6 +277,13 @@ export interface ModApi {
   readonly modId: string;
   readonly sdkVersion: string;
   /**
+   * The game's zod (the SDK module's `z`). A script that cannot import the SDK builds the schemas of
+   * `registries.define`, `config.define` and `save.define` with it, so the game (e.g. Settings) can read them.
+   */
+  readonly z: typeof z;
+  /** Every runtime export of the SDK module (`api.sdk.IdSchema`, `api.sdk.box`, …), for scripts that cannot import it. */
+  readonly sdk: SdkExports;
+  /**
    * `key` in the player's language (else English) from the loaded mods' `lang/<locale>.json`, with `{name}`
    * placeholders filled from `vars`. A key is this mod's own (`menu.play` → its `lang` key `menu.play`), or
    * `ns:key` for mod `ns`'s. Missing everywhere: `key` itself. Text drawn every frame should be cached and
@@ -557,6 +564,8 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
   return {
     modId,
     sdkVersion: SDK_VERSION,
+    z,
+    sdk: SDK_EXPORTS,
     t: (key, vars) => i18n.find(qualifyKey(modId, key), vars) ?? key,
     lang: {
       locale: () => i18n.locale,
@@ -760,3 +769,35 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
     },
   };
 }
+
+/** The SDK module's runtime exports, given to every mod as `api.sdk`. Add each new export here too. */
+const SDK_EXPORTS = Object.freeze({
+  SDK_VERSION,
+  z,
+  EffectSpecSchema,
+  applyEffects,
+  TICK_HZ,
+  box,
+  SLOT_COUNT,
+  MAX_NAME_LENGTH,
+  IdSchema,
+  TagSchema,
+  RefSchema,
+  DEFAULT_LANGUAGE,
+  DisplaySettingsSchema,
+  DisplaySettingsDef,
+  DISPLAY_SETTINGS,
+  INPUT_SETTINGS,
+  InputSettingsDef,
+  storedDisplaySettings,
+  applySavedBindings,
+  MOD_INSTALL_SCREEN,
+  createRng,
+  menuLabel,
+  createModHost,
+  ensureSdkRegistries,
+  createModApi,
+});
+
+/** The type of `api.sdk`. */
+export type SdkExports = typeof SDK_EXPORTS;

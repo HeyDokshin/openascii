@@ -5,8 +5,9 @@ import { loadMods, type LoadedMod } from '../src/engine/mods/loader';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { newAccount } from '../src/engine/save/schema';
 import { Simulation } from '../src/engine/sim';
-import { createModHost, type EffectHandler, type Id } from '../src/sdk/index';
+import { createModApi, createModHost, type EffectHandler, type Id } from '../src/sdk/index';
 import { coreMod } from '../src/mods/core/index';
+import { formFields } from '../src/mods/core/screens/schemaForm';
 import { packMod } from '../scripts/pack-mod.mjs';
 import { bootCore } from './core/boot';
 import { importForTests } from './fixtures/mods/index';
@@ -71,7 +72,66 @@ describe('examples/mods/example-pack', () => {
     const ru = bootCore(1, [await examplePack()], 'core:title' as Id, { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } });
     const ruEntry = ru.host.menuEntries.find((e) => e.owner === 'example_pack')!;
     expect(typeof ruEntry.label === 'function' ? ruEntry.label() : ruEntry.label).toBe('Пример мода');
-    // Core's level-up screen reads the upgrade's name from the mod's own language file.
-    expect(ru.host.i18n.find('example_pack.upgrades.glimmer_dust.name')).toBe('Мерцающая пыль');
+  });
+
+  it("core's level-up screen offers its upgrade by the name in the mod's own language file", async () => {
+    const ru = bootCore(1, [await examplePack()], 'core:run' as Id, { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } });
+    ru.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
+    ru.stack.push('core:level_up' as Id, { offers: ['example_pack:glimmer_dust'] });
+    const text = ru.screen();
+    expect(text).toContain('Мерцающая пыль');
+    expect(text).toContain('+1 монета за убийство (за уровень)');
+  });
+
+  it('defines its setting with api.z; Settings shows it as an editable number, and its effect follows it', async () => {
+    const b = bootCore(1, [await examplePack()], 'core:title' as Id);
+    const settings = createModApi(b.sim, b.host, 'tests').settings;
+    const schema = settings.schemas().get('example_pack');
+    expect(schema).toBeDefined();
+    const label = (path: readonly string[]): string | undefined => b.host.i18n.find(`example_pack:config.${path.join('.')}`);
+    expect(formFields(schema!, label)).toEqual([
+      { kind: 'number', label: 'Coin multiplier', depth: 0, path: ['coinMultiplier'], min: 1, max: 5, step: 1, int: true },
+    ]);
+    expect(settings.get('example_pack')).toEqual({ coinMultiplier: 1 });
+
+    // The Settings screen lists the mod's section by its name (cut to the sidebar's width); right steps the value up.
+    b.stack.push('core:settings' as Id);
+    b.frame();
+    for (let i = 0; i < 10 && !b.screen().includes('> Example Pack: Glim'); i++) {
+      b.press('down');
+      b.frame();
+    }
+    expect(b.screen()).toContain('> Example Pack: Glim');
+    b.press('confirm');
+    b.frame();
+    expect(b.screen()).toMatch(/Coin multiplier\s+1/);
+    b.press('right');
+    b.frame();
+    expect(b.screen()).toMatch(/Coin multiplier\s+2/);
+    expect(settings.get('example_pack')).toEqual({ coinMultiplier: 2 });
+
+    // Glimmer Dust now pays two coins per kill.
+    b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
+    const runs = b.world.entities.component<{ coins: number }>('run');
+    const run = runs.get(b.world.entities.defineQuery('run').ids[0]!)!;
+    b.sim.events.emit('core:take_upgrade', { id: 'example_pack:glimmer_dust' });
+    const before = run.coins;
+    b.sim.events.emit('core:enemy_killed', { enemy: 0, id: 'core:bog_imp' });
+    expect(run.coins).toBe(before + 2);
+  });
+
+  it('keeps a saved count of the coins its upgrade paid, which a new game reads back and its page shows', async () => {
+    const b = bootCore(1, [await examplePack()]);
+    expect(b.account.modData.example_pack).toBeUndefined();
+    b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
+    b.sim.events.emit('core:take_upgrade', { id: 'example_pack:glimmer_dust' });
+    for (let i = 0; i < 3; i++) b.sim.events.emit('core:enemy_killed', { enemy: 0, id: 'core:bog_imp' });
+    expect(b.account.modData.example_pack).toEqual({ v: 1, data: { coinsPaid: 3 } });
+
+    // The section as storage keeps it (JSON), read by a fresh game with the pack loaded.
+    const stored = JSON.parse(JSON.stringify(b.account.modData)) as typeof b.account.modData;
+    const again = bootCore(1, [await examplePack()], 'core:title' as Id, {}, stored);
+    again.stack.push('example_pack:about' as Id);
+    expect(again.screen()).toContain('Glimmer Dust has paid 3 coins so far.');
   });
 });

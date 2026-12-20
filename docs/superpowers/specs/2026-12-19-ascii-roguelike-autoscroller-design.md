@@ -93,7 +93,8 @@ existing handlers; scripted mods can register new ones.
 ## Character slots
 
 A fixed number of slots (default 6 **[call]**). Each slot stores: name, class id,
-meta-currency, purchased tree nodes, per-slot statistics and run history summary.
+meta-currency, purchased tree nodes and per-slot statistics (aggregates: runs, wins, kills, best
+distance; there is no history of individual runs).
 Account-wide data (shared unlocks, settings, installed mods) lives outside the slots.
 Slots are created, selected and deleted from the Characters screen; delete asks for
 confirmation.
@@ -127,8 +128,10 @@ Layers, each importing only from the one(s) before it:
   `registries`, `events`, `systems`, `effects`, `ui`, `config`, `save`, `rng`, `log`, plus
   `world` (entities, grid, input, stats), `t` / `lang` (strings), `account` (character slots,
   export/import), `files`, `settings` and `mods`. Mods never import engine modules. A zip mod's
-  script receives only the `api` object; the SDK's module exports (zod, id schemas, helpers) are
-  reachable only by built-in mods, so a script that defines schemas bundles its own zod.
+  script receives only the `api` object, which carries what a built-in mod imports: `api.z` is the
+  game's zod (schemas for `registries.define`, `config.define` and `save.define` must be built with it
+  so Settings and the save code can read them) and `api.sdk` holds every other runtime export of the
+  SDK module (id/tag/ref/effect schemas, `box`, `menuLabel`, `createRng`, constants, …).
   `SDK_VERSION` stays `0.1.0` until the first release; everything added during development is
   part of `0.1.0`.
 - **core mod** — all base content and mechanics, registered through the SDK.

@@ -4,5 +4,7 @@
   "about.line1": "Glimmerflies (f) now flit through the Mire.",
   "about.line2": "Glimmer Dust: +1 coin for every kill, per stack.",
   "about.line3": "Bog imps carry 2 coins instead of 1.",
-  "about.hint": "Esc / Enter back"
+  "about.paid": "Glimmer Dust has paid {coins} coins so far.",
+  "about.hint": "Esc / Enter back",
+  "config.coinMultiplier": "Coin multiplier"
 }

@@ -29,11 +29,19 @@ export interface CoreBoot {
 /**
  * A real Simulation with `core` (and `extraMods`) loaded through `loadMods`; fails the test on any load problem.
  * `base` is the screen at the bottom of the stack (default core's `core:run`; `core:title` boots like the app).
- * `settings` are stored in the account before boot (e.g. `$display` with a language).
+ * `settings` are stored in the account before boot (e.g. `$display` with a language), and so are mods' saved
+ * sections `modData` (mod id → `{ v, data }`).
  */
-export function bootCore(seed: number, extraMods: LoadedMod[] = [], base: Id = 'core:run' as Id, settings: Record<string, unknown> = {}): CoreBoot {
+export function bootCore(
+  seed: number,
+  extraMods: LoadedMod[] = [],
+  base: Id = 'core:run' as Id,
+  settings: Record<string, unknown> = {},
+  modData: AccountSave['modData'] = {},
+): CoreBoot {
   const account = newAccount();
   Object.assign(account.settings, settings);
+  Object.assign(account.modData, modData);
   const input = new InputMap(DEFAULT_BINDINGS);
   const host = createModHost(account, input);
   const sim = new Simulation({ seed });

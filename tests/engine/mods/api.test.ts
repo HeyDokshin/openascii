@@ -18,6 +18,8 @@ import {
   type Versioned,
   type World,
 } from '../../../src/sdk/index';
+import * as sdkModule from '../../../src/sdk/index';
+import { z as hostZod } from 'zod';
 import { Simulation } from '../../../src/engine/sim';
 import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
 import { createSlot, newAccount } from '../../../src/engine/save/schema';
@@ -223,6 +225,26 @@ describe('createModApi', () => {
     expect(g.glyph[0]).toBe('┌'.codePointAt(0));
   });
 
+  it('api.z is the zod the host uses, so schemas a script builds with it pass the host\'s instanceof checks', () => {
+    const { api } = setup();
+    const a = api('m');
+    expect(a.z).toBe(z);
+    expect(a.z).toBe(hostZod);
+    expect(a.z.object({ n: a.z.number().default(1) })).toBeInstanceOf(hostZod.ZodObject);
+  });
+
+  it('api.sdk carries every runtime export of the SDK module, as the module has it', () => {
+    const { api } = setup();
+    const sdk = api('m').sdk as unknown as Record<string, unknown>;
+    const exported = Object.keys(sdkModule).sort();
+    expect(exported.length).toBeGreaterThan(0);
+    expect(Object.keys(sdk).sort()).toEqual(exported);
+    for (const name of exported) expect(sdk[name], name).toBe((sdkModule as Record<string, unknown>)[name]);
+    expect(Object.isFrozen(sdk)).toBe(true);
+    // The same object for every mod.
+    expect(api('n').sdk).toBe(api('m').sdk);
+  });
+
   it('config.define applies defaults, reads stored values, stores the schema, returns a stable getter', () => {
     const { account, host, api } = setup();
     account.settings.core = { speed: 3 };
@@ -299,7 +321,7 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['account', 'config', 'effects', 'events', 'files', 'lang', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdkVersion', 'settings', 'systems', 't', 'ui', 'world'].sort(),
+      ['account', 'config', 'effects', 'events', 'files', 'lang', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdk', 'sdkVersion', 'settings', 'systems', 't', 'ui', 'world', 'z'].sort(),
     );
   });
 

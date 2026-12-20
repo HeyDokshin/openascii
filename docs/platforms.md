@@ -15,7 +15,8 @@ checked and what has not.
 `npm run build` writes **one self-contained file**, `dist/index.html`: the script is inlined (browsers
 refuse module scripts loaded from `file://`), the font is inlined, and nothing is fetched from disk at run
 time. Mods are stored in IndexedDB and their scripts imported from Blob URLs, which also works from
-`file://`. The build fails if anything would be emitted beside `index.html` (`vite.config.ts`).
+`file://` (checked in Chromium only). The build fails if anything would be emitted beside `index.html`
+(`vite.config.ts`).
 
 ### Renderer and Metal
 
@@ -36,7 +37,10 @@ tested).
   `tauri build --target universal-apple-darwin --bundles app`; it needs
   `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. The app is written to
   `src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenASCII.app`;
-- no Rust commands and no IPC: the game is entirely the page;
+- no Rust commands and no IPC: the game is entirely the page. No Tauri capabilities are granted
+  (`src-tauri/` has no `capabilities/`) and `withGlobalTauri` is off, so the page has no native API. Mod
+  scripts run in the page, so adding a capability or `withGlobalTauri` would give every installed mod
+  native access: the CSP and the capabilities must be revisited before either is added;
 - `csp: null` (no content security policy is injected). Installed mods are trusted scripts imported from
   Blob URLs after the player accepts the trust dialog, and the page is one inline script; a policy that
   allows exactly that has not been written or tested in WKWebView yet;
@@ -50,8 +54,8 @@ tested).
 - **ubuntu-latest**: `tsc --noEmit`, `vitest run`, `npm run build`, then the Playwright suite
   (`npm run e2e`) on Chromium and WebKit. A failing run uploads the Playwright report and traces.
 - **macos-latest**: `npm run tauri:build` and uploads the unsigned `OpenASCII.app` (zipped with `ditto`)
-  as the `OpenASCII-macos-universal` artifact. This job only builds the app; nothing launches it, because
-  CI machines have no display session or Metal device to run it in.
+  as the `OpenASCII-macos-universal` artifact. This job only builds the app; launching the app is out of
+  scope for this job.
 
 ## End-to-end tests
 

@@ -32,8 +32,8 @@ When this guide says "core's schema" or "core's events", the source of truth is 
 | `data/enemies/glimmerfly.json` | a new enemy that joins core's `#core:mire_swarm` tag, so the Mire's segments spawn it |
 | `data/enemies/core_patches.json` | a patch of a core enemy (`core:bog_imp` carries 2 coins) |
 | `data/upgrades/glimmer_dust.json` | an in-run upgrade built from core's `core:on_event` effect and the pack's own `example_pack:add_coins` |
-| `main.js` | the entry script: one effect handler (`add_coins`) and one main-menu entry opening a page |
-| `lang/en.json`, `lang/ru.json` | its strings, plus a Russian name for its upgrade |
+| `main.js` | the entry script: a setting and a saved section (schemas built with `api.z`), one effect handler (`add_coins`) and one main-menu entry opening a page |
+| `lang/en.json`, `lang/ru.json` | its strings (the setting's label among them), plus a Russian name for its upgrade |
 
 Pack it and install it:
 
@@ -44,13 +44,14 @@ npm run pack-mod -- examples/mods/example-pack          # writes example_pack-1.
 
 Run the game (`npm run dev`, or open a built `dist/index.html`), drop the zip on the window, read the
 install dialog (it warns that the mod contains code), choose **Install**, then **Reload now**. The pack is
-listed as loaded on the Mods screen, "Example pack" is in the main menu, and glimmerflies (`f`)
-appear in the Mire. `tests/examples.test.ts` packs the folder with the same script and loads it through the
+listed as loaded on the Mods screen, "Example pack" is in the main menu, Settings has a section for it
+("Coin multiplier"), and glimmerflies (`f`) appear in the Mire. `tests/examples.test.ts` packs the folder with the same script and loads it through the
 real loader; the e2e suite installs it by drop.
 
 `scripts/pack-mod.mjs` zips every file of the folder except hidden files and folders (names starting with
 `.`), `__MACOSX/`, `Thumbs.db` and symbolic links. It refuses a folder without `mod.json` at its top, a
-`mod.json` without a string `id`, JSON files that do not parse and `.json`/`.js` files that are not UTF-8.
+`mod.json` without a string `id`, `.json` files that do not parse and `.json`, `.js` and `.mjs` files that
+are not UTF-8.
 The game checks everything else when the zip is installed and loaded.
 
 ## Package layout
@@ -69,8 +70,9 @@ assets/**             accepted, but this release gives mods no way to read them
   ignored too (it still counts toward the limits).
 - A `lang/` file whose name is not a locale (`en`, `pt-BR`, `zh-Hant-TW`: the pattern
   `^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`) is skipped and reported as a problem in the install dialog.
-- Every `.json` file and the script must be UTF-8; every `.json` file must parse; a `lang` file must map
-  keys to strings. Otherwise the zip is refused.
+- `mod.json`, the data files (`data/**.json`) and the `lang` files with a locale name must be UTF-8 and
+  parse as JSON, and the script must be UTF-8; a `lang` file must map keys to strings. Otherwise the zip is
+  refused. Other files (assets, ignored files) are not read.
 - A data file directly under `data/` (no kind folder) is ignored.
 
 ## Manifest (`mod.json`)
@@ -170,12 +172,31 @@ export default function main(api) {
 ```
 
 The script receives only `api`. It cannot `import` the game's modules (`@openascii/sdk` is a module of the
-game's own build, not something a Blob-URL module can resolve), so the SDK's module exports — `z` (zod),
-`IdSchema`, `TagSchema`, `RefSchema`, `EffectSpecSchema`, `box`, `menuLabel`, `createRng`, `TICK_HZ` — are
-only reachable from built-in mods. The calls that take a zod schema (`api.registries.define`,
-`api.config.define`, `api.save.define`) therefore need a script to bring its own zod 4, bundled into the
-script (one ES module file). The types of everything below are in `src/sdk/index.ts` (`ModApi`, `World`,
-`Screen`, …) for authors who write their script in TypeScript and bundle it.
+game's own build, not something a Blob-URL module can resolve), so `api` carries what a built-in mod imports:
+
+- `api.z` is the game's zod (zod 4). Build the schemas of `api.registries.define`, `api.config.define` and
+  `api.save.define` with it: Settings and the save code read schemas made by this zod, and a copy of zod
+  bundled into a script would make schemas they cannot read.
+- `api.sdk` holds every other runtime export of the SDK module, the same objects a built-in mod imports:
+  the content schemas `IdSchema`, `TagSchema`, `RefSchema` and `EffectSpecSchema`; `applyEffects`; the
+  widget `box` and `menuLabel`; `createRng`; the constants `SDK_VERSION`, `TICK_HZ`, `SLOT_COUNT`,
+  `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE` and `MOD_INSTALL_SCREEN`; the app settings `DisplaySettingsSchema`,
+  `DisplaySettingsDef`, `DISPLAY_SETTINGS`, `InputSettingsDef`, `INPUT_SETTINGS`, `storedDisplaySettings`
+  and `applySavedBindings`; and the host functions the app itself uses (`createModHost`,
+  `ensureSdkRegistries`, `createModApi`), which a mod has no use for. `api.sdk.z` is `api.z`.
+
+The example pack defines its setting and its saved section this way:
+
+```js
+const z = api.z;
+const settings = api.config.define(z.object({ coinMultiplier: z.number().int().min(1).max(5).default(1) }));
+const saved = api.save.define({ version: 1, schema: z.object({ coinsPaid: z.number().int().min(0) }), migrate: {} }, () => ({
+  coinsPaid: 0,
+}));
+```
+
+The types of everything below are in `src/sdk/index.ts` (`ModApi`, `World`, `Screen`, …) for authors who
+write their script in TypeScript and compile it to one ES module file.
 
 Names a mod registers (`api.registries.add`, `effects.register`, `systems.add`, `ui.screen`) are qualified
 with its id: `api.ui.screen('about', …)` registers `example_pack:about`. A name in another namespace is
@@ -184,6 +205,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | Member | What it does |
 | --- | --- |
 | `modId`, `sdkVersion` | the mod's id; the game's SDK version |
+| `z`, `sdk` | the game's zod; the SDK module's other exports (above) |
 | `t(key, vars?)` | a string in the player's language (see [Languages](#languages)) |
 | `lang.locale()`, `lang.locales()`, `lang.revision()` | the current locale; every locale some loaded mod has strings for (`en` first); a number that changes whenever the language or the strings change |
 | `lang.find(key, vars?)`, `lang.lookup(locale, key)` | `find`: like `t`, but undefined when the key has no string; `lookup`: the string in one locale only, without fallback or placeholders |
@@ -252,7 +274,8 @@ values live in the account (`account.settings[<modId>]`); stored values that do 
 read as the defaults, with a warning. The schema appears in Settings automatically, as a section named
 after the mod: numbers (stepped within their bounds), booleans and enums are editable there, nested objects
 show as groups, and strings and anything else are shown read-only. A field's label is the mod's string
-`config.<field path>` (e.g. `config.coinsPerKill`) when it has one, else the field name.
+`config.<field path>` (e.g. `config.coinsPerKill`) when it has one, else the field name made readable
+(`coinsPerKill` → "Coins per kill").
 
 ## Core's public contract: components and events
 
@@ -358,7 +381,7 @@ The account (characters, settings, installed-mod order) is stored in the browser
   play. The player sees a notice listing the missing mods.
 - **Characters**: `api.account.slots()` is the live array of all character slots (any mod can read and
   change any character); `activeSlot()`, `activeSlotIndex()`, `createSlot`, `deleteSlot`, `setActiveSlot`,
-  `exportSlot(index)` (JSON text, with the mods it was written with) and `importSlot(index, json)` (into a
+  `exportSlot(index)` (JSON text, recording the mods loaded now) and `importSlot(index, json)` (into a
   free slot; content of mods that are not loaded is parked). None of them writes to storage by itself: call
   `requestSave()`.
 - **Runs are not saved.** A run in progress ends with the page; only its result (meta-currency, statistics)
@@ -375,7 +398,8 @@ no such confirmation. Mods cannot change the dialog's text.
 **Limits.** A zip is refused when it is over 50 MB, has more than 2000 files, or would be more than
 200 MB unpacked; when an entry's path is absolute, has a drive letter, a `..` segment or a NUL; when it
 has no `mod.json` (at its top or in its only folder) or the manifest is invalid; when the manifest's
-`entry` is not in the zip; when a JSON file does not parse; or when a text file is not UTF-8. The dialog
+`entry` is not in the zip; when `mod.json`, a data file or a `lang` file with a locale name does not parse;
+or when one of those or the script is not UTF-8. The dialog
 shows the reason and nothing is stored. A zip with a built-in mod's id is refused too.
 
 **Failures.**
@@ -395,7 +419,7 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
 
 `SDK_VERSION` is `0.1.0`. The SDK is still in its first, unreleased version: it has grown during
 development — the files (`api.files`), character export/import (`account.exportSlot`/`importSlot`), the
-`lang` members and `api.t`, `api.settings`, and menu entry labels that may be a function (`MenuLabel`,
+`lang` members and `api.t`, `api.settings`, `api.z` and `api.sdk`, and menu entry labels that may be a function (`MenuLabel`,
 `menuLabel()`) were all added under `0.1.0` — and it stays `0.1.0` until the first release.
 
 After that, the version follows the same range rules as the manifest (`^0.1.0` means `>=0.1.0 <0.2.0`;

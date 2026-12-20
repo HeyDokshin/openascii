@@ -19,8 +19,11 @@ npm run build        # dist/index.html: one self-contained file
 `dist/index.html` needs no server: it also runs when opened from disk (`file://`). Everything (script,
 font) is inside it; saves and installed mods are kept in the browser's IndexedDB.
 
-URL options: `?backend=webgl2` (or `webgpu`) forces a renderer; `?debug` exposes read-only game state to
-automated tests as `window.__openascii`.
+URL options: `?backend=webgl2` (or `webgpu`) forces a renderer. `?debug` exposes read-only game state to
+automated tests as `window.__openascii` (builds other than the production build always expose it), and it
+also turns on options that change gameplay: `seed=<n>` fixes the seed of new runs, and with `?run` (a run
+started straight away) `god` makes the hero invulnerable and very strong, `xp=<n>` grants starting xp and
+`biomeLength=<n>` shortens every biome.
 
 ## Controls
 
