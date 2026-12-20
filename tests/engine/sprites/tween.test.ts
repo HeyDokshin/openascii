@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TWEENS,
   TweenPresetSchema,
+  clearTween,
   startTween,
   stepTween,
   type TweenPreset,
   type TweenSlot,
 } from '../../../src/engine/sprites/tween';
+
+/** Fewest ticks of a bob cycle in which the rounded offset must differ from rest. */
+const MIN_BOB_VISIBLE_TICKS = 4;
 
 const slot = (): TweenSlot => ({ preset: null, t: 0, dir: 1 });
 const never = (): number => {
@@ -165,5 +169,92 @@ describe('tween', () => {
     expect(d[d.length - 1]).toEqual([0, 0]);
     const r = trace(DEFAULT_TWEENS.rise!, 1);
     expect(Math.min(...r.map((v) => v[1]))).toBeLessThan(-1);
+  });
+
+  it('bob visibly moves a sprite by a whole cell for several ticks of its cycle', () => {
+    const p = DEFAULT_TWEENS.bob!;
+    const tr = trace(p, 1);
+    const shown = tr.filter(([, y]) => Math.round(y) !== 0).length;
+    expect(shown).toBeGreaterThanOrEqual(MIN_BOB_VISIBLE_TICKS);
+    expect(tr.filter(([, y]) => Math.abs(y) >= 0.5).length).toBeGreaterThanOrEqual(MIN_BOB_VISIBLE_TICKS);
+    expect(Math.min(...tr.map((v) => v[1]))).toBe(-1);
+  });
+
+  it('dropIn bounces: its fall is non-monotonic and lands on exactly 0,0', () => {
+    const p = DEFAULT_TWEENS.dropIn!;
+    expect(p.ease).toBe('bounce');
+    const ys = trace(p, 1).map((v) => v[1]);
+    let rises = 0;
+    for (let i = 1; i < ys.length; i++) if (ys[i]! < ys[i - 1]! - 1e-9) rises++;
+    expect(rises).toBeGreaterThan(0);
+    expect(ys[p.ticks + p.returnTicks! - 1]).toBe(0);
+    expect(Object.is(ys[ys.length - 1], 0)).toBe(true);
+  });
+
+  it('freezes each preset, not just the table', () => {
+    expect(Object.isFrozen(DEFAULT_TWEENS)).toBe(true);
+    for (const [name, p] of Object.entries(DEFAULT_TWEENS)) expect(Object.isFrozen(p), name).toBe(true);
+  });
+});
+
+describe('hold', () => {
+  const rise = DEFAULT_TWEENS.rise!;
+
+  it('rise holds its far offset after the out phase until replaced or cleared', () => {
+    expect(rise.hold).toBe(true);
+    const s = slot();
+    const out = { dx: 9, dy: 9 };
+    startTween(s, rise, 1);
+    for (let i = 0; i < rise.ticks; i++) stepTween(s, out, never);
+    expect(out).toEqual({ dx: 0, dy: rise.dy });
+    for (let i = 0; i < 500; i++) {
+      stepTween(s, out, never);
+      expect(out).toEqual({ dx: 0, dy: rise.dy });
+    }
+    expect(s.preset).toBe(rise);
+    expect(s.t).toBeLessThanOrEqual(rise.ticks);
+  });
+
+  it('a held far offset still mirrors dx by dir', () => {
+    const p: TweenPreset = { dx: 3, dy: 0, ticks: 2, ease: 'linear', hold: true };
+    const s = slot();
+    const out = { dx: 0, dy: 0 };
+    startTween(s, p, -1);
+    for (let i = 0; i < 6; i++) stepTween(s, out, never);
+    expect(out.dx).toBe(-3);
+  });
+
+  it('startTween of another preset replaces a held one', () => {
+    const s = slot();
+    const out = { dx: 0, dy: 0 };
+    startTween(s, rise, 1);
+    for (let i = 0; i < rise.ticks + 3; i++) stepTween(s, out, never);
+    const k: TweenPreset = { dx: 0, dy: 4, ticks: 2, ease: 'linear' };
+    startTween(s, k, 1);
+    stepTween(s, out, never);
+    expect(out).toEqual({ dx: 0, dy: 2 });
+    stepTween(s, out, never);
+    stepTween(s, out, never);
+    expect(out).toEqual({ dx: 0, dy: 0 });
+    expect(s.preset).toBeNull();
+  });
+
+  it('clearTween ends a held tween and an idle slot stays idle', () => {
+    const s = slot();
+    const out = { dx: 9, dy: 9 };
+    startTween(s, rise, 1);
+    for (let i = 0; i < rise.ticks + 3; i++) stepTween(s, out, never);
+    clearTween(s);
+    expect(s.preset).toBeNull();
+    stepTween(s, out, never);
+    expect(out).toEqual({ dx: 0, dy: 0 });
+    clearTween(s);
+    expect(s).toEqual({ preset: null, t: 0, dir: 1 });
+  });
+
+  it('schema accepts hold and rejects hold together with returnTicks', () => {
+    expect(TweenPresetSchema.safeParse({ dx: 0, dy: -1, ticks: 3, ease: 'out', hold: true }).success).toBe(true);
+    expect(TweenPresetSchema.safeParse({ dx: 0, dy: -1, ticks: 3, ease: 'out', hold: true, returnTicks: 2 }).success).toBe(false);
+    expect(TweenPresetSchema.safeParse({ dx: 0, dy: -1, ticks: 3, ease: 'out', hold: false, returnTicks: 2 }).success).toBe(true);
   });
 });

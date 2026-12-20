@@ -10,16 +10,18 @@
  *    exactly the far point).
  *  - Return phase, `returnTicks` steps (0 by default): it travels back to 0,0 along the same ease
  *    mirrored (`far × (1 - ease(q))`), so a `bounce` ease bounces on the way back. The whole tween
- *    lasts `ticks + returnTicks` steps and its last step is 0,0.
- *  - Without a return phase the sprite holds the far point on the last step and is back at rest the
- *    step after; presets meant to hold a pose (`rise`) rely on
- *    the caller removing or restyling the sprite by then.
+ *    lasts `ticks + returnTicks` steps and its last step is exactly 0,0.
+ *  - Without a return phase the sprite is on the far point on the last step and back at rest the
+ *    step after.
+ *  - `hold: true` (not allowed together with `returnTicks`) keeps the far point instead: after the
+ *    out phase every further step writes it again, and the slot stays armed until `startTween`
+ *    replaces the preset or `clearTween` ends it. Use it for poses that must stay (`rise`).
  *  - `startTween` on a busy slot replaces the running preset and restarts from `t = 0`; the offset
  *    jumps to the new tween's start (it does not blend).
- *  - Shake: after the travel is computed, a jitter of up to `±shake` cells per axis (never the
- *    mirrored axis logic: jitter is symmetric, so `dir` does not affect it) is added, fading
- *    linearly to 0 over the out and return phases. It draws exactly two numbers from `rngShake`
- *    per step, so a seeded source gives identical results.
+ *  - Shake: after the travel is computed, a jitter of up to `±shake` cells per axis is added,
+ *    fading linearly to 0 over the out and return phases. The jitter is symmetric, so `dir` does
+ *    not change it (`dir` only mirrors the travel's `dx`). It draws exactly two numbers from
+ *    `rngShake` per step, so a seeded source gives identical results.
  */
 import { z } from 'zod';
 
@@ -30,23 +32,34 @@ export const TweenPresetSchema = z.object({
   ease: z.enum(['linear', 'out', 'in', 'inout', 'bounce']),
   returnTicks: z.number().int().nonnegative().optional(),
   shake: z.number().finite().nonnegative().optional(),
+  /** Keep the far offset after the out phase until replaced or cleared; excludes `returnTicks`. */
+  hold: z.boolean().optional(),
+}).refine((p) => !(p.hold === true && (p.returnTicks ?? 0) > 0), {
+  message: 'hold cannot be combined with returnTicks',
+  path: ['hold'],
 });
 export type TweenPreset = z.infer<typeof TweenPresetSchema>;
 
+/** Freezes the table and every preset in it (presets are shared by all sprites). */
+function freezeAll(table: Record<string, TweenPreset>): Readonly<Record<string, TweenPreset>> {
+  for (const k of Object.keys(table)) Object.freeze(table[k]);
+  return Object.freeze(table);
+}
+
 /** 6×4-cell sprites on an 80×30 grid at 60 ticks per second. */
-export const DEFAULT_TWEENS: Readonly<Record<string, TweenPreset>> = Object.freeze({
+export const DEFAULT_TWEENS: Readonly<Record<string, TweenPreset>> = freezeAll({
   /** Toward the target and back, ~2 cells. */
   lunge: { dx: 2, dy: 0, ticks: 4, ease: 'out', returnTicks: 8 },
   /** Pushed away from the blow (`dir` points away from the attacker), quick out, slow back. */
   knockback: { dx: 1.5, dy: 0, ticks: 3, ease: 'out', returnTicks: 9 },
-  /** One step of a walk cycle; the caller restarts it while walking. */
-  bob: { dx: 0, dy: -0.5, ticks: 8, ease: 'inout', returnTicks: 8 },
+  /** One step of a walk cycle, a full cell up (rounded, it shows for about half the cycle); the caller restarts it while walking. */
+  bob: { dx: 0, dy: -1, ticks: 8, ease: 'inout', returnTicks: 8 },
   /** Jitter in place, fading out. */
   shake: { dx: 0, dy: 0, ticks: 12, ease: 'linear', shake: 0.75 },
   /** Appears above its cell and falls back, bouncing. */
-  dropIn: { dx: 0, dy: -6, ticks: 1, ease: 'linear', returnTicks: 14 },
+  dropIn: { dx: 0, dy: -6, ticks: 1, ease: 'bounce', returnTicks: 14 },
   /** Floats up and holds (death / fade out). */
-  rise: { dx: 0, dy: -3, ticks: 30, ease: 'out' },
+  rise: { dx: 0, dy: -3, ticks: 30, ease: 'out', hold: true },
 });
 
 export interface TweenSlot {
@@ -55,6 +68,12 @@ export interface TweenSlot {
   t: number;
   /** Horizontal direction: -1 mirrors `dx`. */
   dir: 1 | -1;
+}
+
+/** Ends any tween in the slot (also a held one); the offset is 0,0 from the next step. */
+export function clearTween(slot: TweenSlot): void {
+  slot.preset = null;
+  slot.t = 0;
 }
 
 /** Arms the slot with `preset`, replacing any running tween. */
@@ -95,6 +114,11 @@ function ease(kind: TweenPreset['ease'], p: number): number {
   }
 }
 
+/** Ease with exact ends, so a travel never stops a rounding error short of its target. */
+function easeAt(kind: TweenPreset['ease'], p: number): number {
+  return p >= 1 ? 1 : ease(kind, p);
+}
+
 /**
  * Advances one tick and writes the offset into `out`. Allocation-free. Idle slot: 0,0. The slot is
  * cleared on the tween's last step (which still writes that step's offset); later steps write 0,0.
@@ -108,14 +132,11 @@ export function stepTween(slot: TweenSlot, out: { dx: number; dy: number }, rngS
   }
   const back = p.returnTicks ?? 0;
   const total = p.ticks + back;
-  slot.t++;
+  const hold = p.hold === true;
+  // A held tween stops counting at the end of the out phase.
+  if (!hold || slot.t < p.ticks) slot.t++;
   const t = slot.t;
-  if (t > total) {
-    out.dx = 0;
-    out.dy = 0;
-    return;
-  }
-  const k = t <= p.ticks ? ease(p.ease, t / p.ticks) : 1 - ease(p.ease, (t - p.ticks) / back);
+  const k = t <= p.ticks ? easeAt(p.ease, t / p.ticks) : 1 - easeAt(p.ease, (t - p.ticks) / back);
   let x = p.dx * k;
   let y = p.dy * k;
   const amp = p.shake ?? 0;
@@ -127,5 +148,5 @@ export function stepTween(slot: TweenSlot, out: { dx: number; dy: number }, rngS
   // `+ 0` turns -0 into 0, so a mirrored zero compares equal to zero.
   out.dx = x * slot.dir + 0;
   out.dy = y + 0;
-  if (t === total) slot.preset = null;
+  if (t === total && !hold) slot.preset = null;
 }
