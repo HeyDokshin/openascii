@@ -66,6 +66,8 @@ export type RunDef = z.infer<typeof RunDefSchema>;
 
 export const ClassDefSchema = z.object({
   name: z.string().min(1),
+  /** One or two sentences shown when choosing a class. */
+  description: z.string().default(''),
   /** One character drawn for the hero. */
   glyph: Char,
   /** Stat id → base value, applied with `setBase`. */
@@ -75,6 +77,7 @@ export const ClassDefSchema = z.object({
   ),
   startingWeapons: z.array(IdSchema),
   abilities: z.array(IdSchema),
+  /** The `trees` entry of permanent upgrades bought for characters of this class. */
   tree: IdSchema,
 });
 export type ClassDef = z.infer<typeof ClassDefSchema>;

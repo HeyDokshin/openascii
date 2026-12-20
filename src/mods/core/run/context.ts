@@ -48,6 +48,7 @@ import {
   type Scrolls,
   type Upgrades,
 } from './components';
+import { TreeDefSchema } from '../meta/tree';
 import { CoreConfigSchema, type CoreConfig } from './config';
 import {
   BehaviorSchema,
@@ -140,6 +141,7 @@ export function createCore(api: ModApi): Core {
   api.registries.define('synergies', SynergyDefSchema);
   api.registries.define('bosses', BossDefSchema);
   api.registries.define('runs', RunDefSchema);
+  api.registries.define('trees', TreeDefSchema);
   const w = api.world;
   const core: Core = {
     api,

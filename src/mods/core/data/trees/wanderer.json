@@ -1,0 +1,336 @@
+{
+  "id": "wanderer",
+  "name": "Wanderer's path",
+  "nodes": [
+    {
+      "id": "vigor",
+      "name": "Vigor",
+      "desc": "+10 max health.",
+      "cost": 10,
+      "requires": [],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:max_hp",
+            "op": "flat",
+            "value": 10
+          }
+        }
+      ],
+      "pos": [
+        19,
+        0
+      ]
+    },
+    {
+      "id": "hardy",
+      "name": "Hardy",
+      "desc": "+15 max health.",
+      "cost": 20,
+      "requires": [
+        "vigor"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:max_hp",
+            "op": "flat",
+            "value": 15
+          }
+        }
+      ],
+      "pos": [
+        0,
+        4
+      ]
+    },
+    {
+      "id": "keen",
+      "name": "Keen",
+      "desc": "+10% damage.",
+      "cost": 20,
+      "requires": [
+        "vigor"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:damage",
+            "op": "add_pct",
+            "value": 0.1
+          }
+        }
+      ],
+      "pos": [
+        19,
+        4
+      ]
+    },
+    {
+      "id": "fleet",
+      "name": "Fleet",
+      "desc": "+10% attack rate.",
+      "cost": 20,
+      "requires": [
+        "vigor"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:attack_rate",
+            "op": "add_pct",
+            "value": 0.1
+          }
+        }
+      ],
+      "pos": [
+        39,
+        4
+      ]
+    },
+    {
+      "id": "bulwark",
+      "name": "Bulwark",
+      "desc": "+25 max health.",
+      "cost": 40,
+      "requires": [
+        "hardy"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:max_hp",
+            "op": "flat",
+            "value": 25
+          }
+        }
+      ],
+      "pos": [
+        0,
+        8
+      ]
+    },
+    {
+      "id": "mend",
+      "name": "Mend",
+      "desc": "Heal 25% of max health whenever a new biome begins.",
+      "cost": 45,
+      "requires": [
+        "hardy"
+      ],
+      "effects": [
+        {
+          "effect": "core:on_event",
+          "params": {
+            "event": "core:biome_started",
+            "effects": [
+              {
+                "effect": "core:heal",
+                "params": {
+                  "amount": {
+                    "pct": 0.25
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "pos": [
+        13,
+        8
+      ]
+    },
+    {
+      "id": "edge",
+      "name": "Edge",
+      "desc": "+15% damage.",
+      "cost": 40,
+      "requires": [
+        "keen"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:damage",
+            "op": "add_pct",
+            "value": 0.15
+          }
+        }
+      ],
+      "pos": [
+        26,
+        8
+      ]
+    },
+    {
+      "id": "haste",
+      "name": "Haste",
+      "desc": "+15% attack rate.",
+      "cost": 50,
+      "requires": [
+        "keen",
+        "fleet"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:attack_rate",
+            "op": "add_pct",
+            "value": 0.15
+          }
+        }
+      ],
+      "pos": [
+        39,
+        8
+      ]
+    },
+    {
+      "id": "wisp",
+      "name": "Wisp",
+      "desc": "Start every run with a Wisp as a second weapon.",
+      "cost": 80,
+      "requires": [
+        "bulwark",
+        "mend"
+      ],
+      "effects": [
+        {
+          "effect": "core:grant_weapon",
+          "params": {
+            "id": "core:wisp"
+          }
+        }
+      ],
+      "pos": [
+        6,
+        12
+      ]
+    },
+    {
+      "id": "scholar",
+      "name": "Scholar",
+      "desc": "+15% experience gained.",
+      "cost": 60,
+      "requires": [
+        "edge",
+        "haste"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:xp_gain",
+            "op": "add_pct",
+            "value": 0.15
+          }
+        }
+      ],
+      "pos": [
+        26,
+        12
+      ]
+    },
+    {
+      "id": "magnet",
+      "name": "Magnet",
+      "desc": "+1 pickup range.",
+      "cost": 35,
+      "requires": [
+        "haste"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:pickup_range",
+            "op": "flat",
+            "value": 1
+          }
+        }
+      ],
+      "pos": [
+        39,
+        12
+      ]
+    },
+    {
+      "id": "ironwill",
+      "name": "Ironwill",
+      "desc": "+40 max health.",
+      "cost": 100,
+      "requires": [
+        "wisp"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:max_hp",
+            "op": "flat",
+            "value": 40
+          }
+        }
+      ],
+      "pos": [
+        0,
+        16
+      ]
+    },
+    {
+      "id": "mastery",
+      "name": "Mastery",
+      "desc": "+25% damage.",
+      "cost": 120,
+      "requires": [
+        "scholar",
+        "wisp"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:damage",
+            "op": "add_pct",
+            "value": 0.25
+          }
+        }
+      ],
+      "pos": [
+        19,
+        16
+      ]
+    },
+    {
+      "id": "fortune",
+      "name": "Fortune",
+      "desc": "+1 luck: rare and epic upgrades are offered more often.",
+      "cost": 60,
+      "requires": [
+        "magnet"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:luck",
+            "op": "flat",
+            "value": 1
+          }
+        }
+      ],
+      "pos": [
+        39,
+        16
+      ]
+    }
+  ]
+}

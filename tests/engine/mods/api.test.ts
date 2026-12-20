@@ -9,6 +9,8 @@ import {
   TICK_HZ,
   createModApi,
   createModHost,
+  applySavedBindings,
+  DisplaySettingsSchema,
   z,
   type Id,
   type ModHost,
@@ -297,7 +299,7 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['account', 'config', 'effects', 'events', 'log', 'modId', 'registries', 'rng', 'save', 'sdkVersion', 'systems', 'ui', 'world'].sort(),
+      ['account', 'config', 'effects', 'events', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdkVersion', 'settings', 'systems', 'ui', 'world'].sort(),
     );
   });
 
@@ -338,6 +340,137 @@ describe('createModApi', () => {
     a.effects.apply(4, [{ effect: 'm:hit' as Id, params: { n: 2 } }]);
     a.effects.apply(5, [{ effect: 'm:hit' as Id }], 3);
     expect(calls).toEqual([[true, 4, { n: 2 }, 1], [true, 5, undefined, 3]]);
+  });
+});
+
+describe('account slots', () => {
+  it('slots/createSlot/deleteSlot/setActiveSlot/activeSlotIndex act on the live account and do not save', () => {
+    const { sim, account, api } = setup();
+    const a = api('m');
+    const saves: unknown[] = [];
+    sim.events.on('host:save_requested', (p) => saves.push(p), 'host');
+    expect(a.account.slots()).toBe(account.slots);
+    expect(a.account.activeSlotIndex()).toBeNull();
+    a.account.createSlot(2, ' Ada ', 'core:wanderer' as Id);
+    expect(account.slots[2]).toMatchObject({ name: 'Ada', classId: 'core:wanderer', metaCurrency: 0 });
+    expect(a.account.activeSlotIndex()).toBe(2);
+    a.account.createSlot(4, 'Bo', 'core:wanderer' as Id);
+    a.account.setActiveSlot(2);
+    expect(a.account.activeSlot()).toBe(account.slots[2]);
+    a.account.setActiveSlot(null);
+    expect(a.account.activeSlotIndex()).toBeNull();
+    a.account.setActiveSlot(4);
+    a.account.deleteSlot(4);
+    expect(account.slots[4]).toBeNull();
+    expect(account.activeSlot).toBeNull();
+    expect(saves).toEqual([]);
+  });
+
+  it('createSlot refuses occupied slots and bad names; setActiveSlot refuses an empty or out-of-range slot', () => {
+    const { api } = setup();
+    const a = api('m');
+    a.account.createSlot(0, 'Ada', 'core:wanderer' as Id);
+    expect(() => a.account.createSlot(0, 'Bo', 'core:wanderer' as Id)).toThrow(/occupied/);
+    expect(() => a.account.createSlot(1, '   ', 'core:wanderer' as Id)).toThrow(/empty/);
+    expect(() => a.account.createSlot(6, 'Cy', 'core:wanderer' as Id)).toThrow(/range/);
+    expect(() => a.account.setActiveSlot(1)).toThrow(/empty/);
+    expect(() => a.account.setActiveSlot(9)).toThrow(/range/);
+  });
+});
+
+describe('menu entries', () => {
+  it('ui.menuEntries() lists every mod\'s entries sorted, with their enabled predicate', () => {
+    const { api } = setup();
+    let on = false;
+    api('core').ui.menuEntry({ label: 'Play', screen: 'core:play' as Id, order: 10, enabled: () => on });
+    api('x').ui.menuEntry({ label: 'Mod', screen: 'x:a' as Id, order: 5 });
+    const list = api('y').ui.menuEntries();
+    expect(list.map((e) => `${e.label}/${e.owner}`)).toEqual(['Mod/x', 'Play/core']);
+    expect(list[0]!.enabled).toBeUndefined();
+    expect(list[1]!.enabled!()).toBe(false);
+    on = true;
+    expect(list[1]!.enabled!()).toBe(true);
+  });
+
+  it('ui.notice emits host:notice with the mod id and text', () => {
+    const { sim, api } = setup();
+    const seen: unknown[] = [];
+    sim.events.on('host:notice', (p) => seen.push(p), 'host');
+    api('m').ui.notice('hello');
+    expect(seen).toEqual([{ by: 'm', text: 'hello' }]);
+  });
+});
+
+describe('mods.loaded', () => {
+  it('lists the mods recorded on the host (id, version, name, builtIn)', () => {
+    const { host, api } = setup();
+    host.mods.push({ id: 'core', version: '1.0.0', name: 'Core', builtIn: true });
+    const list = api('m').mods.loaded();
+    expect(list).toEqual([{ id: 'core', version: '1.0.0', name: 'Core', builtIn: true }]);
+  });
+});
+
+describe('settings', () => {
+  const Schema = z.object({ speed: z.number().min(0).max(10).default(2), fast: z.boolean().default(false) });
+
+  it('schemas() lists each mod\'s config schema; get() reads current values with defaults', () => {
+    const { account, api } = setup();
+    api('m').config.define(Schema);
+    const s = api('other').settings;
+    expect([...s.schemas().keys()]).toEqual(['m']);
+    expect(s.schemas().get('m')).toBe(Schema);
+    expect(s.get('m')).toEqual({ speed: 2, fast: false });
+    account.settings.m = { speed: 7 };
+    expect(s.get('m')).toEqual({ speed: 7, fast: false });
+    expect(() => s.get('nope')).toThrow(/no settings/);
+  });
+
+  it('set() validates, replaces account.settings[modId] with a new object, and the config getter sees it', () => {
+    const { account, api } = setup();
+    const get = api('m').config.define(Schema);
+    expect(get().speed).toBe(2);
+    const s = api('other').settings;
+    const before = account.settings.m;
+    s.set('m', { speed: 5, fast: true });
+    expect(account.settings.m).not.toBe(before);
+    expect(account.settings.m).toEqual({ speed: 5, fast: true });
+    expect(get()).toEqual({ speed: 5, fast: true });
+    expect(() => s.set('m', { speed: 50 })).toThrow(/speed/);
+    expect(account.settings.m).toEqual({ speed: 5, fast: true });
+  });
+
+  it('$display has the SDK\'s display schema (renderer backend, reduced motion)', () => {
+    const { account, api } = setup();
+    const s = api('m').settings;
+    expect(s.get('$display')).toEqual({ backend: 'auto', reducedMotion: false });
+    s.set('$display', { backend: 'webgl2', reducedMotion: true });
+    expect(account.settings.$display).toEqual({ backend: 'webgl2', reducedMotion: true });
+    expect(DisplaySettingsSchema.parse(account.settings.$display)).toEqual({ backend: 'webgl2', reducedMotion: true });
+    expect(() => s.set('$display', { backend: 'metal' })).toThrow();
+  });
+
+  it('bindings/rebind change host.input and persist under account.settings.$input; defaultBindings is a copy', () => {
+    const { account, host, api } = setup();
+    const s = api('m').settings;
+    expect(s.bindings().up).toEqual(['ArrowUp', 'KeyW']);
+    s.rebind('up', ['KeyI', 'KeyW']);
+    expect(host.input.bindings().up).toEqual(['KeyI', 'KeyW']);
+    expect((account.settings.$input as Record<string, string[]>).up).toEqual(['KeyI', 'KeyW']);
+    host.input.keyDown('KeyI');
+    expect(host.input.pressed('up')).toBe(true);
+    expect(s.defaultBindings().up).toEqual(['ArrowUp', 'KeyW']);
+    s.defaultBindings().up!.push('KeyZ');
+    expect(s.defaultBindings().up).toEqual(['ArrowUp', 'KeyW']);
+    expect(() => s.rebind('nope', ['KeyQ'])).toThrow(/unknown action/);
+  });
+
+  it('applySavedBindings applies valid stored bindings for known actions and ignores the rest', () => {
+    const { account, host } = setup();
+    account.settings.$input = { up: ['KeyI'], nope: ['KeyQ'], down: 'bad' };
+    applySavedBindings(host);
+    expect(host.input.bindings().up).toEqual(['KeyI']);
+    expect(host.input.bindings().down).toEqual(['ArrowDown', 'KeyS']);
+    expect(host.input.bindings().nope).toBeUndefined();
   });
 });
 

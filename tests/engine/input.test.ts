@@ -85,6 +85,42 @@ describe('InputMap', () => {
       dash: ['ShiftLeft'],
       ability1: ['KeyJ'],
       ability2: ['KeyK'],
+      delete: ['Delete', 'KeyX'],
     });
+  });
+
+  it('text channel: textInput accumulates; consumeText returns and clears; endFrame clears', () => {
+    const m = new InputMap({});
+    m.textInput('A');
+    m.textInput('d');
+    m.textInput('\b');
+    expect(m.consumeText()).toBe('Ad\b');
+    expect(m.consumeText()).toBe('');
+    m.textInput('x');
+    m.endFrame();
+    expect(m.consumeText()).toBe('');
+  });
+
+  it('consumeKey returns the last key pressed this frame, bound or not, once', () => {
+    const m = new InputMap({ up: ['ArrowUp'] });
+    expect(m.consumeKey()).toBeNull();
+    m.keyDown('KeyQ');
+    expect(m.consumeKey()).toBe('KeyQ');
+    expect(m.consumeKey()).toBeNull();
+    m.keyDown('ArrowUp');
+    m.endFrame();
+    expect(m.consumeKey()).toBeNull();
+    m.keyUp('ArrowUp');
+    m.keyDown('ArrowUp');
+    expect(m.consumeKey()).toBe('ArrowUp');
+  });
+
+  it('bindings() is a copy of the current bindings', () => {
+    const m = new InputMap({ up: ['ArrowUp'], down: ['ArrowDown'] });
+    m.rebind('up', ['KeyI']);
+    const b = m.bindings();
+    expect(b).toEqual({ up: ['KeyI'], down: ['ArrowDown'] });
+    b.up!.push('KeyZ');
+    expect(m.bindings().up).toEqual(['KeyI']);
   });
 });

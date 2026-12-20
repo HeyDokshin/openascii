@@ -293,16 +293,16 @@ function die(a: Arena): void {
 }
 
 describe('run end and summary', () => {
-  it('a loss pays the reward into the active slot, requests a save and opens the summary', () => {
+  it('a loss pays the reward into the run\'s slot, requests a save and opens the summary', () => {
     const a = arena(1);
-    createSlot(a.account, 2, 'Ash', WANDERER);
+    createSlot(a.account, 0, 'Ash', WANDERER);
     const saves: unknown[] = [];
     a.sim.events.on('host:save_requested', () => saves.push(1));
     a.run.distance = 500;
     a.run.kills = 20;
     a.run.coins = 10;
     die(a);
-    expect(a.account.slots[2]).toMatchObject({ metaCurrency: 75, stats: { runs: 1, wins: 0, bestDistance: 500, kills: 20 } });
+    expect(a.account.slots[0]).toMatchObject({ metaCurrency: 75, stats: { runs: 1, wins: 0, bestDistance: 500, kills: 20 } });
     expect(saves).toHaveLength(1);
     expect(a.stack.top()).toBe('core:summary');
     expect(a.run.summaryOpen).toBe(true);
@@ -310,6 +310,41 @@ describe('run end and summary', () => {
     expect(text).toContain('YOU FELL');
     expect(text).not.toContain('@'); // opaque: the run is not drawn beneath
     for (const line of [/Biome\s+Arena/, /Distance\s+500/, /Kills\s+20/, /Coins\s+10/, /Level\s+1/, /\+75 ✦/]) expect(text).toMatch(line);
+  });
+
+  it('the reward goes to the slot the run was started from, not the slot active when it ends', () => {
+    const a = arena(1);
+    createSlot(a.account, 0, 'Ash', WANDERER);
+    createSlot(a.account, 3, 'Bo', WANDERER); // now active
+    a.run.distance = 500;
+    die(a);
+    expect(a.account.activeSlot).toBe(3);
+    expect(a.account.slots[0]!.metaCurrency).toBe(50);
+    expect(a.account.slots[3]!.metaCurrency).toBe(0);
+  });
+
+  it('a malformed core:run_ended payload is refused with a warning: nothing is paid and no summary opens', () => {
+    const a = arena(1);
+    createSlot(a.account, 0, 'Ash', WANDERER);
+    const warnings: unknown[][] = [];
+    a.host.log = (id, level, args) => {
+      if (level === 'warn') warnings.push([id, ...args]);
+    };
+    a.sim.events.emit('core:run_ended', { won: true, distance: 'far', kills: 3 });
+    expect(a.account.slots[0]!.metaCurrency).toBe(0);
+    expect(a.stack.top()).toBe('core:run');
+    expect(warnings.some((w) => w[0] === 'core' && /run_ended/.test(String(w[1])))).toBe(true);
+  });
+
+  it('core:start_run failures (e.g. a class from a removed mod) are shown to the player as a notice', () => {
+    const b = bootCore(1);
+    b.host.log = () => {};
+    const notices: unknown[] = [];
+    b.sim.events.on('host:notice', (p) => notices.push(p), 'tests');
+    b.sim.events.emit('core:start_run', { classId: 'gone:knight', seed: 1, slot: 0 });
+    expect(notices).toEqual([{ by: 'core', text: expect.stringMatching(/could not start.*gone:knight/i) }]);
+    b.sim.events.emit('core:start_run', { classId: 42 });
+    expect(notices).toHaveLength(2);
   });
 
   it('with no active slot the reward is shown but not applied', () => {

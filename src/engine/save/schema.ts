@@ -90,3 +90,14 @@ export function deleteSlot(a: AccountSave, index: number): void {
   a.slots[index] = null;
   if (a.activeSlot === index) a.activeSlot = null;
 }
+
+/** Makes slot `index` the active one (it must hold a character), or clears the active slot with null. */
+export function setActiveSlot(a: AccountSave, index: number | null): void {
+  if (index === null) {
+    a.activeSlot = null;
+    return;
+  }
+  checkIndex(index);
+  if (!a.slots[index]) throw new Error(`slot ${index} is empty`);
+  a.activeSlot = index;
+}

@@ -144,6 +144,7 @@ export interface Run {
   biome: Id;
   classId: Id;
   seed: number;
+  /** The character slot the run was started for (its reward goes there), or -1 for none. */
   slot: number;
   /** Cells scrolled since the run started. */
   distance: number;
@@ -265,7 +266,7 @@ export const makeRun = (): Run => ({
   biome: 'core:none' as Id,
   classId: 'core:none' as Id,
   seed: 0,
-  slot: 0,
+  slot: -1,
   distance: 0,
   biomeDistance: 0,
   stage: 'travel',
@@ -294,7 +295,7 @@ export const resetRun = (r: Run): void => {
   r.biome = 'core:none' as Id;
   r.classId = 'core:none' as Id;
   r.seed = 0;
-  r.slot = 0;
+  r.slot = -1;
   r.distance = 0;
   r.biomeDistance = 0;
   r.stage = 'travel';

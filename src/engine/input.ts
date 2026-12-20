@@ -13,23 +13,28 @@ export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   dash: ['ShiftLeft'],
   ability1: ['KeyJ'],
   ability2: ['KeyK'],
+  delete: ['Delete', 'KeyX'],
 };
 
 export class InputMap {
-  private readonly bindings = new Map<Action, string[]>();
+  private readonly bindingMap = new Map<Action, string[]>();
   private readonly byCode = new Map<string, Action[]>();
   private readonly heldCodes = new Set<string>();
   private readonly heldCount = new Map<Action, number>();
   private readonly edge = new Set<Action>();
+  private text = '';
+  private lastKey: string | null = null;
 
   constructor(bindings: Record<Action, string[]>) {
-    for (const [a, codes] of Object.entries(bindings)) this.bindings.set(a, [...codes]);
+    for (const [a, codes] of Object.entries(bindings)) this.bindingMap.set(a, [...codes]);
     this.rebuild();
   }
 
   keyDown(code: string): void {
+    if (this.heldCodes.has(code)) return;
+    this.lastKey = code;
     const actions = this.byCode.get(code);
-    if (actions === undefined || this.heldCodes.has(code)) return;
+    if (actions === undefined) return;
     this.heldCodes.add(code);
     for (let i = 0; i < actions.length; i++) {
       const a = actions[i]!;
@@ -60,10 +65,41 @@ export class InputMap {
 
   endFrame(): void {
     this.edge.clear();
+    this.text = '';
+    this.lastKey = null;
+  }
+
+  /**
+   * Text channel for typed input (e.g. naming a character): the app feeds each printable key
+   * (`KeyboardEvent.key`), plus `'\n'` for Enter and `'\b'` for Backspace. Cleared by `endFrame`.
+   */
+  textInput(ch: string): void {
+    this.text += ch;
+  }
+
+  /** The text typed since the last call or `endFrame`, and clears it. */
+  consumeText(): string {
+    const t = this.text;
+    this.text = '';
+    return t;
+  }
+
+  /** The code of the last key pressed (bound or not) since the last call or `endFrame`, and clears it; for key capture. */
+  consumeKey(): string | null {
+    const k = this.lastKey;
+    this.lastKey = null;
+    return k;
+  }
+
+  /** A copy of the current bindings. */
+  bindings(): Record<Action, string[]> {
+    const out: Record<Action, string[]> = {};
+    for (const [a, codes] of this.bindingMap) out[a] = [...codes];
+    return out;
   }
 
   rebind(a: Action, codes: string[]): void {
-    this.bindings.set(a, [...codes]);
+    this.bindingMap.set(a, [...codes]);
     this.rebuild();
   }
 
@@ -72,12 +108,14 @@ export class InputMap {
     this.heldCodes.clear();
     this.heldCount.clear();
     this.edge.clear();
+    this.text = '';
+    this.lastKey = null;
   }
 
   /** Rebuilds the code index; held counts are recomputed from the keys still down under the new bindings. */
   private rebuild(): void {
     this.byCode.clear();
-    for (const [a, codes] of this.bindings) {
+    for (const [a, codes] of this.bindingMap) {
       for (const c of codes) {
         const list = this.byCode.get(c);
         if (list === undefined) this.byCode.set(c, [a]);

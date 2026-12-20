@@ -8,6 +8,7 @@
 import { box, z, type Id, type Screen } from '@openascii/sdk';
 import { currentRun, type Core } from '../run/context';
 import type { BiomeDef } from '../run/defs';
+import { RunResultSchema } from '../run/summary';
 import { blank, codes, put } from './text';
 
 export const SUMMARY_SCREEN = 'core:summary' as Id;
@@ -26,15 +27,7 @@ const REWARD_FG = 0xf2c94c;
 const HINT_FG = 0x707070;
 
 const ParamsSchema = z.object({
-  result: z.object({
-    won: z.boolean(),
-    distance: z.number(),
-    kills: z.number(),
-    coins: z.number(),
-    level: z.number(),
-    biome: z.string(),
-    biomeIndex: z.number(),
-  }),
+  result: RunResultSchema,
   reward: z.number(),
   /** Whether the reward went into a character slot. */
   applied: z.boolean(),
@@ -61,7 +54,7 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
       titleFg = result.won ? WON_FG : LOST_FG;
       const run = currentRun(c);
       const total = run?.biomes.length ?? 1;
-      const biomeName = c.api.registries.get<BiomeDef>('biomes', result.biome as Id)?.name ?? result.biome;
+      const biomeName = c.api.registries.get<BiomeDef>('biomes', result.biome)?.name ?? result.biome;
       const lines: [string, string][] = [
         ['Biome', `${biomeName} (${result.biomeIndex + 1}/${total})`],
         ['Distance', String(Math.floor(result.distance))],
@@ -85,7 +78,7 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
       c.api.events.emit('core:start_run', {
         classId: run.classId,
         seed: run.seed + 1,
-        slot: run.slot,
+        ...(run.slot >= 0 ? { slot: run.slot } : {}),
         ...(run.runDef === 'core:none' ? { biome: run.biomes[0] } : { run: run.runDef }),
       });
     },

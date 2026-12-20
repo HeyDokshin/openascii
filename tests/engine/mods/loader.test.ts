@@ -24,6 +24,28 @@ const enemies = (api: ModApi) => api.registries.define('enemies', z.object({ hp:
 afterEach(() => vi.restoreAllMocks());
 
 describe('loadMods', () => {
+  it('records each loaded mod on host.mods (id, version, name, builtIn); failed mods are not listed', () => {
+    const { sim, host, account } = setup();
+    loadMods(
+      sim,
+      host,
+      [
+        mod('base', undefined, { name: 'Base', version: '2.0.0' }, true),
+        mod('bad', () => {
+          throw new Error('boom');
+        }),
+        mod('extra', undefined, { name: 'Extra' }),
+      ],
+      account,
+    );
+    expect(host.mods).toEqual([
+      { id: 'base', version: '2.0.0', name: 'Base', builtIn: true },
+      { id: 'extra', version: '1.0.0', name: 'Extra', builtIn: false },
+    ]);
+    unloadMod(sim, host, 'extra');
+    expect(host.mods.map((m) => m.id)).toEqual(['base']);
+  });
+
   it('loads in resolved order and defines the stats and effects registries', () => {
     const { sim, host, account } = setup();
     const calls: string[] = [];

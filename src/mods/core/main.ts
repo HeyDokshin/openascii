@@ -13,7 +13,7 @@ import { pickupsSystem } from './run/pickups';
 import { scrollSystem } from './run/scroll';
 import { spawnSystem } from './run/spawn';
 import { StartRunOptsSchema, startRun } from './run/start';
-import { applyRunResult, metaReward, type RunResult } from './run/summary';
+import { RunResultSchema, applyRunResult, metaReward } from './run/summary';
 import { LEVEL_UP_SCREEN, levelUpSystem, takeUpgrade } from './run/upgrades';
 import { xpSystem } from './run/xp';
 import { levelUpScreen } from './screens/levelUp';
@@ -62,11 +62,27 @@ export default function main(api: ModApi): void {
     const run = currentRun(core);
     if (run !== undefined && run.paused > 0) run.paused--;
   });
-  api.events.on('core:start_run', (opts) => startRun(api.world, StartRunOptsSchema.parse(opts)));
-  // A finished run pays its meta-currency into the active character slot (if any) and shows the summary.
-  api.events.on('core:run_ended', (result: RunResult) => {
+  // A run that cannot start (bad options, a class or run from a removed mod) is reported to the player.
+  api.events.on('core:start_run', (opts) => {
+    try {
+      startRun(api.world, StartRunOptsSchema.parse(opts));
+    } catch (err) {
+      const why = err instanceof z.ZodError ? 'invalid options' : err instanceof Error ? err.message : String(err);
+      api.log.warn(`core:start_run failed: ${why}`);
+      api.ui.notice(`Could not start the run: ${why}`);
+    }
+  });
+  // A finished run pays its meta-currency into the slot it was started for (if any) and shows the summary.
+  api.events.on('core:run_ended', (payload) => {
+    const parsed = RunResultSchema.safeParse(payload);
+    if (!parsed.success) {
+      api.log.warn(`core:run_ended ignored: malformed result (${parsed.error.issues.map((i) => i.path.join('.')).join(', ')})`);
+      return;
+    }
+    const result = parsed.data;
     const reward = metaReward(result, core.cfg().reward);
-    const slot = api.account.activeSlot();
+    const index = currentRun(core)?.slot ?? -1;
+    const slot = index >= 0 ? (api.account.slots()[index] ?? null) : null;
     if (slot !== null) {
       applyRunResult(slot, result, reward);
       api.account.requestSave();

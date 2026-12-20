@@ -61,6 +61,10 @@ export function unloadMod(sim: Simulation, host: ModHost, modId: string): string
     entries.length = w;
   });
   attempt('config schema', () => void host.configSchemas.delete(modId));
+  attempt('mod list', () => {
+    const i = host.mods.findIndex((m) => m.id === modId);
+    if (i >= 0) host.mods.splice(i, 1);
+  });
   return problems;
 }
 
@@ -109,6 +113,8 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
       const errs = applyModData(sim, mod);
       dataErrors.push(...errs);
       loaded.push(id);
+      const m = mod.manifest;
+      host.mods.push(Object.freeze({ id, version: m.version, name: m.name, builtIn: mod.builtIn }));
     } catch (err) {
       unloadMod(sim, host, id);
       failed.push({ id, reason: err instanceof Error ? `${err.name}: ${err.message}` : `threw ${String(err)}` });

@@ -17,6 +17,8 @@ export interface Screen {
   update(ctx: ScreenCtx, dt: number): void;
   draw(ctx: ScreenCtx, g: GridBuffer): void;
   exit?(ctx: ScreenCtx): void;
+  /** Called when the screen becomes the top again because the one above it was popped. */
+  resume?(ctx: ScreenCtx): void;
   /** Screens beneath are not drawn when true. Default true; set `false` for overlays. */
   opaque?: boolean;
 }
@@ -39,6 +41,7 @@ export class ScreenStack {
   pop(): void {
     if (this.stack.length <= 1) return;
     this.stack.pop()!.exit?.(this.ctx);
+    this.stack[this.stack.length - 1]!.resume?.(this.ctx);
   }
 
   replace(id: Id, params?: unknown): void {

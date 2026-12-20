@@ -144,4 +144,17 @@ describe('ScreenStack', () => {
     stack.push('t:a');
     expect(seen).toBe(stack);
   });
+
+  it('pop calls resume on the screen that becomes the top', () => {
+    const screens = new Registry<Screen>('screen', z.custom<Screen>());
+    const log: string[] = [];
+    for (const id of ['t:a', 't:b'] as Id[])
+      screens.add(id, { id, resume: () => log.push(`resume ${id}`), update() {}, draw() {} } satisfies Screen, 'test');
+    const stack = new ScreenStack(screens, { input: new InputMap({}), services: {} });
+    stack.push('t:a');
+    stack.push('t:b');
+    stack.pop();
+    stack.pop(); // the last screen is never popped, so nothing resumes
+    expect(log).toEqual(['resume t:a']);
+  });
 });

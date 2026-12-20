@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { ComponentStore, EntityStore, Query } from '../engine/entities';
 import type { GridBuffer } from '../engine/grid';
 import { isTag, parseId, qualify, type Id, type Tag } from '../engine/ids';
-import type { InputMap } from '../engine/input';
+import { DEFAULT_BINDINGS, type InputMap } from '../engine/input';
 import { TICK_HZ } from '../engine/loop';
 import { EffectSpecSchema, applyEffects, type EffectSpec } from '../engine/mods/data';
 import type { LoadedMod } from '../engine/mods/loader';
@@ -15,7 +15,15 @@ import type { ModManifest } from '../engine/mods/manifest';
 import { Registry } from '../engine/registry';
 import { Rng } from '../engine/rng';
 import { decode, encode, type Versioned } from '../engine/save/codec';
-import type { AccountSave, SlotSave } from '../engine/save/schema';
+import {
+  MAX_NAME_LENGTH,
+  SLOT_COUNT,
+  createSlot,
+  deleteSlot,
+  setActiveSlot,
+  type AccountSave,
+  type SlotSave,
+} from '../engine/save/schema';
 import type { Simulation } from '../engine/sim';
 import { StatBlock, StatDefSchema, type Modifier, type StatDef } from '../engine/stats';
 import type { Screen, ScreenCtx, ScreenStack } from '../ui/screens';
@@ -24,7 +32,7 @@ import { box } from '../ui/widgets';
 export const SDK_VERSION = '0.1.0';
 
 /** `box(g, x, y, w, h, title?, fg?)`: a light-line frame for mod screens. */
-export { z, EffectSpecSchema, applyEffects, TICK_HZ, box };
+export { z, EffectSpecSchema, applyEffects, TICK_HZ, box, SLOT_COUNT, MAX_NAME_LENGTH };
 export type { EffectSpec };
 export type {
   ComponentStore,
@@ -56,6 +64,43 @@ export const RefSchema = z.custom<Id | Tag>(
   (v) => typeof v === 'string' && (parseId(v) !== null || isTag(v)),
   'must be a qualified id ("namespace:name") or tag ("#namespace:name")',
 );
+
+/**
+ * App-level display preferences, stored under `account.settings.$display` and edited through
+ * `api.settings.get/set('$display', …)`. The app reads them at boot (a backend change applies on reload).
+ */
+export const DisplaySettingsSchema = z.object({
+  backend: z.enum(['auto', 'webgpu', 'webgl2']).default('auto'),
+  reducedMotion: z.boolean().default(false),
+});
+export type DisplaySettings = z.infer<typeof DisplaySettingsSchema>;
+
+/** `account.settings` key of the display preferences. */
+export const DISPLAY_SETTINGS = '$display';
+/** `account.settings` key of the saved key bindings (action → key codes). */
+export const INPUT_SETTINGS = '$input';
+
+const SavedBindingsSchema = z.record(z.string(), z.unknown());
+const CodesSchema = z.array(z.string().min(1));
+
+/** Applies the key bindings saved under `account.settings.$input` to `host.input`: known actions with a valid code list only. */
+export function applySavedBindings(host: ModHost): void {
+  const saved = SavedBindingsSchema.safeParse(host.account.settings[INPUT_SETTINGS]);
+  if (!saved.success) return;
+  const known = host.input.bindings();
+  for (const [action, raw] of Object.entries(saved.data)) {
+    const codes = CodesSchema.safeParse(raw);
+    if (action in known && codes.success) host.input.rebind(action, codes.data);
+  }
+}
+
+/** A loaded mod as listed to other mods (`api.mods.loaded()`). */
+export interface ModInfo {
+  readonly id: string;
+  readonly version: string;
+  readonly name: string;
+  readonly builtIn: boolean;
+}
 
 /** A seeded Rng independent of the simulation's own stream (e.g. one per run, from the run's seed). */
 export function createRng(seed: number): Rng {
@@ -111,7 +156,12 @@ export interface ModApi {
   };
   ui: {
     screen(name: string, s: Omit<Screen, 'id'>): void;
-    menuEntry(e: { label: string; screen: Id; order: number }): void;
+    /** A main-menu entry opening `screen`; `enabled` (default: always) is asked each time the menu is shown. */
+    menuEntry(e: { label: string; screen: Id; order: number; enabled?: () => boolean }): void;
+    /** Every mod's menu entries, sorted by order, then registration. */
+    menuEntries(): readonly MenuEntry[];
+    /** Shows a short non-blocking message to the player: emits `host:notice` `{ by: modId, text }`. */
+    notice(text: string): void;
     /**
      * Act on the app's screen stack (`host.stack`); each returns whether there was a stack.
      * Without one they do nothing (the first call logs a warning). `pop` never pops the last screen.
@@ -127,8 +177,40 @@ export interface ModApi {
   account: {
     /** The live active slot object (changes to it are saved with the account), or null when none is active. */
     activeSlot(): SlotSave | null;
+    /** Index of the active slot, or null. */
+    activeSlotIndex(): number | null;
+    /** The live slot array (`SLOT_COUNT` entries, null = free). */
+    slots(): readonly (SlotSave | null)[];
+    /**
+     * Creates a character in free slot `index` (name trimmed, 1..MAX_NAME_LENGTH chars) and makes it active.
+     * Throws on an occupied or out-of-range slot or a bad name. Does not save: call `requestSave()`.
+     */
+    createSlot(index: number, name: string, classId: Id): void;
+    /** Empties slot `index`; clears the active slot if it was that one. Does not save. */
+    deleteSlot(index: number): void;
+    /** Makes a non-empty slot active, or none with null. Does not save. */
+    setActiveSlot(index: number | null): void;
     /** Asks the host to write the account to storage: emits `host:save_requested` `{ by: modId }`. */
     requestSave(): void;
+  };
+  /** Settings of every mod and of the app, as the Settings screen edits them. */
+  settings: {
+    /** Mod id → its config schema (from `config.define`). */
+    schemas(): ReadonlyMap<string, z.ZodType<unknown>>;
+    /** Current values (defaults filled in) of a mod's config, or of `'$display'`. Throws for an unknown id. */
+    get(id: string): unknown;
+    /** Validates `values` with that schema and replaces `account.settings[id]`; throws if invalid. Does not save. */
+    set(id: string, values: unknown): void;
+    /** A copy of the current key bindings (action → key codes). */
+    bindings(): Record<string, string[]>;
+    /** A copy of the default key bindings. */
+    defaultBindings(): Record<string, string[]>;
+    /** Rebinds a known action on the live input map and records it under `account.settings.$input`. Does not save. */
+    rebind(action: string, codes: string[]): void;
+  };
+  mods: {
+    /** The mods loaded so far, in load order. */
+    loaded(): readonly ModInfo[];
   };
   rng(label: string): Rng;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
@@ -141,6 +223,8 @@ export interface MenuEntry {
   screen: Id;
   order: number;
   owner: string;
+  /** Asked when the menu is shown; absent = always enabled. */
+  enabled?: () => boolean;
 }
 
 /** What the app shares with every mod's api besides the simulation. */
@@ -153,6 +237,8 @@ export interface ModHost {
   account: AccountSave;
   /** modId → config schema, for the Settings screen. */
   configSchemas: Map<string, z.ZodType<unknown>>;
+  /** Mods loaded so far, in load order (kept by the loader). */
+  mods: ModInfo[];
   /** The app's screen stack, over `screens`; `api.ui.push/pop/replace` act on it. */
   stack?: ScreenStack;
   /** Default: console. */
@@ -171,7 +257,7 @@ const ScreenSchema = z.custom<Screen>(
 const EffectHandlerSchema = z.custom<EffectHandler>((v) => typeof v === 'function', 'an effect handler must be a function');
 
 export function createModHost(account: AccountSave, input: InputMap): ModHost {
-  return { screens: new Registry<Screen>('screens', ScreenSchema), menuEntries: [], input, account, configSchemas: new Map() };
+  return { screens: new Registry<Screen>('screens', ScreenSchema), menuEntries: [], input, account, configSchemas: new Map(), mods: [] };
 }
 
 /** Defines the registries the SDK itself relies on (`stats`, `effects`) if absent. Idempotent. */
@@ -216,6 +302,14 @@ function worldFor(sim: Simulation, host: ModHost): World {
   };
   worlds.set(sim, world);
   return world;
+}
+
+/** The schema `api.settings` validates `id` with: the SDK's display schema, or a mod's config schema. */
+function settingsSchema(host: ModHost, id: string): z.ZodType<unknown> {
+  if (id === DISPLAY_SETTINGS) return DisplaySettingsSchema;
+  const schema = host.configSchemas.get(id);
+  if (schema === undefined) throw new Error(`settings: no settings named "${id}"`);
+  return schema;
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -307,7 +401,13 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         const list = host.menuEntries;
         let i = list.length;
         while (i > 0 && list[i - 1]!.order > e.order) i--;
-        list.splice(i, 0, { label: e.label, screen: e.screen, order: e.order, owner: modId });
+        const entry: MenuEntry = { label: e.label, screen: e.screen, order: e.order, owner: modId };
+        if (e.enabled !== undefined) entry.enabled = e.enabled;
+        list.splice(i, 0, entry);
+      },
+      menuEntries: () => host.menuEntries,
+      notice(text) {
+        sim.events.emit('host:notice', { by: modId, text });
       },
       push(id, params) {
         const st = stack();
@@ -377,9 +477,39 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         const i = host.account.activeSlot;
         return i === null ? null : (host.account.slots[i] ?? null);
       },
+      activeSlotIndex: () => host.account.activeSlot,
+      slots: () => host.account.slots,
+      createSlot: (index, name, classId) => createSlot(host.account, index, name, classId),
+      deleteSlot: (index) => deleteSlot(host.account, index),
+      setActiveSlot: (index) => setActiveSlot(host.account, index),
       requestSave() {
         sim.events.emit('host:save_requested', { by: modId });
       },
+    },
+    settings: {
+      schemas: () => host.configSchemas,
+      get(id) {
+        const schema = settingsSchema(host, id);
+        const r = schema.safeParse(host.account.settings[id] ?? {});
+        return r.success ? r.data : schema.parse({});
+      },
+      set(id, values) {
+        host.account.settings[id] = settingsSchema(host, id).parse(values);
+      },
+      bindings: () => host.input.bindings(),
+      defaultBindings() {
+        const out: Record<string, string[]> = {};
+        for (const [a, codes] of Object.entries(DEFAULT_BINDINGS)) out[a] = [...codes];
+        return out;
+      },
+      rebind(action, codes) {
+        if (!(action in host.input.bindings())) throw new Error(`rebind: unknown action "${action}"`);
+        host.input.rebind(action, CodesSchema.parse(codes));
+        host.account.settings[INPUT_SETTINGS] = host.input.bindings();
+      },
+    },
+    mods: {
+      loaded: () => host.mods,
     },
     rng: (label) => sim.rng.fork(`${modId}:${label}`),
     log: {

@@ -1,0 +1,336 @@
+{
+  "id": "lamplighter",
+  "name": "Lamplighter's craft",
+  "nodes": [
+    {
+      "id": "kindle",
+      "name": "Kindle",
+      "desc": "+5% attack rate.",
+      "cost": 10,
+      "requires": [],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:attack_rate",
+            "op": "add_pct",
+            "value": 0.05
+          }
+        }
+      ],
+      "pos": [
+        19,
+        0
+      ]
+    },
+    {
+      "id": "wick",
+      "name": "Wick",
+      "desc": "+10 max health.",
+      "cost": 20,
+      "requires": [
+        "kindle"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:max_hp",
+            "op": "flat",
+            "value": 10
+          }
+        }
+      ],
+      "pos": [
+        0,
+        4
+      ]
+    },
+    {
+      "id": "focus",
+      "name": "Focus",
+      "desc": "+12% damage.",
+      "cost": 20,
+      "requires": [
+        "kindle"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:damage",
+            "op": "add_pct",
+            "value": 0.12
+          }
+        }
+      ],
+      "pos": [
+        19,
+        4
+      ]
+    },
+    {
+      "id": "glimmer",
+      "name": "Glimmer",
+      "desc": "+1 pickup range.",
+      "cost": 20,
+      "requires": [
+        "kindle"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:pickup_range",
+            "op": "flat",
+            "value": 1
+          }
+        }
+      ],
+      "pos": [
+        39,
+        4
+      ]
+    },
+    {
+      "id": "ward",
+      "name": "Ward",
+      "desc": "+20 max health.",
+      "cost": 40,
+      "requires": [
+        "wick"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:max_hp",
+            "op": "flat",
+            "value": 20
+          }
+        }
+      ],
+      "pos": [
+        0,
+        8
+      ]
+    },
+    {
+      "id": "warmth",
+      "name": "Warmth",
+      "desc": "Heal 20% of max health whenever a new biome begins.",
+      "cost": 45,
+      "requires": [
+        "wick"
+      ],
+      "effects": [
+        {
+          "effect": "core:on_event",
+          "params": {
+            "event": "core:biome_started",
+            "effects": [
+              {
+                "effect": "core:heal",
+                "params": {
+                  "amount": {
+                    "pct": 0.2
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "pos": [
+        13,
+        8
+      ]
+    },
+    {
+      "id": "flare",
+      "name": "Flare",
+      "desc": "+18% damage.",
+      "cost": 40,
+      "requires": [
+        "focus"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:damage",
+            "op": "add_pct",
+            "value": 0.18
+          }
+        }
+      ],
+      "pos": [
+        26,
+        8
+      ]
+    },
+    {
+      "id": "lantern",
+      "name": "Lantern",
+      "desc": "+1 luck: rare and epic upgrades are offered more often.",
+      "cost": 50,
+      "requires": [
+        "focus",
+        "glimmer"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:luck",
+            "op": "flat",
+            "value": 1
+          }
+        }
+      ],
+      "pos": [
+        39,
+        8
+      ]
+    },
+    {
+      "id": "dart",
+      "name": "Dart",
+      "desc": "Start every run with a Dart as a second weapon.",
+      "cost": 80,
+      "requires": [
+        "ward",
+        "warmth"
+      ],
+      "effects": [
+        {
+          "effect": "core:grant_weapon",
+          "params": {
+            "id": "core:dart"
+          }
+        }
+      ],
+      "pos": [
+        6,
+        12
+      ]
+    },
+    {
+      "id": "insight",
+      "name": "Insight",
+      "desc": "+20% experience gained.",
+      "cost": 60,
+      "requires": [
+        "flare",
+        "lantern"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:xp_gain",
+            "op": "add_pct",
+            "value": 0.2
+          }
+        }
+      ],
+      "pos": [
+        26,
+        12
+      ]
+    },
+    {
+      "id": "beacon",
+      "name": "Beacon",
+      "desc": "+1 pickup range.",
+      "cost": 35,
+      "requires": [
+        "lantern"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:pickup_range",
+            "op": "flat",
+            "value": 1
+          }
+        }
+      ],
+      "pos": [
+        39,
+        12
+      ]
+    },
+    {
+      "id": "ember",
+      "name": "Ember",
+      "desc": "+30 max health.",
+      "cost": 100,
+      "requires": [
+        "dart"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:max_hp",
+            "op": "flat",
+            "value": 30
+          }
+        }
+      ],
+      "pos": [
+        0,
+        16
+      ]
+    },
+    {
+      "id": "blaze",
+      "name": "Blaze",
+      "desc": "+25% attack rate.",
+      "cost": 120,
+      "requires": [
+        "insight",
+        "dart"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:attack_rate",
+            "op": "add_pct",
+            "value": 0.25
+          }
+        }
+      ],
+      "pos": [
+        19,
+        16
+      ]
+    },
+    {
+      "id": "halo",
+      "name": "Halo",
+      "desc": "+1 luck.",
+      "cost": 60,
+      "requires": [
+        "beacon"
+      ],
+      "effects": [
+        {
+          "effect": "core:stat_mod",
+          "params": {
+            "stat": "core:luck",
+            "op": "flat",
+            "value": 1
+          }
+        }
+      ],
+      "pos": [
+        39,
+        16
+      ]
+    }
+  ]
+}
