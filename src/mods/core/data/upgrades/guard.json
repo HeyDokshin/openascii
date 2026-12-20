@@ -1,0 +1,133 @@
+[
+  {
+    "id": "oak_hide",
+    "name": "Oak Hide",
+    "desc": "+15 max hp and heal 15",
+    "rarity": "common",
+    "weight": 10,
+    "maxStacks": 5,
+    "tags": [
+      "#core:guard"
+    ],
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:max_hp",
+          "op": "flat",
+          "value": 15
+        }
+      },
+      {
+        "effect": "core:heal",
+        "params": {
+          "amount": 15
+        }
+      }
+    ]
+  },
+  {
+    "id": "second_wind",
+    "name": "Second Wind",
+    "desc": "Heal 50% of max hp",
+    "rarity": "common",
+    "weight": 6,
+    "maxStacks": 20,
+    "tags": [
+      "#core:guard"
+    ],
+    "effects": [
+      {
+        "effect": "core:heal",
+        "params": {
+          "amount": {
+            "pct": 0.5
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "bulwark_creed",
+    "name": "Bulwark Creed",
+    "desc": "+20% max hp",
+    "rarity": "rare",
+    "weight": 6,
+    "maxStacks": 3,
+    "tags": [
+      "#core:guard"
+    ],
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:max_hp",
+          "op": "add_pct",
+          "value": 0.2
+        }
+      }
+    ]
+  },
+  {
+    "id": "carrion_hymn",
+    "name": "Carrion Hymn",
+    "desc": "Each kill heals 1 hp",
+    "rarity": "rare",
+    "weight": 5,
+    "maxStacks": 2,
+    "tags": [
+      "#core:guard"
+    ],
+    "effects": [
+      {
+        "effect": "core:on_event",
+        "params": {
+          "event": "core:enemy_killed",
+          "effects": [
+            {
+              "effect": "core:heal",
+              "params": {
+                "amount": 1
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "stoneblood",
+    "name": "Stoneblood",
+    "desc": "x1.25 max hp, heal 25%; needs a guard boon",
+    "rarity": "epic",
+    "weight": 4,
+    "maxStacks": 1,
+    "tags": [
+      "#core:guard"
+    ],
+    "requires": [
+      "#core:guard"
+    ],
+    "excludes": [
+      "core:glass_fury"
+    ],
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:max_hp",
+          "op": "mul",
+          "value": 1.25
+        }
+      },
+      {
+        "effect": "core:heal",
+        "params": {
+          "amount": {
+            "pct": 0.25
+          }
+        }
+      }
+    ]
+  }
+]

@@ -9,7 +9,8 @@
       [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.15 } }],
       [{ "effect": "core:stat_mod", "params": { "stat": "core:attack_rate", "op": "add_pct", "value": 0.15 } }],
       [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.25 } }]
-    ]
+    ],
+    "evolvesTo": { "id": "core:needlestorm", "requires": "core:fleet_fingers" }
   },
   {
     "id": "wisp",
@@ -19,7 +20,16 @@
     "targeting": "nearest",
     "levels": [
       [{ "effect": "core:stat_mod", "params": { "stat": "core:attack_rate", "op": "add_pct", "value": 0.2 } }],
-      [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.2 } }]
+      [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.2 } }],
+      [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.25 } }]
     ]
+  },
+  {
+    "id": "needlestorm",
+    "cooldownTicks": 14,
+    "damage": 10,
+    "projectile": { "glyph": "»", "speed": 36, "pierce": 2 },
+    "targeting": "lane",
+    "levels": []
   }
 ]

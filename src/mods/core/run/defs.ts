@@ -79,8 +79,9 @@ export const WeaponDefSchema = z.object({
   }),
   /** `lane`: only enemies in the hero's lane; `nearest`: the nearest enemy ahead, down its lane. */
   targeting: z.enum(['lane', 'nearest']),
-  /** `levels[n]`: effects applied when the weapon reaches level n + 1. */
+  /** `levels[n]`: effects applied when the weapon goes from level n + 1 to n + 2; max level is `levels.length + 1`. */
   levels: z.array(z.array(EffectSpecSchema)),
+  /** At max level, while the hero owns `requires` (an upgrade id, or any upgrade carrying that tag), becomes `id`. */
   evolvesTo: z.object({ id: IdSchema, requires: RefSchema }).optional(),
 });
 export type WeaponDef = z.infer<typeof WeaponDefSchema>;
@@ -131,3 +132,34 @@ export const SegmentDefSchema = z
   // Spawning walks the list in order, so keep it sorted by `at` (patches may append anywhere).
   .transform((s) => ({ ...s, spawns: [...s.spawns].sort((a, b) => a.at - b.at) }));
 export type SegmentDef = z.infer<typeof SegmentDefSchema>;
+
+export const RaritySchema = z.enum(['common', 'rare', 'epic']);
+export type Rarity = z.infer<typeof RaritySchema>;
+
+/** An in-run upgrade offered on level-up; taking it again adds a stack (up to `maxStacks`). */
+export const UpgradeDefSchema = z.object({
+  name: z.string().min(1),
+  desc: z.string(),
+  rarity: RaritySchema,
+  /** Relative offer weight, before the rarity factor. */
+  weight: z.number().finite().min(0).default(1),
+  maxStacks: z.number().int().min(1).default(1),
+  /** Counted by synergies and matched by tag refs in `requires` / `excludes` / weapon `evolvesTo`. */
+  tags: z.array(TagSchema).default([]),
+  /** Offered only while every ref is owned (an id, or any owned upgrade carrying the tag). */
+  requires: z.array(RefSchema).optional(),
+  /** Not offered while any ref is owned; owned upgrades' `excludes` also rule this one out. */
+  excludes: z.array(RefSchema).optional(),
+  /** Applied on every take, with `stacks` = the new total. */
+  effects: z.array(EffectSpecSchema),
+});
+export type UpgradeDef = z.infer<typeof UpgradeDefSchema>;
+
+/** Applied once, when the hero first owns `threshold` distinct upgrades carrying `tag`. */
+export const SynergyDefSchema = z.object({
+  name: z.string().min(1),
+  tag: TagSchema,
+  threshold: z.number().int().min(1),
+  effects: z.array(EffectSpecSchema),
+});
+export type SynergyDef = z.infer<typeof SynergyDefSchema>;

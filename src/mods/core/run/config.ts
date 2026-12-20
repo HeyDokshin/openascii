@@ -41,6 +41,20 @@ export const CoreConfigSchema = z.object({
   xpBase: z.number().positive().default(5),
   /** Each further level needs this times the previous one (rounded). */
   xpGrowth: z.number().min(1).default(1.25),
+  /** Upgrades offered per level-up. */
+  offerCount: z.number().int().min(1).default(3),
+  /** Offer weight multiplier per rarity (× the upgrade's own weight). */
+  rarityFactor: z
+    .object({
+      common: z.number().min(0).default(1),
+      rare: z.number().min(0).default(0.35),
+      epic: z.number().min(0).default(0.1),
+    })
+    .prefault({}),
+  /** Rare and epic factors are × (1 + core:luck × luckScale). */
+  luckScale: z.number().min(0).default(0.5),
+  /** When no upgrade can be offered, the level-up heals this fraction of max hp instead. */
+  emptyOfferHealPct: z.number().min(0).max(1).default(0.2),
 });
 
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

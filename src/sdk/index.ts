@@ -18,11 +18,13 @@ import { decode, encode, type Versioned } from '../engine/save/codec';
 import type { AccountSave } from '../engine/save/schema';
 import type { Simulation } from '../engine/sim';
 import { StatBlock, StatDefSchema, type Modifier, type StatDef } from '../engine/stats';
-import type { Screen, ScreenCtx } from '../ui/screens';
+import type { Screen, ScreenCtx, ScreenStack } from '../ui/screens';
+import { box } from '../ui/widgets';
 
 export const SDK_VERSION = '0.1.0';
 
-export { z, EffectSpecSchema, applyEffects, TICK_HZ };
+/** `box(g, x, y, w, h, title?, fg?)`: a light-line frame for mod screens. */
+export { z, EffectSpecSchema, applyEffects, TICK_HZ, box };
 export type { EffectSpec };
 export type {
   ComponentStore,
@@ -63,6 +65,8 @@ export function createRng(seed: number): Rng {
 export interface RegistryView {
   get<T>(kind: string, id: Id): T | undefined;
   resolve(kind: string, ref: Id | Tag): readonly Id[];
+  /** Every id of `kind`, in registration order. */
+  ids(kind: string): readonly Id[];
 }
 
 /** Systems may emit; subscribing goes through `api.events.on` so listeners stay owned by their mod. */
@@ -107,6 +111,13 @@ export interface ModApi {
   ui: {
     screen(name: string, s: Omit<Screen, 'id'>): void;
     menuEntry(e: { label: string; screen: Id; order: number }): void;
+    /**
+     * Act on the app's screen stack (`host.stack`); each returns whether there was a stack.
+     * Without one they do nothing (the first call logs a warning). `pop` never pops the last screen.
+     */
+    push(id: Id, params?: unknown): boolean;
+    pop(): boolean;
+    replace(id: Id, params?: unknown): boolean;
   };
   /** Getter reads current values; the schema is shown in Settings. */
   config: { define<T>(schema: z.ZodType<T>): () => T };
@@ -134,6 +145,8 @@ export interface ModHost {
   account: AccountSave;
   /** modId → config schema, for the Settings screen. */
   configSchemas: Map<string, z.ZodType<unknown>>;
+  /** The app's screen stack, over `screens`; `api.ui.push/pop/replace` act on it. */
+  stack?: ScreenStack;
   /** Default: console. */
   log?: (modId: string, level: 'info' | 'warn', args: unknown[]) => void;
 }
@@ -181,6 +194,7 @@ function worldFor(sim: Simulation, host: ModHost): World {
     registries: {
       get: <T>(kind: string, id: Id) => (sim.registries.has(kind) ? sim.registries.get<T>(kind).get(id) : undefined),
       resolve: (kind, ref) => (sim.registries.has(kind) ? sim.registries.get(kind).resolve(ref) : EMPTY),
+      ids: (kind) => (sim.registries.has(kind) ? sim.registries.get(kind).ids() : EMPTY),
     },
     stats(e) {
       let b = blocks.get(e);
@@ -224,6 +238,14 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
   const world = worldFor(sim, host);
   let configDefined = false;
   let saveDefined = false;
+  let warnedNoStack = false;
+  const stack = (): ScreenStack | undefined => {
+    if (host.stack === undefined && !warnedNoStack) {
+      warnedNoStack = true;
+      emit('warn', ['no screen stack is attached; screen changes are ignored']);
+    }
+    return host.stack;
+  };
 
   return {
     modId,
@@ -278,6 +300,21 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         let i = list.length;
         while (i > 0 && list[i - 1]!.order > e.order) i--;
         list.splice(i, 0, { label: e.label, screen: e.screen, order: e.order, owner: modId });
+      },
+      push(id, params) {
+        const st = stack();
+        st?.push(id, params);
+        return st !== undefined;
+      },
+      pop() {
+        const st = stack();
+        st?.pop();
+        return st !== undefined;
+      },
+      replace(id, params) {
+        const st = stack();
+        st?.replace(id, params);
+        return st !== undefined;
       },
     },
     config: {

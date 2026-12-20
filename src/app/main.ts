@@ -9,7 +9,8 @@ import { Registry } from '../engine/registry';
 import { newAccount } from '../engine/save/schema';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { createModHost } from '../sdk/index';
+import { isRunPaused } from '../mods/core/run/context';
+import { createModApi, createModHost, type Id } from '../sdk/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
@@ -85,21 +86,47 @@ function createDemoScreen(): Screen {
   };
 }
 
-/** `?run`: core loaded through the mod loader, a run started for the wanderer, driven at a fixed tick. */
+const intParam = (name: string, fallback: number): number => {
+  const v = Number.parseInt(params.get(name) ?? '', 10);
+  return Number.isFinite(v) ? v : fallback;
+};
+
+/**
+ * `?run`: core loaded through the mod loader, a run started for the wanderer on core's `core:run`
+ * screen. Each frame: the screen stack updates, the simulation ticks at a fixed rate unless the run is
+ * paused (e.g. the level-up screen is open), then the stack draws. `?debug&xp=<n>` grants starting xp.
+ */
 function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): void } {
-  const parsed = Number.parseInt(params.get('seed') ?? '1', 10);
-  const seed = Number.isFinite(parsed) ? parsed : 1;
+  const seed = intParam('seed', 1);
   const account = newAccount();
   const sim = new Simulation({ seed });
-  const result = loadMods(sim, createModHost(account, input), [coreMod], account);
+  const host = createModHost(account, input);
+  const stack = new ScreenStack(host.screens, { input, services: {} });
+  host.stack = stack;
+  const result = loadMods(sim, host, [coreMod], account);
   for (const f of result.failed) console.error(`mod "${f.id}" failed: ${f.reason}`);
   for (const d of result.dataErrors) console.error(`mod "${d.mod}" ${d.file}: ${d.message}`);
+  const world = createModApi(sim, host, 'app').world;
+  stack.push('core:run' as Id);
   sim.events.emit('core:start_run', { classId: 'core:wanderer', seed, slot: 0 });
+  const xp = intParam('xp', 0);
+  if (params.has('debug') && xp > 0) {
+    const runE = world.entities.query('run')[0];
+    if (runE !== undefined) world.entities.component<{ xp: number }>('run').get(runE)!.xp += xp;
+  }
   const loop = new FixedLoop(() => {
-    sim.tick();
+    if (!isRunPaused(world)) sim.tick();
     input.endFrame();
   });
-  return { grid: sim.grid, frame: (dt) => void loop.advance(dt) };
+  return {
+    grid: sim.grid,
+    frame(dt) {
+      stack.update(dt);
+      loop.advance(dt);
+      input.endFrame();
+      stack.draw(sim.grid);
+    },
+  };
 }
 
 function setupInput(input: InputMap): void {

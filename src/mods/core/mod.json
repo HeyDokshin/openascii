@@ -1,7 +1,7 @@
 {
   "id": "core",
   "name": "OpenASCII Core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "sdk": "^0.1.0",
-  "description": "The base game: runs, the hero, lanes, enemies, weapons, pickups and levels."
+  "description": "The base game: runs, the hero, lanes, enemies, weapons, pickups, levels and in-run upgrades."
 }

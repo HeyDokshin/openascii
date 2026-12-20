@@ -4,6 +4,7 @@ import {
   RefSchema,
   SDK_VERSION,
   TagSchema,
+  box,
   createRng,
   TICK_HZ,
   createModApi,
@@ -20,6 +21,8 @@ import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
 import { newAccount } from '../../../src/engine/save/schema';
 import { TICK_HZ as ENGINE_TICK_HZ } from '../../../src/engine/loop';
 import { Rng } from '../../../src/engine/rng';
+import { GridBuffer } from '../../../src/engine/grid';
+import { ScreenStack } from '../../../src/ui/screens';
 
 function setup() {
   const sim = new Simulation({ seed: 1 });
@@ -140,7 +143,9 @@ describe('createModApi', () => {
     expect(world.registries.get('things', 'core:one' as Id)).toEqual({ n: 1 });
     expect(world.registries.resolve('things', '#core:t' as Tag)).toEqual(['core:one']);
     expect(world.registries.get('nope', 'core:one' as Id)).toBeUndefined();
-    expect(Object.keys(world.registries).sort()).toEqual(['get', 'resolve']);
+    expect(world.registries.ids('things')).toEqual(['core:one']);
+    expect(world.registries.ids('nope')).toEqual([]);
+    expect(Object.keys(world.registries).sort()).toEqual(['get', 'ids', 'resolve']);
     world.events.emit('ping', 7);
     expect(got).toEqual([7]);
     expect(Object.keys(world.events)).toEqual(['emit']);
@@ -184,6 +189,36 @@ describe('createModApi', () => {
     api('x').ui.menuEntry({ label: 'Mod A', screen: 'x:a' as Id, order: 50 });
     api('y').ui.menuEntry({ label: 'Mod B', screen: 'y:b' as Id, order: 50 });
     expect(host.menuEntries.map((e) => `${e.label}/${e.owner}`)).toEqual(['Play/core', 'Mod A/x', 'Mod B/y', 'Quit/core']);
+  });
+
+  it('ui.push/pop/replace act on host.stack; without a stack they do nothing and warn once', () => {
+    const { host, logs, api } = setup();
+    const a = api('m');
+    const entered: string[] = [];
+    const screen = (name: string) => ({ enter: () => entered.push(name), update() {}, draw() {} });
+    a.ui.screen('base', screen('base'));
+    a.ui.screen('over', screen('over'));
+    a.ui.screen('other', screen('other'));
+    expect(a.ui.push('m:base' as Id)).toBe(false);
+    a.ui.pop();
+    expect(a.ui.replace('m:over' as Id)).toBe(false);
+    expect(entered).toEqual([]);
+    expect(logs.filter(([id, level]) => id === 'm' && level === 'warn')).toHaveLength(1);
+    host.stack = new ScreenStack(host.screens, { input: host.input, services: {} });
+    expect(a.ui.push('m:base' as Id)).toBe(true);
+    expect(a.ui.push('m:over' as Id, { n: 1 })).toBe(true);
+    expect(host.stack.top()).toBe('m:over');
+    expect(a.ui.replace('m:other' as Id)).toBe(true);
+    expect(host.stack.top()).toBe('m:other');
+    a.ui.pop();
+    expect(host.stack.top()).toBe('m:base');
+    expect(entered).toEqual(['base', 'over', 'other']);
+  });
+
+  it('exports the box widget for mod screens', () => {
+    const g = new GridBuffer(10, 5);
+    box(g, 0, 0, 4, 3);
+    expect(g.glyph[0]).toBe('┌'.codePointAt(0));
   });
 
   it('config.define applies defaults, reads stored values, stores the schema, returns a stable getter', () => {

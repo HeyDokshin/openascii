@@ -232,14 +232,23 @@ describe('long run', () => {
     const hero = c.heroes.ids[0]!;
     c.hero.get(hero)!.dashLeft = 1e9; // stays invulnerable: core:input keeps invulnerable = dashLeft > 0
     let peak = 0;
+    let damaged = 0;
+    b.sim.events.on('core:hero_damaged', () => damaged++);
     const spawned = new Set<number>();
-    for (let i = 0; i < 3600; i++) {
-      b.step();
+    // Level-ups open the level-up screen (pausing the run); take the first offer each time.
+    let picks = 0;
+    while (b.sim.tickCount < 3600) {
+      if (b.stack.top() === 'core:level_up') {
+        b.press('confirm');
+        picks++;
+      }
+      b.frame();
       for (const e of c.enemies.ids) spawned.add(e);
       peak = Math.max(peak, c.positioned.ids.length);
     }
     expect(spawned.size).toBeGreaterThan(20);
-    expect(c.health.get(hero)!.hp).toBe(100);
+    expect(picks).toBeGreaterThan(0);
+    expect(damaged).toBe(0);
     expect(peak).toBeLessThan(100);
     expect(c.run.get(runEntity(c))!.ended).toBe(false);
   });

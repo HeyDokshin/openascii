@@ -1,0 +1,97 @@
+[
+  {
+    "id": "magpie_eye",
+    "name": "Magpie Eye",
+    "desc": "+1 pickup range",
+    "rarity": "common",
+    "weight": 10,
+    "maxStacks": 4,
+    "tags": [
+      "#core:fortune"
+    ],
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:pickup_range",
+          "op": "flat",
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "scholars_ink",
+    "name": "Scholar's Ink",
+    "desc": "+10% xp gained",
+    "rarity": "common",
+    "weight": 10,
+    "maxStacks": 5,
+    "tags": [
+      "#core:fortune"
+    ],
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:xp_gain",
+          "op": "add_pct",
+          "value": 0.1
+        }
+      }
+    ]
+  },
+  {
+    "id": "four_leaf_charm",
+    "name": "Four-Leaf Charm",
+    "desc": "+1 luck: rarer offers",
+    "rarity": "rare",
+    "weight": 6,
+    "maxStacks": 3,
+    "tags": [
+      "#core:fortune"
+    ],
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:luck",
+          "op": "flat",
+          "value": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "gilded_omen",
+    "name": "Gilded Omen",
+    "desc": "+2 luck and +25% xp; needs a fortune boon",
+    "rarity": "epic",
+    "weight": 4,
+    "maxStacks": 1,
+    "tags": [
+      "#core:fortune"
+    ],
+    "requires": [
+      "#core:fortune"
+    ],
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:luck",
+          "op": "flat",
+          "value": 2
+        }
+      },
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:xp_gain",
+          "op": "add_pct",
+          "value": 0.25
+        }
+      }
+    ]
+  }
+]

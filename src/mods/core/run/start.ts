@@ -46,6 +46,7 @@ export function startRun(w: World, opts: StartRunOpts): void {
   for (const [stat, value] of Object.entries(cls.baseStats)) stats.setBase(stat as Id, value);
   c.health.add(hero).hp = stats.get('core:max_hp' as Id);
   const slots = c.arsenal.add(hero).slots;
+  c.upgrades.add(hero);
   for (const id of cls.startingWeapons) {
     if (w.registries.get<WeaponDef>('weapons', id) === undefined) c.api.log.warn(`class "${opts.classId}": unknown starting weapon "${id}" skipped`);
     else slots.push({ id, level: 1, cd: 0 });
@@ -60,6 +61,8 @@ export function startRun(w: World, opts: StartRunOpts): void {
   run.distance = 0;
   run.hero = hero;
   c.runRng = createRng(opts.seed);
+  c.offersRng = c.runRng.fork('offers');
+  c.levelUpBlocked = false;
   planRun(c, w, run, 0);
 
   w.events.emit('core:run_started', { classId: opts.classId, seed: opts.seed, slot: opts.slot, biome, hero });

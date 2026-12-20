@@ -1,4 +1,4 @@
-import type { Id } from '@openascii/sdk';
+import type { EffectSpec, Id } from '@openascii/sdk';
 import type { PickupKind } from './defs';
 import type { PlannedSegment } from './segments';
 
@@ -10,6 +10,7 @@ import type { PlannedSegment } from './segments';
  * - `health`: {@link Health}           - `scrolls`: {@link Scrolls}      - `run`: {@link Run}
  * - `enemy`: {@link Enemy}             - `body`: {@link Body}            - `projectile`: {@link Projectile}
  * - `pickup`: {@link Pickup}           - `hazard`: {@link Hazard}        - `arsenal`: {@link Arsenal}
+ * - `upgrades`: {@link Upgrades}
  *
  * A `behaviors` entry `(w, enemy) => void` reads and moves its enemy through `pos` and `enemy`.
  * Changing a shape is a mod-facing change: bump core's version.
@@ -99,6 +100,23 @@ export interface Arsenal {
   slots: WeaponSlot[];
 }
 
+/** `core:on_event`: applies `effects` to the hero each time `event` fires, for the rest of the run. */
+export interface Trigger {
+  event: string;
+  effects: EffectSpec[];
+  /** Stat modifier source the effects apply under (the upgrade or synergy that added it). */
+  source: string;
+}
+
+/** The hero's in-run upgrades. `ids[i]` is owned with `stacks[i]` stacks. */
+export interface Upgrades {
+  ids: Id[];
+  stacks: number[];
+  /** Synergies already applied. */
+  synergies: Id[];
+  triggers: Trigger[];
+}
+
 /** The current run; held by a single entity so it lives in the simulation. */
 export interface Run {
   biome: Id;
@@ -115,6 +133,10 @@ export interface Run {
   kills: number;
   /** Set once `core:run_ended` fired; gameplay systems then stop. */
   ended: boolean;
+  /** Pause depth (`core:pause` +1, `core:resume` −1); gameplay systems stop while > 0, drawing continues. */
+  paused: number;
+  /** Level-ups whose upgrade has not been picked yet. */
+  pendingLevelUps: number;
   /** Planned segments, in world x (distance) order. */
   plan: PlannedSegment[];
   /** Next plan entry / spawn within it that `core:spawn` has not created yet. */
@@ -207,6 +229,8 @@ export const makeRun = (): Run => ({
   coins: 0,
   kills: 0,
   ended: false,
+  paused: 0,
+  pendingLevelUps: 0,
   plan: [],
   planIndex: 0,
   spawnIndex: 0,
@@ -224,8 +248,18 @@ export const resetRun = (r: Run): void => {
   r.coins = 0;
   r.kills = 0;
   r.ended = false;
+  r.paused = 0;
+  r.pendingLevelUps = 0;
   r.plan.length = 0;
   r.planIndex = 0;
   r.spawnIndex = 0;
   r.planEnd = 0;
+};
+
+export const makeUpgrades = (): Upgrades => ({ ids: [], stacks: [], synergies: [], triggers: [] });
+export const resetUpgrades = (u: Upgrades): void => {
+  u.ids.length = 0;
+  u.stacks.length = 0;
+  u.synergies.length = 0;
+  u.triggers.length = 0;
 };

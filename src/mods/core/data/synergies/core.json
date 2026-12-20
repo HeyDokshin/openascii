@@ -1,0 +1,82 @@
+[
+  {
+    "id": "wildfire",
+    "name": "Wildfire",
+    "tag": "#core:fire",
+    "threshold": 3,
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:damage",
+          "op": "add_pct",
+          "value": 0.2
+        }
+      }
+    ]
+  },
+  {
+    "id": "gale_rhythm",
+    "name": "Gale Rhythm",
+    "tag": "#core:swift",
+    "threshold": 3,
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:attack_rate",
+          "op": "add_pct",
+          "value": 0.2
+        }
+      }
+    ]
+  },
+  {
+    "id": "iron_vow",
+    "name": "Iron Vow",
+    "tag": "#core:guard",
+    "threshold": 3,
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:max_hp",
+          "op": "flat",
+          "value": 25
+        }
+      },
+      {
+        "effect": "core:heal",
+        "params": {
+          "amount": {
+            "pct": 0.25
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "lucky_star",
+    "name": "Lucky Star",
+    "tag": "#core:fortune",
+    "threshold": 3,
+    "effects": [
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:luck",
+          "op": "flat",
+          "value": 2
+        }
+      },
+      {
+        "effect": "core:stat_mod",
+        "params": {
+          "stat": "core:xp_gain",
+          "op": "add_pct",
+          "value": 0.15
+        }
+      }
+    ]
+  }
+]

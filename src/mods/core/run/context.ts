@@ -17,6 +17,7 @@ import {
   makeProjectile,
   makeRun,
   makeScrolls,
+  makeUpgrades,
   resetArsenal,
   resetBody,
   resetEnemy,
@@ -29,6 +30,7 @@ import {
   resetProjectile,
   resetRun,
   resetScrolls,
+  resetUpgrades,
   type Arsenal,
   type Body,
   type Enemy,
@@ -41,6 +43,7 @@ import {
   type Projectile,
   type Run,
   type Scrolls,
+  type Upgrades,
 } from './components';
 import { CoreConfigSchema, type CoreConfig } from './config';
 import {
@@ -51,8 +54,12 @@ import {
   HazardDefSchema,
   PickupDefSchema,
   SegmentDefSchema,
+  SynergyDefSchema,
+  UpgradeDefSchema,
   WeaponDefSchema,
+  type UpgradeDef,
 } from './defs';
+import type { UpgradePool } from './offers';
 
 export interface Core {
   readonly api: ModApi;
@@ -69,6 +76,9 @@ export interface Core {
   readonly pickup: ComponentStore<Pickup>;
   readonly hazard: ComponentStore<Hazard>;
   readonly arsenal: ComponentStore<Arsenal>;
+  readonly upgrades: ComponentStore<Upgrades>;
+  /** The `upgrades` registry, for `rollOffers`. */
+  readonly upgradePool: UpgradePool;
   /** Entities with `hero` + `pos`. */
   readonly heroes: Query;
   /** The run singleton (0 or 1 entity). */
@@ -88,6 +98,14 @@ export interface Core {
   readonly bodies: Query;
   /** The current run's Rng (from its seed); replaced by `startRun`. */
   runRng: Rng;
+  /** The run Rng's `'offers'` fork, which level-up offers are rolled from; replaced by `startRun`. */
+  offersRng: Rng;
+  /** Set when a level-up screen could not be opened (no screen stack); cleared by `startRun`. */
+  levelUpBlocked: boolean;
+  /** Source that `core:stat_mod` modifiers are added under (see `applyFrom`). */
+  effectSource: string;
+  /** Event types that already have core's `core:on_event` listener. */
+  readonly triggerEvents: Set<string>;
   /** Refs and behaviours already warned about, so each is logged once. */
   readonly warned: Set<string>;
 }
@@ -107,6 +125,9 @@ export function createCore(api: ModApi): Core {
   api.registries.define('segments', SegmentDefSchema);
   api.registries.define('pickups', PickupDefSchema);
   api.registries.define('hazards', HazardDefSchema);
+  api.registries.define('upgrades', UpgradeDefSchema);
+  api.registries.define('synergies', SynergyDefSchema);
+  const w = api.world;
   const core: Core = {
     api,
     cfg,
@@ -122,6 +143,8 @@ export function createCore(api: ModApi): Core {
     pickup: entities.defineComponent('pickup', makePickup, resetPickup),
     hazard: entities.defineComponent('hazard', makeHazard, resetHazard),
     arsenal: entities.defineComponent('arsenal', makeArsenal, resetArsenal),
+    upgrades: entities.defineComponent('upgrades', makeUpgrades, resetUpgrades),
+    upgradePool: { ids: () => w.registries.ids('upgrades'), get: (id) => w.registries.get<UpgradeDef>('upgrades', id) },
     heroes: entities.defineQuery('hero', 'pos'),
     runs: entities.defineQuery('run'),
     scrolling: entities.defineQuery('scrolls', 'pos'),
@@ -133,6 +156,10 @@ export function createCore(api: ModApi): Core {
     hazards: entities.defineQuery('hazard', 'pos', 'body'),
     bodies: entities.defineQuery('body', 'pos'),
     runRng: createRng(0),
+    offersRng: createRng(0),
+    levelUpBlocked: false,
+    effectSource: 'effect',
+    triggerEvents: new Set(),
     warned: new Set(),
   };
   cores.set(api.world, core);
@@ -151,12 +178,19 @@ export function runEntity(c: Core): number {
   return ids.length > 0 ? ids[0]! : 0;
 }
 
-/** The current run while it is being played (started and not ended), else undefined. */
+/** The current run while it is being played (started, not ended, not paused), else undefined. */
 export function activeRun(c: Core): Run | undefined {
   const e = runEntity(c);
   if (e === 0) return undefined;
   const run = c.run.get(e)!;
-  return run.ended ? undefined : run;
+  return run.ended || run.paused > 0 ? undefined : run;
+}
+
+/** Whether core's current run is paused (e.g. a level-up screen is open); hosts skip simulation ticks meanwhile. */
+export function isRunPaused(w: World): boolean {
+  const c = coreOf(w);
+  const e = runEntity(c);
+  return e !== 0 && c.run.get(e)!.paused > 0;
 }
 
 /** Logs `message` once per `key` for this simulation. */
