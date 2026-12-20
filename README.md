@@ -8,6 +8,9 @@ characters, a main menu, settings with key rebinding, English and Russian.
 The whole base game is a built-in mod (`core`) written only against the public mod SDK, and players can
 install more mods by dropping a `.zip` on the game window.
 
+The content is a starter set: 2 classes, 2 biomes with a boss each, 7 enemies, 3 weapons (one an
+evolution), 20 upgrades and 4 synergies. The mechanics are data-driven, so mods can add to all of it.
+
 ## Run it
 
 ```sh
@@ -43,7 +46,9 @@ active ability in this release.)
 
 Drop a mod `.zip` anywhere on the game: an install dialog shows what it adds and patches and, when it
 contains a script, warns that the script runs with full access to the page. Mods are enabled, disabled,
-reordered and removed on the Mods screen; changes apply on reload.
+reordered and removed on the Mods screen; changes apply on reload. Opening the game with `?nomods` loads no
+installed mod (no script is even imported) but still lists them on the Mods screen, so a mod that breaks
+the game at start can be disabled or removed; then open the game without `?nomods`.
 
 - **[docs/modding.md](docs/modding.md)** — the modding guide: package layout, manifest, data files, tags
   and patches, load order, the script API, core's public components and events, languages, saves, the

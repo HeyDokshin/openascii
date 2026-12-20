@@ -230,9 +230,12 @@ and shapes and its events (`core:start_run`, `core:run_ended`, `core:level_up`,
 **Mod trust [call]:** mod scripts run in the page, unsandboxed — they are trusted code
 with full access to the page, as in most moddable games. The install dialog says so
 plainly whenever a zip contains a script and asks for confirmation (focus on Cancel);
-data-only mods are labelled as such and need no trust confirmation. Mods cannot change
-the dialog's text (its strings are protected from other mods' language files). A real
-sandbox is a non-goal.
+data-only mods are labelled as such and need no trust confirmation. The verdict (trust
+warning, data-only line or refusal) has rows of its own that the zip's content cannot
+take; the zip's name, author and description are length-capped and follow fixed labels.
+Mods cannot change the dialog's text (its strings are protected from other mods' language
+files). Opening the game with `?nomods` loads no installed mod and imports no script, so
+one that breaks the game at start can be removed. A real sandbox is a non-goal.
 
 **Limits:** zip at most 50 MB, at most 2000 entries, at most 200 MB unpacked; no
 absolute paths, drive letters, `..` segments or NUL in entry names; JSON and script
@@ -240,7 +243,8 @@ files must be UTF-8.
 
 **Languages:** `lang/<locale>.json` (locale names like `en`, `pt-BR`); `api.t` looks a key
 up in the player's language, then English. A mod may override another mod's strings with
-`ns:key` keys, except protected keys (core's and the app's install/trust strings). Core
+`ns:key` keys, except protected keys (core's install/trust strings and Mods-screen status
+labels, and all of the app's strings). Core
 shows data entries' text translated through the `<kind>.<name>.<field>` keys of the
 entry's mod — a core convention, not an SDK function.
 

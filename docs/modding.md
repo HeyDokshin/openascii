@@ -342,7 +342,7 @@ Effects usable from any data (`{ "effect": …, "params": … }`):
 - `core:heal { amount: n | { pct } }` — heals, capped at max hp.
 - `core:on_event { event, effects }` — for the rest of the run, applies `effects` to the hero whenever `event` fires.
 
-Core's stats: `core:max_hp`, `core:move_speed`, `core:damage`, `core:attack_rate`, `core:pickup_range`,
+Core's stats: `core:max_hp`, `core:damage`, `core:attack_rate`, `core:pickup_range`,
 `core:xp_gain`, `core:luck`. Behaviours: `core:march`, `core:lane_chaser`, `core:shooter` (enemies),
 `core:lane_volley`, `core:summon` (boss phases). Tags core reads: a biome's `segments` tag, the refs of
 segment spawns, a boss's `summon`, weapon `evolvesTo.requires`, upgrade `requires`/`excludes`,
@@ -359,8 +359,10 @@ among every locale some loaded mod has strings for; the picker shows each langua
 - **Another mod's strings.** A key written `ns:key` is mod `ns`'s key: a mod's `lang/ru.json` may contain
   `"core:menu.play": "…"` to reword core's text, or a whole new language for core (`lang/de.json` with
   `"core:language.name": "Deutsch"` and core's keys). Later mods override earlier ones. Protected keys cannot
-  be overridden: core's install-dialog strings (`core:install.*`, including the warning about scripts) and the
-  app's own install strings. A mod can protect its own keys with `api.lang.protect(prefix)`.
+  be overridden: core's install-dialog strings (`core:install.*`, including the warning about scripts), the
+  Mods screen's status and kind labels and failure reasons (`core:mods.status_*`, `core:mods.failure_*`,
+  `core:mods.builtin`, `core:mods.script`, `core:mods.data`), and all of the app's own strings (refusals,
+  failures, notices). A mod can protect its own keys with `api.lang.protect(prefix)`.
 - **Content text.** Core shows the text of data entries (a class's or upgrade's `name`, a `desc`, …) in the
   player's language when the entry's mod has the string `<kind>.<name>.<field>`, e.g. the example's
   `"upgrades.glimmer_dust.name"` in `lang/ru.json`. This is core's convention for its screens, not an SDK
@@ -395,7 +397,9 @@ The account (characters, settings, installed-mod order) is stored in the browser
 game's state, storage, the network as the page can reach it). When a dropped zip contains a script, the
 install dialog says so — "This mod contains code that runs with full access to this page. Install only mods
 you trust." — and its focus starts on Cancel. A data-only mod contains no code; its dialog says so and needs
-no such confirmation. Mods cannot change the dialog's text.
+no such confirmation. That verdict is drawn below a rule, in rows of its own that nothing from the zip can
+take; the zip's name, author and description are cut to a fixed length and always follow a label. Mods
+cannot change the dialog's text, nor the app's own messages or the Mods screen's status and kind labels.
 
 **Limits.** A zip is refused when it is over 50 MB, has more than 2000 files, or would be more than
 200 MB unpacked; when an entry's path is absolute, has a drive letter, a `..` segment or a NUL; when it
@@ -409,6 +413,14 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
 - A mod that cannot load (refused by the rules above, its entry throws, its stored zip cannot be read or its
   script cannot be imported) is shown as failed on the Mods screen with the reason; the game still starts.
   It is tried again at the next start.
+- **Scripts are imported before any check.** At start the game imports the script of every installed,
+  enabled mod first (its top-level code runs then), and only afterwards resolves dependencies, the load
+  order and the SDK range. A mod refused by those checks has still run its top-level code, so keep work
+  out of the top level and do it in the default export.
+- **`?nomods`.** Opening the game with `?nomods` in its URL imports no installed mod's script and loads no
+  installed mod, as when the stored account cannot be read; the Mods screen still lists them. Use it when a
+  mod's script hangs or breaks the page at start: disable or remove it there, then open the game without
+  `?nomods`. The player's mod choices are not changed by it.
 - A system of an installed mod that throws during a run is removed, and that mod is unloaded for the rest of
   the session and shown as failed. So is the mod of an entity-destroyed listener (`api.entities.onDestroy`)
   that throws, and the mod of a behaviour that throws when core's `core:behaviors` runs it (the enemy marches
