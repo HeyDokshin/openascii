@@ -16,6 +16,9 @@ export const MAX_ROLES = 32;
 
 export const STANDARD_ACTIONS = ['idle', 'walk', 'attack', 'cast', 'hurt', 'die'] as const;
 
+/** Actions that loop unless the file says `once`; any other action plays once unless it says `loop`. */
+export const LOOPING_ACTIONS: ReadonlySet<string> = new Set(['idle', 'walk']);
+
 /** Characters swapped when a model is mirrored; each pair is applied in both directions. */
 export const DEFAULT_MIRROR_PAIRS: readonly (readonly [string, string])[] = [
   ['/', '\\'],
@@ -72,6 +75,8 @@ export interface SpriteModel {
   mirror: boolean;
   /** Code point swaps applied when mirrored (symmetric). */
   pairs: ReadonlyMap<number, number>;
+  /** Per-model action priorities (the `priority` header line); they override the animator's defaults. */
+  priority: ReadonlyMap<string, number>;
 }
 
 export interface SpriteProblem {
@@ -106,5 +111,6 @@ export function fallbackModel(name: string): SpriteModel {
     attach: new Map<string, Cell>(),
     mirror: false,
     pairs: new Map<number, number>(),
+    priority: new Map<string, number>(),
   });
 }

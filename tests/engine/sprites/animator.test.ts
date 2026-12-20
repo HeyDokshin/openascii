@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_PRIORITY, newAnimState, play, queue, stepAnim, type AnimState } from '../../../src/engine/sprites/animator';
+import { ACTION_PRIORITY, MAX_FRAMES_PER_TICK, newAnimState, play, queue, stepAnim, type AnimState } from '../../../src/engine/sprites/animator';
 import type { SpriteModel } from '../../../src/engine/sprites/model';
 import { parseSprite } from '../../../src/engine/sprites/parse';
 
@@ -250,8 +250,23 @@ describe('missing actions and die', () => {
     expect(play(s, m, 'cast')).toBe(false); // resolved to idle: lower than hurt
     const s2 = newAnimState();
     play(s2, m, 'walk');
+    expect(play(s2, m, 'walk')).toBe(true);
     expect(play(s2, m, 'dance', { force: true })).toBe(true);
-    expect(s2.action).toBe('idle');
+    // a missing one-shot is recorded by name and counts as finished; the frames shown are idle's
+    expect([s2.action, s2.done]).toEqual(['dance', true]);
+    run(s2, m, 1);
+    expect([s2.action, s2.frame, s2.done]).toEqual(['idle', 0, false]);
+  });
+
+  it('a missing looping action (walk) shows idle and requesting it every tick does not restart it', () => {
+    const full = model();
+    const m: SpriteModel = { ...full, actions: new Map([['idle', full.actions.get('idle')!]]) };
+    const s = newAnimState();
+    for (let i = 0; i < 7; i++) {
+      expect(play(s, m, 'walk')).toBe(true);
+      stepAnim(s, m, HZ, noop);
+    }
+    expect([s.action, s.frame]).toEqual(['idle', 1]);
   });
 
   it('a model without idle and without the action refuses', () => {
@@ -290,7 +305,235 @@ describe('missing actions and die', () => {
     play(s, m, 'die');
     queue(s, 'walk');
     run(s, m, 100);
+    expect([s.action, s.frame, s.done]).toEqual(['die', 2, true]);
+  });
+
+  it('queue is a no-op while dying and after death', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'die');
+    run(s, m, 100);
+    queue(s, 'walk');
+    expect(s.queued).toBeNull();
+    run(s, m, 100);
+    expect([s.action, s.frame, s.done]).toEqual(['die', 2, true]);
+  });
+
+  it('queued die ends in die, and a die that was queued before it started drops the queue', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'walk');
+    queue(s, 'die');
+    run(s, m, 12 + 100);
+    expect([s.action, s.done]).toEqual(['die', true]);
+    const s2 = newAnimState();
+    queue(s2, 'walk');
+    play(s2, m, 'die');
+    run(s2, m, 100);
+    expect([s2.action, s2.done]).toEqual(['die', true]);
+  });
+
+  it('requesting die every tick does not restart it, before or after it finishes; only force restarts', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'die');
+    const events: number[] = [];
+    for (let i = 0; i < 100; i++) {
+      play(s, m, 'die');
+      stepAnim(s, m, HZ, noop);
+      events.push(s.frame);
+    }
+    expect([s.action, s.frame, s.done]).toEqual(['die', 2, true]);
+    expect(events.every((f, i) => i === 0 || f >= events[i - 1]!)).toBe(true);
+    expect(play(s, m, 'die')).toBe(false);
+    expect(play(s, m, 'die', { force: true })).toBe(true);
+    expect([s.frame, s.done]).toEqual([0, false]);
+  });
+
+  it('a model without die: die is accepted over a higher-priority-by-name check, and is done after the next step', () => {
+    const full = model();
+    const m: SpriteModel = { ...full, actions: new Map([...full.actions].filter(([k]) => k !== 'die')) };
+    const s = newAnimState();
+    play(s, m, 'attack');
+    expect(play(s, m, 'die')).toBe(true);
+    expect(s.action).toBe('die');
+    run(s, m, 1);
+    expect([s.action, s.done]).toEqual(['die', true]);
+    run(s, m, 100);
+    expect([s.action, s.done]).toEqual(['die', true]);
+    expect(play(s, m, 'walk')).toBe(false);
+  });
+
+  it('a model without hurt: hurt is accepted, counts as finished, then idle resumes', () => {
+    const full = model();
+    const m: SpriteModel = { ...full, actions: new Map([...full.actions].filter(([k]) => k !== 'hurt')) };
+    const s = newAnimState();
+    play(s, m, 'attack');
+    expect(play(s, m, 'hurt')).toBe(true);
+    expect([s.action, s.done]).toEqual(['hurt', true]);
+    run(s, m, 1);
+    expect([s.action, s.done]).toEqual(['idle', false]);
+  });
+});
+
+describe('model swaps', () => {
+  const idleOnly = (): SpriteModel =>
+    parseSprite('sprite t\npalette p\n  a main #112233\naction idle fps 10 loop hit 1\n--- art\na\n--- art\nb\n', 'o.sprite').model!;
+
+  it('adopts idle when the current action is not in the model, so play(walk) works again', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'attack');
+    const other = idleOnly();
+    expect(run(s, other, 1)).toEqual(['1:hit']);
+    expect([s.action, s.frame]).toEqual(['idle', 0]);
+    expect(play(s, other, 'walk')).toBe(true); // walk is missing there too: shown as idle
+    expect(play(s, m, 'walk')).toBe(true);
     expect(s.action).toBe('walk');
+  });
+
+  it('clamps the frame when the action exists with fewer frames', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'die');
+    run(s, m, 14);
+    expect(s.frame).toBe(2);
+    const shorter = parseSprite(
+      'sprite t\npalette p\n  a main #112233\naction idle fps 10 loop\n--- art\na\naction die fps 10\n--- art\na\n--- art\nb\n',
+      'o.sprite',
+    ).model!;
+    run(s, shorter, 1);
+    expect(s.frame).toBe(1);
+  });
+
+  it('a dying sprite whose new model has no die is finished, not sent to idle', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'die');
+    run(s, idleOnly(), 1);
+    expect([s.action, s.done]).toEqual(['die', true]);
+  });
+});
+
+describe('speed and frame cap', () => {
+  it('speed Infinity or NaN pauses instead of looping forever', () => {
+    const m = model();
+    for (const speed of [Infinity, NaN, -Infinity]) {
+      const s = newAnimState();
+      play(s, m, 'idle');
+      s.speed = speed;
+      expect(() => run(s, m, 10)).not.toThrow();
+      expect(s.frame).toBe(0);
+    }
+  });
+
+  it('a huge fps × speed advances at most MAX_FRAMES_PER_TICK frames per tick and drops the surplus credit', () => {
+    const { model: m } = parseSprite(
+      `sprite t\npalette p\n  a main #112233\naction idle fps 120 loop hit 1\n${art(64)}`,
+      'big.sprite',
+    );
+    const s = newAnimState();
+    play(s, m!, 'idle');
+    s.speed = 1e300;
+    stepAnim(s, m!, HZ, noop); // enters frame 0, then advances
+    expect(s.frame).toBe(MAX_FRAMES_PER_TICK);
+    expect(s.ticksInFrame).toBeLessThan(HZ);
+    s.speed = Number.MAX_VALUE;
+    stepAnim(s, m!, HZ, noop);
+    expect(s.frame).toBe(2 * MAX_FRAMES_PER_TICK);
+    expect(Number.isFinite(s.ticksInFrame)).toBe(true);
+  });
+});
+
+describe('fallback on the running action', () => {
+  it('a new fallback is applied when the action is not restarted', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'hurt');
+    run(s, m, 3);
+    expect(play(s, m, 'hurt', { fallback: 'walk' })).toBe(true);
+    expect(s.frame).toBe(0);
+    expect(s.ticksInFrame).toBeGreaterThan(0); // not restarted
+    run(s, m, 9);
+    expect(s.action).toBe('walk');
+  });
+
+  it('without a fallback option the existing one is kept', () => {
+    const m = model();
+    const s = newAnimState();
+    play(s, m, 'hurt', { fallback: 'walk' });
+    play(s, m, 'hurt');
+    expect(s.fallback).toBe('walk');
+  });
+});
+
+describe('per-model priorities', () => {
+  const withPriority = (lines: string): SpriteModel => {
+    const { model: m, problems } = parseSprite(
+      `sprite t\n${lines}\npalette p\n  a main #112233\naction idle fps 10 loop\n${art(2)}action walk fps 10 loop\n${art(2)}action attack fps 10\n${art(3)}action hurt fps 10\n${art(2)}`,
+      't.sprite',
+    );
+    expect(problems).toEqual([]);
+    return m!;
+  };
+
+  it('the model value overrides the default table', () => {
+    const m = withPriority('priority walk 5');
+    const s = newAnimState();
+    play(s, m, 'attack');
+    expect(play(s, m, 'walk')).toBe(true); // default: refused
+    expect(play(s, m, 'hurt')).toBe(false); // hurt (3) < walk (5)
+  });
+
+  it('actions without an entry keep the default; a model with no entries behaves as before', () => {
+    const m = withPriority('priority attack 0');
+    const s = newAnimState();
+    play(s, m, 'attack');
+    expect(play(s, m, 'idle')).toBe(true); // attack is 0 here: idle (0) may replace it
+    play(s, m, 'hurt');
+    expect(play(s, m, 'attack')).toBe(false);
+    const plain = model();
+    const s2 = newAnimState();
+    play(s2, plain, 'attack');
+    expect(play(s2, plain, 'walk')).toBe(false);
+  });
+
+  it('applies to the requested name of a missing action too', () => {
+    const low = withPriority('priority die 0');
+    const s = newAnimState();
+    play(s, low, 'walk');
+    expect(play(s, low, 'die')).toBe(false); // die is missing in this model, but 0 < walk (1)
+    const high = withPriority('priority die 9');
+    const s2 = newAnimState();
+    play(s2, high, 'hurt');
+    expect(play(s2, high, 'die')).toBe(true);
+    expect([s2.action, s2.done]).toEqual(['die', true]);
+  });
+});
+
+describe('edges', () => {
+  it('an action with fps 0 holds frame 0 forever, fires its entry events once and never finishes', () => {
+    const { model: m } = parseSprite('sprite t\npalette p\n  a main #112233\naction idle fps 10 loop\n--- art\na\naction attack fps 10 hit 1\n--- art\na\n--- art\nb\n', 'z.sprite');
+    const frozen: SpriteModel = { ...m!, actions: new Map([...m!.actions].map(([k, a]) => [k, k === 'attack' ? { ...a, fps: 0 } : a])) };
+    const s = newAnimState();
+    play(s, frozen, 'attack');
+    expect(run(s, frozen, 100)).toEqual(['1:hit']);
+    expect([s.action, s.frame, s.done]).toEqual(['attack', 0, false]);
+  });
+
+  it('a one-frame loop re-fires its events every cycle', () => {
+    const { model: m } = parseSprite('sprite t\npalette p\n  a main #112233\naction idle fps 10 loop hit 1\n--- art\na\n', 'one.sprite');
+    const s = newAnimState();
+    play(s, m!, 'idle');
+    expect(run(s, m!, 20)).toEqual(['1:hit', '6:hit', '12:hit', '18:hit']);
+  });
+
+  it('a one-shot idle (once) ends done and holds its last frame', () => {
+    const { model: m } = parseSprite('sprite t\npalette p\n  a main #112233\naction idle fps 10 once\n--- art\na\n--- art\nb\n', 'once.sprite');
+    const s = newAnimState();
+    play(s, m!, 'idle');
+    run(s, m!, 30);
+    expect([s.action, s.frame, s.done]).toEqual(['idle', 1, true]);
   });
 });
 

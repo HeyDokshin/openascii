@@ -13,6 +13,7 @@
  * - Roles come from the first palette; later palettes are matched by letter.
  * - `maxFrames` is per action. `idle` and `walk` loop unless they say `once`; every other action plays
  *   once unless it says `loop`.
+ * - `priority <action> <number>` (anywhere before or between actions) overrides that action's animator priority for this model.
  * - Keywords, option words and block kinds are case-insensitive; `---art` (no space) is accepted.
  * - Non-ASCII whitespace (no-break space, ideographic space, ...) in art is blank, reported once per file.
  * - Only non-blank characters past the declared width are a problem; trailing spaces are not.
@@ -20,6 +21,7 @@
 
 import {
   DEFAULT_MIRROR_PAIRS,
+  LOOPING_ACTIONS,
   MAX_ROLES,
   SPRITE_LIMITS,
   fallbackModel,
@@ -37,11 +39,9 @@ export { fallbackModel };
 const MAX_PROBLEMS = 100;
 const DEFAULT_FPS = 8;
 const MAX_FPS = 120;
-/** Actions that loop unless the file says `once`. */
-const LOOPING_ACTIONS: ReadonlySet<string> = new Set(['idle', 'walk']);
 const NEUTRAL_COLOR = 0xc0c0c0;
-const KEYWORDS = new Set(['sprite', 'size', 'anchor', 'nomirror', 'pair', 'attach', 'event', 'palette', 'action']);
-const BLOCK_END = /^(?:---|(?:sprite|size|anchor|nomirror|pair|attach|event|palette|action)(?:[ \t]|$))/i;
+const KEYWORDS = new Set(['sprite', 'size', 'anchor', 'nomirror', 'pair', 'attach', 'event', 'palette', 'action', 'priority']);
+const BLOCK_END = /^(?:---|(?:sprite|size|anchor|nomirror|pair|attach|event|palette|action|priority)(?:[ \t]|$))/i;
 const HEX = /^#(?:[0-9a-f]{6}|[0-9a-f]{3})$/i;
 const UINT = /^\d{1,6}$/;
 
@@ -133,6 +133,7 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
   let mirror = true;
   const userPairs: [number, number][] = [];
   const modelAttach = new Map<string, Cell>();
+  const priority = new Map<string, number>();
   const pendingAttach: { name: string; col: number; row: number; line: number }[] = [];
   let oddSpaceReported = false;
   const palettes: PaletteBuild[] = [];
@@ -291,6 +292,13 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
         const b = args[1] !== undefined ? Array.from(args[1]) : [];
         if (a.length !== 1 || b.length !== 1) report(ln, "expected 'pair <char> <char>'");
         else userPairs.push([a[0]!.codePointAt(0)!, b[0]!.codePointAt(0)!]);
+        break;
+      }
+      case 'priority': {
+        const pr = takeInt(args[1]);
+        if (args[0] === undefined || pr === null || args.length !== 2) report(ln, "expected 'priority <action> <number>' with a whole number");
+        else if (priority.has(args[0])) report(ln, `duplicate priority for '${args[0]}'; ignored`);
+        else priority.set(args[0], pr);
         break;
       }
       case 'attach': {
@@ -520,5 +528,6 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
     attach: modelAttach,
     mirror,
     pairs,
+    priority,
   });
 }

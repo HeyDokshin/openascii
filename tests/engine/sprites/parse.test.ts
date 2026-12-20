@@ -444,3 +444,39 @@ describe('fallbackModel', () => {
     expect(m.palettes[0]!.colors).toHaveLength(1);
   });
 });
+
+describe('priority lines', () => {
+  const base = (extra: string): string => `sprite t\n${extra}\npalette p\n  a main #112233\naction idle\n--- art\na\n`;
+
+  it('a model without priority lines has an empty map; the fallback model too', () => {
+    expect(parseSprite(base(''), 't.sprite').model!.priority.size).toBe(0);
+    expect(fallbackModel('x').priority.size).toBe(0);
+  });
+
+  it('reads `priority <action> <number>`, case-insensitively, with a trailing comment', () => {
+    const { model, problems } = parseSprite(base('priority walk 5\nPRIORITY attack 0  # weak'), 't.sprite');
+    expect(problems).toEqual([]);
+    expect([...model!.priority]).toEqual([
+      ['walk', 5],
+      ['attack', 0],
+    ]);
+  });
+
+  it('reports bad numbers, missing parts and duplicates, and keeps the rest', () => {
+    const { model, problems } = parseSprite(base('priority walk\npriority walk x\npriority walk -1\npriority walk 2 3\npriority hurt 4\npriority hurt 5'), 't.sprite');
+    expect(problems.map((p) => [p.line, p.message])).toEqual([
+      [2, "expected 'priority <action> <number>' with a whole number"],
+      [3, "expected 'priority <action> <number>' with a whole number"],
+      [4, "expected 'priority <action> <number>' with a whole number"],
+      [5, "expected 'priority <action> <number>' with a whole number"],
+      [7, "duplicate priority for 'hurt'; ignored"],
+    ]);
+    expect([...model!.priority]).toEqual([['hurt', 4]]);
+  });
+
+  it('is a directive: it ends a palette block and is not read as a palette entry', () => {
+    const { model, problems } = parseSprite('sprite t\npalette p\n  a main #112233\npriority die 7\naction idle\n--- art\na\n', 't.sprite');
+    expect(problems).toEqual([]);
+    expect(model!.priority.get('die')).toBe(7);
+  });
+});
