@@ -1,8 +1,13 @@
 /** Minimal boot: a grid, a renderer on the page canvas, and a draw loop. */
 
+import { z } from 'zod';
 import { GridBuffer } from '../engine/grid';
+import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
+import { Registry } from '../engine/registry';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
+import { ScreenStack, type Screen } from '../ui/screens';
+import { MenuList, bar, box } from '../ui/widgets';
 
 declare global {
   interface Window {
@@ -51,6 +56,39 @@ function drawTestPattern(grid: GridBuffer): void {
   }
 }
 
+/** `?uidemo`: a titled box, a three-item menu (one disabled) and a bar, to eyeball the widgets. */
+function createDemoScreen(): Screen {
+  const menu = new MenuList([
+    { label: 'Start run', id: 'start' },
+    { label: 'Characters (soon)', id: 'chars', disabled: true },
+    { label: 'Settings', id: 'settings' },
+  ]);
+  return {
+    id: 'demo:ui',
+    update(ctx) {
+      if (ctx.input.pressed('down')) menu.move(1);
+      if (ctx.input.pressed('up')) menu.move(-1);
+    },
+    draw(_ctx, g) {
+      box(g, 4, 2, 40, 12, 'UI demo');
+      menu.draw(g, 7, 4, 34);
+      g.text(7, 9, 'Health', 0xc0c0c0);
+      bar(g, 14, 9, 26, 0.6, 0xff4040);
+      g.text(7, 11, `selected: ${menu.selected()}`, 0x808080);
+    },
+  };
+}
+
+function setupInput(input: InputMap): void {
+  window.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (Object.values(DEFAULT_BINDINGS).some((codes) => codes.includes(e.code))) e.preventDefault();
+    input.keyDown(e.code);
+  });
+  window.addEventListener('keyup', (e) => input.keyUp(e.code));
+  window.addEventListener('blur', () => input.releaseAll());
+}
+
 function showMessage(text: string): void {
   const p = document.createElement('p');
   p.textContent = text;
@@ -96,8 +134,20 @@ async function boot(): Promise<void> {
     };
   }
 
+  const input = new InputMap(DEFAULT_BINDINGS);
+  setupInput(input);
+  const screens = new Registry<Screen>('screen', z.custom<Screen>());
+  const stack = new ScreenStack(screens, { input, services: {} });
+  if (params.has('uidemo')) {
+    screens.add('demo:ui', createDemoScreen(), 'app');
+    stack.push('demo:ui');
+  }
+
   window.addEventListener('resize', () => renderer.resize());
   const frame = (): void => {
+    stack.update(1 / 60);
+    input.endFrame();
+    stack.draw(grid);
     renderer.draw();
     requestAnimationFrame(frame);
   };

@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
+
+describe('InputMap', () => {
+  it('pressed is true only on the frame of keyDown', () => {
+    const m = new InputMap({ confirm: ['Enter'] });
+    m.keyDown('Enter');
+    expect(m.pressed('confirm')).toBe(true);
+    expect(m.held('confirm')).toBe(true);
+    m.endFrame();
+    expect(m.pressed('confirm')).toBe(false);
+    expect(m.held('confirm')).toBe(true);
+    m.keyUp('Enter');
+    expect(m.held('confirm')).toBe(false);
+  });
+
+  it('OS key repeat does not re-trigger pressed', () => {
+    const m = new InputMap({ confirm: ['Enter'] });
+    m.keyDown('Enter');
+    m.endFrame();
+    m.keyDown('Enter');
+    expect(m.pressed('confirm')).toBe(false);
+  });
+
+  it('two codes bound to one action', () => {
+    const m = new InputMap({ up: ['ArrowUp', 'KeyW'] });
+    m.keyDown('KeyW');
+    expect(m.pressed('up')).toBe(true);
+    m.keyDown('ArrowUp');
+    m.keyUp('KeyW');
+    expect(m.held('up')).toBe(true);
+    m.keyUp('ArrowUp');
+    expect(m.held('up')).toBe(false);
+  });
+
+  it('one code can drive several actions', () => {
+    const m = new InputMap({ back: ['Escape'], pause: ['Escape'] });
+    m.keyDown('Escape');
+    expect(m.pressed('back') && m.pressed('pause')).toBe(true);
+  });
+
+  it('ignores unknown codes and unknown actions', () => {
+    const m = new InputMap({ up: ['ArrowUp'] });
+    m.keyDown('F13');
+    m.keyUp('F13');
+    expect(m.held('nope')).toBe(false);
+    expect(m.pressed('nope')).toBe(false);
+  });
+
+  it('rebind takes effect', () => {
+    const m = new InputMap({ up: ['ArrowUp'] });
+    m.rebind('up', ['KeyI']);
+    m.keyDown('ArrowUp');
+    expect(m.held('up')).toBe(false);
+    m.keyDown('KeyI');
+    expect(m.held('up')).toBe(true);
+  });
+
+  it('rebind while a key is held keeps state consistent', () => {
+    const m = new InputMap({ up: ['ArrowUp'] });
+    m.keyDown('ArrowUp');
+    m.rebind('up', ['KeyI']);
+    expect(m.held('up')).toBe(false);
+    m.keyUp('ArrowUp');
+    m.keyDown('KeyI');
+    expect(m.held('up')).toBe(true);
+  });
+
+  it('releaseAll clears held keys', () => {
+    const m = new InputMap({ up: ['ArrowUp'] });
+    m.keyDown('ArrowUp');
+    m.releaseAll();
+    expect(m.held('up')).toBe(false);
+  });
+
+  it('has the default bindings', () => {
+    expect(DEFAULT_BINDINGS).toEqual({
+      up: ['ArrowUp', 'KeyW'],
+      down: ['ArrowDown', 'KeyS'],
+      left: ['ArrowLeft', 'KeyA'],
+      right: ['ArrowRight', 'KeyD'],
+      confirm: ['Enter', 'Space'],
+      back: ['Escape'],
+      pause: ['Escape'],
+      dash: ['ShiftLeft'],
+      ability1: ['KeyJ'],
+      ability2: ['KeyK'],
+    });
+  });
+});

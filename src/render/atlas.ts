@@ -2,6 +2,7 @@
 
 import { CanvasTexture, NearestFilter, NoColorSpace, type Texture } from 'three';
 import { blockElementRects, type BlockRect, type ShadePattern } from './blockElements';
+import { boxDrawingRects } from './boxDrawing';
 
 export interface GlyphAtlas {
   readonly texture: Texture;
@@ -100,6 +101,11 @@ export async function buildAtlas(fontFamily: string, cellPx: number): Promise<Gl
     const x = (slot % ATLAS_COLS) * cellWidth;
     const y = Math.floor(slot / ATLAS_COLS) * cellHeight;
     ctx.clearRect(x, y, cellWidth, cellHeight);
+    const lines = boxDrawingRects(cp, cellWidth, cellHeight);
+    if (lines !== null) {
+      for (const r of lines) ctx.fillRect(x + r.x, y + r.y, r.w, r.h);
+      return;
+    }
     const block = blockElementRects(cp);
     if (block !== null) {
       drawBlock(ctx, block, x, y, cellWidth, cellHeight);
