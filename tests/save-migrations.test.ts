@@ -6,6 +6,7 @@ import { decode, encode, type Versioned } from '../src/engine/save/codec';
 import { AccountSaveDef, newAccount } from '../src/engine/save/schema';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
+import { StoredModDef } from '../src/engine/mods/store';
 import { DisplaySettingsDef, InputSettingsDef, applySavedBindings, createModApi, createModHost } from '../src/sdk/index';
 
 describe('migration chain (synthetic def)', () => {
@@ -100,5 +101,21 @@ describe('app settings in account.settings ($display, $input)', () => {
     applySavedBindings(host);
     expect(host.input.bindings().up).toEqual(['ArrowUp', 'KeyW']);
     expect(warnings).toHaveLength(1);
+  });
+});
+
+describe('StoredModDef (installed mod records, key mod.<id>)', () => {
+  const manifest = { id: 'm', name: 'M', version: '1.0.0', sdk: '^0.1.0' };
+
+  it('round-trips at version 1 (no migrations yet)', () => {
+    expect(StoredModDef.version).toBe(1);
+    expect(StoredModDef.migrate).toEqual({});
+    const x = { manifest, bytes: new Uint8Array([80, 75, 5, 6]) };
+    expect(decode(StoredModDef, encode(StoredModDef, x))).toEqual(x);
+  });
+
+  it('rejects a record with an invalid manifest or no bytes', () => {
+    expect(() => decode(StoredModDef, { v: 1, data: { manifest: { ...manifest, id: 'Bad' }, bytes: new Uint8Array() } })).toThrow();
+    expect(() => decode(StoredModDef, { v: 1, data: { manifest } })).toThrow();
   });
 });

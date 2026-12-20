@@ -490,13 +490,13 @@ describe('credits and mods', () => {
     expect(b.stack.top()).toBe('core:main_menu');
   });
 
-  it('the Mods screen lists the loaded mods with their versions', () => {
+  it('the Mods screen lists the loaded mods by name with their versions', () => {
     const b = boot([testMod('extra', () => {})]);
     toMenu(b);
     open(b, 'Mods');
     expect(b.stack.top()).toBe('core:mods');
     const text = b.screen();
-    expect(text).toMatch(/core\s+0\.\d+\.\d+/);
-    expect(text).toMatch(/extra\s+0\.1\.0/);
+    expect(text).toMatch(/OpenASCII Core\s+0\.\d+\.\d+\s+loaded\s+built-in/);
+    expect(text).toMatch(/Extra\s+0\.1\.0\s+loaded/);
   });
 });

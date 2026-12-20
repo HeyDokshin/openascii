@@ -1,6 +1,6 @@
 /**
- * Boot: storage and the account, the renderer on the page canvas, input, then the game from core's title
- * (`game.ts`). Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
+ * Boot: storage and the account, installed mods (read and their scripts imported), the renderer on the page
+ * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it. Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
  * draws the renderer test pattern.
  */
 
@@ -8,7 +8,8 @@ import { z } from 'zod';
 import { GridBuffer } from '../engine/grid';
 import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
 import { FixedLoop } from '../engine/loop';
-import { loadMods } from '../engine/mods/loader';
+import { loadMods, prepareInstalled, type InstalledMods } from '../engine/mods/loader';
+import { importScript, openModStore } from '../engine/mods/store';
 import { Registry } from '../engine/registry';
 import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
@@ -20,6 +21,7 @@ import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
+import { setupDropInstall } from './dropInstall';
 import { createGame, type Game } from './game';
 
 declare global {
@@ -255,8 +257,25 @@ async function boot(): Promise<void> {
   const input = new InputMap(DEFAULT_BINDINGS);
   setupInput(input);
   const run = devRun ? startDevRun(input) : null;
+  const store = storage?.kv ? openModStore(storage.kv) : null;
+  // An unreadable account disables nothing: its mods load as if all were enabled.
+  const installed: InstalledMods | undefined =
+    store === null || storage === null
+      ? undefined
+      : await prepareInstalled(store, storage.account instanceof SaveError ? newAccount() : storage.account, importScript);
   const game: Game | null =
-    storage === null ? null : createGame({ input, kv: storage.kv, account: storage.account, seed: debug ? intParam('seed', Date.now() >>> 0) : Date.now() >>> 0 });
+    storage === null
+      ? null
+      : createGame({
+          input,
+          kv: storage.kv,
+          account: storage.account,
+          seed: debug ? intParam('seed', Date.now() >>> 0) : Date.now() >>> 0,
+          store,
+          ...(installed !== undefined ? { installed } : {}),
+          reload: () => location.reload(),
+        });
+  if (game !== null) setupDropInstall(window, (bytes, file) => game.offerInstall(bytes, file), (text) => game.notice(text));
   const grid = run ? run.grid : game ? game.grid : new GridBuffer();
   if (params.has('pattern')) drawTestPattern(grid);
   const renderer = await GridRenderer.create(canvas, grid, pref);

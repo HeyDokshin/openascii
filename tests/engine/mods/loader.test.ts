@@ -3,7 +3,12 @@ import { createModHost, z, type Id, type ModApi, type ModEntry, type ModManifest
 import { Simulation } from '../../../src/engine/sim';
 import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
 import { newAccount } from '../../../src/engine/save/schema';
-import { loadMods, unloadMod, type LoadedMod } from '../../../src/engine/mods/loader';
+import { loadMods, prepareInstalled, unloadMod, type LoadedMod } from '../../../src/engine/mods/loader';
+import { openModStore } from '../../../src/engine/mods/store';
+import { openKV } from '../../../src/engine/save/idb';
+import { strToU8 } from 'fflate';
+import { FIXTURES, importForTests, json, manifest as zipManifest, zip } from '../../fixtures/mods/index';
+import 'fake-indexeddb/auto';
 
 function manifest(id: string, extra: Partial<ModManifest> = {}): ModManifest {
   return { id, name: id, version: '1.0.0', sdk: '^0.1.0', ...extra };
@@ -268,5 +273,65 @@ describe('loadMods', () => {
     expect(r.dataErrors).toEqual([]);
     expect(sim.registries.get('enemies').get('core:goblin' as Id)).toEqual({ hp: 9 });
     expect(sim.registries.get('enemies').sourcesOf('core:goblin' as Id)).toEqual(['core', 'buff']);
+  });
+});
+
+let dbs = 0;
+const freshStore = async () => openModStore(await openKV(`task17-loader-${dbs++}`));
+
+describe('installed mods', () => {
+  it('a LoadedMod carrying an error fails with that reason, registers nothing, and its dependants fail too', () => {
+    const { sim, host, account } = setup();
+    const broken: LoadedMod = { ...mod('broken', () => { throw new Error('must not run'); }), error: 'its script could not be imported' };
+    const r = loadMods(sim, host, [broken, mod('dep', () => {}, { dependencies: { broken: '*' } }), mod('ok')], account);
+    expect(r.loaded).toEqual(['ok']);
+    expect(r.failed).toEqual([
+      { id: 'broken', reason: 'its script could not be imported' },
+      { id: 'dep', reason: 'dependency "broken" failed to load' },
+    ]);
+    expect(host.mods.map((m) => m.id)).toEqual(['ok']);
+  });
+
+  it('prepareInstalled reads every stored zip and imports scripts of enabled mods only', async () => {
+    const store = await freshStore();
+    await store.put(FIXTURES['valid-data']());
+    await store.put(FIXTURES['valid-script']());
+    await store.put(zip({ 'mod.json': json(zipManifest('off')), 'main.js': strToU8('export default () => {}') }));
+    const account = newAccount();
+    account.mods.disabled = ['off'];
+    const imported: string[] = [];
+    const prepared = await prepareInstalled(store, account, async (src) => {
+      imported.push(src);
+      return importForTests(src);
+    });
+    expect(prepared.mods.map((m) => [m.manifest.id, m.builtIn, typeof m.entry, m.error])).toEqual([
+      ['off', false, 'undefined', undefined],
+      ['valid_data', false, 'undefined', undefined],
+      ['valid_script', false, 'function', undefined],
+    ]);
+    expect(imported).toHaveLength(1);
+    expect([...prepared.withScript].sort()).toEqual(['off', 'valid_script']);
+    expect(Object.keys(prepared.mods[1]!.data)).toEqual(['data/enemies/mudling.json', 'data/segments/mud.json']);
+  });
+
+  it('a script that fails to import, or a stored zip that no longer reads, becomes an error on that mod only', async () => {
+    const store = await freshStore();
+    await store.put(FIXTURES['valid-script']());
+    await store.put(FIXTURES['valid-data']());
+    const prepared = await prepareInstalled(store, newAccount(), async () => {
+      throw new SyntaxError('Unexpected token');
+    });
+    expect(prepared.mods.map((m) => [m.manifest.id, m.error])).toEqual([
+      ['valid_data', undefined],
+      ['valid_script', 'script could not be imported: SyntaxError: Unexpected token'],
+    ]);
+  });
+
+  it('a store that cannot be listed gives no installed mods, with a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = await freshStore();
+    store.list = () => Promise.reject(new Error('disk on fire'));
+    expect((await prepareInstalled(store, newAccount(), importForTests)).mods).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('disk on fire'));
   });
 });

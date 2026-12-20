@@ -1,6 +1,6 @@
 /**
  * Registers core's menu screens (title, main menu, play, characters, class select, upgrades, mods,
- * settings, credits) and its main-menu entries: Play 10, Characters 20, Upgrades 30, Mods 40,
+ * the mod install dialog, settings, credits) and its main-menu entries: Play 10, Characters 20, Upgrades 30, Mods 40,
  * Settings 50, Credits 60. Play and Upgrades need an active character whose class is loaded
  * (Play is also allowed with no characters at all: it opens Characters).
  */
@@ -20,6 +20,7 @@ import {
 } from './ids';
 import { hasNoSlots, mainMenuScreen, playScreen, playableSlot } from './mainMenu';
 import { metaTreeScreen } from './metaTree';
+import { modInstallScreen } from './modInstall';
 import { modsScreen } from './mods';
 import { settingsScreen } from './settings';
 import { titleScreen } from './title';
@@ -33,6 +34,7 @@ export function registerMenus(c: Core): void {
   ui.screen('class_select', classSelectScreen(c));
   ui.screen('meta_tree', metaTreeScreen(c));
   ui.screen('mods', modsScreen(c));
+  ui.screen('mod_install', modInstallScreen(c));
   ui.screen('settings', settingsScreen(c));
   ui.screen('credits', creditsScreen(c));
   const playable = (): boolean => playableSlot(c) !== null;

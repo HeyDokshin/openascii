@@ -12,6 +12,8 @@ import type { Simulation } from '../sim';
 import type { ModManifest } from './manifest';
 import { applyData } from './data';
 import { resolveOrder } from './resolve';
+import type { ModStore } from './store';
+import { readModZip } from './zip';
 
 export interface LoadedMod {
   manifest: ModManifest;
@@ -19,6 +21,59 @@ export interface LoadedMod {
   data: Record<string, unknown>;
   entry?: ModEntry;
   builtIn: boolean;
+  /** Set when an installed mod could not be prepared (zip unreadable, script failed to import): it fails to load with this reason. */
+  error?: string;
+}
+
+export interface InstalledMods {
+  /** Every stored mod, sorted by id; disabled ones are included but their scripts are not imported. */
+  mods: LoadedMod[];
+  /** Ids of the stored mods that contain a script. */
+  withScript: ReadonlySet<string>;
+}
+
+const describe = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+
+/**
+ * Reads every mod in `store` and imports the scripts of those `account` does not disable. Never rejects:
+ * a mod that cannot be read or imported carries `error`; a store that cannot be listed gives none.
+ */
+export async function prepareInstalled(
+  store: ModStore,
+  account: AccountSave,
+  importScript: (source: string) => Promise<ModEntry>,
+): Promise<InstalledMods> {
+  const mods: LoadedMod[] = [];
+  const withScript = new Set<string>();
+  let manifests: ModManifest[];
+  try {
+    manifests = await store.list();
+  } catch (err) {
+    console.warn(`[mods] installed mods cannot be listed: ${describe(err)}`);
+    return { mods, withScript };
+  }
+  const disabled = new Set(account.mods.disabled);
+  for (const manifest of manifests) {
+    const mod: LoadedMod = { manifest, data: {}, builtIn: false };
+    mods.push(mod);
+    try {
+      const bytes = await store.get(manifest.id);
+      if (bytes === undefined) throw new Error('its zip is missing from storage');
+      const pkg = readModZip(bytes);
+      mod.manifest = pkg.manifest;
+      mod.data = pkg.data;
+      if (pkg.hasScript) withScript.add(manifest.id);
+      if (pkg.script === undefined || disabled.has(manifest.id)) continue;
+      try {
+        mod.entry = await importScript(pkg.script);
+      } catch (err) {
+        mod.error = `script could not be imported: ${describe(err)}`;
+      }
+    } catch (err) {
+      mod.error = `stored zip could not be read: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+  return { mods, withScript };
 }
 
 export interface LoadResult {
@@ -101,6 +156,11 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
 
   for (const id of order) {
     const mod = byId.get(id)!;
+    if (mod.error !== undefined) {
+      failed.push({ id, reason: mod.error });
+      failedIds.add(id);
+      continue;
+    }
     const brokenDep = Object.keys(mod.manifest.dependencies ?? {}).find((d) => failedIds.has(d));
     if (brokenDep !== undefined) {
       failed.push({ id, reason: `dependency "${brokenDep}" failed to load` });

@@ -230,6 +230,25 @@ describe('saveQueue', () => {
     expect(writes).toBe(2);
   });
 
+  it('idle() resolves once every requested write, including a coalesced one, is done', async () => {
+    let writes = 0;
+    const kv: KV = {
+      get: async () => undefined,
+      async set() {
+        await new Promise((r) => setTimeout(r, 5));
+        writes++;
+      },
+      del: async () => {},
+      keys: async () => [],
+    };
+    const request = saveQueue(kv, newAccount(), () => {});
+    await request.idle();
+    request();
+    request();
+    await request.idle();
+    expect(writes).toBe(2);
+  });
+
   it('reports a failed write and keeps working', async () => {
     const errors: unknown[] = [];
     let fail = true;

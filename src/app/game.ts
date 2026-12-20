@@ -10,11 +10,13 @@ import { newAccount, type AccountSave } from '../engine/save/schema';
 import type { GridBuffer } from '../engine/grid';
 import type { InputMap } from '../engine/input';
 import { FixedLoop } from '../engine/loop';
-import { loadMods } from '../engine/mods/loader';
+import { loadMods, type InstalledMods } from '../engine/mods/loader';
+import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
 import { applySavedBindings, box, createModApi, createModHost, type Id, type ModHost } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
+import { createModManager } from './mods';
 
 const TITLE = 'core:title' as Id;
 const MAIN_MENU = 'core:main_menu' as Id;
@@ -49,10 +51,14 @@ export class NoticeLine {
   }
 }
 
+/** Requests a save; `idle()` resolves once no write is in flight or queued. */
+export type SaveRequest = (() => void) & { idle(): Promise<void> };
+
 /** Writes the account on request: at most one write in flight; requests meanwhile coalesce into one more. */
-export function saveQueue(kv: KV | null, account: AccountSave, onError: (err: unknown) => void): () => void {
+export function saveQueue(kv: KV | null, account: AccountSave, onError: (err: unknown) => void): SaveRequest {
   let writing = false;
   let again = false;
+  let waiters: (() => void)[] = [];
   const request = (): void => {
     if (kv === null) return;
     if (writing) {
@@ -67,10 +73,16 @@ export function saveQueue(kv: KV | null, account: AccountSave, onError: (err: un
         if (again) {
           again = false;
           request();
+        } else {
+          const done = waiters;
+          waiters = [];
+          for (const w of done) w();
         }
       });
   };
-  return request;
+  return Object.assign(request, {
+    idle: (): Promise<void> => (writing ? new Promise<void>((resolve) => waiters.push(resolve)) : Promise.resolve()),
+  });
 }
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -82,6 +94,12 @@ export interface GameOptions {
   /** The stored account, or the SaveError it could not be read with (the stored value is left as is). */
   account: AccountSave | SaveError;
   seed: number;
+  /** Installed mods' store; absent or null: mods cannot be installed or removed. */
+  store?: ModStore | null;
+  /** Installed mods, read and imported (`prepareInstalled`); loaded after the built-in ones. */
+  installed?: InstalledMods;
+  /** Reloads the page (the Mods screen's Apply). Default: nothing. */
+  reload?: () => void;
 }
 
 export interface Game {
@@ -90,6 +108,8 @@ export interface Game {
   readonly host: ModHost;
   frame(dt: number): void;
   notice(text: string): void;
+  /** A zip dropped on the game: opens core's install dialog, or a notice saying why it cannot be installed. */
+  offerInstall(bytes: Uint8Array, file: string): void;
   /** For automated checks: the top screen, the run's stage, the notice shown. */
   screen(): string;
   stage(): string;
@@ -142,6 +162,22 @@ export function createGame(opts: GameOptions): Game {
     notice(`Could not save: ${message(err)}`);
   });
   if (kv === null) notice('Storage is unavailable: progress will not be saved.');
+  const installed = opts.installed ?? { mods: [], withScript: new Set<string>() };
+  const mods = createModManager({
+    sim,
+    host,
+    account,
+    store: opts.store ?? null,
+    builtIn: [coreMod],
+    installed,
+    requestSave,
+    saved: requestSave.idle,
+    notice,
+    reload: opts.reload ?? (() => {}),
+  });
+  host.manager = mods;
+  // A system that throws is already removed by the simulation; one of a third-party mod unloads that mod.
+  sim.onSystemError = (s, err) => mods.systemFailed(s.owner, s.id, err);
 
   sim.events.on('host:save_requested', requestSave, 'app');
   sim.events.on(
@@ -158,7 +194,8 @@ export function createGame(opts: GameOptions): Game {
   let stage = (): string => '';
 
   const start = (): void => {
-    const result = loadMods(sim, host, [coreMod], account);
+    const result = loadMods(sim, host, [coreMod, ...installed.mods], account);
+    mods.booted(result);
     for (const f of result.failed) console.error(`[app] mod "${f.id}" failed: ${f.reason}`);
     for (const d of result.dataErrors) console.error(`[app] mod "${d.mod}" ${d.file}: ${d.message}`);
     if (result.failed.length > 0) notice(`${result.failed.length} mod(s) failed to load; see Mods.`);
@@ -252,6 +289,7 @@ export function createGame(opts: GameOptions): Game {
       notices.draw(sim.grid, dt);
     },
     notice,
+    offerInstall: (bytes, file) => mods.offer(bytes, file),
     screen: () => stack.top() ?? '',
     stage: () => stage(),
     noticeText: () => notices.current(),

@@ -151,6 +151,77 @@ export interface ModInfo {
   readonly builtIn: boolean;
 }
 
+/** One mod as the Mods screen lists it (`ModManager.list`). */
+export interface ModListing {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly builtIn: boolean;
+  /** False when the player disabled it (built-in mods are always enabled). */
+  readonly enabled: boolean;
+  readonly hasScript: boolean;
+  /**
+   * `loaded`: running now. `failed`: refused or failed at load, or unloaded after its code threw.
+   * `disabled`: turned off. `pending`: installed, updated or enabled since the game started (a reload loads it).
+   */
+  readonly status: 'loaded' | 'failed' | 'disabled' | 'pending';
+  /** Why it failed, then problems in its data files. */
+  readonly errors: readonly string[];
+}
+
+/** A registry entry patched by more than one mod: the later mods in load order win. */
+export interface ModConflict {
+  readonly kind: string;
+  readonly id: Id;
+  /** The mod that added it, then every mod that patched it, in load order. */
+  readonly sources: readonly string[];
+}
+
+/** A dropped zip, read and summarised, waiting for the player to confirm (the `core:mod_install` screen's params). */
+export interface ModInstallOffer {
+  /** The zip's file name. */
+  readonly file: string;
+  readonly manifest: ModManifest;
+  /** Content kind → number of entries it adds. */
+  readonly adds: Readonly<Record<string, number>>;
+  /** Other mods' entries it patches. */
+  readonly patches: readonly Id[];
+  /** It contains a script, which runs unsandboxed: installing it needs explicit trust. */
+  readonly hasScript: boolean;
+  /** Problems found against the content loaded now (unknown kinds, unknown patch targets, malformed entries). */
+  readonly problems: readonly string[];
+  /** Version of the installed mod with the same id that this replaces. */
+  readonly replaces?: string;
+  /** Why it cannot be installed at all (e.g. it reuses a built-in mod's id). */
+  readonly refused?: string;
+}
+
+/** The screen the app opens with a `ModInstallOffer` when a zip is dropped on the game. */
+export const MOD_INSTALL_SCREEN = 'core:mod_install' as Id;
+
+/**
+ * Installed-mod management, provided by the app (`api.mods.manager()`). Changes are written to the account
+ * and storage at once but apply on reload (`reload()`): the mods running now never change.
+ */
+export interface ModManager {
+  /** Built-in mods first, then installed mods in the player's order. */
+  list(): readonly ModListing[];
+  /** Entries patched by more than one mod, among the content loaded now. */
+  conflicts(): readonly ModConflict[];
+  /** Enables or disables an installed mod; built-in mods cannot be disabled. Saves. */
+  setEnabled(id: string, enabled: boolean): void;
+  /** Moves an installed mod `delta` places in the player's order. Saves. */
+  move(id: string, delta: number): void;
+  /** Deletes an installed mod's zip from storage and forgets it. Saves. */
+  remove(id: string): Promise<void>;
+  /** Stores the offered zip (replacing a mod with the same id) and adds it to the order, enabled. Saves. */
+  install(offer: ModInstallOffer): Promise<void>;
+  /** Whether the mod set differs from the one the game started with. */
+  changed(): boolean;
+  /** Reloads the game once pending saves are written, applying the mod set. */
+  reload(): void;
+}
+
 /** A seeded Rng independent of the simulation's own stream (e.g. one per run, from the run's seed). */
 export function createRng(seed: number): Rng {
   return new Rng(seed);
@@ -261,6 +332,8 @@ export interface ModApi {
   mods: {
     /** The mods loaded so far, in load order. */
     loaded(): readonly ModInfo[];
+    /** Installing, enabling, ordering and removing mods; null when the app provides none (e.g. tests, dev runs). */
+    manager(): ModManager | null;
   };
   rng(label: string): Rng;
   log: { info(...a: unknown[]): void; warn(...a: unknown[]): void };
@@ -291,6 +364,8 @@ export interface ModHost {
   mods: ModInfo[];
   /** The app's screen stack, over `screens`; `api.ui.push/pop/replace` act on it. */
   stack?: ScreenStack;
+  /** Installed-mod management (`api.mods.manager()`). */
+  manager?: ModManager;
   /** Default: console. */
   log?: (modId: string, level: 'info' | 'warn', args: unknown[]) => void;
 }
@@ -560,6 +635,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
     },
     mods: {
       loaded: () => host.mods,
+      manager: () => host.manager ?? null,
     },
     rng: (label) => sim.rng.fork(`${modId}:${label}`),
     log: {
