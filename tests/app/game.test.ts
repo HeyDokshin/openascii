@@ -223,6 +223,19 @@ describe('a screen that keeps throwing', () => {
     expect(game.screen()).toBe('core:characters');
   });
 
+  it('a press made while it throws (no run being played) does not reach the simulation later', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { game, input } = boot(null);
+    game.frame(DT);
+    game.host.screens.add('tests:boom' as Id, { id: 'tests:boom' as Id, ...boom }, 'tests');
+    game.host.stack!.push('tests:boom' as Id);
+    const code = DEFAULT_BINDINGS.dash![0]!;
+    input.keyDown(code);
+    game.frame(DT);
+    input.keyUp(code);
+    expect(input.pressedTick('dash')).toBe(false);
+  });
+
   it('when it is the last screen, it is replaced by the main menu', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { game } = boot(null);

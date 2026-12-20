@@ -6,6 +6,8 @@ import type { HostFiles } from '../sdk/index';
 export const MAX_OPEN_BYTES = 1024 * 1024;
 
 export function browserFiles(doc: Document): HostFiles {
+  /** Answers the open request still waiting, if any. */
+  let pending: (() => void) | null = null;
   return {
     save(name, text) {
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -20,12 +22,23 @@ export function browserFiles(doc: Document): HostFiles {
       setTimeout(() => URL.revokeObjectURL(url), 0);
     },
     open() {
+      // A picker the player dismissed may never send `cancel`; a new request answers the old one with null.
+      pending?.();
       return new Promise((resolve, reject) => {
         const input = doc.createElement('input');
+        const settle = (): void => {
+          if (pending === cancel) pending = null;
+        };
+        const cancel = (): void => {
+          settle();
+          resolve(null);
+        };
+        pending = cancel;
         input.type = 'file';
         input.accept = '.json,application/json';
-        input.addEventListener('cancel', () => resolve(null));
+        input.addEventListener('cancel', cancel);
         input.addEventListener('change', () => {
+          settle();
           const file = input.files?.[0];
           if (file === undefined) resolve(null);
           else if (file.size > MAX_OPEN_BYTES) reject(new Error(`${file.name} is larger than ${MAX_OPEN_BYTES / 1024} KB`));

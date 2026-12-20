@@ -50,6 +50,13 @@ describe('applyData: adding entries', () => {
     expect(enemies(r).ids()).toEqual(['m:a']);
   });
 
+  it('a .json file directly under data/ (no kind folder) is an error, not silently ignored', () => {
+    const r = regs();
+    const out = applyData(r, 'm', { 'data/enemies.json': [{ id: 'a', hp: 1 }], 'data/enemies/b.json': { id: 'b', hp: 1 } });
+    expect(out.errors).toEqual([{ file: 'data/enemies.json', message: expect.stringContaining('data/<kind>/') }]);
+    expect(enemies(r).ids()).toEqual(['m:b']);
+  });
+
   it('reports a bad entry and still applies the others in the same file', () => {
     const r = regs();
     const out = applyData(r, 'm', {

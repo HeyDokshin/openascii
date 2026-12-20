@@ -88,12 +88,12 @@ export const DisplaySettingsSchema = z.object({
 });
 export type DisplaySettings = z.infer<typeof DisplaySettingsSchema>;
 
-/** Persisted shape of `account.settings.$display`. v1 had no `language`. */
-export const DisplaySettingsDef: Versioned<DisplaySettings> = {
+/** Persisted shape of `account.settings.$display`. v1 had no `language`. Frozen: every mod shares it through the SDK. */
+export const DisplaySettingsDef: Versioned<DisplaySettings> = Object.freeze({
   version: 2,
   schema: DisplaySettingsSchema,
-  migrate: { 1: (o: object) => ({ ...o, language: DEFAULT_LANGUAGE }) },
-};
+  migrate: Object.freeze({ 1: (o: object) => ({ ...o, language: DEFAULT_LANGUAGE }) }),
+});
 
 /** `account.settings` key of the display preferences. */
 export const DISPLAY_SETTINGS = '$display';
@@ -103,12 +103,12 @@ export const INPUT_SETTINGS = '$input';
 /** An action's key codes: at least one, so no action can be left without a key. */
 const CodesSchema = z.array(z.string().min(1)).min(1);
 
-/** Persisted shape of `account.settings.$input`: action → key codes. */
-export const InputSettingsDef: Versioned<Record<string, string[]>> = {
+/** Persisted shape of `account.settings.$input`: action → key codes. Frozen, like `DisplaySettingsDef`. */
+export const InputSettingsDef: Versioned<Record<string, string[]>> = Object.freeze({
   version: 1,
   schema: z.record(z.string(), CodesSchema),
-  migrate: {},
-};
+  migrate: Object.freeze({}),
+});
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 

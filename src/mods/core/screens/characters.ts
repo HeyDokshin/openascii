@@ -114,30 +114,29 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
     }
   };
 
-  /** Asks for a file and imports it into free slot `index` once it is read; one request at a time. */
-  let importing = false;
+  /**
+   * Asks for a file and imports it into free slot `index` once it is read. A new request supersedes an
+   * earlier one (a browser may never answer a picker that was dismissed), whose answer is then ignored.
+   */
+  let request = 0;
   const importAt = (index: number): void => {
-    if (importing) return;
-    importing = true;
-    const fail = (err: unknown): void => c.api.ui.notice(t(c, 'chars.import_failed', { why: message(err) }));
-    c.api.files
-      .open()
-      .then((text) => {
-        if (text === null) return;
-        try {
-          const warnings = c.api.account.importSlot(index, text);
-          for (const w of warnings) c.api.log.warn(`import: ${w}`);
-          c.api.account.requestSave();
-          const name = c.api.account.slots()[index]!.name;
-          c.api.ui.notice(t(c, warnings.length > 0 ? 'chars.imported_parked' : 'chars.imported', { name }));
-          refresh();
-        } catch (err) {
-          fail(err);
-        }
-      }, fail)
-      .finally(() => {
-        importing = false;
-      });
+    const mine = ++request;
+    const fail = (err: unknown): void => {
+      if (mine === request) c.api.ui.notice(t(c, 'chars.import_failed', { why: message(err) }));
+    };
+    c.api.files.open().then((text) => {
+      if (text === null || mine !== request) return;
+      try {
+        const warnings = c.api.account.importSlot(index, text);
+        for (const w of warnings) c.api.log.warn(`import: ${w}`);
+        c.api.account.requestSave();
+        const name = c.api.account.slots()[index]!.name;
+        c.api.ui.notice(t(c, warnings.length > 0 ? 'chars.imported_parked' : 'chars.imported', { name }));
+        refresh();
+      } catch (err) {
+        fail(err);
+      }
+    }, fail);
   };
 
   const setName = (s: string): void => {

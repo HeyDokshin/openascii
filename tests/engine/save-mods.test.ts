@@ -51,7 +51,7 @@ function modX(version: string, def: Versioned<unknown>, seen: { value?: unknown 
           id: 'knight',
           name: 'Knight',
           glyph: 'K',
-          baseStats: { 'core:max_hp': 120, 'core:move_speed': 1, 'core:damage': 9, 'core:attack_rate': 1, 'core:pickup_range': 2, 'core:xp_gain': 1, 'core:luck': 0 },
+          baseStats: { 'core:max_hp': 120, 'core:damage': 9, 'core:attack_rate': 1, 'core:pickup_range': 2, 'core:xp_gain': 1, 'core:luck': 0 },
           startingWeapons: ['core:dart'],
           abilities: [],
           tree: 'x:knight',

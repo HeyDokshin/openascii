@@ -2,7 +2,7 @@
   "menu.about": "Example pack",
   "about.title": "Example Pack: Glimmer",
   "about.line1": "Glimmerflies (f) now flit through the Mire.",
-  "about.line2": "Glimmer Dust: +1 coin for every kill, per stack.",
+  "about.line2": "Glimmer Dust: each kill pays 1 coin per stack × Coin multiplier.",
   "about.line3": "Bog imps carry 2 coins instead of 1.",
   "about.paid": "Glimmer Dust has paid {coins} coins so far.",
   "about.hint": "Esc / Enter back",

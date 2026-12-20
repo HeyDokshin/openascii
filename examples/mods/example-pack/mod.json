@@ -4,6 +4,6 @@
   "version": "1.0.0",
   "sdk": "^0.1.0",
   "dependencies": { "core": "^0.1.0" },
-  "description": "A worked example for mod authors: a new Mire enemy, an upgrade that pays a coin per kill through a script effect, a patch of a core enemy, and a main-menu page.",
+  "description": "A worked example for mod authors: a new Mire enemy, an upgrade that pays coins per kill (times a setting) through a script effect, a patch of a core enemy, and a main-menu page.",
   "author": "OpenASCII"
 }

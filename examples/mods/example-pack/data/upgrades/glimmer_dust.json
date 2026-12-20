@@ -2,7 +2,7 @@
   {
     "id": "glimmer_dust",
     "name": "Glimmer Dust",
-    "desc": "+1 coin per kill (per stack)",
+    "desc": "1 coin per kill per stack × Coin multiplier",
     "rarity": "common",
     "weight": 6,
     "maxStacks": 3,

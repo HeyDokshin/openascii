@@ -31,12 +31,13 @@ interface Booted {
   text(): string;
 }
 
-async function boot(opts: { install?: Uint8Array[]; account?: AccountSave; extra?: LoadedMod[] } = {}): Promise<Booted> {
+async function boot(opts: { install?: Uint8Array[]; account?: AccountSave; extra?: LoadedMod[]; noMods?: boolean } = {}): Promise<Booted> {
   const kv = await openKV(`task17-mods-${dbs++}`);
   const store = openModStore(kv);
   for (const bytes of opts.install ?? []) await store.put(bytes);
   const account = opts.account ?? newAccount();
-  const installed: InstalledMods = await prepareInstalled(store, account, importForTests);
+  // `?nomods` boots like an unreadable account: no script is imported.
+  const installed: InstalledMods = await prepareInstalled(store, opts.noMods === true ? null : account, importForTests);
   installed.mods.push(...(opts.extra ?? []));
   const input = new InputMap(DEFAULT_BINDINGS);
   const b: Booted = {
@@ -59,7 +60,7 @@ async function boot(opts: { install?: Uint8Array[]; account?: AccountSave; extra
       return rows.join('\n');
     },
   };
-  b.game = createGame({ input, kv, account, seed: 1, store, installed, reload: () => b.reloads++ });
+  b.game = createGame({ input, kv, account, seed: 1, store, installed, reload: () => b.reloads++, ...(opts.noMods === true ? { noMods: true } : {}) });
   b.game.frame(DT);
   return b;
 }
@@ -117,6 +118,16 @@ describe('installed mods at boot', () => {
     expect(b.game.host.mods.map((m) => m.id)).toEqual(['core', 'valid_script']);
     expect(b.game.sim.registries.get('behaviors').has('valid_script:idle' as Id)).toBe(true);
     expect(listing(b, 'valid_script')).toMatchObject({ status: 'loaded', enabled: true, version: '1.0.0', errors: [] });
+  });
+
+  it('?nomods: no installed mod is imported or loaded, they are still listed, and the account keeps the player\'s choices', async () => {
+    const b = await boot({ install: [FIXTURES['valid-data'](), FIXTURES['valid-script']()], noMods: true });
+    expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
+    expect(b.game.sim.registries.get('behaviors').has('valid_script:idle' as Id)).toBe(false);
+    expect(b.game.sim.registries.get('enemies').has('valid_data:mudling' as Id)).toBe(false);
+    expect(manager(b).list().map((m) => m.id)).toEqual(['core', 'valid_data', 'valid_script']);
+    expect(b.account.mods.disabled).toEqual([]);
+    expect(b.game.noticeText()).toContain('nomods');
   });
 
   it('a data-only zip adding an enemy to #core:mire_enemies makes it eligible for spawning', async () => {
@@ -206,6 +217,17 @@ describe('install dialog', () => {
     },
   );
 
+  it("a data-only mod cannot reword the app's messages or the Mods screen's status and kind labels", async () => {
+    const keys = ['$app:mod_unloaded', '$app:save_failed', 'core:mods.status_failed', 'core:mods.status_loaded', 'core:mods.builtin', 'core:mods.script', 'core:mods.data', 'core:mods.failure_behavior'];
+    const fake = Object.fromEntries(keys.map((k) => [k, 'FAKE']));
+    const reskin = zip({ 'mod.json': json(manifest('reskin')), 'lang/en.json': json(fake) });
+    const b = await boot({ install: [reskin] });
+    const errors = listing(b, 'reskin')!.errors;
+    expect(errors).toHaveLength(1);
+    for (const k of keys) expect(errors[0]).toContain(k);
+    for (const k of keys) expect(b.game.host.i18n.t(k.replace(':', '.'))).not.toBe('FAKE');
+  });
+
   it('a zip with a script shows the trust line and defaults to Cancel: Enter cancels and nothing is stored', async () => {
     const b = await boot();
     b.game.offerInstall(FIXTURES['valid-script'](), 'valid-script.zip');
@@ -237,6 +259,19 @@ describe('install dialog', () => {
     b.press('confirm');
     await flush();
     expect(b.reloads).toBe(1);
+  });
+
+  it("an install that finishes after a newer zip was offered does not change the newer offer's dialog", async () => {
+    const b = await boot();
+    b.game.offerInstall(FIXTURES['valid-script'](), 'valid-script.zip');
+    b.press('left');
+    b.press('confirm'); // Install: busy until the store write resolves
+    b.game.offerInstall(FIXTURES['valid-data'](), 'valid-data.zip');
+    await flush();
+    const text = b.text();
+    expect(text).toContain('Mod valid_data');
+    expect(text).not.toContain('Installed');
+    expect(text).toMatch(/> Install/);
   });
 
   it('a data-only zip is labelled as such, shows what it adds, and defaults to Install', async () => {

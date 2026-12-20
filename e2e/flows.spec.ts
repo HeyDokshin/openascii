@@ -3,7 +3,7 @@
  * language switched to Russian, kept over a reload, with the menus' text fitting their boxes.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { boot, createCharacter, grid, moveTo, openFromMenu, press, waitForScreen } from './game';
 
@@ -46,6 +46,9 @@ async function switchLanguage(page: Page): Promise<void> {
 }
 
 test('a character exported to a file imports into another slot', async ({ page }) => {
+  // Listened for before any key press: Playwright turns file-chooser interception on asynchronously when the
+  // first listener is added, and a picker the page opens before that is never reported (the test then hung).
+  const chooser = new Promise<FileChooser>((resolve) => page.once('filechooser', resolve));
   await boot(page);
   await openFromMenu(page, 'Characters', 'core:characters');
   await createCharacter(page, 'Rook');
@@ -59,7 +62,6 @@ test('a character exported to a file imports into another slot', async ({ page }
   expect(JSON.parse(readFileSync(path, 'utf8'))).toBeTruthy();
 
   await press(page, 'ArrowRight');
-  const chooser = page.waitForEvent('filechooser');
   await press(page, 'i');
   await (await chooser).setFiles(path);
   await expect.poll(() => page.evaluate(() => window.__openascii!.noticeLine())).toBe('Imported Rook.');

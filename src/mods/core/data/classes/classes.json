@@ -6,7 +6,6 @@
     "glyph": "@",
     "baseStats": {
       "core:max_hp": 100,
-      "core:move_speed": 1,
       "core:damage": 10,
       "core:attack_rate": 1,
       "core:pickup_range": 2,
@@ -24,7 +23,6 @@
     "glyph": "&",
     "baseStats": {
       "core:max_hp": 80,
-      "core:move_speed": 1,
       "core:damage": 12,
       "core:attack_rate": 1.1,
       "core:pickup_range": 3,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { menuLabel, z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
+import { createModApi, menuLabel, z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
 import { SLOT_COUNT, createSlot } from '../../src/engine/save/schema';
 import { coreOf, runEntity } from '../../src/mods/core/run/context';
 import { bootCore, type CoreBoot } from './boot';
@@ -202,6 +202,32 @@ describe('characters', () => {
     expect(b.account.slots[1]).toMatchObject({ name: 'Ada', classId: WANDERER });
     expect(b.account.activeSlot).toBe(1);
     expect(b.saves).toHaveLength(1);
+  });
+
+  it('a new import request supersedes one the browser never answered; a late answer to the old one is ignored', async () => {
+    const b = boot();
+    createSlot(b.account, 0, 'Ada', WANDERER);
+    const exported = (() => {
+      const view = createModApi(b.sim, b.host, 'tests');
+      return view.account.exportSlot(0);
+    })();
+    const answers: ((text: string | null) => void)[] = [];
+    b.host.files = { save() {}, open: () => new Promise((resolve) => answers.push(resolve)) };
+    toMenu(b);
+    open(b, 'Characters');
+    go(b, 'right'); // slot 1, free
+    go(b, 'import'); // the browser never answers (no change, no cancel event)
+    go(b, 'import');
+    expect(answers).toHaveLength(2);
+    answers[1]!(exported);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(b.account.slots[1]).toMatchObject({ name: 'Ada' });
+    go(b, 'right'); // slot 2, free
+    answers[0]!(exported);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(b.account.slots[2]).toBeNull();
   });
 
   it('the second class can be chosen', () => {

@@ -11,6 +11,7 @@ import { unzipSync } from 'fflate';
 import { LOCALE_PATTERN } from '../i18n';
 import { parseId, qualify, type Id } from '../ids';
 import type { Registries } from '../registry';
+import { NO_KIND_FOLDER } from './data';
 import { ManifestError, parseManifest, type ModManifest } from './manifest';
 
 export const ZIP_LIMITS = { maxBytes: 50 * 1024 * 1024, maxEntries: 2000, maxUnpackedBytes: 200 * 1024 * 1024 };
@@ -208,7 +209,11 @@ export function describePackage(p: ModPackage, regs: Registries): PackageSummary
   for (const file of Object.keys(p.data).sort()) {
     const parts = file.slice('data/'.length).split('/');
     const kind = parts[0]!;
-    if (kind === 'tags' || parts.length < 2) continue;
+    if (parts.length < 2) {
+      out.problems.push(`${file}: ${NO_KIND_FOLDER}`);
+      continue;
+    }
+    if (kind === 'tags') continue;
     const known = regs.has(kind);
     if (!known) out.problems.push(`${file}: unknown content kind "${kind}"`);
     const content = p.data[file];

@@ -26,6 +26,21 @@ describe('EventBus', () => {
     expect(onError).toHaveBeenCalledWith('badmod', boom);
   });
 
+  it('a throwing onError does not escape emit; the later listeners still run and both errors are logged', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bus = new EventBus();
+    bus.onError = () => {
+      throw new Error('handler broke');
+    };
+    const later = vi.fn();
+    bus.on('a', () => { throw new Error('x'); }, 'bad');
+    bus.on('a', later, 'good');
+    expect(() => bus.emit('a')).not.toThrow();
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
   it('console.errors when no onError is set', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const bus = new EventBus();

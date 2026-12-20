@@ -106,6 +106,11 @@ export interface GameOptions {
   reload?: () => void;
   /** The player's files (slot export/import); absent: not available. */
   files?: HostFiles;
+  /**
+   * `?nomods`: installed mods are listed (so they can be removed or disabled) but none is loaded; give
+   * `installed` prepared without an account, so no script was imported. The account is not changed.
+   */
+  noMods?: boolean;
 }
 
 export interface Game {
@@ -212,7 +217,7 @@ export function createGame(opts: GameOptions): Game {
   let stage = (): string => '';
 
   const start = (): void => {
-    const result = loadMods(sim, host, [coreMod, ...installed.mods], account);
+    const result = loadMods(sim, host, opts.noMods === true ? [coreMod] : [coreMod, ...installed.mods], account);
     mods.booted(result);
     for (const f of result.failed) console.error(`[app] mod "${f.id}" failed: ${f.reason}`);
     for (const d of result.dataErrors) console.error(`[app] mod "${d.mod}" ${d.file}: ${d.message}`);
@@ -223,6 +228,7 @@ export function createGame(opts: GameOptions): Game {
     else if (fitted.warnings.length > 0) notes.push(fitted.warnings[0]!);
     if (result.failed.length > 0) notes.push(text('mods_failed', { n: result.failed.length }));
     if (corrupt !== null && account.mods.disabled.length > 0) notes.push(text('mods_disabled'));
+    if (opts.noMods === true && installed.mods.length > 0) notes.push(text('mods_off'));
     if (notes.length > 0) notice(notes.join(' '));
     const world = createModApi(sim, host, 'app').world;
     const runQuery = world.entities.defineQuery('run');
@@ -297,10 +303,11 @@ export function createGame(opts: GameOptions): Game {
       try {
         stack.update(dt);
         loop.advance(dt);
-        // Presses made while the run is not being played do not reach it later.
-        if (!runActive()) input.endTick();
       } catch (err) {
         error = { err };
+      } finally {
+        // Presses made while the run is not being played do not reach it later (also when a screen threw).
+        if (!runActive()) input.endTick();
       }
       input.endFrame();
       try {

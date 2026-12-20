@@ -185,6 +185,13 @@ describe('describePackage', () => {
     ]);
   });
 
+  it('a .json file directly under data/ is a problem', () => {
+    const p = readModZip(zip({ 'mod.json': json(manifest('m')), 'data/enemies.json': json([{ id: 'one' }]) }));
+    const d = describePackage(p, regs());
+    expect(d.adds).toEqual({});
+    expect(d.problems).toEqual([expect.stringMatching(/^data\/enemies\.json: .*data\/<kind>\//)]);
+  });
+
   it('a script mod is flagged; entries that are neither adds nor patches are problems', () => {
     const p = readModZip(zip({ 'mod.json': json(manifest('m')), 'main.js': strToU8('export default () => {}'), 'data/enemies/a.json': json([1, { name: 'x' }]) }));
     const d = describePackage(p, regs());

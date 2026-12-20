@@ -11,6 +11,7 @@
   "not_loaded": "Not loaded: {mods}; their saved content is kept.",
   "mods_failed": "{n} mod(s) failed to load; see Mods.",
   "mods_disabled": "Installed mods are disabled; enable them under Mods.",
+  "mods_off": "Installed mods are not loaded (?nomods): remove or disable one under Mods, then open the game without ?nomods.",
   "screen_error": "Error in {screen}: {why}",
   "the_game": "the game",
   "error": "Error: {why}",
@@ -25,5 +26,6 @@
   "mod_unloaded": "Mod {name} failed and was unloaded: {why}",
   "mod_unloaded_reason": "its system \"{system}\" threw: {why} (unloaded until the game reloads)",
   "destroy_listener": "entity-destroyed listener",
-  "mod_unloaded_destroy": "its entity-destroyed listener threw: {why} (unloaded until the game reloads)"
+  "mod_unloaded_destroy": "its entity-destroyed listener threw: {why} (unloaded until the game reloads)",
+  "renderer_failed": "The graphics device was lost and could not be restarted: {why}. Reload the page to try again."
 }

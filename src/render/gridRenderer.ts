@@ -85,6 +85,8 @@ export class GridRenderer {
 
   /** Human-readable note when the preferred backend could not be used, or after recovery. */
   notice: string | undefined;
+  /** Set when recovery from a lost device failed: why. Nothing is drawn any more. */
+  failure: string | undefined;
 
   private canvas: HTMLCanvasElement;
   private renderer: WebGPURenderer;
@@ -292,7 +294,8 @@ export class GridRenderer {
       this.resize();
       this.ready = true;
     } catch (err) {
-      this.notice = `The graphics device was lost and could not be restarted: ${String(err)}`;
+      this.failure = err instanceof Error ? err.message : String(err);
+      this.notice = `The graphics device was lost and could not be restarted: ${this.failure}`;
       console.error(this.notice);
     }
   }

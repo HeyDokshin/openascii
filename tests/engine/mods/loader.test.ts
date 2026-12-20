@@ -158,7 +158,7 @@ describe('loadMods', () => {
 
   it('a data-only mod (no entry) loads', () => {
     const { sim, host, account } = setup();
-    const r = loadMods(sim, host, [{ manifest: manifest('pack'), data: { 'data/enemies.json': [] }, builtIn: false }], account);
+    const r = loadMods(sim, host, [{ manifest: manifest('pack'), data: { 'data/stats/none.json': [] }, builtIn: false }], account);
     expect(r).toEqual({ loaded: ['pack'], failed: [], dataErrors: [] });
   });
 

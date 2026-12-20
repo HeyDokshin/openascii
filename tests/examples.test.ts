@@ -43,6 +43,16 @@ describe('examples/mods/example-pack', () => {
     expect(host.mods.find((m) => m.id === 'example_pack')).toMatchObject({ version: '1.0.0', builtIn: false });
   });
 
+  it("its texts about the upgrade name the multiplier setting, so they stay true when it is changed", async () => {
+    const pack = await examplePack();
+    const upgrade = (pack.data['data/upgrades/glimmer_dust.json'] as { desc: string }[])[0]!;
+    expect(upgrade.desc).toMatch(/multiplier/i);
+    for (const table of Object.values(pack.lang!)) {
+      expect(table['upgrades.glimmer_dust.desc'] ?? upgrade.desc).toMatch(/multiplier|множитель/i);
+      expect(table['about.line2']).toMatch(/multiplier|множитель/i);
+    }
+  });
+
   it('its upgrade pays a coin per kill through its effect handler', async () => {
     const b = bootCore(1, [await examplePack()]);
     b.sim.events.emit('core:start_run', { classId: 'core:wanderer', seed: 1, slot: 0 });
@@ -80,7 +90,7 @@ describe('examples/mods/example-pack', () => {
     ru.stack.push('core:level_up' as Id, { offers: ['example_pack:glimmer_dust'] });
     const text = ru.screen();
     expect(text).toContain('Мерцающая пыль');
-    expect(text).toContain('+1 монета за убийство (за уровень)');
+    expect(text).toContain('1 монета за убийство за уровень × множитель');
   });
 
   it('defines its setting with api.z; Settings shows it as an editable number, and its effect follows it', async () => {

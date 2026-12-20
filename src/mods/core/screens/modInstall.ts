@@ -140,11 +140,13 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
         setState('failed', t(c, 'install.failed', { why: t(c, 'install.unmanaged') }), BAD_FG);
         return;
       }
-      const m = offer.manifest;
+      const mine = offer;
+      const m = mine.manifest;
       setState('busy', t(c, 'install.busy'));
-      manager.install(offer).then(
-        () => setState('done', t(c, 'install.done', { name: m.name, version: m.version }), GOOD_FG),
-        (err: unknown) => setState('failed', t(c, 'install.failed', { why: message(err) }), BAD_FG),
+      // A result that arrives after the dialog closed or moved on to a newer offer changes nothing here.
+      manager.install(mine).then(
+        () => offer === mine && setState('done', t(c, 'install.done', { name: m.name, version: m.version }), GOOD_FG),
+        (err: unknown) => offer === mine && setState('failed', t(c, 'install.failed', { why: message(err) }), BAD_FG),
       );
     }
   };

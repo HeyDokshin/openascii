@@ -1,6 +1,6 @@
 /**
  * Boot: storage and the account, installed mods (read and their scripts imported), the renderer on the page
- * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it. Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
+ * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it. `?nomods` lists installed mods without loading any (no script is imported). Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
  * draws the renderer test pattern. Outside production builds, or with `?debug`, `window.__openascii` exposes
  * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
  */
@@ -25,6 +25,7 @@ import { MenuList, bar, box } from '../ui/widgets';
 import { setupDropInstall } from './dropInstall';
 import { browserFiles } from './files';
 import { createGame, type Game } from './game';
+import { rendererNoticeRoute } from './rendererNotice';
 
 /** Read-only view of the running game for automated checks (`window.__openascii`); not in production builds unless `?debug`. */
 export interface DebugHook {
@@ -286,11 +287,13 @@ async function boot(): Promise<void> {
   setupInput(input);
   const run = devRun ? startDevRun(input) : null;
   const store = storage?.kv ? openModStore(storage.kv) : null;
-  // An unreadable account imports no script: which mods the player disabled is unknown (fail closed).
+  // An unreadable account imports no script: which mods the player disabled is unknown (fail closed). `?nomods`
+  // takes the same path on purpose, so a mod whose script hangs or breaks the page can still be removed.
+  const noMods = params.has('nomods');
   const installed: InstalledMods | undefined =
     store === null || storage === null
       ? undefined
-      : await prepareInstalled(store, storage.account instanceof SaveError ? null : storage.account, importScript);
+      : await prepareInstalled(store, storage.account instanceof SaveError || noMods ? null : storage.account, importScript);
   const game: Game | null =
     storage === null
       ? null
@@ -303,6 +306,7 @@ async function boot(): Promise<void> {
           ...(installed !== undefined ? { installed } : {}),
           reload: () => location.reload(),
           files: browserFiles(document),
+          noMods,
         });
   if (game !== null) setupDropInstall(window, (bytes, file) => game.offerInstall(bytes, file), (text) => game.notice(text), game.text);
   const grid = run ? run.grid : game ? game.grid : new GridBuffer();
@@ -354,10 +358,10 @@ async function boot(): Promise<void> {
         input.endFrame();
         stack.draw(grid);
       }
-      if (game && renderer.notice !== lastNotice) {
-        lastNotice = renderer.notice;
-        if (lastNotice) game.notice(lastNotice);
-      }
+      const route = rendererNoticeRoute(renderer, lastNotice, game?.text ?? null);
+      lastNotice = renderer.notice;
+      if (route?.to === 'page') showMessage(route.text);
+      else if (route !== null && game) game.notice(route.text);
       renderer.draw();
     } catch (err) {
       const text = err instanceof Error ? err.message : String(err);

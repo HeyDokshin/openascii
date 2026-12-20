@@ -28,10 +28,11 @@ describe('core run: start', () => {
     expect(c.hero.get(hero)).toMatchObject({ dashCharges: cfg.dashCharges, dashLeft: 0, invulnerable: false });
   });
 
-  it('defines the seven core stats', () => {
+  it('defines exactly the six stats core reads', () => {
     const { world } = started();
-    for (const s of ['max_hp', 'move_speed', 'damage', 'attack_rate', 'pickup_range', 'xp_gain', 'luck'])
-      expect(world.registries.get('stats', `core:${s}` as Id), s).toBeDefined();
+    expect(world.registries.ids('stats').filter((id) => id.startsWith('core:')).sort()).toEqual(
+      ['attack_rate', 'damage', 'luck', 'max_hp', 'pickup_range', 'xp_gain'].map((s) => `core:${s}`),
+    );
   });
 
   it('records the run in a singleton run entity and emits core:run_started', () => {

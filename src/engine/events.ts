@@ -28,9 +28,21 @@ export class EventBus {
       try {
         entry.fn(payload);
       } catch (err) {
-        if (this.onError) this.onError(entry.owner, err);
-        else console.error(`[events] listener for "${type}" (owner: ${entry.owner ?? 'none'}) threw`, err);
+        this.report(type, entry.owner, err);
       }
+    }
+  }
+
+  /** Reports a listener's error to `onError` (default: console.error); an `onError` that throws is logged too, never rethrown. */
+  private report(type: string, owner: string | undefined, err: unknown): void {
+    if (!this.onError) {
+      console.error(`[events] listener for "${type}" (owner: ${owner ?? 'none'}) threw`, err);
+      return;
+    }
+    try {
+      this.onError(owner, err);
+    } catch (handlerErr) {
+      console.error(`[events] onError threw while reporting a listener for "${type}" (owner: ${owner ?? 'none'})`, handlerErr, err);
     }
   }
 

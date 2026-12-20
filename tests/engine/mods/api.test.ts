@@ -10,7 +10,9 @@ import {
   createModApi,
   createModHost,
   applySavedBindings,
+  DisplaySettingsDef,
   DisplaySettingsSchema,
+  InputSettingsDef,
   z,
   type Id,
   type ModHost,
@@ -326,6 +328,13 @@ describe('createModApi', () => {
   it.each(['__proto__', 'constructor', 'prototype'])('refuses the object-key name %s as a mod id', (bad) => {
     const { sim, host } = setup();
     expect(() => createModApi(sim, host, bad)).toThrow(/reserved/);
+  });
+
+  it('the app settings definitions every mod shares through the SDK are frozen, migrate maps included', () => {
+    for (const def of [DisplaySettingsDef, InputSettingsDef]) {
+      expect(Object.isFrozen(def)).toBe(true);
+      expect(Object.isFrozen(def.migrate)).toBe(true);
+    }
   });
 
   it('api exposes exactly the documented surface', () => {

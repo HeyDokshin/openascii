@@ -9,6 +9,9 @@ import { isTag, parseId, qualify, type Id, type Tag } from '../ids';
 import { UNSAFE_KEYS, type PatchOps, type Registries, type Registry } from '../registry';
 import type { EffectHandler, World } from '../../sdk/index';
 
+/** Why a `.json` file directly under `data/` is not applied. */
+export const NO_KIND_FOLDER = 'is not in a content kind folder; data files go in data/<kind>/ (e.g. data/enemies/)';
+
 export interface DataError {
   file: string;
   message: string;
@@ -111,7 +114,7 @@ function applyTags(reg: Registry<unknown>, modId: string, content: unknown, erro
 /**
  * `data/<kind>/**.json` holds one entry or an array of entries (`{id,…}` adds, `{patch,…}` patches);
  * `data/tags/<kind>.json` maps tags to ids. Entry files apply first, in sorted path order, then tag files.
- * Anything else in `files` is ignored.
+ * A `.json` file directly under `data/` is an error; anything else in `files` is ignored.
  */
 export function applyData(regs: Registries, modId: string, files: Record<string, unknown>): { errors: DataError[] } {
   const errors: DataError[] = [];
@@ -121,9 +124,10 @@ export function applyData(regs: Registries, modId: string, files: Record<string,
     if (!file.startsWith('data/') || !file.endsWith('.json')) continue;
     const parts = file.slice('data/'.length).split('/');
     const kind = parts[0]!;
-    if (kind === 'tags') {
+    if (parts.length < 2) errors.push({ file, message: NO_KIND_FOLDER });
+    else if (kind === 'tags') {
       if (parts.length === 2) tagFiles.push({ file, kind: parts[1]!.slice(0, -'.json'.length) });
-    } else if (parts.length >= 2) entryFiles.push({ file, kind });
+    } else entryFiles.push({ file, kind });
   }
 
   const registryFor = (file: string, kind: string): Registry<unknown> | undefined => {

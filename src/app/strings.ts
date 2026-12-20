@@ -19,8 +19,8 @@ export const appText =
   (key, vars) =>
     i18n.t(`${APP_STRINGS_ID}.${key}`, vars);
 
-/** Adds the app's strings to `i18n`; mods' language files cannot change its install refusals (`install.*`). */
+/** Adds the app's strings to `i18n`; mods' language files cannot change any of them (refusals, failures, notices). */
 export function addAppStrings(i18n: I18n): void {
   for (const [locale, table] of Object.entries(APP_STRINGS)) i18n.add(locale, APP_STRINGS_ID, table);
-  i18n.protect(APP_STRINGS_ID, `${APP_STRINGS_ID}.install.`);
+  i18n.protect(APP_STRINGS_ID, `${APP_STRINGS_ID}.`);
 }
