@@ -135,8 +135,10 @@ interface DelveGame {
   tap(action: string): void;
   snapshots: Map<number, string>;
   phase(): string;
-  /** `core:hit`, `core:killed`, `core:hero_died` and `core:delve_end`, with the tick each came on. */
+  /** `core:hit`, `core:killed`, `core:hero_died`, `core:delve_end`, `core:skill_cast` and `core:potion`, with the tick each came on. */
   log: string[];
+  /** Takes the hero's life down to `share` of its maximum. */
+  hurt(share: number): void;
 }
 
 /**
@@ -163,7 +165,7 @@ function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGam
   const delves = api.world.entities.defineQuery('core:delve');
   const units = api.world.entities.defineQuery('core:unit', 'core:pos');
   const fighters = api.world.entities.defineQuery('core:fighter', 'core:unit');
-  const fighter = (e: number) => api.world.entities.component<{ life: number; windup: number; cooldown: number }>('core:fighter').get(e)!;
+  const fighter = (e: number) => api.world.entities.component<{ life: number; maxLife: number; windup: number; cooldown: number }>('core:fighter').get(e)!;
   const team = (e: number) => api.world.entities.component<{ team: number }>('core:unit').get(e)!.team;
   if (life !== undefined) {
     let done = false;
@@ -186,19 +188,23 @@ function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGam
     snapshots.set(w.tickCount, JSON.stringify({ state, pos, fights }));
   });
   const log: string[] = [];
-  for (const type of ['core:hit', 'core:killed', 'core:hero_died', 'core:delve_end']) api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
+  for (const type of ['core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'core:potion']) api.events.on(type, (p) => log.push(`${game.sim.tickCount} ${type} ${JSON.stringify(p)}`));
   const phase = (): string => {
     const d = delves.ids[0];
     return d === undefined ? '' : api.world.entities.component<{ phase: string }>('core:delve').get(d)!.phase;
   };
-  return { game, input, tap, snapshots, phase, log };
+  const hurt = (share: number): void => {
+    for (const e of fighters.ids) if (team(e) === 0) fighter(e).life = Math.max(1, fighter(e).maxLife * share);
+  };
+  return { game, input, tap, snapshots, phase, log, hurt };
 }
 
 /** Plays `r` frame by frame until tick `end` (or the hub), alternating doors at forks and descending at the stairs. */
-function play(r: DelveGame, end: number): { forks: number; stairs: number } {
+function play(r: DelveGame, end: number, before?: (tick: number) => void): { forks: number; stairs: number } {
   let forks = 0;
   let stairs = 0;
   for (let frame = 0; frame < 2 * end && r.game.sim.tickCount < end && r.game.screen() !== 'core:hub'; frame++) {
+    if (r.game.screen() === 'core:delve') before?.(r.game.sim.tickCount);
     if (r.game.screen() === 'core:fork') {
       if (r.phase() === 'stairs') stairs++;
       else if (forks++ % 2 === 1) r.tap('right');
@@ -259,6 +265,40 @@ describe('a delve at game speed', () => {
     expect(ends).toHaveLength(1);
     expect(ends[0]).toMatch(/"reason":"died"/);
     for (const r of runs.slice(1)) expect(r.log).toEqual(one!.log);
+  });
+
+  it('skill and potion presses at the same ticks give the same fight at 1× and 3×, drawn or not, and none is lost', () => {
+    const END = 60 * 80;
+    /** A frame starts 3 ticks after the last at 3× and 1 tick after at 1×: a press every 90 ticks from the first is seen by the same tick at either. */
+    const SKILL_EVERY = 90;
+    const runs = RUNS.map(({ speed, draw }) => {
+      const r = delveGame(7);
+      if (!draw) r.game.host.stack!.draw = () => {};
+      createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
+      let first = -1;
+      let last = -1;
+      play(r, END, (tick) => {
+        if (first < 0) first = tick;
+        if ((tick - first) % SKILL_EVERY !== 0 || tick === last) return;
+        last = tick;
+        const n = (tick - first) / SKILL_EVERY;
+        r.tap(`skill${(n % 3) + 1}`);
+        if (n % 4 === 0) {
+          r.hurt(0.3);
+          r.tap('potion');
+        }
+      });
+      return r;
+    });
+    const [one] = runs;
+    const upTo = (log: string[]) => log.filter((l) => Number(l.slice(0, l.indexOf(' '))) < END);
+    expect(upTo(one!.log).filter((l) => l.includes('core:skill_cast')).length).toBeGreaterThan(3);
+    expect(upTo(one!.log).filter((l) => l.includes('core:potion')).length).toBeGreaterThan(0);
+    for (const r of runs.slice(1)) {
+      expect(upTo(r.log)).toEqual(upTo(one!.log));
+      const ticks = [...one!.snapshots.keys()].filter((t) => t <= END);
+      for (const t of ticks) expect(r.snapshots.get(t), `tick ${t}`).toBe(one!.snapshots.get(t));
+    }
   });
 
   it('the speed key cycles 1× → 2× → 3× → 1×, once per press, also when one frame runs several ticks', () => {

@@ -11,7 +11,8 @@
  *   cooldowns count down; buffs and allies (`skillEffects.ts`) count down and allies start attacks; then the
  *   potion key is read (drunk at once, so it counts against a blow landing later this tick), then the skill keys in
  *   slot order. A skill starts when its slot holds a loaded skill, the hero is not stunned and casts nothing else, its
- *   cooldown is over and the hero has at least its cost in mana (exactly the cost is enough). It then winds up for
+ *   cooldown is over, the hero has at least its cost in mana (exactly the cost is enough) and — for a skill of nothing
+ *   but heals — is not at full life (refused as 'full', the HUD says so, as the potion is). It then winds up for
  *   its `windup`: the hero's own attack in its wind-up is dropped and none starts until the skill lands. Any other
  *   case refuses the key (the HUD blinks it, with why). One rule for keys during a skill's wind-up: they are refused,
  *   never queued; of two keys on one tick the lower slot casts and the other is refused.
@@ -23,7 +24,8 @@
  *
  * Effects are other mods' code too: an unknown effect is warned about once and skipped (the rest land); one that
  * throws is warned about, its mod is reported with `host:mod_failed` (once), and the cast fails: nothing more of it
- * lands, and no mana or cooldown is spent. A slotted skill whose mod is not loaded leaves its key empty; the hero's save
+ * lands and no mana is spent, but what landed before stays, so the cooldown starts all the same (a failing cast is
+ * never a free partial cast to repeat). A slotted skill whose mod is not loaded leaves its key empty; the hero's save
  * keeps it, and it works again when the mod is back.
  */
 
@@ -31,7 +33,6 @@ import {
   MOD_FAILED_EVENT,
   TICK_HZ,
   addEffect,
-  removeEffect,
   type EffectHandler,
   type EffectSpec,
   type Id,
@@ -51,18 +52,17 @@ import { SKILLS, type HeroSkills, type Refusal, type SkillSlot } from './compone
 import { delveContext } from './context';
 import { warnOnce } from './flow';
 import { playWindup } from './fx';
-import { createSkillEffects } from './skillEffects';
+import { createSkillEffects, removeEffectShowing } from './skillEffects';
 
 /** The skill keys, slot by slot. */
 export const SKILL_ACTIONS: readonly string[] = Array.from({ length: SKILL_SLOTS }, (_, i) => `skill${i + 1}`);
 export const POTION_ACTION = 'potion';
 const NO_EFFECTS: readonly EffectSpec[] = Object.freeze([]);
-/** The highest share of a cooldown `core:cooldown_rate` can take off (the stat's own cap). */
-const MAX_COOLDOWN_CUT = 0.8;
 /** The hero's look while it is shielded or strengthened (a tint, until it ends). */
 const STATUS_TINT = Object.freeze({ shield: 0x6f8fd8, buff: 0xd07a3a });
 const EMITTER = Object.freeze({ potion: 'core:mend' as Id });
 const TINT = 'core:tint' as Id;
+const HEAL = 'core:heal' as Id;
 
 /** Payloads, reused: listeners copy what they keep. */
 export interface SkillPayloads {
@@ -86,6 +86,7 @@ export function createSkills(c: Core, combat: Combat): void {
     if ((def ?? null) === slot.def) return;
     slot.def = def ?? null;
     slot.effects = def === undefined || ctx.heroSave === null ? NO_EFFECTS : scaleEffects(def, skillRank(ctx.heroSave, slot.id!));
+    slot.healOnly = slot.effects.length > 0 && slot.effects.every((spec) => spec.effect === HEAL);
   };
 
   const setup = (): void => {
@@ -145,6 +146,7 @@ export function createSkills(c: Core, combat: Combat): void {
     if (k.casting >= 0) return refuse(k, slot, 'busy');
     if (slot.cooldown > 0) return refuse(k, slot, 'cooldown');
     if (k.mana < def.cost) return refuse(k, slot, 'mana');
+    if (slot.healOnly && hf.life >= hf.maxLife) return refuse(k, slot, 'full');
     k.casting = i;
     k.windup = secs(def.windup);
     hf.windup = -1;
@@ -190,10 +192,14 @@ export function createSkills(c: Core, combat: Combat): void {
   const land = (w: World, k: HeroSkills, i: number): void => {
     const slot = k.slots[i]!;
     const def = slot.def;
-    if (def === null || !run(w, slot)) return;
-    k.mana = Math.max(0, k.mana - def.cost);
-    const cut = Math.min(MAX_COOLDOWN_CUT, Math.max(0, world.stats(ctx.hero).get(STATS.cooldownRate)));
+    if (def === null) return;
+    const landed = run(w, slot);
+    // What a failed cast landed before the failure stays, so it still starts the cooldown (never a free partial cast
+    // to repeat); only its mana is kept.
+    if (landed) k.mana = Math.max(0, k.mana - def.cost);
+    const cut = Math.min(1, Math.max(0, world.stats(ctx.hero).get(STATS.cooldownRate)));
     slot.cooldown = slot.cooldownTotal = Math.round(def.cooldown * TICK_HZ * (1 - cut));
+    if (!landed) return;
     const p = payloads.cast;
     p.slot = i;
     p.skill = slot.id!;
@@ -210,8 +216,9 @@ export function createSkills(c: Core, combat: Combat): void {
     if (sprite === null || hf === undefined || tint === undefined) return;
     const want = hf.shield > 0 ? STATUS_TINT.shield : effects.buffed(ctx.hero) ? STATUS_TINT.buff : 0;
     if (want === tinted) return;
+    const was = tinted;
     tinted = want;
-    if (want === 0) removeEffect(sprite, tint);
+    if (want === 0) removeEffectShowing(sprite, tint, was);
     else addEffect(sprite, tint, want);
   };
 

@@ -422,8 +422,10 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   tag of classes, that teaches it), `cost` (mana), `cooldown` and `windup` (seconds), `anim` (`attack` or `cast`:
   the hero's action, played so its `hit` frame shows when the wind-up runs out), `effects` (effect specs that land
   in order when the wind-up runs out, applied with the hero as `target`), `ranks.perRank` (numbers added per rank
-  above 1 to the effect params of those names: `{ "damage": 0.15 }`), `icon` (one or two glyphs for the HUD), an
-  optional `color` and an optional wind-up `emitter`. A skill is data: it composes effects, core's or other mods'.
+  above 1 to the numeric effect params of those names, also in the effects an effect casts on hit — `{ "damage": 0.15 }`,
+  `{ "seconds": 0.2 }` for a stun inside a blow's `cast`; a key that names no numeric param of any effect is refused
+  when the data loads), `icon` (one or two glyphs for the HUD), an
+  optional `color` and an optional wind-up `emitter`. The HUD slot has room for 15–17 characters of a name (by its icon); a longer one is cut with "…". A skill is data: it composes effects, core's or other mods'.
   Core ships six per class: `core:gate_sweep`, `core:bulwark_oath`, `core:barrow_slam`, `core:grave_rally`,
   `core:iron_lance`, `core:call_shades` (Warden) and `core:cinder_script`, `core:hollow_ward`, `core:rime_sigil`,
   `core:hex_binding`, `core:ashen_mend`, `core:raise_wisp` (Hexwright). A hero's rank in a skill is its skill-tree
@@ -517,7 +519,8 @@ skills and `potion` (Q) drinks the potion (`potion.heal` of max life; `potion.ch
 paused, at a fork or the stairs, or while the hero falls, it does nothing and is not kept for later. A skill starts
 when the hero has its cost in mana (exactly the cost is enough; mana regenerates by `core:mana_regen` per second up to
 `core:mana`), is not stunned, casts nothing else and the skill's cooldown is over; it winds up (the hero's own attack
-waits), lands its effects, and only then spends its mana and starts its cooldown (less `core:cooldown_rate`). A key
+waits), lands its effects, and only then spends its mana and starts its cooldown (less `core:cooldown_rate`). A skill of nothing but
+heals is refused at full life (the HUD says "full life"), as the potion is. A key
 pressed during another skill's wind-up is refused, never queued; of two keys on one tick the lower slot casts. A
 refused key blinks its slot in the HUD. Core's settings also hold `heroScreenX`,
 `walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `deathLossShare`, and for fights
@@ -668,7 +671,8 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
   open on the screen stack. A mod failing while it loads is unloaded the same way.
 - An effect handler that throws (or an unknown effect id) is logged once and skipped; the other effects run.
   A skill's effects are run by core instead: an unknown effect is warned about once and skipped, but one that
-  throws makes the cast fail (nothing more of it lands, no mana or cooldown is spent) and reports its mod with
+  throws makes the cast fail (nothing more of it lands and no mana is spent, but what landed before stays, so the cooldown
+  starts: a failing cast is never a free partial cast to repeat) and reports its mod with
   `host:mod_failed`, once.
 - An event listener that throws is logged; the other listeners still get the event.
 - A screen that throws shows a notice; after three failed frames in a row it is closed.

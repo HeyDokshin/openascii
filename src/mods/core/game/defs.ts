@@ -3,6 +3,7 @@
 import { EffectSpecSchema, IdSchema, RefSchema, TagSchema, z, type Id, type Tag } from '@openascii/sdk';
 import { BACKDROP, BACKDROP_GLYPHS } from '../look';
 import { SKILL_SLOTS } from './hero';
+import { hasNumericParam } from './skillParams';
 
 /** 0xRRGGBB as a number, or a `"#rrggbb"` string (stored as the number). */
 export const ColorSchema = z.union([
@@ -400,6 +401,8 @@ export const SkillDefSchema = z
     emitter: IdSchema.optional(),
   })
   .superRefine((def, ctx) => {
+    for (const key of Object.keys(def.ranks?.perRank ?? {}))
+      if (!hasNumericParam(def.effects, key)) ctx.addIssue({ code: 'custom', path: ['ranks', 'perRank', key], message: 'names no numeric param of any effect (nor of one they cast)' });
     def.effects.forEach((spec, i) => {
       if (!isCoreSkillEffect(spec.effect)) return;
       const r = SKILL_EFFECT_PARAMS[spec.effect].safeParse(spec.params ?? {});

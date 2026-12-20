@@ -217,5 +217,6 @@
   "action.skill3": "Skill 3",
   "action.potion": "Potion",
   "delve.no_mana": "no mana",
+  "delve.full_life": "full life",
   "config.potionCooldown": "Pause between potions (seconds)"
 }

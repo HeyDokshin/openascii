@@ -53,6 +53,8 @@ const VOLLEY_SPACING = 3;
 /** An area's bursts: every this many columns of its range, on this many rows above the floor. */
 const AREA_BURST_STEP = 3;
 const AREA_ROWS = 3;
+/** The screen shake of an area skill landing. */
+const AREA_SHAKE = Object.freeze({ amplitude: 1, ticks: 4 });
 /** The tint of a stunned creature, the colours of life regained and of a ward raised, how long their numbers float. */
 const LOOK_FX = Object.freeze({ dazed: 0x8a857c, heal: LOOK.moss, ward: 0x9ab0e0, numberTicks: 45 });
 const EMITTER = Object.freeze({ area: 'core:hit_spark' as Id, target: 'core:magic' as Id, summon: 'core:magic' as Id, heal: 'core:mend' as Id, shield: 'core:ward' as Id, daze: 'core:daze' as Id });
@@ -171,7 +173,7 @@ export function createSkillEffects(c: Core, combat: Combat): SkillEffects {
       for (let k = 0; k < order.length; k++) {
         const e = order[k]!;
         const ep = ctx.pos.get(e);
-        if (ep !== undefined && gapBetween(cp, ep) <= p.range) combat.deal(caster, e, blow, 1);
+        if (ep !== undefined && gapBetween(cp, ep) <= p.range && (ctx.fighters.get(e)?.life ?? 0) > 0) combat.deal(caster, e, blow, 1);
       }
       sweep(p.emitter ?? EMITTER.area, leftOf(cp) + cp.w, p.range, 1);
     } else {
@@ -179,7 +181,7 @@ export function createSkillEffects(c: Core, combat: Combat): SkillEffects {
       if (hp !== undefined && gapBetween(hp, cp) <= p.range) combat.deal(caster, ctx.hero, blow, -1);
       sweep(p.emitter ?? EMITTER.area, leftOf(cp), p.range, -1);
     }
-    scene.shake(1, 4);
+    scene.shake(AREA_SHAKE.amplitude, AREA_SHAKE.ticks);
   };
 
   const damageTarget: EffectHandler = (_w, caster, raw) => {
@@ -405,7 +407,7 @@ export function createSkillEffects(c: Core, combat: Combat): SkillEffects {
       const f = ctx.fighters.get(order[k]!);
       const s = ctx.units.get(order[k]!)?.sprite;
       if (f === undefined || s === null || s === undefined) continue;
-      if (f.stunTicks === 0) removeEffect(s, tint);
+      if (f.stunTicks === 0) removeEffectShowing(s, tint, LOOK_FX.dazed);
       else if (f.stunTicks % DAZE_PUFF_TICKS === 0) fx.burst(EMITTER.daze, s.x, s.y - s.model.h);
     }
   };
@@ -472,6 +474,20 @@ export function createSkillEffects(c: Core, combat: Combat): SkillEffects {
       for (const b of buffs) b.active = false;
     },
   };
+}
+
+/**
+ * Takes `def` off `sprite` only if it still shows `param`: the effect has one slot per kind, so a tint of another colour
+ * was put there by something else (a flash, a mod) and is left alone.
+ */
+export function removeEffectShowing(sprite: SpriteInstance, def: SpriteEffectDef, param: number): void {
+  for (let i = 0; i < sprite.effectCount; i++) {
+    const e = sprite.effects[i]!;
+    if (e.def === def) {
+      if (e.param === param) removeEffect(sprite, def);
+      return;
+    }
+  }
 }
 
 const FORCE = Object.freeze({ force: true });

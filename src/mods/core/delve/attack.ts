@@ -155,7 +155,8 @@ export function createCombat(c: Core): Combat {
   const poison = (dst: number, f: Fighter, amount: number): void => {
     const resist = world.stats(dst).get(cached(resistIds, POISON, resistStat));
     const done = Math.max(1, Math.round(amount * (1 - Math.min(DEFENCE_CAPS.resist, Math.max(HIT_LIMITS.resistFloor, resist || 0)))));
-    f.life -= absorb(f, done);
+    const taken = absorb(f, done);
+    f.life -= taken;
     const p = payload.hit;
     p.src = f.lastHitBy;
     p.dst = dst;
@@ -164,7 +165,9 @@ export function createCombat(c: Core): Combat {
     p.crit = false;
     p.blocked = false;
     api.events.emit('core:hit', p);
-    fx.hit(ctx.units.get(dst)?.sprite ?? null, 1, done, false, false, POISON, 'core:magic' as Id, dst === ctx.hero, true, 0);
+    const sprite = ctx.units.get(dst)?.sprite ?? null;
+    if (taken < done) fx.warded(sprite, done - taken);
+    if (taken > 0) fx.hit(sprite, 1, taken, false, false, POISON, 'core:magic' as Id, dst === ctx.hero, true, 0);
   };
 
   /** Starts `f`'s attack (wind-up and cooldown) at `target`, its picture played to land with it. */

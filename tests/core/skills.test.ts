@@ -8,11 +8,13 @@ import { decode, encode } from '../../src/engine/save/codec';
 import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
 import { FIGHTER, POS, SKILLS, UNIT, DELVE, type DelveState, type Fighter, type HeroSkills, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { delveContext } from '../../src/mods/core/delve/context';
+import { slotNameRoom } from '../../src/mods/core/delve/hud';
+import { coreMod } from '../../src/mods/core/index';
 import { SKILL_LIMITS, SkillDefSchema, type ClassDef, type SkillDef } from '../../src/mods/core/game/defs';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import { scaleEffects, skillRank, skillsOfClass, slotClassSkills } from '../../src/mods/core/game/skills';
 import { STATS } from '../../src/mods/core/game/stats';
-import { MOD_FAILED_EVENT, TICK_HZ, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
+import { MOD_FAILED_EVENT, TICK_HZ, addEffect, type Id, type SpriteEffectDef, type LoadedMod, type ModApi } from '../../src/sdk/index';
 import { bootCore, type CoreBoot } from './boot';
 
 const WARDEN = 'core:warden' as Id;
@@ -223,6 +225,43 @@ describe('skill data', () => {
   });
 });
 
+describe('rank scaling reaches nested params, and a key that names nothing is a data problem', () => {
+  it('a perRank key also scales the numeric params of the effects a damage effect casts on hit', () => {
+    const def = SkillDefSchema.parse({
+      ...zap(),
+      effects: [{ effect: 'core:damage_area', params: { range: 3, damage: 1, cast: [{ effect: 'core:stun', params: { seconds: 1.5 } }] } }],
+      ranks: { perRank: { seconds: 0.2 } },
+    });
+    expect(scaleEffects(def, 4)).toEqual([
+      { effect: 'core:damage_area', params: { range: 3, damage: 1, cast: [{ effect: 'core:stun', params: { seconds: 1.5 + 0.2 * 3 } }] } },
+    ]);
+    // The data is left as it was.
+    expect(def.effects[0]!.params).toEqual({ range: 3, damage: 1, cast: [{ effect: 'core:stun', params: { seconds: 1.5 } }] });
+  });
+
+  it('a perRank key that matches no numeric param of any effect (nested ones too) is refused when the data loads', () => {
+    const base = { ...zap(), effects: [{ effect: 'core:damage_area', params: { range: 3, damage: 1, type: 'core:fire', cast: [{ effect: 'core:stun', params: { seconds: 1 } }] } }] };
+    expect(SkillDefSchema.safeParse({ ...base, ranks: { perRank: { damage: 0.1, seconds: 0.1 } } }).success).toBe(true);
+    for (const key of ['dmg', 'type', 'cast']) {
+      const r = SkillDefSchema.safeParse({ ...base, ranks: { perRank: { [key]: 0.1 } } });
+      expect(r.success, key).toBe(false);
+      if (!r.success) expect(r.error.issues.map((i) => i.path.join('.'))).toContain(`ranks.perRank.${key}`);
+    }
+  });
+
+  it("every core skill with ranks is stronger at rank 5 than at rank 1, and none names a param that is not there", () => {
+    const b = bootCore(1, [], 'core:title' as Id);
+    let n = 0;
+    for (const id of b.world.registries.ids('skills')) {
+      const def = b.world.registries.get<SkillDef>('skills', id)!;
+      if (def.ranks === undefined) continue;
+      n++;
+      expect(scaleEffects(def, 5), id).not.toEqual(def.effects);
+    }
+    expect(n).toBeGreaterThanOrEqual(12);
+  });
+});
+
 describe('casting: keys, mana, cooldowns', () => {
   it('a key starts the wind-up; the effect lands when it runs out; then mana is spent and the cooldown runs', () => {
     const f = fight(arena([grunt()], one(0.3)));
@@ -339,6 +378,26 @@ describe('casting: keys, mana, cooldowns', () => {
     expect(f.ofType('core:skill_cast')).toHaveLength(0);
   });
 
+  it("a skill or potion key pressed while the hero's death plays does nothing", () => {
+    const f = fight(arena([grunt({ attack: { damage: 1e6, type: 'core:physical', interval: 1, range: 1, windup: 0.3 } })], one(0.3)), { immortal: false });
+    f.until(() => f.state()?.phase === 'dying', 60 * 30);
+    const k = f.skills();
+    k.mana = 100;
+    const potions = k.potions;
+    const before = f.ofType('core:skill_cast').length;
+    f.heroFighter().life = 1;
+    f.press('skill1');
+    f.press('potion');
+    f.step();
+    expect(k.casting).toBe(-1);
+    expect(k.mana).toBe(100);
+    expect(k.potions).toBe(potions);
+    expect(f.ofType('core:skill_cast')).toHaveLength(before);
+    expect(f.ofType('core:potion')).toHaveLength(0);
+    f.until(() => f.state() === undefined, 60 * 5);
+    expect(f.ofType('core:delve_end')).toEqual([expect.objectContaining({ reason: 'died' })]);
+  });
+
   it('an empty slot, or one whose skill is not loaded, does nothing; the choice is kept in the save', () => {
     const f = fight(arena([grunt()], one(0.3)), { hero: { skillSlots: ['gone:skill' as Id, null, 'arena:zap' as Id] } });
     f.engage();
@@ -385,6 +444,17 @@ describe("core's skill effects", () => {
     expect(near.hitsOf('core:fire').map((h) => h.dst)).toEqual([near.enemies()[0]]);
     const wide = cast([{ effect: 'core:damage_area', params: { range: 12, damage: 1, type: 'core:fire' } }]);
     expect(wide.hitsOf('core:fire').map((h) => h.dst)).toEqual(wide.enemies());
+  });
+
+  it('core:damage_area leaves out a foe already at no life this tick', () => {
+    const f = fight(arena([grunt()], one(0.3, 2), [zap({ effects: [{ effect: 'core:damage_area', params: { range: 12, damage: 1, type: 'core:fire' } }] })]));
+    f.engage();
+    f.skills().mana = 1000;
+    f.tap('skill1');
+    const [near, far] = f.enemies();
+    f.fighter(near!).life = 0;
+    f.step(secs(0.25));
+    expect(f.hitsOf('core:fire').map((h) => h.dst)).toEqual([far]);
   });
 
   it("core:damage_target strikes the nearest foe within range; its damage is a multiple of the caster's blow", () => {
@@ -566,7 +636,7 @@ describe("other mods' effects", () => {
     expect(warn.mock.calls.filter((c) => String(c.join(' ')).includes('nobody:nothing'))).toHaveLength(1);
   });
 
-  it("a mod's effect that throws: its mod is reported failed once, the cast fails, no mana or cooldown is spent", () => {
+  it("a mod's effect that throws: its mod is reported failed once, the cast fails, but what already landed stays, so the cooldown is spent (the mana is not)", () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bad: LoadedMod = {
       manifest: { id: 'bad', name: 'Bad', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
@@ -578,28 +648,158 @@ describe("other mods' effects", () => {
         });
       },
     };
-    const f = fight(arena([grunt()], one(0.3), [zap({ effects: [{ effect: 'bad:boom' }] })]), { extra: [bad] });
+    const f = fight(arena([grunt()], one(0.3), [zap({ effects: [{ effect: 'core:damage_area', params: { range: 4, damage: 1, type: 'core:fire' } }, { effect: 'bad:boom' }] })]), { extra: [bad] });
     f.engage();
     const k = f.skills();
     k.mana = 20;
     f.tap('skill1');
     f.step(secs(0.25));
     expect(k.casting).toBe(-1);
-    expect(k.slots[0]!.cooldown).toBe(0);
+    expect(f.hitsOf('core:fire')).toHaveLength(1);
+    expect(k.slots[0]!.cooldown).toBeGreaterThan(0);
     expect(k.mana).toBeGreaterThanOrEqual(20);
+    expect(f.ofType('core:skill_cast')).toHaveLength(0);
+    // Pressed again at once: refused on the cooldown, not a second free partial cast.
+    f.tap('skill1');
+    expect(k.casting).toBe(-1);
+    expect(k.slots[0]!.refusal).toBe('cooldown');
+    expect(f.hitsOf('core:fire')).toHaveLength(1);
     expect(f.ofType(MOD_FAILED_EVENT)).toEqual([expect.objectContaining({ mod: 'bad' })]);
     expect(f.state()).toBeDefined();
   });
 });
 
+const SLOT_LABEL = 23;
 /** The ten cells right of slot `label` on the screen (its cooldown bar, or "no mana"). */
 const barOf = (text: string, label: string): string => {
   const line = text.split('\n').find((l) => l.includes(label))!;
-  const col = line.indexOf(label) + 21;
+  const col = line.indexOf(label) + SLOT_LABEL + 1;
   return line.slice(col, col + 10);
 };
 
+describe('status pictures and numbers', () => {
+  const tintOf = (f: Fight, e: number): number | undefined => {
+    const sprite = delveContext(f.core).units.get(e)!.sprite!;
+    const def = f.world.registries.get<SpriteEffectDef>('sprite_effects', 'core:tint' as Id)!;
+    for (let i = 0; i < sprite.effectCount; i++) if (sprite.effects[i]!.def === def) return sprite.effects[i]!.param;
+    return undefined;
+  };
+  const addTint = (f: Fight, e: number, colour: number): void => {
+    const sprite = delveContext(f.core).units.get(e)!.sprite!;
+    addEffect(sprite, f.world.registries.get<SpriteEffectDef>('sprite_effects', 'core:tint' as Id)!, colour);
+  };
+
+  it("an enemy's tint that is not the daze stays while it is not stunned; the daze's own goes when the stun ends", () => {
+    const f = fight(arena([grunt()], one(0.3, 2), [zap({ effects: [{ effect: 'core:damage_area', params: { range: 2, damage: 0.1, type: 'core:fire', cast: [{ effect: 'core:stun', params: { seconds: 0.5 } }] } }] })]));
+    f.engage();
+    const [near, far] = f.enemies();
+    addTint(f, far!, 0x336699);
+    f.skills().mana = 1000;
+    f.tap('skill1');
+    f.step(secs(0.25));
+    expect(f.fighter(near!).stunTicks).toBeGreaterThan(0);
+    expect(tintOf(f, near!)).toBeDefined();
+    f.step(secs(0.5));
+    expect(f.fighter(near!).stunTicks).toBe(0);
+    expect(tintOf(f, near!)).toBeUndefined();
+    expect(tintOf(f, far!)).toBe(0x336699);
+  });
+
+  it("the hero's shield tint goes with the shield, but a tint put there by something else is left", () => {
+    const ward = fight(arena([grunt()], one(0.3), [zap({ effects: [{ effect: 'core:shield', params: { amount: 0.3, seconds: 0.5 } }] })]));
+    ward.engage();
+    ward.skills().mana = 100;
+    ward.tap('skill1');
+    ward.step(secs(0.25));
+    expect(tintOf(ward, ward.hero())).toBeDefined();
+    addTint(ward, ward.hero(), 0x123456);
+    ward.step(secs(0.6));
+    expect(ward.heroFighter().shield).toBe(0);
+    expect(tintOf(ward, ward.hero())).toBe(0x123456);
+  });
+
+  it('poison that a shield absorbs shows the life it took and the ward number, like a blow', () => {
+    const f = fight(arena([grunt()], one(0.3)), { immortal: false });
+    const h = f.heroFighter();
+    h.maxLife = h.life = 1000;
+    h.shield = 4;
+    h.shieldTicks = 600;
+    h.poisonDps = 20;
+    h.poisonTicks = 31;
+    const spy = vi.spyOn(delveContext(f.core).scene.particles, 'text');
+    f.step(2);
+    const texts = spy.mock.calls.map((c) => c[0]);
+    // A pulse of 10 (before resistance): 4 held by the ward, the rest through.
+    expect(h.shield).toBe(0);
+    const lost = 1000 - h.life;
+    expect(lost).toBeGreaterThan(0);
+    expect(lost).toBeLessThan(10);
+    expect(texts).toContain('4');
+    expect(texts).toContain(String(lost));
+    expect(texts).not.toContain('10');
+  });
+});
+
+describe('a heal-only skill', () => {
+  const mend = (o: Data = {}): Data => zap({ id: 'mend', name: 'Mend', cooldown: 5, effects: [{ effect: 'core:heal', params: { share: 0.3 } }], ...o });
+
+  it('is refused at full life, costing no mana and no cooldown; at less than full it casts', () => {
+    const f = fight(arena([grunt()], one(0.3), [mend()]), { immortal: false, hero: { skillSlots: ['arena:mend' as Id, null, null] } });
+    const k = f.skills();
+    k.mana = 25;
+    f.tap('skill1');
+    expect(k.casting).toBe(-1);
+    expect(k.slots[0]!.refusal).toBe('full');
+    expect(k.slots[0]!.cooldown).toBe(0);
+    f.step(secs(0.5));
+    expect(k.mana).toBeGreaterThanOrEqual(25);
+    expect(f.ofType('core:skill_cast')).toHaveLength(0);
+    const h = f.heroFighter();
+    h.life = h.maxLife * 0.5;
+    f.tap('skill1');
+    expect(k.casting).toBe(0);
+    f.step(secs(0.25));
+    expect(f.ofType('core:skill_cast')).toHaveLength(1);
+  });
+
+  it('a skill with anything besides the heal casts at full life; the HUD says why a refused one did nothing', () => {
+    const f = fight(arena([grunt()], one(0.3), [mend({ effects: [{ effect: 'core:heal', params: { share: 0.3 } }, { effect: 'core:shield', params: { amount: 0.2, seconds: 2 } }] })]), {
+      immortal: false,
+      hero: { skillSlots: ['arena:mend' as Id, null, null] },
+    });
+    f.skills().mana = 50;
+    f.tap('skill1');
+    expect(f.skills().casting).toBe(0);
+    const g = fight(arena([grunt()], one(0.3), [mend()]), { immortal: false, hero: { skillSlots: ['arena:mend' as Id, null, null] } });
+    g.skills().mana = 50;
+    g.tap('skill1');
+    expect(barOf(g.screen(), '1 z Mend')).toContain('full life');
+  });
+});
+
 describe('the HUD and the keys', () => {
+  it('fits the name of every core skill, in both languages, in its slot', () => {
+    const b = bootCore(1, [], 'core:title' as Id);
+    for (const locale of ['en', 'ru'] as const) {
+      for (const id of b.world.registries.ids('skills')) {
+        const def = b.world.registries.get<SkillDef>('skills', id)!;
+        const key = `skills.${id.slice(id.indexOf(':') + 1)}.name`;
+        const name = locale === 'en' ? def.name : coreMod.lang!.ru![key]!;
+        expect(name, `${locale} ${id}`).toBeTruthy();
+        expect([...name].length, `${locale} ${id}: ${name}`).toBeLessThanOrEqual(slotNameRoom(def.icon));
+      }
+    }
+  });
+
+  it('cuts a mod skill name that does not fit with a visible ellipsis', () => {
+    const f = fight(arena([grunt()], one(0.3), [zap({ name: 'An Extraordinarily Long Skill Name' })]));
+    f.engage();
+    const text = f.screen();
+    const room = slotNameRoom('z');
+    expect(text).toContain(`1 z ${'An Extraordinarily Long Skill Name'.slice(0, room - 1)}…`);
+    expect(text).not.toContain('An Extraordinarily Long Skill Name');
+  });
+
   it('shows the slotted skills, their cooldown and a short-of-mana state, and the potion charges', () => {
     const f = fight(arena([grunt()], one(0.3)));
     f.engage();

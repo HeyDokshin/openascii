@@ -251,6 +251,7 @@
   "action.skill3": "Умение 3",
   "action.potion": "Зелье",
   "delve.no_mana": "нет маны",
+  "delve.full_life": "здоров",
   "skills.gate_sweep.name": "Взмах у врат",
   "skills.gate_sweep.desc": "Широкий взмах клинка по всем, кто толпится у врат.",
   "skills.bulwark_oath.name": "Клятва заслона",
@@ -277,5 +278,5 @@
   "skills.raise_wisp.desc": "Два могильных огонька, выманенных из тьмы: они парят у плеча и плюются порчей.",
   "enemies.barrow_shade.name": "Тень стража",
   "enemies.grave_wisp.name": "Могильный огонёк",
-  "config.potionCooldown": "Пауза между зельями (секунды)"
+  "config.potionCooldown": "Пауза между зельями (секунд)"
 }

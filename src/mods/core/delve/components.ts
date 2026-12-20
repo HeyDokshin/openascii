@@ -116,6 +116,8 @@ export interface SkillSlot {
   /** Its entry as loaded, or null (not loaded: the key does nothing); the effects at the hero's rank. */
   def: SkillDef | null;
   effects: readonly EffectSpec[];
+  /** Every effect of it is a heal: it is not cast at full life. */
+  healOnly: boolean;
   /** Ticks until it may be cast again, and the whole cooldown last started (for the HUD). */
   cooldown: number;
   cooldownTotal: number;
@@ -257,6 +259,7 @@ const resetSlot = (k: SkillSlot): void => {
   k.id = null;
   k.def = null;
   k.effects = NO_EFFECTS;
+  k.healOnly = false;
   k.cooldown = 0;
   k.cooldownTotal = 0;
   k.refusedAt = -Infinity;
