@@ -96,6 +96,29 @@ describe('items of a mod that is not loaded', () => {
     expect(back.notices.some((t) => /back from aside: 3/.test(t))).toBe(true);
   });
 
+  it('an item that cannot be as stored is set aside with its own notice: not one that promises its mod brings it back', () => {
+    const hero = newHero();
+    // A common with an affix (hand-edited): every id is loaded, but no item can be so.
+    hero.bag[0] = { base: 'core:pot_helm' as Id, ilvl: 1, rarity: 'common', affixes: [{ id: 'core:of_the_owl' as Id, rolls: [11] }], upgrade: 0 };
+    hero.bag[1] = hammer();
+    for (const [lang, settings] of [['en', {}], ['ru', { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } } }]] as const) {
+      const b = bootCore(1, [], 'core:title' as Id, settings, {}, account(hero));
+      const notices: string[] = [];
+      b.sim.events.on('host:notice', (p) => notices.push((p as { text: string }).text), 'tests');
+      b.stack.push('core:hub' as Id);
+      b.frame();
+      const joined = notices.join('\n');
+      if (lang === 'en') {
+        expect(joined).toMatch(/set aside: 1\. Their mod is not loaded/);
+        expect(joined).toMatch(/Unreadable items set aside: 1\. They are kept, but cannot be used\./);
+      } else {
+        expect(joined).toMatch(/Отложено предметов: 1\. Их мод не загружен/);
+        expect(joined).toMatch(/Отложено нечитаемых предметов: 1\./);
+      }
+      expect(notices).toHaveLength(2);
+    }
+  });
+
   it('an item set aside from a slot now taken goes to the bag', () => {
     const hero = newHero();
     hero.equipped.weapon = hammer();

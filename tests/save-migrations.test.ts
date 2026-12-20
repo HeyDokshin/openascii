@@ -226,8 +226,24 @@ describe("core's items set aside and stored (ParkedItemDef, StoredItemDef)", () 
   });
 
   it('a version 3 hero wearing and carrying items (the shape items had before they dropped) reads unchanged', () => {
-    const v3 = { ...newHero(), equipped: { weapon: item }, bag: [null, item, ...Array.from({ length: 22 }, () => null)] };
-    expect(decode(HeroSaveDef, { v: 3, data: structuredClone(v3) })).toEqual(v3);
+    // A stored version 3 hero, frozen as written (not built from today's newHero()).
+    const stored = JSON.parse(`{
+      "v": 3,
+      "data": {
+        "level": 4, "xp": 37, "gold": 212, "materials": { "core:bone_dust": 3 }, "skillPoints": 1,
+        "tree": { "core:warden_guard": 2 }, "skillSlots": ["core:cleave", null, null], "skillsSlotted": true,
+        "equipped": {
+          "weapon": { "base": "gone:hammer", "ilvl": 7, "rarity": "rare", "affixes": [{ "id": "gone:tempered", "rolls": [3.5] }], "upgrade": 0 },
+          "helm": { "base": "core:pot_helm", "ilvl": 2, "rarity": "magic", "affixes": [{ "id": "core:of_the_owl", "rolls": [11] }], "upgrade": 0 }
+        },
+        "bag": [null, { "base": "core:barrow_blade", "ilvl": 3, "rarity": "unique", "unique": "core:gravecaller", "affixes": [], "upgrade": 0 },
+          null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "potion": { "heal": 0.35, "charges": 2 },
+        "unlocked": { "core:crypt": 3 },
+        "checkpoint": { "dungeon": "core:crypt", "depth": 2, "banked": { "gold": 40, "materials": {}, "items": 1, "xp": 12 } }
+      }
+    }`);
+    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual(stored.data);
   });
 
   it('refuses entries that are not of their shape, and newer versions', () => {

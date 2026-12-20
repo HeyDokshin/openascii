@@ -531,14 +531,17 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   model drawn on the hero: a weapon at its `hand` point, an off-hand at `offhand`, a helm at `head`; held items play
   the hero's actions frame for frame, see [Sprites](#sprites); a base without a model shows nothing) and `palette`,
   `minIlvl`, `weight` (how often it drops) and, for a weapon, `weapon`: `damage` `[min, max]` of a damage `type`
-  (each blow rolls within it), `interval` and `range`, and an optional `projectile`. A weapon replaces the class's
+  (its middle is added to the hero's damage stat of that type, so percentages and multipliers scale it with the rest;
+  each blow then adds the roll's offset from the middle unscaled, so the blow varies by the weapon's own spread), `interval` and `range`, and an optional `projectile`. A weapon replaces the class's
   attack (its wind-up stays the class's, never longer than the weapon's interval). Put a base in `#core:items` to
   let core's tables drop it. Core ships 18 bases.
 - **`affixes`**: a rolled modifier: `name` (prefixes are named as titles, "Bonebiter"; suffixes as "of …" phrases,
   "of Embers": see names below), `kind` (`prefix` or `suffix`), `slots` it may roll on, optional `itemTags` (only
   bases in one of these tags), `minIlvl`, `weight` and `mods` (`{ stat, op, range: [min, max] }`; whole-number
   ranges roll whole numbers, others to hundredths). Magic items have 1–2 affixes (at most one of each kind), rare
-  3–4 (at most two of each kind). Core ships 30.
+  3–4 (at most two of each kind). Items keep their rolled values, but whenever an item is loaded its rolls are pulled
+  into its affixes' ranges as they are now: a mod update that narrows a range changes the items already rolled (and a
+  widened range leaves them as they were). Core ships 30.
 - **`uniques`**: a hand-made item: `name`, `base` (an id or tag of bases it can be), `minIlvl`, `weight`, fixed
   `mods` (`{ stat, op, value }`), optional `onHit` (effect specs put on whoever the wearer's blow damages, like a
   skill's), `flavour` and `palette` (recolours the base's model). Core ships 8.
@@ -548,8 +551,9 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   rolls). `chance` (0..1) that it drops anything, `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
   (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
   optional `minRarity`; `ilvlBonus`), `table` (another table's rolls) or `nothing`. Tables are bounded
-  (`LOOT_LIMITS` in `src/mods/core/game/loot.ts`): at most 32 entries, 6 draws, 12 drops per roll, and a table may
-  name tables (itself included) only 4 deep. Core ships `core:gear`, `core:foe`, `core:swarm`, `core:strong_foe`,
+  (`LOOT_LIMITS` in `src/mods/core/game/loot.ts`): at most 32 entries, 6 draws, 12 drops per roll, a table may
+  name tables (itself included) only 4 deep, and one roll does at most 256 units of work (each table rolled and each
+  entry drawn, `maxDraws`): a tag of tables that draw the tag again is cut short there, with one warning. Core ships `core:gear`, `core:foe`, `core:swarm`, `core:strong_foe`,
   the chests' `core:hoard` and `core:cursed_hoard`, every elite's `core:elite` and `core:plague_hoard`.
 
 **Items.** An item is stored as ids plus what was rolled for it: its base, item level, rarity, a unique's id, its
@@ -593,13 +597,14 @@ the items picked up since the last stairs, wherever they are by then (bag or wor
 
 **Items set aside.** Whenever a hero is loaded for play (the hub, the bag from the hub, the start of a delve), its
 items are fitted to the content loaded now. An item whose base, unique or any one affix is not loaded, or that
-cannot be as stored (more affixes than its rarity has), is moved whole — every roll kept — into the slot's
+cannot be as stored (more affixes than its rarity has, or more of one kind), is moved whole — every roll kept — into the slot's
 `parked` list as `{ v, data: { kind: 'core:item', from, item } }` (`ParkedItemDef`, version 1; `from` is `bag` or
 the slot it was worn in); it is never deleted and never shown as a broken row. Once it can be read again (its mod
 is back) it returns exactly as it was: to the slot it was worn in when that is free (and the two-handed rule allows
 it), else to the first free bag cell, else it stays aside until there is room. The account's `stash` is fitted the
 same way: its entries (`StoredItemDef`, version 1: one item each) that cannot be read move untouched to
-`parkedStash` and come back with their mod. The player is told how many items were set aside or came back. Kept
+`parkedStash` and come back with their mod. The player is told how many items were set aside, and apart from those
+how many cannot be read as stored (they stay aside: no mod brings them back), and how many came back. Kept
 items are untrusted too: their level and rolls are pulled into range and extra rolls dropped, an item worn in a slot
 that does not fit it (or an off-hand beside a two-handed weapon) goes to the bag, and a bag of the wrong length is
 made 24 cells long, what does not fit set aside from the bag until there is room — nothing is lost. Entries of
@@ -622,11 +627,21 @@ next stairs or at the end. In the hub every change is written and saved at once.
 nothing else: the same seed and choices drop the same things at any game speed, drawn or not). What it drops lies
 on the floor where it fell, one column apart, never past where the hero stops in that room. The hero picks up what it
 reaches (core's `core:loot` system, order 17: after the fight, before the room flow), in the order dropped. Gold and
-materials count as found; an item goes into the first free bag cell. A full bag leaves the item on the floor with
-one notice naming it (freeing a cell while still in the room picks it up); of two items reached on one tick with one
-free cell, the one dropped first goes in; a hero who falls on the tick it reaches a drop picks nothing up; what lies
-where the hero stops at the stairs is picked up on that tick and counts as found by those stairs. Whatever is still on
-the floor when the hero enters the next room is gone.
+materials count as found; an item goes into the first free bag cell. Of two items reached on one tick with one free
+cell, the one dropped first goes in; what lies where the hero stops at the stairs is picked up on that tick and counts
+as found by those stairs. Whatever is still on the floor when the hero enters the next room is gone.
+
+*The full-bag rule:* an item is never lost without the player being told, and the notice promises only what holds. A
+full bag leaves the item on the floor with one notice naming it and saying it lies on the floor of this room. Until
+the hero leaves that room, a cell freed in the bag picks it up — when the bag closes, before anything else happens
+(the bag holds the simulation), or on any later tick in the room. Every way out of a room keeps that promise: walking
+through a single door, the item can be taken until the hero is through (the bag opens at any moment); at a fork, the
+stairs or a feature's choice the simulation is held and the bag opens from the choice screen; choosing a door walks the
+hero to it, picking up on the way; descending or returning to the hub by the stairs picks up once more first; a feature
+being used or offered leaves the hero in the room. Abandoning (the pause screen says so) or closing the game loses
+what the delve found since the last stairs, picked up or not; a fallen hero picks nothing up, on the tick it falls or
+after, and the delve ends as died. When the floor already holds 64 drops, a new one is picked up at once if it can be,
+else it is lost with a notice saying so.
 
 `core:delve` is the delve being played: the hero walks right through the rooms of a floor on its own; at a fork
 `core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
@@ -739,8 +754,10 @@ The account (characters, settings, installed-mod order) is stored in the browser
 - **Characters**: `api.account.slots()` is the live array of all character slots (any mod can read and
   change any character). A slot holds `name`, `classId`, `hero` (the game's own versioned value, owned by the
   mod that plays it; null until the character is first played), `parked`, `counters` (lifetime counters by
-  name) and `createdAt`. The account also has a `stash` shared by all characters (`stash()` returns the live
-  `{ stash, parkedStash }`). `activeSlot()`,
+  name) and `createdAt`. The account also has a `stash` shared by all characters, owned by the game's mod
+  (core): `stash()` returns its two live arrays, `{ stash, parkedStash }`, and nothing else of the account. Core sets
+  aside into `parkedStash` every `stash` entry it cannot read as one of its items and moves back those it can, so
+  another mod should not keep its own entries there. `activeSlot()`,
   `activeSlotIndex()`, `createSlot`, `deleteSlot`, `setActiveSlot`, `exportSlot(index)` (JSON text, recording
   the mods loaded now) and `importSlot(index, json)` (into a free slot) act on them. None of them writes to
   storage by itself: call `requestSave()`.

@@ -29,7 +29,8 @@ import { LOOK } from '../look';
 import { FORK_SCREEN } from '../screens/ids';
 import { PLAIN_BACKDROP, SCENE_ROWS } from './backdrop';
 import type { DelveState } from './components';
-import { activeDelve, applySpeed, choosing, delveContext, type DelveContext, type DelveEnd } from './context';
+import { activeDelve, applySpeed, choosing, delveContext, warnOnce, type DelveContext, type DelveEnd } from './context';
+import { collectLoot } from './loot';
 
 /** Sprite models of the room props. */
 const PROP = Object.freeze({ door: 'core:door' as Id, stairs: 'core:stairs' as Id, torch: 'core:torch' as Id });
@@ -51,15 +52,8 @@ export function roomDefOf(c: Core, plan: RoomPlan): RoomDef {
   return fallbackRoom(kinds.includes(plan.kind) ? plan.kind : FALLBACK_KIND);
 }
 
-/** Warns once per key for this simulation. */
-const warned = new WeakMap<DelveContext, Set<string>>();
-export function warnOnce(c: Core, ctx: DelveContext, key: string, message: string): void {
-  let set = warned.get(ctx);
-  if (set === undefined) warned.set(ctx, (set = new Set()));
-  if (set.has(key)) return;
-  set.add(key);
-  c.api.log.warn(message);
-}
+/** Warns once per key for this simulation (kept here for the modules that import it from the room flow). */
+export { warnOnce };
 
 /** The backdrop a dungeon names, or the plain one (warned once) when it is not loaded. */
 export function backdropOf(c: Core, ctx: DelveContext, dungeon: DungeonDef, id: Id): BackdropDef {
@@ -240,6 +234,8 @@ export function descend(c: Core): void {
   const ctx = delveContext(c);
   const s = activeDelve(ctx);
   if (s === undefined || s.phase !== 'stairs') return;
+  // What a cell freed at the stairs lets the hero take is taken before the floor goes.
+  collectLoot(c);
   buildFloor(c, ctx, s, s.depth + 1);
   applySpeed(c, ctx);
 }
@@ -321,6 +317,8 @@ export function endDelve(c: Core, reason: DelveEndReason): void {
   const ctx = delveContext(c);
   const s = activeDelve(ctx);
   if (s === undefined) return;
+  // Leaving by the stairs: what the hero can still take from the room's floor is taken first.
+  if (reason === 'left' && s.phase !== 'dying') collectLoot(c);
   const end = s.phase === 'dying' && ctx.deathEnd !== null ? ctx.deathEnd : settle(c, ctx, s, reason);
   s.phase = 'ended';
   ctx.deathEnd = null;

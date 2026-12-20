@@ -14,7 +14,7 @@
 
 import { SaveError, decode, encode, z, type Versioned } from '@openascii/sdk';
 import { BAG_SIZE, EQUIP_SLOTS, ItemInstanceSchema, type EquipSlot, type HeroSave, type ItemInstance } from './hero';
-import { itemState, sanitizeItem, type ItemBase, type ItemRegs } from './items';
+import { itemState, sanitizeItem, type ItemBase, type ItemRegs, type ItemState } from './items';
 
 /** Marks core's parked items among whatever else a slot may hold aside. */
 export const PARKED_ITEM_KIND = 'core:item';
@@ -39,9 +39,16 @@ export const ParkedItemDef: Versioned<ParkedItem> = {
 /** Persisted shape of an `AccountSave.stash` (and `parkedStash`) entry: one item, `{ v, data }`. */
 export const StoredItemDef: Versioned<ItemInstance> = { version: 1, schema: ItemInstanceSchema, migrate: {} };
 
-/** What a reconcile did: items set aside, items returned, and whether anything changed. */
+/**
+ * What a reconcile did, told apart by what brings the items back: set aside because their content's mod is not
+ * loaded (`parked`: back with it), because they cannot be as stored (`invalid`: kept, but nothing brings them back
+ * unless the content changes so they fit; for the stash also entries that are not readable items at all), or for want
+ * of a bag cell (`noRoom`: back when there is one); items returned; whether anything changed.
+ */
 export interface ItemsReconciled {
   parked: number;
+  invalid: number;
+  noRoom: number;
   restored: number;
   changed: boolean;
 }
@@ -81,17 +88,20 @@ function canWear(h: HeroSave, slot: EquipSlot, it: ItemInstance, regs: ItemRegs,
  * items are left as they are.
  */
 export function reconcileHeroItems(h: HeroSave, parked: unknown[], regs: ItemRegs): ItemsReconciled {
-  const r: ItemsReconciled = { parked: 0, restored: 0, changed: false };
-  const park = (item: ItemInstance, from: ParkedFrom): void => {
+  const r: ItemsReconciled = { parked: 0, invalid: 0, noRoom: 0, restored: 0, changed: false };
+  /** Sets `item` aside; `why` is its state (`missing`, `invalid`) or `room` when it only has no cell. */
+  const park = (item: ItemInstance, from: ParkedFrom, why: ItemState | 'room'): void => {
     parked.push(encode(ParkedItemDef, { kind: PARKED_ITEM_KIND, from, item }));
-    r.parked++;
+    if (why === 'invalid') r.invalid++;
+    else if (why === 'room') r.noRoom++;
+    else r.parked++;
     r.changed = true;
   };
   /** Into the first free cell, else aside (from the bag). */
   const stow = (item: ItemInstance): void => {
     const i = h.bag.indexOf(null);
     if (i >= 0) h.bag[i] = item;
-    else park(item, 'bag');
+    else park(item, 'bag', 'room');
     r.changed = true;
   };
 
@@ -106,9 +116,10 @@ export function reconcileHeroItems(h: HeroSave, parked: unknown[], regs: ItemReg
   for (const slot of EQUIP_SLOTS) {
     const it = h.equipped[slot];
     if (it === undefined) continue;
-    if (itemState(it, regs) !== 'ok') {
+    const state = itemState(it, regs);
+    if (state !== 'ok') {
       delete h.equipped[slot];
-      park(it, slot);
+      park(it, slot, state);
       continue;
     }
     if (sanitizeItem(it, regs)) r.changed = true;
@@ -123,9 +134,10 @@ export function reconcileHeroItems(h: HeroSave, parked: unknown[], regs: ItemReg
   for (let i = 0; i < h.bag.length; i++) {
     const it = h.bag[i];
     if (it === null || it === undefined) continue;
-    if (itemState(it, regs) !== 'ok') {
+    const state = itemState(it, regs);
+    if (state !== 'ok') {
       h.bag[i] = null;
-      park(it, 'bag');
+      park(it, 'bag', state);
     } else if (sanitizeItem(it, regs)) r.changed = true;
   }
 
@@ -156,10 +168,15 @@ export function reconcileHeroItems(h: HeroSave, parked: unknown[], regs: ItemReg
  * items at all) move, untouched, to `parkedStash`; entries there that read as such items come back (at the end).
  */
 export function reconcileStash(account: { stash: unknown[]; parkedStash: unknown[] }, regs: ItemRegs): ItemsReconciled {
-  const r: ItemsReconciled = { parked: 0, restored: 0, changed: false };
+  const r: ItemsReconciled = { parked: 0, invalid: 0, noRoom: 0, restored: 0, changed: false };
   const usable = (raw: unknown): ItemInstance | undefined => {
     const it = tryDecode(StoredItemDef, raw);
     return it !== undefined && itemState(it, regs) === 'ok' ? it : undefined;
+  };
+  /** Why an entry that is not usable is: its mod is not loaded (`missing`), or it cannot be read as an item. */
+  const missing = (raw: unknown): boolean => {
+    const it = tryDecode(StoredItemDef, raw);
+    return it !== undefined && itemState(it, regs) === 'missing';
   };
   const back: unknown[] = [];
   for (let k = 0; k < account.parkedStash.length; ) {
@@ -179,7 +196,8 @@ export function reconcileStash(account: { stash: unknown[]; parkedStash: unknown
     if (it === undefined) {
       account.parkedStash.push(raw);
       account.stash.splice(k, 1);
-      r.parked++;
+      if (missing(raw)) r.parked++;
+      else r.invalid++;
       continue;
     }
     if (sanitizeItem(it, regs)) {
@@ -189,6 +207,6 @@ export function reconcileStash(account: { stash: unknown[]; parkedStash: unknown
     k++;
   }
   account.stash.push(...back);
-  if (r.parked > 0 || r.restored > 0) r.changed = true;
+  if (r.parked > 0 || r.invalid > 0 || r.restored > 0) r.changed = true;
   return r;
 }

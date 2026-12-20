@@ -308,6 +308,16 @@ describe('createModApi', () => {
     expect(() => a.save.define(def, () => ({ best: 0 }))).toThrow(/save/);
   });
 
+  it("account.stash() hands out the stash's two live arrays and nothing else of the account", () => {
+    const { account, api } = setup();
+    const st = api('m').account.stash();
+    expect(Object.keys(st).sort()).toEqual(['parkedStash', 'stash']);
+    expect(st.stash).toBe(account.stash);
+    expect(st.parkedStash).toBe(account.parkedStash);
+    expect((st as unknown as Record<string, unknown>).slots).toBeUndefined();
+    expect((st as unknown as Record<string, unknown>).settings).toBeUndefined();
+  });
+
   it('rng(label) is deterministic per mod and label', () => {
     const { api } = setup();
     const x = api('a').rng('spawn').next();

@@ -4,18 +4,34 @@
  * or not). What it drops lies on the floor where it fell, one column apart in roll order (`core:loot_dropped`
  * `{ kind, id, amount, x }`), never past where the hero stops in that room.
  *
- * Picking up (the `loot` system, after the fight and before the room flow): while the delve is walked (`walk` or
- * `fight`), every drop the hero has reached (its column at most the hero's) is picked up, in the order dropped
- * (`core:loot_picked` `{ kind, id, amount }`). Gold and materials count as found (`found`; they reach the hero at the
- * next checkpoint, as before); an item goes into the first free cell of the bag at once, counts in `found.items` and
- * is listed in `foundItems`. The rules at the edges:
- * - a full bag: the item stays on the floor and the player is told once, naming it; if a cell is freed while still in
- *   the room (the bag screen), it is picked up then;
+ * Picking up (the `loot` system, after the fight and before the room flow): while the hero stands in its room, alive
+ * (every phase but `dying` and `ended`), every drop it has reached (its column at most the hero's) is picked up, in
+ * the order dropped (`core:loot_picked` `{ kind, id, amount }`). Gold and materials count as found (`found`; they
+ * reach the hero at the next checkpoint, as before); an item goes into the first free cell of the bag at once,
+ * counts in `found.items` and is listed in `foundItems`.
+ *
+ * The full-bag rule — an item is never lost without the player being told, and the notice promises only what holds:
+ * - a full bag: the item stays on the floor and the player is told once, naming it, that it lies on the floor of this
+ *   room (`loot.bag_full`). Until the hero leaves the room, a cell freed in the bag picks it up: when the bag closes
+ *   (the bag holds the simulation, so this is before anything else happens), and on any later tick in the room;
+ * - the ways out of a room, each checked against that promise:
+ *   - a single door: the hero walks on through it; the item is still there to take until then (the bag can be opened
+ *     at any moment, and holds the simulation);
+ *   - a fork, the stairs, a feature's choice: the simulation is held and the bag can be opened from the choice
+ *     screen; closing it picks up. Choosing a door makes the hero walk to it, picking up on the way;
+ *   - the stairs, descend (`descend`) or return to the hub (`endDelve('left')`): picking up runs once more first, so a
+ *     cell freed there however it was freed takes the item along;
+ *   - a feature being used (`use`) or offered (`offer`): the hero is still in the room and picks up as above;
+ *   - abandoning (the pause screen, which says so) or closing the game: the delve's finds since the last stairs are
+ *     lost, picked up or not;
+ *   - the hero falling: the fight runs first, so a fallen hero picks nothing up, on that tick or after; the delve ends
+ *     as `died` (keeping what that keeps), and what lies on the floor is gone with it;
  * - two items reached on one tick with one free cell: the one dropped first goes in;
- * - the hero falls on the tick it reaches a drop: the fight runs first, so a fallen hero picks nothing up;
  * - the tick the hero reaches the stairs: picking up runs before the room flow, so what lies there is picked up and
  *   counts as found by the stairs;
- * - leaving a room (or a new delve, or a new floor): whatever was not picked up is gone.
+ * - the floor is full (`FLOOR_DROPS` drops at once): a new drop is picked up at once if it can be, else it is lost
+ *   with a notice saying so (`loot.lost`);
+ * - entering the next room (or a new delve, or a new floor): whatever is still on the floor is gone.
  * Only the hero being played picks up; the delve ends do the rest (`flow.ts`: an abandoned delve loses the items
  * found since its last checkpoint).
  */
@@ -25,12 +41,13 @@ import type { Core } from '../core';
 import type { DungeonDef, EnemyDef } from '../game/defs';
 import type { ItemInstance } from '../game/hero';
 import { addToBag, type ItemBase, type MaterialDef } from '../game/items';
-import { rollLoot, type Drop, type LootCtx } from '../game/loot';
+import { LOOT_LIMITS, rollLoot, type Drop, type LootCtx } from '../game/loot';
 import { STATS } from '../game/stats';
 import { GOLD_GLYPH, LOOK, RARITY_FG } from '../look';
 import { itemName } from '../screens/itemText';
 import { t } from '../strings';
-import { activeDelve, delveContext, type DelvePayloads } from './context';
+import type { DelvePhase } from './components';
+import { activeDelve, delveContext, warnOnce, type DelvePayloads } from './context';
 import type { FloorDrop } from './drops';
 
 /** Drops of one slain enemy lie this many columns apart. */
@@ -137,11 +154,19 @@ function pickUp(c: Core, kind: FloorDrop['kind'], id: Id | '', amount: number, i
   return true;
 }
 
-/** Picks up what the hero has reached, in the order dropped. Allocation-free when nothing is picked up. */
+/** The phases in which the hero stands in its room, alive: what it has reached can be picked up. */
+const IN_ROOM: Readonly<Record<DelvePhase, boolean>> = Object.freeze({ walk: true, fight: true, fork: true, stairs: true, offer: true, use: true, dying: false, ended: false });
+
+/**
+ * Picks up what the hero has reached, in the order dropped, while it is in its room (any phase but `dying` and
+ * `ended`). Run every tick by the loot system, and also when the bag closes in a delve and just before the hero
+ * leaves a room by the stairs (`descend`, `endDelve('left')`): those happen while the simulation is held.
+ * Allocation-free when nothing is picked up.
+ */
 export function collectLoot(c: Core): void {
   const ctx = delveContext(c);
   const s = activeDelve(ctx);
-  if (s === undefined || (s.phase !== 'walk' && s.phase !== 'fight')) return;
+  if (s === undefined || !IN_ROOM[s.phase]) return;
   const at = ctx.pos.get(ctx.hero)?.x;
   if (at === undefined || (ctx.fighters.get(ctx.hero)?.life ?? 0) <= 0) return;
   const drops = ctx.loot.drops;
@@ -185,7 +210,8 @@ export function dropTable(c: Core, ref: Id | Tag, x: number): void {
   lc.findItems = stats.get(STATS.findItems);
   lc.rarityWeights = cfg.loot.rarity;
   out.length = 0;
-  rollLoot(ref, lc, ctx.lootRng, out);
+  if (!rollLoot(ref, lc, ctx.lootRng, out))
+    warnOnce(c, ctx, `loot_draws:${ref}`, `loot table ${ref}: one roll does more than ${LOOT_LIMITS.maxDraws} draws; it was cut short`);
   if (out.length > 0) dropLoot(c, out, x);
 }
 

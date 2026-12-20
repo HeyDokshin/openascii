@@ -137,6 +137,36 @@ describe('the bag screen', () => {
     expect(b.screen()).toContain('Pot Helm is thrown away.');
   });
 
+  it('in Russian, throwing away reads the same whatever the gender of the item (nothing agrees with its name)', () => {
+    for (const base of ['core:pot_helm', 'core:quilted_coat', 'core:ring_mail']) {
+      const hero = newHero();
+      hero.bag[0] = { base: base as Id, ilvl: 1, rarity: 'common', affixes: [], upgrade: 0 };
+      const b = inHub(hero, RU);
+      const name = ({ 'core:pot_helm': 'Шлем-котелок', 'core:quilted_coat': 'Стёганка', 'core:ring_mail': 'Кольчуга' } as Record<string, string>)[base]!;
+      toCell(b, 0);
+      b.press('delete');
+      b.frame();
+      expect(b.screen()).toContain(`Ещё раз X — выбросить «${name}» навсегда.`);
+      b.press('delete');
+      b.frame();
+      expect(b.screen()).toContain(`Выброшено: «${name}».`);
+    }
+  });
+
+  it('compares a two-handed weapon against both the weapon and the off-hand it would take off', () => {
+    for (const settings of [{}, RU]) {
+      const hero = newHero();
+      hero.equipped.weapon = rareBlade();
+      hero.equipped.offhand = shield();
+      hero.bag[0] = { base: 'core:grave_maul' as Id, ilvl: 1, rarity: 'common', affixes: [], upgrade: 0 };
+      const b = inHub(hero, settings);
+      toCell(b, 0);
+      // The right-hand column, its lines joined.
+      const all = rows(b).map((r) => [...r].slice(41, 79).join('').trim()).join(' ');
+      expect(all).toMatch(settings === RU ? /Вместо «Курганный клинок «Костогрыз».*» и «Круглый щит»:/ : /Instead of Barrow Blade “Bonebiter”.* and Round Shield:/);
+    }
+  });
+
   it('refuses to take off into a full bag, and to wear what cannot be worn, with a message', () => {
     const hero = newHero();
     hero.bag = Array.from({ length: BAG_SIZE }, helm);

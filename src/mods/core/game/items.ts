@@ -199,7 +199,7 @@ function rollRarity(ctx: RollCtx, rng: Rng): Rarity {
 /**
  * Rolls an item of level `ilvl` (see the roll order above). null when no base of `ctx.bases` is loaded at that level.
  * A unique that cannot be had falls back to a rare; a magic or rare item that finds fewer affixes than its rarity
- * needs is the rarity its affixes fit (common with none).
+ * needs is the rarity its affixes fit (common with none; a rare demoted to magic keeps the first affix of each kind).
  */
 export function rollItem(ctx: RollCtx, ilvl: number, rng: Rng): ItemInstance | null {
   const regs = ctx.regs;
@@ -242,6 +242,11 @@ export function rollItem(ctx: RollCtx, ilvl: number, rng: Rng): ItemInstance | n
   }
   const n = item.affixes.length;
   item.rarity = n === 0 ? 'common' : n < RARITY_AFFIXES.rare.min ? 'magic' : 'rare';
+  // A rare demoted to magic keeps the magic rule: the first affix of each kind, in roll order.
+  if (item.rarity === 'magic' && n > 1) {
+    const seen = { prefix: 0, suffix: 0 };
+    item.affixes = item.affixes.filter((a) => ++seen[affixOf(regs, a.id)!.kind] <= RARITY_AFFIXES.magic.perKind);
+  }
   return item;
 }
 
@@ -256,8 +261,9 @@ export function itemLevel(depth: number, perDepth: number, bonus = 0): number {
 /**
  * - `ok`: every id it names is loaded and its shape fits its rarity;
  * - `missing`: its base, its unique or one of its affixes is not loaded (its mod is gone): it is set aside whole;
- * - `invalid`: it names loaded content but cannot be (more affixes than its rarity has, an affix twice, a unique
- *   without its entry or with affixes, a non-unique naming a unique): it is set aside too.
+ * - `invalid`: it names loaded content but cannot be (more affixes than its rarity has, or more of one kind, an affix
+ *   twice, a unique without its entry or with affixes, a non-unique naming a unique): it is set aside too, and stays
+ *   aside unless the content changes so that it fits.
  */
 export type ItemState = 'ok' | 'missing' | 'invalid';
 
@@ -271,7 +277,10 @@ export function itemState(it: ItemInstance, regs: ItemRegs): ItemState {
   if (it.unique !== undefined) return 'invalid';
   if (it.rarity === 'common') return n === 0 ? 'ok' : 'invalid';
   const rule = RARITY_AFFIXES[it.rarity];
-  return n >= rule.min && n <= rule.max ? 'ok' : 'invalid';
+  if (n < rule.min || n > rule.max) return 'invalid';
+  const kinds = { prefix: 0, suffix: 0 };
+  for (const a of it.affixes) if (++kinds[affixOf(regs, a.id)!.kind] > rule.perKind) return 'invalid';
+  return 'ok';
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -378,6 +387,12 @@ function twoHandedIn(h: HeroSave, slot: EquipSlot, regs: ItemRegs): boolean {
   return it !== undefined && baseOf(regs, it.base)?.twoHanded === true;
 }
 
+/** Where wearing an item of `base` puts it (`slot`) and the other slot it empties (`other`: the two-handed rule). */
+function equipPlan(h: HeroSave, base: ItemBase, regs: ItemRegs): { slot: EquipSlot; other: EquipSlot | null } {
+  const slot = targetSlot(h, base.slot);
+  return { slot, other: base.twoHanded ? 'offhand' : slot === 'offhand' && twoHandedIn(h, 'weapon', regs) ? 'weapon' : null };
+}
+
 /**
  * Wears the item in bag cell `bagIndex`. What it replaces goes into that cell. A two-handed weapon also takes the
  * off-hand off, and an off-hand a two-handed weapon; that one needs another free cell, else nothing changes
@@ -388,8 +403,7 @@ export function equip(h: HeroSave, bagIndex: number, regs: ItemRegs): EquipResul
   if (it === null || it === undefined) return { ok: false, reason: 'empty' };
   const base = baseOf(regs, it.base);
   if (base === undefined || itemState(it, regs) !== 'ok') return { ok: false, reason: 'missing' };
-  const slot = targetSlot(h, base.slot);
-  const other: EquipSlot | null = base.twoHanded ? 'offhand' : slot === 'offhand' && twoHandedIn(h, 'weapon', regs) ? 'weapon' : null;
+  const { slot, other } = equipPlan(h, base, regs);
   const extra = other !== null ? h.equipped[other] : undefined;
   const old = h.equipped[slot];
   if (extra !== undefined && old !== undefined && h.bag.indexOf(null) < 0) return { ok: false, reason: 'bag_full' };
@@ -436,11 +450,13 @@ export interface StatDelta {
   delta: number;
 }
 
-/** What wearing `candidate` instead of `current` (null: nothing) changes, by stat and op, sorted; unchanged ones left out. */
-export function compareItems(candidate: ItemInstance, current: ItemInstance | null, regs: ItemRegs): StatDelta[] {
+/**
+ * What wearing `candidate` instead of the worn items `current` (what it would take off: `wornFor`) changes, by stat
+ * and op, sorted; unchanged ones left out.
+ */
+export function compareItems(candidate: ItemInstance, current: readonly ItemInstance[], regs: ItemRegs): StatDelta[] {
   const sums = new Map<string, StatDelta>();
-  const add = (it: ItemInstance | null, sign: number): void => {
-    if (it === null) return;
+  const add = (it: ItemInstance, sign: number): void => {
     for (const m of itemModifiers(it, regs) ?? []) {
       const key = `${m.stat} ${m.op}`;
       const d = sums.get(key) ?? { stat: m.stat, op: m.op, delta: 0 };
@@ -449,16 +465,26 @@ export function compareItems(candidate: ItemInstance, current: ItemInstance | nu
     }
   };
   add(candidate, 1);
-  add(current, -1);
+  for (const it of current) add(it, -1);
   return [...sums.values()]
     .map((d) => ({ ...d, delta: Math.round(d.delta * ROLL_STEP * ROLL_STEP) / (ROLL_STEP * ROLL_STEP) }))
     .filter((d) => d.delta !== 0)
     .sort((a, b) => (a.stat < b.stat ? -1 : a.stat > b.stat ? 1 : a.op < b.op ? -1 : a.op > b.op ? 1 : 0));
 }
 
-/** The worn item `candidate` would be compared against: what is in its target slot now (null when nothing or unknown). */
-export function wornFor(h: HeroSave, candidate: ItemInstance, regs: ItemRegs): ItemInstance | null {
+/**
+ * The worn items wearing `candidate` would take off, as `equip` does it (what the comparison is against): what is in
+ * the slot it goes into (a ring: none while a ring slot is free), then what the two-handed rule takes off with it.
+ * Empty when nothing would come off or its base is not loaded.
+ */
+export function wornFor(h: HeroSave, candidate: ItemInstance, regs: ItemRegs): ItemInstance[] {
   const base = baseOf(regs, candidate.base);
-  if (base === undefined) return null;
-  return h.equipped[base.slot === 'ring' ? 'ring1' : base.slot] ?? null;
+  if (base === undefined) return [];
+  const { slot, other } = equipPlan(h, base, regs);
+  const out: ItemInstance[] = [];
+  const a = h.equipped[slot];
+  if (a !== undefined) out.push(a);
+  const b = other === null ? undefined : h.equipped[other];
+  if (b !== undefined) out.push(b);
+  return out;
 }

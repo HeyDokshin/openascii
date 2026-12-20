@@ -1,11 +1,12 @@
 /**
  * `core:bag`: the hero's gear and bag. Opened from the hub (its Hero post, or the `bag` key) and from the delve (the
- * `bag` key, also at a fork or the stairs), where it holds the simulation while open (`core:pause` / `core:resume`).
+ * `bag` key, also at a fork, the stairs or a feature's choice), where it holds the simulation while open (`core:pause` / `core:resume`).
  *
  * Left: the seven worn slots (label, glyph, name in its rarity's colour) and the bag, `BAG_SIZE` cells in a grid of
  * glyphs. Right: the selected item — its name, its description (`describeItem`: kind, blow, base and rolled
  * modifiers, on-hit effects, flavour) and, for an item in the bag, how wearing it would change the stats against what
- * is worn in its place. Names too long for their place end in a visible "…".
+ * would come off for it (`wornFor`: a ring into a free ring slot replaces nothing; a two-handed weapon
+ * replaces the weapon and the off-hand). Names too long for their place end in a visible "…".
  *
  * Keys (the frame channel): arrows move (from the last worn slot down into the bag grid, from its top row up again);
  * `confirm` wears the selected bag item (what it replaces goes to the bag) or takes the worn one off; `delete` (X)
@@ -14,8 +15,9 @@
  *
  * In the hub, every change is written to the slot and saved at once. In a delve the change is to the hero being
  * played (`ctx.heroSave`): its stats, attack and drawn gear follow at once (`applyGear`), and it is written at the
- * next checkpoint or at the end, like everything else found or changed in a delve. A cell freed there lets the hero
- * pick up what it left on the floor of the room.
+ * next checkpoint or at the end, like everything else found or changed in a delve. When it closes there, the hero
+ * picks up what it reached and left on the floor of its room for want of a cell (`collectLoot`), before the
+ * simulation goes on.
  *
  * Text is built when the screen opens, after every change and when the language changes; drawing builds no strings.
  */
@@ -25,6 +27,7 @@ import type { Core } from '../core';
 import { activeDelve, delveContext } from '../delve/context';
 import { writeHero } from '../delve/flow';
 import { applyGear } from '../delve/gear';
+import { collectLoot } from '../delve/loot';
 import { BAG_SIZE, EQUIP_SLOTS, type EquipSlot, type HeroSave, type ItemInstance } from '../game/hero';
 import { compareItems, equip, itemState, removeItem, unequip, wornFor, type ItemBase } from '../game/items';
 import { loadSlotHero } from '../hub/heroSlot';
@@ -142,8 +145,13 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
       if (selected >= WORN && itemState(it, regs) === 'ok') {
         const current = wornFor(h, it, regs);
         if (right.length < room) right.push({ text: [], fg: LOOK.ash });
-        if (right.length < room)
-          right.push({ text: current === null ? codes(t(c, 'bag.compare_none'), L.rightW) : ellipsize(t(c, 'bag.compare', { item: itemName(c, current) }), L.rightW), fg: LABEL_FG });
+        const against =
+          current.length === 0
+            ? t(c, 'bag.compare_none')
+            : current.length === 1
+              ? t(c, 'bag.compare', { item: itemName(c, current[0]!) })
+              : t(c, 'bag.compare_two', { item: itemName(c, current[0]!), other: itemName(c, current[1]!) });
+        for (const line of wrap(against, L.rightW)) if (right.length < room) right.push({ text: codes(line, L.rightW), fg: LABEL_FG });
         const deltas = compareItems(it, current, regs);
         if (deltas.length === 0) push(t(c, 'bag.same'), LOOK.ash);
         for (const d of deltas) push(deltaText(c, d), d.delta > 0 ? GOOD_FG : BAD_FG);
@@ -294,7 +302,11 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
       put(g, L.left, L.messageY, messageText, ACCENT_FG);
     },
     exit() {
-      if (inDelve) api.events.emit('core:resume');
+      if (inDelve) {
+        // A cell freed lets the hero take what it left on the floor of the room, before anything else happens.
+        collectLoot(c);
+        api.events.emit('core:resume');
+      }
       hero = null;
     },
   };

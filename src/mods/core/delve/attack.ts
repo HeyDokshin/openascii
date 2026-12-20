@@ -108,7 +108,10 @@ export function createCombat(c: Core): Combat {
       const v = stats.get(cached(damageIds, types[i]!, damageStat));
       if (v > 0) addPart(out, types[i]!, v);
     }
-    // The worn weapon's blow is rolled within its range (its stat holds the middle of it), from the combat Rng.
+    // The worn weapon's blow is rolled within its range (its stat holds the middle of it), from the combat Rng. The
+    // roll's offset from the middle is added to the finished stat: percentages and multipliers of the damage stat
+    // scale the middle of the range (with the rest of the stat), never its spread — a 4–8 blade's blow varies by ±2
+    // however much the hero's damage grows. Deliberate: the spread is the weapon's own, as its description shows it.
     const w = ctx.heroWeapon;
     if (w !== null && w.max > w.min)
       for (let i = 0; i < out.parts.length; i++) {

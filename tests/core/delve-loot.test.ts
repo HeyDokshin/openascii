@@ -133,6 +133,18 @@ describe('drops in a delve', () => {
     expect(saved.bag.filter((x) => x !== null)).toEqual([blade]);
   });
 
+  it('a loot tag that draws itself without end is cut short at the draw budget, with one warning, and the delve goes on', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const mod = vault('#vault:fan');
+    const fan = Array.from({ length: 10 }, (_, i) => ({ id: `fan${i}`, tags: ['#vault:fan'], rolls: [6, 6], entries: [{ type: 'table', weight: 1, table: '#vault:fan' }] }));
+    mod.data['data/loot_tables/vault.json'] = [...TABLES, ...fan];
+    (mod.data['data/rooms/hall.json'] as Record<string, unknown>[])[0]!.packs = [{ enemies: '#vault:foes', count: [3, 3], at: [0.3, 0.5] }];
+    const d = delve(mod);
+    d.until(() => d.ofType('core:killed').length === 3);
+    expect(warn.mock.calls.filter((c) => c.join(' ').includes('#vault:fan'))).toHaveLength(1);
+    d.until(() => d.state().phase === 'stairs');
+  });
+
   it('what storage holds never shares the live hero: an item picked up after the last checkpoint is not stored until the next', () => {
     const d = delve(vault('vault:blade'));
     d.until(() => d.ofType('core:loot_picked').length === 1);
@@ -153,7 +165,7 @@ describe('drops in a delve', () => {
     expect(d.ofType('core:loot_picked')).toEqual([]);
     const notices = d.ofType('host:notice').map((p) => p.text as string);
     expect(notices.filter((t) => t.includes('Barrow Blade'))).toHaveLength(1);
-    expect(notices.find((t) => t.includes('Barrow Blade'))).toMatch(/bag is full/i);
+    expect(notices.find((t) => t.includes('Barrow Blade'))).toMatch(/bag full/i);
     d.hero().bag[4] = null;
     d.step();
     expect(d.ofType('core:loot_picked')).toHaveLength(1);
@@ -244,6 +256,133 @@ describe('drops in a delve', () => {
   });
 });
 
+describe('a full bag, and every way out of a room', () => {
+  const blade = (): ItemInstance => ({ base: 'core:barrow_blade' as Id, ilvl: 1, rarity: 'common', affixes: [], upgrade: 0 });
+  const fullHero = (): HeroSave => {
+    const hero = newHero();
+    hero.bag = Array.from({ length: BAG_SIZE }, junk);
+    return hero;
+  };
+  /** At the stairs with a full bag and `it` left on the floor of the stairs room (told once). */
+  const atStairsWithItemLeft = (it: ItemInstance): Delve => {
+    const d = delve(vault('vault:gold'), fullHero());
+    d.until(() => d.state().floor.rooms[d.state().room]!.kind === 'stairs');
+    dropLoot(d.core, [{ kind: 'item', item: it }], d.state().stopAt - 4);
+    d.until(() => d.state().phase === 'stairs');
+    d.frame();
+    expect(d.stack.top()).toBe('core:fork');
+    expect(drops(d).map((x) => x.item)).toEqual([it]);
+    const told = d.ofType('host:notice').map((p) => p.text as string).filter((t) => t.includes('Barrow Blade'));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatch(/floor of this room/);
+    return d;
+  };
+  /** Opens the bag from the screen on top, throws away the first bag cell (X twice) and closes it. */
+  const freeFirstCellInBag = (d: Delve): void => {
+    d.press('bag');
+    d.frame();
+    expect(d.stack.top()).toBe('core:bag');
+    for (let i = 0; i < 7; i++) {
+      d.press('down');
+      d.frame();
+    }
+    d.press('delete');
+    d.frame();
+    d.press('delete');
+    d.frame();
+    d.press('bag');
+    d.frame();
+  };
+
+  it('stairs, descend: a cell freed in the bag opened at the stairs picks the item up, and it goes down with the hero', () => {
+    const it0 = blade();
+    const d = atStairsWithItemLeft(it0);
+    freeFirstCellInBag(d);
+    expect(d.stack.top()).toBe('core:fork');
+    expect(d.hero().bag[0]).toBe(it0);
+    expect(drops(d)).toHaveLength(0);
+    d.press('confirm'); // descend
+    d.frame();
+    expect(d.state().depth).toBe(2);
+    expect(d.hero().bag[0]).toBe(it0);
+    expect(d.state().foundItems).toContain(it0);
+  });
+
+  it('stairs, descend: a cell freed any other way before descending picks the item up first', () => {
+    const it0 = blade();
+    const d = atStairsWithItemLeft(it0);
+    d.hero().bag[3] = null;
+    d.press('confirm'); // descend
+    d.frame();
+    expect(d.state().depth).toBe(2);
+    expect(d.hero().bag[3]).toBe(it0);
+  });
+
+  it('stairs, return to the hub: a cell freed at the stairs keeps the item, written with the hero', () => {
+    const it0 = blade();
+    const d = atStairsWithItemLeft(it0);
+    d.hero().bag[3] = null;
+    d.press('right');
+    d.frame();
+    d.press('confirm'); // return to hub
+    d.frame();
+    expect(d.ofType('core:delve_end')[0]).toMatchObject({ reason: 'left', kept: { items: 1 } });
+    expect(d.saved().bag[3]).toEqual(it0);
+  });
+
+  it('a fork: a cell freed in the bag opened there picks the item up before a door is chosen', () => {
+    const mod = vault('vault:gold');
+    (mod.data['data/dungeons/hall.json'] as Record<string, unknown>[])[0]!.floorRooms = [3, 3];
+    const d = delve(mod, fullHero());
+    d.until(() => d.state().phase === 'fork');
+    d.frame();
+    expect(d.stack.top()).toBe('core:fork');
+    const it0 = blade();
+    const ctx = delveContext(d.core);
+    dropLoot(d.core, [{ kind: 'item', item: it0 }], ctx.pos.get(ctx.hero)!.x - 3);
+    freeFirstCellInBag(d);
+    expect(d.hero().bag[0]).toBe(it0);
+    d.press('confirm'); // the first door
+    d.frame();
+    d.until(() => d.ofType('core:room_entered').length === 2);
+    expect(d.hero().bag[0]).toBe(it0);
+  });
+
+  it('a feature choice (offer): a cell freed in the bag opened there picks up what the hero left behind', () => {
+    const mod = vault('vault:gold');
+    const rooms = mod.data['data/rooms/hall.json'] as Record<string, unknown>[];
+    rooms[0] = { id: 'pit', tags: ['#vault:rooms'], kind: 'fight', width: 120, feature: 'core:cursed_chest' };
+    const d = delve(mod, fullHero());
+    d.until(() => d.state().phase === 'offer');
+    d.frame();
+    expect(d.stack.top()).toBe('core:fork');
+    const it0 = blade();
+    const ctx = delveContext(d.core);
+    dropLoot(d.core, [{ kind: 'item', item: it0 }], ctx.pos.get(ctx.hero)!.x - 3);
+    // Reached but not picked up: the choice holds the simulation, so the bag is what frees it.
+    freeFirstCellInBag(d);
+    expect(d.hero().bag[0]).toBe(it0);
+    expect(d.state().phase).toBe('offer');
+  });
+
+  it("a chest's spoils with a full bag stay on the floor with the notice; a cell freed while walking on picks them up", () => {
+    const mod = vault('vault:gold');
+    (mod.data['data/rooms/hall.json'] as Record<string, unknown>[])[0] = { id: 'pit', tags: ['#vault:rooms'], kind: 'fight', width: 160, feature: 'vault:box' };
+    mod.data['data/room_features/vault.json'] = [
+      { id: 'box', name: 'Box', sprite: 'core:chest', actions: { use: 'open', after: 'opened' }, use: { handler: 'core:chest', params: { loot: 'vault:blade', rolls: 1 } } },
+    ];
+    const d = delve(mod, fullHero());
+    d.until(() => d.ofType('host:notice').some((p) => (p.text as string).includes('Barrow Blade')));
+    expect(d.state().phase).toBe('walk');
+    expect(drops(d)).toHaveLength(1);
+    // The bag, opened now, holds the simulation; a freed cell picks the spoils up when it closes.
+    d.frame();
+    freeFirstCellInBag(d);
+    expect(d.hero().bag[0]!.base).toBe('core:barrow_blade');
+    expect(drops(d)).toHaveLength(0);
+  });
+});
+
 describe('gear in a delve', () => {
   /** The vault with a dummy that takes many blows. */
   const sturdy = (): LoadedMod => {
@@ -284,6 +423,26 @@ describe('gear in a delve', () => {
     expect(new Set(amounts.map((a) => Math.round(a * 100))).size).toBeGreaterThan(1);
     // The blade rolls 4..8 on top of the class's own physical damage: a spread of at most 4.
     expect(Math.max(...amounts) - Math.min(...amounts)).toBeLessThanOrEqual(4 + 1e-9);
+  });
+
+  it("a worn weapon's spread is its own: doubling the damage stat doubles the middle of the blow, not the ±2 around it", () => {
+    const hero = newHero();
+    hero.equipped.weapon = blade();
+    const d = delve(sturdy(), hero);
+    const ctx = delveContext(d.core);
+    const stats = d.world.stats(ctx.hero);
+    const before = stats.get('core:damage_physical' as Id);
+    stats.add({ stat: 'core:damage_physical' as Id, op: 'add_pct', value: 1, source: 'tests' });
+    const doubled = stats.get('core:damage_physical' as Id);
+    expect(doubled).toBeCloseTo(2 * before);
+    const amounts: number[] = [];
+    d.sim.events.on('core:hit', (p) => {
+      const h = p as { src: number; amount: number; crit: boolean; blocked: boolean; type: string };
+      if (h.src === ctx.hero && !h.crit && !h.blocked && h.type === 'core:physical') amounts.push(h.amount);
+    }, 'tests');
+    d.until(() => amounts.length >= 12);
+    expect(Math.max(...amounts) - Math.min(...amounts)).toBeLessThanOrEqual(4 + 1e-9);
+    for (const a of amounts) expect(Math.abs(a - doubled)).toBeLessThanOrEqual(2 + 1e-9);
   });
 
   it('wearing and taking off leaves no trace in the stats', () => {

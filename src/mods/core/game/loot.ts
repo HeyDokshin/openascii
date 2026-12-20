@@ -34,6 +34,8 @@ export const LOOT_LIMITS = Object.freeze({
   maxIlvlBonus: 20,
   /** The largest `find_gold` and `find_items` counted. */
   maxFind: 10,
+  /** Tables rolled plus entries drawn in one `rollLoot`, nested tables and tags included. */
+  maxDraws: 256,
 });
 const L = LOOT_LIMITS;
 
@@ -86,10 +88,29 @@ const finite = (v: number): number => (Number.isFinite(v) ? v : 0);
 const find = (v: number): number => Math.min(L.maxFind, Math.max(0, finite(v)));
 const within = (r: readonly [number, number], rng: Rng): number => r[0] + rng.int(r[1] - r[0] + 1);
 
-function rollTable(def: LootTableDef, ctx: LootCtx, rng: Rng, out: Drop[], depth: number): void {
+/** What is left of one `rollLoot`'s work (`maxDraws`). */
+interface Budget {
+  left: number;
+  /** Work was left undone. */
+  cut: boolean;
+}
+
+/** Takes one unit of work: false (and marks the roll cut short) when none is left. */
+function spend(budget: Budget): boolean {
+  if (budget.left <= 0) {
+    budget.cut = true;
+    return false;
+  }
+  budget.left--;
+  return true;
+}
+
+function rollTable(def: LootTableDef, ctx: LootCtx, rng: Rng, out: Drop[], depth: number, budget: Budget): void {
+  if (!spend(budget)) return;
   if (!(rng.next() < def.chance)) return;
   const draws = within(def.rolls, rng);
   for (let n = 0; n < draws && out.length < L.maxDrops; n++) {
+    if (!spend(budget)) return;
     const e = rng.pickWeighted(def.entries, (x) => x.weight);
     if (e === undefined) return;
     if (e.type === 'gold') {
@@ -103,19 +124,24 @@ function rollTable(def: LootTableDef, ctx: LootCtx, rng: Rng, out: Drop[], depth
         rng,
       );
       if (item !== null) out.push({ kind: 'item', item });
-    } else if (e.type === 'table' && depth + 1 < L.maxDepth) rollRef(e.table, ctx, rng, out, depth + 1);
+    } else if (e.type === 'table' && depth + 1 < L.maxDepth) rollRef(e.table, ctx, rng, out, depth + 1, budget);
   }
 }
 
-function rollRef(ref: Id | Tag, ctx: LootCtx, rng: Rng, out: Drop[], depth: number): void {
+function rollRef(ref: Id | Tag, ctx: LootCtx, rng: Rng, out: Drop[], depth: number, budget: Budget): void {
   const ids = ctx.regs.resolve('loot_tables', ref);
-  for (let i = 0; i < ids.length && out.length < L.maxDrops; i++) {
+  for (let i = 0; i < ids.length && out.length < L.maxDrops && !budget.cut; i++) {
     const def = ctx.regs.get<LootTableDef>('loot_tables', ids[i]!);
-    if (def !== undefined) rollTable(def, ctx, rng, out, depth);
+    if (def !== undefined) rollTable(def, ctx, rng, out, depth, budget);
   }
 }
 
-/** Rolls table `ref` (an id, or a tag: each table in it) into `out` (see the roll order above). */
-export function rollLoot(ref: Id | Tag, ctx: LootCtx, rng: Rng, out: Drop[]): void {
-  rollRef(ref, ctx, rng, out, 0);
+/**
+ * Rolls table `ref` (an id, or a tag: each table in it) into `out` (see the roll order above). False when the roll
+ * was cut short by `maxDraws` (what was dropped until then stays in `out`).
+ */
+export function rollLoot(ref: Id | Tag, ctx: LootCtx, rng: Rng, out: Drop[]): boolean {
+  const budget: Budget = { left: L.maxDraws, cut: false };
+  rollRef(ref, ctx, rng, out, 0, budget);
+  return !budget.cut;
 }

@@ -15,6 +15,7 @@ import {
   rollItem,
   sanitizeItem,
   unequip,
+  wornFor,
   type ItemRegs,
   type RollCtx,
 } from '../../src/mods/core/game/items';
@@ -153,6 +154,16 @@ describe('rollItem', () => {
     const onlyUnique = { common: 0, magic: 0, rare: 0, unique: 1 };
     expect(rollItem(ctxOf(regs, { rarityWeights: onlyUnique }), 2, rng)!.rarity).toBe('rare');
     expect(rollItem(ctxOf(regs, { rarityWeights: onlyUnique, bases: ['t:blade' as Id] }), 50, rng)!.rarity).toBe('rare');
+  });
+
+  it('a rare that finds too few affixes becomes a magic item that keeps the magic rule: at most one of each kind', () => {
+    const regs = fakeRegs({ items: { 't:blade': BASES['t:blade']! }, affixes: { 't:keen': AFFIXES['t:keen']!, 't:grim': AFFIXES['t:grim']! } }, { 'items #t:all': ['t:blade'] });
+    for (let seed = 0; seed < 40; seed++) {
+      const it = rollItem(ctxOf(regs, { rarityWeights: { common: 0, magic: 0, rare: 1, unique: 0 } }), 10, new Rng(seed))!;
+      expect(it.rarity).toBe('magic');
+      expect(it.affixes).toHaveLength(1);
+      expect(itemState(it, regs)).toBe('ok');
+    }
   });
 
   it('gives null when no base fits, and a common when no affix fits', () => {
@@ -301,6 +312,13 @@ describe('itemState and sanitizeItem (saved items are untrusted)', () => {
     expect(itemState(item({ base: 't:cap', rarity: 'magic', affixes: five.slice(0, 3) }), regs)).toBe('invalid');
     expect(itemState(item({ base: 't:cap', rarity: 'common', affixes: five.slice(0, 1) }), regs)).toBe('invalid');
     expect(itemState(item({ base: 't:cap', rarity: 'magic', affixes: [five[0]!, five[0]!] }), regs)).toBe('invalid');
+    // More of one kind than the rarity allows: two prefixes on a magic item, three on a rare.
+    const [stout, ash, grim, wards] = five;
+    const keen = { id: 't:keen' as Id, rolls: [3] };
+    expect(itemState(item({ base: 't:cap', rarity: 'magic', affixes: [stout!, ash!] }), regs)).toBe('ok');
+    expect(itemState(item({ base: 't:cap', rarity: 'magic', affixes: [stout!, grim!] }), regs)).toBe('invalid');
+    expect(itemState(item({ base: 't:cap', rarity: 'rare', affixes: [stout!, grim!, ash!, wards!] }), regs)).toBe('ok');
+    expect(itemState(item({ base: 't:blade', rarity: 'rare', affixes: [stout!, grim!, keen] }), regs)).toBe('invalid');
     expect(itemState(item({ base: 't:cap', rarity: 'unique' }), regs)).toBe('invalid');
     expect(itemState(item({ base: 't:cap', rarity: 'rare', unique: 't:ashmaw' as Id, affixes: five.slice(0, 3) }), regs)).toBe('invalid');
   });
@@ -322,13 +340,67 @@ describe('compareItems', () => {
     const regs = regsOf();
     const cand = item({ base: 't:cap', rarity: 'magic', affixes: [{ id: 't:stout' as Id, rolls: [10] }] });
     const worn = item({ base: 't:cap', rarity: 'magic', affixes: [{ id: 't:of_wards' as Id, rolls: [4] }] });
-    expect(compareItems(cand, worn, regs)).toEqual([
+    expect(compareItems(cand, [worn], regs)).toEqual([
       { stat: 'core:armour', op: 'flat', delta: -4 },
       { stat: 'core:life', op: 'flat', delta: 10 },
     ]);
-    expect(compareItems(cand, null, regs)).toEqual([
+    expect(compareItems(cand, [], regs)).toEqual([
       { stat: 'core:armour', op: 'flat', delta: 6 },
       { stat: 'core:life', op: 'flat', delta: 10 },
     ]);
+  });
+});
+
+describe('wornFor: what wearing an item would take off (what the comparison is against)', () => {
+  const regs = regsOf();
+  const blank = (): HeroSave => newHero();
+
+  it('a ring goes into a free ring slot and takes nothing off; with both worn it replaces the first', () => {
+    const h = blank();
+    const r1 = item({ base: 't:band', ilvl: 1 });
+    h.equipped.ring1 = r1;
+    const cand = item({ base: 't:band', ilvl: 3 });
+    expect(wornFor(h, cand, regs)).toEqual([]);
+    const r2 = item({ base: 't:band', ilvl: 2 });
+    h.equipped.ring2 = r2;
+    expect(wornFor(h, cand, regs)).toEqual([r1]);
+  });
+
+  it('a two-handed weapon is compared against the weapon and the off-hand it takes off; an off-hand against a worn two-hander', () => {
+    const h = blank();
+    const blade = item({ base: 't:blade' });
+    const shield = item({ base: 't:shield' });
+    h.equipped.weapon = blade;
+    h.equipped.offhand = shield;
+    const axe = item({ base: 't:greataxe' });
+    expect(wornFor(h, axe, regs)).toEqual([blade, shield]);
+    // The comparison subtracts both: the shield's block goes too.
+    expect(compareItems(axe, wornFor(h, axe, regs), regs)).toContainEqual({ stat: 'core:block', op: 'flat', delta: -0.1 });
+    delete h.equipped.offhand;
+    h.equipped.weapon = axe;
+    expect(wornFor(h, shield, regs)).toEqual([axe]);
+    expect(wornFor(h, item({ base: 'gone:thing' }), regs)).toEqual([]);
+  });
+
+  it('matches what equip takes off, for every base against every worn set', () => {
+    const bases = Object.keys(BASES);
+    for (const w of [undefined, 't:blade', 't:greataxe'] as (Id | undefined)[])
+      for (const o of [undefined, 't:shield'] as (Id | undefined)[])
+        for (const r of [0, 1, 2])
+          for (const b of bases) {
+            const h = blank();
+            if (w !== undefined) h.equipped.weapon = item({ base: w });
+            if (o !== undefined && w !== 't:greataxe') h.equipped.offhand = item({ base: o });
+            if (r >= 1) h.equipped.ring1 = item({ base: 't:band', ilvl: 1 });
+            if (r >= 2) h.equipped.ring2 = item({ base: 't:band', ilvl: 2 });
+            h.equipped.helm = item({ base: 't:cap' });
+            const cand = item({ base: b as Id, ilvl: 50 });
+            h.bag[0] = cand;
+            const expected = wornFor(h, cand, regs);
+            const before = Object.values(h.equipped);
+            equip(h, 0, regs);
+            const after = new Set(Object.values(h.equipped));
+            expect(before.filter((x) => !after.has(x))).toEqual(expected);
+          }
   });
 });

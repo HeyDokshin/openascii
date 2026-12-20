@@ -110,6 +110,31 @@ describe('rollLoot', () => {
     expect(Math.max(...Array.from({ length: 20 }, (_, s) => roll(regs, 't:loop', s).length))).toBe(LOOT_LIMITS.maxDrops);
   });
 
+  it('a tag of tables that each draw the tag ends within the draw budget (maxDraws per roll) and says it was cut short', () => {
+    const T = 10;
+    const ids = Array.from({ length: T }, (_, i) => `t:fan${i}`);
+    const regs = regsWith(
+      Object.fromEntries(ids.map((id) => [id, { rolls: [LOOT_LIMITS.maxRolls, LOOT_LIMITS.maxRolls], entries: [{ type: 'table', weight: 1, table: '#t:fan' }] }])),
+      { '#t:fan': ids },
+    );
+    class Counting extends Rng {
+      calls = 0;
+      override next(): number {
+        this.calls++;
+        return super.next();
+      }
+    }
+    const rng = new Counting(1);
+    const out: Drop[] = [];
+    const complete = rollLoot('#t:fan' as Tag, ctxOf(regs), rng, out);
+    expect(complete).toBe(false);
+    expect(out).toEqual([]);
+    // Each table visited draws its chance and its count once, each draw one entry.
+    expect(rng.calls).toBeLessThanOrEqual(3 * LOOT_LIMITS.maxDraws);
+    // An ordinary table is not cut short.
+    expect(rollLoot('t:foe' as Id, ctxOf(regsWith({ 't:foe': FOE })), new Rng(1), [])).toBe(true);
+  });
+
   it('a tag of tables rolls each table it names, in order', () => {
     const regs = regsWith(
       { 't:a': { entries: [{ type: 'gold', weight: 1, amount: [1, 1] }] }, 't:b': { entries: [{ type: 'gold', weight: 1, amount: [2, 2] }] } },

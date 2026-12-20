@@ -35,7 +35,7 @@ describe('reconcileHeroItems: items of a mod that is not loaded are set aside wh
     hero.bag[4] = item('t:cap');
     const parked: unknown[] = [];
     const r = reconcileHeroItems(hero, parked, withoutMod());
-    expect(r).toEqual({ parked: 2, restored: 0, changed: true });
+    expect(r).toEqual({ parked: 2, invalid: 0, noRoom: 0, restored: 0, changed: true });
     expect(hero.equipped.helm).toBeUndefined();
     expect(hero.bag[3]).toBeNull();
     expect(hero.bag[4]).toEqual(item('t:cap'));
@@ -44,7 +44,7 @@ describe('reconcileHeroItems: items of a mod that is not loaded are set aside wh
       { kind: 'core:item', from: 'bag', item: mixed() },
     ]);
     // Nothing more to do on a second pass.
-    expect(reconcileHeroItems(hero, parked, withoutMod())).toEqual({ parked: 0, restored: 0, changed: false });
+    expect(reconcileHeroItems(hero, parked, withoutMod())).toEqual({ parked: 0, invalid: 0, noRoom: 0, restored: 0, changed: false });
   });
 
   it('returns them when the mod is back: to the slot they were worn in when it is free, else the bag, else they stay aside', () => {
@@ -54,7 +54,7 @@ describe('reconcileHeroItems: items of a mod that is not loaded are set aside wh
     const parked: unknown[] = [];
     reconcileHeroItems(hero, parked, withoutMod());
     const saved = JSON.parse(JSON.stringify({ hero, parked }));
-    expect(reconcileHeroItems(saved.hero, saved.parked, withMod())).toEqual({ parked: 0, restored: 2, changed: true });
+    expect(reconcileHeroItems(saved.hero, saved.parked, withMod())).toEqual({ parked: 0, invalid: 0, noRoom: 0, restored: 2, changed: true });
     expect(saved.hero.equipped.helm).toEqual(item('m:circlet', { ilvl: 9 }));
     expect(saved.hero.bag[0]).toEqual(mixed());
     expect(saved.parked).toEqual([]);
@@ -66,7 +66,7 @@ describe('reconcileHeroItems: items of a mod that is not loaded are set aside wh
     reconcileHeroItems(h2, again, withoutMod());
     h2.equipped.helm = item('t:cap');
     for (let i = 0; i < BAG_SIZE; i++) h2.bag[i] = item('t:cap');
-    expect(reconcileHeroItems(h2, again, withMod())).toEqual({ parked: 0, restored: 0, changed: false });
+    expect(reconcileHeroItems(h2, again, withMod())).toEqual({ parked: 0, invalid: 0, noRoom: 0, restored: 0, changed: false });
     expect(again).toHaveLength(1);
     h2.bag[7] = null;
     expect(reconcileHeroItems(h2, again, withMod()).restored).toBe(1);
@@ -111,7 +111,8 @@ describe('reconcileHeroItems: items of a mod that is not loaded are set aside wh
     expect(inBag).toContainEqual(item('t:cap', { ilvl: 2 }));
     expect(hero.equipped.offhand).toBeUndefined();
     expect(parked.map((p) => decode(ParkedItemDef, p).item)).toEqual([item('t:cap', { rarity: 'common', affixes: [{ id: 't:stout' as Id, rolls: [6] }] })]);
-    expect(r.parked).toBe(1);
+    // Not a missing mod: it cannot be read as stored (told apart), and the extra cells' items all found room.
+    expect(r).toMatchObject({ parked: 0, invalid: 1, noRoom: 0 });
   });
 
   it('a bag too long for the free cells sets the rest aside (from the bag) and returns it when there is room', () => {
@@ -119,7 +120,7 @@ describe('reconcileHeroItems: items of a mod that is not loaded are set aside wh
     for (let i = 0; i < BAG_SIZE; i++) hero.bag[i] = item('t:cap');
     hero.bag.push(item('t:cap', { ilvl: 77 }));
     const parked: unknown[] = [];
-    expect(reconcileHeroItems(hero, parked, withMod()).parked).toBe(1);
+    expect(reconcileHeroItems(hero, parked, withMod())).toMatchObject({ parked: 0, invalid: 0, noRoom: 1 });
     expect(hero.bag).toHaveLength(BAG_SIZE);
     hero.bag[2] = null;
     reconcileHeroItems(hero, parked, withMod());
@@ -130,10 +131,11 @@ describe('reconcileHeroItems: items of a mod that is not loaded are set aside wh
 describe('reconcileStash: the account stash works the same way', () => {
   it('moves entries of missing content (and unreadable ones) to parkedStash, untouched, and back when readable', () => {
     const account = { stash: [encode(StoredItemDef, item('t:cap')), encode(StoredItemDef, mixed()), { v: 99, data: {} }], parkedStash: [] as unknown[] };
-    expect(reconcileStash(account, withoutMod())).toEqual({ parked: 2, restored: 0, changed: true });
+    // The entry of a missing mod comes back with it; the one that is not an item at all cannot be read as stored.
+    expect(reconcileStash(account, withoutMod())).toEqual({ parked: 1, invalid: 1, noRoom: 0, restored: 0, changed: true });
     expect(account.stash).toEqual([encode(StoredItemDef, item('t:cap'))]);
     expect(account.parkedStash).toEqual([encode(StoredItemDef, mixed()), { v: 99, data: {} }]);
-    expect(reconcileStash(account, withMod())).toEqual({ parked: 0, restored: 1, changed: true });
+    expect(reconcileStash(account, withMod())).toEqual({ parked: 0, invalid: 0, noRoom: 0, restored: 1, changed: true });
     expect(account.stash.map((e) => decode(StoredItemDef, e))).toEqual([item('t:cap'), mixed()]);
     expect(account.parkedStash).toEqual([{ v: 99, data: {} }]);
   });

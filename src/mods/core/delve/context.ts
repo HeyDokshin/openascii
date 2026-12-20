@@ -230,3 +230,13 @@ export function applySpeed(c: Core, ctx: DelveContext): void {
   const running = s !== undefined && ctx.holds === 0 && !choosing(s);
   c.api.time.setSpeed(running ? chosenSpeed(ctx) : 0);
 }
+
+/** Warns once per key for this simulation. */
+const warned = new WeakMap<DelveContext, Set<string>>();
+export function warnOnce(c: Core, ctx: DelveContext, key: string, message: string): void {
+  let set = warned.get(ctx);
+  if (set === undefined) warned.set(ctx, (set = new Set()));
+  if (set.has(key)) return;
+  set.add(key);
+  c.api.log.warn(message);
+}
