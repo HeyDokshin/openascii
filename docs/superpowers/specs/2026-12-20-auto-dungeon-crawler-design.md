@@ -169,6 +169,75 @@ becomes a level-1 hero of the default class, and its coins become gold. Old
 upgrade-tree purchases are dropped. This is a version bump with a migration and a
 test, like every persisted change.
 
+## Sprite engine
+
+The owner asked for a complete engine for drawing and animating these characters,
+not just a file format. It is a self-contained module (`src/engine/sprites/`),
+independent of this game: it knows nothing about dungeons, heroes or loot, draws
+into the character grid, does not import the renderer, and is exposed to mods
+through the SDK. The game is its first user; the Bestiary is its test bench.
+
+**Assets.** Parser for `.sprite` files (below) into immutable models: size, anchor,
+actions, frames, colour roles, palettes, mirror pairs, attachment points. Problems
+are reported with file and line; a model that fails to parse yields a visible
+fallback block, never an exception in the frame loop.
+
+**Instances.** A sprite instance is a model placed in the scene: position in cells
+(fractional, snapped at draw time), facing, palette, layer order, visibility,
+current action and frame, plus a stack of effects. Instances are pooled; creating
+and destroying them during play does not allocate per frame.
+
+**Animation.** Per instance, a small state machine:
+- play an action looping or once; a one-shot returns to a named fallback (normally
+  `idle`) when it ends;
+- queue a next action; interrupt rules by priority (`die` > `hurt` > `attack`/`cast`
+  > `walk` > `idle`), overridable per model;
+- playback speed scale (slow, haste, game speed);
+- **frame events**: an action may tag frames (`hit`, `step`, `spawn`, any name);
+  the animator emits them so game logic can land damage or spawn a projectile on the
+  exact frame;
+- animation time advances with simulation ticks, so it is deterministic and pauses
+  with the game.
+
+**Motion.** Tweens on an instance's offset, driven by ticks with easing: lunge
+toward the target on attack, knockback on hit, bob while walking, shake, drop-in,
+rise-and-fade. Tweens are data (named presets in config) so a mod can add its own.
+
+**Composition.** An instance may carry **attachments**: other models pinned to named
+attachment points of the base model (`hand`, `head`, `back`, `feet`, any name),
+each with its own palette and optional own animation, drawn before or after the
+base. This is how equipped weapons and helms show on the hero, how elite auras and
+status icons sit on enemies, and how one body serves many creatures. Attachment
+points may move per frame (the hand moves during `attack`).
+
+**Colour and effects.** Palettes map roles to colours and can be swapped at run
+time. Effects are applied in order at draw time without changing the model: tint
+(hit flash, frozen, poisoned), fade, dissolve (cells vanish in seeded order — used
+for death), silhouette, per-role colour override, glyph scramble. Effects have a
+duration in ticks and are registry entries a mod can add.
+
+**Mirroring.** Facing left mirrors columns, attachment points and paired
+characters.
+
+**Particles and floating text.** A small pooled system for single-cell particles
+(sparks, blood, embers, dust) with velocity, gravity, lifetime and glyph/colour
+ramps, and for floating text (damage numbers, "BLOCK", gold picked up). Emitters
+are data.
+
+**Scene.** A scene holds instances, particles and a backdrop, sorts by layer then
+by row of the anchor, clips to a viewport with a camera offset (the corridor
+scroll), and draws into the grid buffer writing only cells that are not blank in
+the frame.
+
+**Performance.** Drawing a frame does no allocation; a scene of 40 instances with
+attachments and 200 particles must fit comfortably in a tick on the 80×30 grid.
+All parts — parser, animator, tweens, mirroring, compositor, effects, particles —
+are pure and unit-tested without a browser.
+
+**Tools.** The Bestiary viewer (below) shows every model, action, palette,
+attachment set and effect, steps frame by frame, shows frame events and attachment
+points, and previews a dropped `.sprite` file.
+
 ## Creature models
 
 A **model** is a block of characters, 6 wide × 4 tall by default, with named
@@ -232,6 +301,9 @@ action attack  fps 10  hit 2
 - Models are drawn facing right. Facing left is produced by mirroring columns and
   swapping paired characters (`/\`, `()`, `<>`, `[]`, `{}`, `db`, `qp`); a model
   may add its own pairs or mark itself `nomirror`.
+- An `attach <name> <col> <row>` line inside a frame (or at model level for a fixed
+  point) declares an attachment point; `event <name>` after a frame's art tags that
+  frame.
 - A parse error names the file, the line and what was expected; a bad model never
   breaks the game — the creature is drawn with a fallback block and the problem is
   listed on the Mods screen.
@@ -303,6 +375,43 @@ rules as other files.
    tests to maintain for a mode the owner does not want.
 3. Start a new project. Cleanest, but throws away working saves, mod install, menu
    and renderer that do not depend on genre.
+
+## Decisions made by the builder of this document (not by the owner)
+
+The owner approved the overall shape and asked for the sprite engine and a
+builder-drawn starter set. Everything below is the document author's call and can
+be overturned:
+
+- **Pace.** Simulation stays at 60 ticks per second. A speed key cycles 1× / 2× / 3×.
+  Target: a floor takes one to two minutes at 1×, a delve to the first boss eight
+  to twelve.
+- **Geometry.** Positions and ranges are in screen columns. A unit occupies its
+  model's width; units do not overlap. At most two melee enemies strike the hero at
+  once, the rest wait in a queue behind them; ranged and casters stand at their
+  range behind the queue. A room shows at most about eight enemies at once; a boss
+  fights alone or with a few small adds.
+- **Items in saves.** An item is stored as ids (base, affixes, unique) plus its
+  rolled numbers and item level, not as a snapshot of definitions. An item whose
+  base or affix belongs to a mod that is not loaded is kept aside untouched (in the
+  slot or the stash) and returns when the mod does — the same rule the current
+  saves use for missing content.
+- **Checkpoints.** The game saves at every stair room. Closing the game mid-floor
+  loses what was found on that floor since the stairs and applies no death penalty.
+- **Classes.** Chosen when the character is created and fixed. Both starter classes
+  are available from the start.
+- **After a delve.** A summary screen (depth reached, kills, items, gold kept and
+  lost) is shown in the hub on return and on death.
+- **Stats.** The stat list and damage types are registries; core defines the
+  starter set and mods can add to it. A two-handed weapon blocks the off-hand slot.
+- **Migration.** A runner-era slot keeps only its name; coins convert one to one
+  into gold up to a cap set in config; old counters and unlocks are dropped.
+- **Sprite loading.** The core mod's `.sprite` files are bundled as text at build
+  time; live update on edit exists only under the dev server.
+- **Minimum content for "done".** Two classes, each with six active skills and
+  about twenty tree nodes. Two dungeons, each playable to depth ten with bosses at
+  five and ten, scaling without limit beyond. Ten enemies, six elite modifiers, two
+  bosses. Eighteen item bases, thirty affixes, eight uniques. Twelve room templates
+  per dungeon; three shrine kinds, chest, cursed chest, rest spot. Five hub posts.
 
 ## Left to the builder
 
