@@ -96,6 +96,35 @@ describe('Simulation', () => {
     expect(l).not.toHaveBeenCalled();
   });
 
+  it('removeOwner drops every system of the owner, interleaved with others', () => {
+    const sim = new Simulation({ seed: 1 });
+    const f = { xa: vi.fn(), yb: vi.fn(), xc: vi.fn(), xd: vi.fn() };
+    sim.addSystem(sys('x:a', 1, 'x', f.xa));
+    sim.addSystem(sys('y:b', 2, 'y', f.yb));
+    sim.addSystem(sys('x:c', 3, 'x', f.xc));
+    sim.addSystem(sys('x:d', 4, 'x', f.xd));
+    sim.removeOwner('x');
+    sim.tick();
+    expect(f.xa).not.toHaveBeenCalled();
+    expect(f.xc).not.toHaveBeenCalled();
+    expect(f.xd).not.toHaveBeenCalled();
+    expect(f.yb).toHaveBeenCalledTimes(1);
+  });
+
+  it('removeOwner inside a tick removes all owner systems, none run later that tick', () => {
+    const sim = new Simulation({ seed: 1 });
+    const f = { xa: vi.fn(), xc: vi.fn(), yb: vi.fn() };
+    sim.addSystem(sys('y:killer', 0, 'y', () => sim.removeOwner('x')));
+    sim.addSystem(sys('x:a', 1, 'x', f.xa));
+    sim.addSystem(sys('y:b', 2, 'y', f.yb));
+    sim.addSystem(sys('x:c', 3, 'x', f.xc));
+    sim.tick();
+    sim.tick();
+    expect(f.xa).not.toHaveBeenCalled();
+    expect(f.xc).not.toHaveBeenCalled();
+    expect(f.yb).toHaveBeenCalledTimes(2);
+  });
+
   it('a system added during a tick runs from the next tick', () => {
     const sim = new Simulation({ seed: 1 });
     const added = vi.fn();
@@ -124,7 +153,7 @@ describe('Simulation', () => {
   it('is deterministic: same seed and systems give equal snapshots after 600 ticks', () => {
     const make = (): Simulation => {
       const sim = new Simulation({ seed: 42 });
-      const pos = sim.entities.defineComponent('pos', () => ({ x: 0, y: 0 }));
+      const pos = sim.entities.defineComponent('pos', () => ({ x: 0, y: 0 }), (c) => { c.x = 0; c.y = 0; });
       for (let i = 0; i < 5; i++) pos.add(sim.entities.create());
       sim.addSystem(sys('t:walk', 1, 'm', (s) => {
         for (const e of s.entities.query('pos')) {

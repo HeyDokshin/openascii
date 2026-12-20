@@ -3,8 +3,8 @@ import { EntityStore } from '../../src/engine/entities';
 
 function setup() {
   const s = new EntityStore();
-  const pos = s.defineComponent('pos', () => ({ x: 0, y: 0 }));
-  const hp = s.defineComponent('hp', () => ({ v: 10 }));
+  const pos = s.defineComponent('pos', () => ({ x: 0, y: 0 }), (c) => { c.x = 0; c.y = 0; });
+  const hp = s.defineComponent('hp', () => ({ v: 10 }), (c) => { c.v = 10; });
   return { s, pos, hp };
 }
 
@@ -19,7 +19,7 @@ describe('EntityStore', () => {
 
   it('rejects duplicate component names and adds on dead entities', () => {
     const { s, pos } = setup();
-    expect(() => s.defineComponent('pos', () => ({}))).toThrow();
+    expect(() => s.defineComponent('pos', () => ({}), () => {})).toThrow();
     const e = s.create();
     s.destroy(e);
     expect(() => pos.add(e)).toThrow();
@@ -83,5 +83,49 @@ describe('EntityStore', () => {
     expect(r.hp.get(b)).toEqual({ v: 7 });
     expect(r.s.alive(a)).toBe(true);
     expect(r.s.create()).toBe(s.create());
+  });
+
+  it('reuse calls reset, not make, and yields a freshly-made-looking instance', () => {
+    const s = new EntityStore();
+    let makes = 0;
+    const c = s.defineComponent('c', () => { makes++; return { n: 1, tags: [] as string[] }; }, (o) => { o.n = 1; o.tags.length = 0; });
+    const e = s.create();
+    const o = c.add(e);
+    o.n = 5; o.tags.push('x');
+    expect(makes).toBe(1);
+    c.remove(e);
+    const o2 = c.add(s.create());
+    expect(o2).toBe(o);
+    expect(makes).toBe(1);
+    expect(o2).toEqual({ n: 1, tags: [] });
+  });
+
+  it('defineQuery ids is the same instance until membership changes', () => {
+    const { s, pos, hp } = setup();
+    const q = s.defineQuery('pos', 'hp');
+    const a = s.create(); const b = s.create();
+    pos.add(a); pos.add(b); hp.add(b);
+    const ids1 = q.ids;
+    expect([...ids1]).toEqual([b]);
+    expect(q.ids).toBe(ids1);
+    hp.add(a);
+    const ids2 = q.ids;
+    expect(ids2).not.toBe(ids1);
+    expect([...ids2]).toEqual([a, b]);
+    hp.remove(a);
+    expect([...q.ids]).toEqual([b]);
+    s.destroy(b);
+    expect([...q.ids]).toEqual([]);
+    const snap = s.snapshot();
+    const c = s.create(); pos.add(c); hp.add(c);
+    expect([...q.ids]).toEqual([c]);
+    s.restore(snap);
+    expect([...q.ids]).toEqual([]);
+  });
+
+  it('query() convenience returns the cached Query ids', () => {
+    const { s, pos } = setup();
+    const e = s.create(); pos.add(e);
+    expect(s.query('pos')).toBe(s.defineQuery('pos').ids);
   });
 });

@@ -28,6 +28,10 @@ export class Simulation {
     this.rng = new Rng(opts.seed);
   }
 
+  /**
+   * Systems added during a tick first run on the next tick; systems removed
+   * during a tick (removeSystem/removeOwner/throwing) do not run later in that tick.
+   */
   addSystem(s: System): void {
     if (this.running) {
       this.pendingAdd.push(s);
@@ -39,7 +43,8 @@ export class Simulation {
   }
 
   removeOwner(owner: string): void {
-    for (const s of this.systems) if (s.owner === owner) this.dropSystem(s);
+    const doomed = this.systems.filter((s) => s.owner === owner);
+    for (const s of doomed) this.dropSystem(s);
     this.pendingAdd = this.pendingAdd.filter((s) => s.owner !== owner);
     this.events.removeOwner(owner);
   }

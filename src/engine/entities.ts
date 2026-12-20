@@ -22,21 +22,16 @@ class Pool<T extends object> implements ComponentStore<T> {
   constructor(
     private readonly owner: EntityStore,
     private readonly make: () => T,
+    private readonly reset: (c: T) => void,
   ) {}
 
   add(e: number): T {
     if (!this.owner.alive(e)) throw new Error(`cannot add component to dead entity ${e}`);
     const existing = this.data.get(e);
     if (existing) return existing;
-    const fresh = this.make();
     let obj = this.free.pop();
-    if (obj) {
-      const rec = obj as Record<string, unknown>;
-      for (const k of Object.keys(rec)) if (!(k in fresh)) delete rec[k];
-      Object.assign(obj, fresh);
-    } else {
-      obj = fresh;
-    }
+    if (obj) this.reset(obj);
+    else obj = this.make();
     this.data.set(e, obj);
     this.version++;
     return obj;
@@ -65,17 +60,51 @@ class Pool<T extends object> implements ComponentStore<T> {
   }
 }
 
-interface QueryEntry {
-  pools: Pool<object>[];
-  versions: number[];
-  result: readonly number[];
+/** Cached entity query. Hold one; `ids` does not allocate while membership is unchanged. */
+export interface Query {
+  /** Ascending entity ids; same array instance until membership changes. */
+  readonly ids: readonly number[];
+}
+
+class QueryImpl implements Query {
+  private result: readonly number[] = [];
+  private readonly versions: number[];
+
+  constructor(private readonly pools: Pool<object>[]) {
+    this.versions = pools.map(() => -1);
+  }
+
+  get ids(): readonly number[] {
+    const pools = this.pools;
+    let stale = false;
+    for (let i = 0; i < pools.length; i++) {
+      if (pools[i]!.version !== this.versions[i]) {
+        stale = true;
+        break;
+      }
+    }
+    if (stale) {
+      const out: number[] = [];
+      const first = pools[0];
+      if (first) {
+        outer: for (const e of first.data.keys()) {
+          for (let i = 1; i < pools.length; i++) if (!pools[i]!.has(e)) continue outer;
+          out.push(e);
+        }
+      }
+      out.sort((a, b) => a - b);
+      this.result = out;
+      for (let i = 0; i < pools.length; i++) this.versions[i] = pools[i]!.version;
+    }
+    return this.result;
+  }
 }
 
 export class EntityStore {
   private nextId = 1;
   private readonly aliveSet = new Set<number>();
   private readonly pools = new Map<string, Pool<object>>();
-  private readonly queries = new Map<string, QueryEntry>();
+  private readonly queries = new Map<string, QueryImpl>();
 
   create(): number {
     const e = this.nextId++;
@@ -92,15 +121,16 @@ export class EntityStore {
     return this.aliveSet.has(e);
   }
 
-  defineComponent<T extends object>(name: string, make: () => T): ComponentStore<T> {
+  /** `reset` re-initialises a reused (pooled) instance in place; it is not called on a fresh `make()`. */
+  defineComponent<T extends object>(name: string, make: () => T, reset: (c: T) => void): ComponentStore<T> {
     if (this.pools.has(name)) throw new Error(`component "${name}" already defined`);
-    const pool = new Pool<T>(this, make);
-    this.pools.set(name, pool as Pool<object>);
+    const pool = new Pool<T>(this, make, reset);
+    this.pools.set(name, pool as unknown as Pool<object>);
     return pool;
   }
 
-  /** Entities having all named components, ascending id. Same array until membership changes. */
-  query(...names: string[]): readonly number[] {
+  /** Obtain a cached Query once (e.g. at plugin setup) and read `.ids` each tick. */
+  defineQuery(...names: string[]): Query {
     const key = names.join('\u0000');
     let q = this.queries.get(key);
     if (!q) {
@@ -109,30 +139,15 @@ export class EntityStore {
         if (!p) throw new Error(`unknown component "${n}"`);
         return p;
       });
-      q = { pools, versions: pools.map(() => -1), result: [] };
+      q = new QueryImpl(pools);
       this.queries.set(key, q);
     }
-    let stale = false;
-    for (let i = 0; i < q.pools.length; i++) {
-      if (q.pools[i]!.version !== q.versions[i]) {
-        stale = true;
-        break;
-      }
-    }
-    if (stale) {
-      const out: number[] = [];
-      const first = q.pools[0];
-      if (first) {
-        outer: for (const e of first.data.keys()) {
-          for (let i = 1; i < q.pools.length; i++) if (!q.pools[i]!.has(e)) continue outer;
-          out.push(e);
-        }
-      }
-      out.sort((a, b) => a - b);
-      q.result = out;
-      for (let i = 0; i < q.pools.length; i++) q.versions[i] = q.pools[i]!.version;
-    }
-    return q.result;
+    return q;
+  }
+
+  /** Convenience; allocates per call (rest args + key). Hot paths must hold a Query from defineQuery. */
+  query(...names: string[]): readonly number[] {
+    return this.defineQuery(...names).ids;
   }
 
   snapshot(): unknown {
