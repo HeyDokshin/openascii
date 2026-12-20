@@ -1,7 +1,8 @@
 /**
  * Boot: storage and the account, installed mods (read and their scripts imported), the renderer on the page
  * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it. Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
- * draws the renderer test pattern.
+ * draws the renderer test pattern. Outside production builds, or with `?debug`, `window.__openascii` exposes
+ * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
  */
 
 import { z } from 'zod';
@@ -25,17 +26,33 @@ import { setupDropInstall } from './dropInstall';
 import { browserFiles } from './files';
 import { createGame, type Game } from './game';
 
+/** Read-only view of the running game for automated checks (`window.__openascii`); not in production builds unless `?debug`. */
+export interface DebugHook {
+  readonly backend: string | null;
+  readonly notice?: string;
+  /** Id of the screen on top of the stack ('' when there is none). */
+  screen(): string;
+  /** The run's stage ('' outside a run). */
+  stage(): string;
+  /** Simulation ticks so far. */
+  tick(): number;
+  /** The notice line's text ('' when none is shown). */
+  noticeLine(): string;
+  /** The grid's glyphs as text, one line per row, as last drawn. */
+  text(): string;
+}
+
 declare global {
   interface Window {
-    __openascii?: {
-      readonly backend: string | null;
-      readonly notice?: string;
-      /** The top screen, the run's stage and the notice line's text, for automated checks. */
-      readonly screen?: string;
-      readonly stage?: string;
-      readonly noticeLine?: string;
-    };
+    __openascii?: DebugHook;
   }
+}
+
+/** The grid's glyphs as lines of text. */
+function gridText(g: GridBuffer): string {
+  const rows: string[] = [];
+  for (let y = 0; y < g.rows; y++) rows.push(String.fromCodePoint(...g.glyph.subarray(y * g.cols, (y + 1) * g.cols)));
+  return rows.join('\n');
 }
 
 const params = new URLSearchParams(location.search);
@@ -139,7 +156,7 @@ const GOD_DASH_TICKS = 1e9;
  * stack draws. Debug only (`?debug`): `xp=<n>` grants starting xp, `biomeLength=<n>` shortens every
  * biome to n cells, `god` makes each run's hero invulnerable and very strong.
  */
-function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): void; screen(): string; stage(): string } {
+function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): void; screen(): string; stage(): string; tick(): number } {
   const seed = intParam('seed', 1);
   const debug = params.has('debug');
   const account = newAccount();
@@ -194,6 +211,7 @@ function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): vo
   return {
     grid: sim.grid,
     screen: () => stack.top() ?? '',
+    tick: () => sim.tickCount,
     stage: () => {
       const runE = runQuery.ids[0];
       return runE === undefined ? '' : runs.get(runE)!.stage;
@@ -240,7 +258,7 @@ function showNotice(text: string): void {
 }
 
 async function boot(): Promise<void> {
-  const debug = import.meta.env.DEV || params.has('debug');
+  const debug = import.meta.env.MODE !== 'production' || params.has('debug');
   const canvas = document.getElementById('game');
   if (!(canvas instanceof HTMLCanvasElement)) throw new Error('#game canvas is missing');
 
@@ -250,7 +268,16 @@ async function boot(): Promise<void> {
   const pref = backendPref(storage === null || storage.account instanceof SaveError ? null : storage.account);
   const choice = pickBackend(pref, await probeBackendCaps());
   if (choice.backend === null) {
-    if (debug) window.__openascii = { backend: null, notice: choice.notice };
+    if (debug)
+      window.__openascii = {
+        backend: null,
+        ...(choice.notice !== undefined ? { notice: choice.notice } : {}),
+        screen: () => '',
+        stage: () => '',
+        tick: () => 0,
+        noticeLine: () => '',
+        text: () => '',
+      };
     showMessage(`OpenASCII cannot start: ${choice.notice ?? 'no graphics backend.'}`);
     return;
   }
@@ -294,15 +321,11 @@ async function boot(): Promise<void> {
       get notice() {
         return renderer.notice;
       },
-      get screen() {
-        return run?.screen() ?? game?.screen();
-      },
-      get stage() {
-        return run?.stage() ?? game?.stage();
-      },
-      get noticeLine() {
-        return game?.noticeText();
-      },
+      screen: () => run?.screen() ?? game?.screen() ?? '',
+      stage: () => run?.stage() ?? game?.stage() ?? '',
+      tick: () => run?.tick() ?? game?.sim.tickCount ?? 0,
+      noticeLine: () => game?.noticeText() ?? '',
+      text: () => gridText(grid),
     };
   }
 
