@@ -1,6 +1,7 @@
 /** Glyph atlas: a canvas-2D texture of white glyphs on transparent cells. */
 
 import { CanvasTexture, NearestFilter, NoColorSpace, type Texture } from 'three';
+import { blockElementRects, type BlockRect, type ShadePattern } from './blockElements';
 
 export interface GlyphAtlas {
   readonly texture: Texture;
@@ -27,6 +28,39 @@ function isRenderable(cp: number): boolean {
   if (cp >= 0x7f && cp < 0xa0) return false; // C1 controls and DEL
   if (cp >= 0xd800 && cp <= 0xdfff) return false; // lone surrogates
   return true;
+}
+
+/** Draws a Block Element with pixel-aligned rects (no font involved), so adjacent cells join seamlessly. */
+function drawBlock(
+  ctx: CanvasRenderingContext2D,
+  block: readonly BlockRect[] | ShadePattern,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  if (typeof block === 'string') {
+    // Fixed pixel dither: 1/4, 1/2 or 3/4 of the pixels set.
+    const img = ctx.createImageData(w, h);
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const on =
+          block === 'light'
+            ? (px & 1) === 0 && (py & 1) === 0
+            : block === 'medium'
+              ? ((px + py) & 1) === 0
+              : !((px & 1) === 1 && (py & 1) === 1);
+        if (on) img.data.fill(255, (py * w + px) * 4, (py * w + px) * 4 + 4);
+      }
+    }
+    ctx.putImageData(img, x, y);
+    return;
+  }
+  for (const r of block) {
+    const x0 = Math.round(r.x * w);
+    const y0 = Math.round(r.y * h);
+    ctx.fillRect(x + x0, y + y0, Math.round((r.x + r.w) * w) - x0, Math.round((r.y + r.h) * h) - y0);
+  }
 }
 
 /**
@@ -66,6 +100,11 @@ export async function buildAtlas(fontFamily: string, cellPx: number): Promise<Gl
     const x = (slot % ATLAS_COLS) * cellWidth;
     const y = Math.floor(slot / ATLAS_COLS) * cellHeight;
     ctx.clearRect(x, y, cellWidth, cellHeight);
+    const block = blockElementRects(cp);
+    if (block !== null) {
+      drawBlock(ctx, block, x, y, cellWidth, cellHeight);
+      return;
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, cellWidth, cellHeight);

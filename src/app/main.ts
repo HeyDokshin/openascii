@@ -37,12 +37,17 @@ function drawTestPattern(grid: GridBuffer): void {
       y++;
     }
   }
-  grid.text(2, 6, '█░♣✦', 0xffcc33);
-  grid.text(8, 6, '█░♣✦', 0x33ccff, 0x202040);
+  grid.text(2, 6, '█░▒▓♣✦', 0xffcc33);
+  grid.text(10, 6, '█░▒▓♣✦', 0x33ccff, 0x202040);
+  grid.text(18, 6, '┌──┐ ← ↑ → ↓ ★', 0xc0c0c0);
+  grid.text(18, 7, '│  │ ▀▄▌▐▖▗▘▙▚▛▜▝▞▟', 0xc0c0c0);
+  grid.text(18, 8, '└──┘ ▁▂▃▄▅▆▇ ▏▎▍▌▋▊▉', 0xc0c0c0);
+  grid.text(2, 12, '████████████', 0x40ff40);
+  for (let r = 13; r < 18; r++) grid.text(2, r, '█', 0xff4040);
   const colours = [0xff4040, 0x40ff40, 0x4040ff, 0xffff40, 0xff40ff, 0x40ffff, 0xffffff, 0x808080];
   for (let i = 0; i < colours.length; i++) {
-    grid.text(2 + i * 9, 8, `colour ${i}`, colours[i]);
-    grid.text(2 + i * 9, 9, ` bg ${i}   `, 0x000000, colours[i]);
+    grid.text(2 + i * 9, 20, `colour ${i}`, colours[i]);
+    grid.text(2 + i * 9, 21, ` bg ${i}   `, 0x000000, colours[i]);
   }
 }
 

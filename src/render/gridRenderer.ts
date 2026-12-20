@@ -16,7 +16,7 @@ import { attribute, float, floor, mix, mod, texture, uv, vec2, vec4 } from 'thre
 import type { GridBuffer } from '../engine/grid';
 import { buildAtlas, type GlyphAtlas } from './atlas';
 import { pickBackend, type Backend, type BackendCaps, type BackendPref } from './backend';
-import fontUrl from '../assets/font/jetbrains-mono-latin-400-normal.woff2?inline';
+import fontUrl from '../assets/font/dejavu-sans-mono-400-normal.woff2?inline';
 
 export const FONT_FAMILY = 'OpenASCII Mono';
 /** Font size in CSS pixels at integer scale 1; the atlas is rasterised at this times devicePixelRatio. */
