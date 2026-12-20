@@ -23,5 +23,7 @@
   "install.read_failed": "Не удалось прочитать {file}: {why}",
   "system_error": "Ошибка в {system}: {why}",
   "mod_unloaded": "Мод {name} дал сбой и выгружен: {why}",
-  "mod_unloaded_reason": "его система «{system}» выдала ошибку: {why} (выгружен до перезагрузки игры)"
+  "mod_unloaded_reason": "его система «{system}» выдала ошибку: {why} (выгружен до перезагрузки игры)",
+  "destroy_listener": "обработчик удаления сущностей",
+  "mod_unloaded_destroy": "его обработчик удаления сущностей выдал ошибку: {why} (выгружен до перезагрузки игры)"
 }

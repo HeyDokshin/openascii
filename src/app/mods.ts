@@ -19,6 +19,10 @@ export interface AppModManager extends ModManager {
   offer(bytes: Uint8Array, file: string): void;
   /** A system threw (the simulation already removed it): a third-party mod owning it is unloaded for this session. */
   systemFailed(owner: string, systemId: string, err: unknown): void;
+  /** An entity-destroyed listener threw (the store already removed it): its mod is unloaded likewise. */
+  destroyListenerFailed(owner: string | undefined, err: unknown): void;
+  /** Another mod reported that code of mod `owner` it called failed (`host:mod_failed`): unloaded likewise. */
+  modFailed(owner: string, reason: string): void;
 }
 
 export interface ModManagerOptions {
@@ -105,6 +109,23 @@ export function createModManager(o: ModManagerOptions): AppModManager {
     const offer: ModInstallOffer = { file, manifest: pkg.manifest, ...summary, ...(replaces !== undefined ? { replaces } : {}), ...(refused !== undefined ? { refused } : {}) };
     offers.set(offer, bytes);
     return offer;
+  };
+
+  /**
+   * Code of mod `owner` failed at tick time (`what` names it). A third-party mod that is running now is unloaded for
+   * the session (also one installed or removed since the game started: it still runs until the reload); a built-in
+   * mod's failure is only shown.
+   */
+  const fail = (owner: string, what: string, why: string, reason: string): void => {
+    const running = host.mods.find((m) => m.id === owner);
+    if (running === undefined || builtInIds.has(owner)) {
+      o.notice(text('system_error', { system: what, why }));
+      return;
+    }
+    const problems = unloadMod(sim, host, owner);
+    for (const p of problems) console.error(`[app] unloading mod "${owner}": ${p}`);
+    push(failures, owner, reason);
+    o.notice(text('mod_unloaded', { name: running.name, why }));
   };
 
   return {
@@ -198,15 +219,16 @@ export function createModManager(o: ModManagerOptions): AppModManager {
     systemFailed(owner, systemId, err) {
       const why = message(err);
       console.error(`[app] system "${systemId}" (mod "${owner}") threw and was removed:`, err);
-      const mod = installed.get(owner);
-      if (mod === undefined || builtInIds.has(owner)) {
-        o.notice(text('system_error', { system: systemId, why }));
-        return;
-      }
-      const problems = unloadMod(sim, host, owner);
-      for (const p of problems) console.error(`[app] unloading mod "${owner}": ${p}`);
-      push(failures, owner, text('mod_unloaded_reason', { system: systemId, why }));
-      o.notice(text('mod_unloaded', { name: mod.name, why }));
+      fail(owner, systemId, why, text('mod_unloaded_reason', { system: systemId, why }));
+    },
+    destroyListenerFailed(owner, err) {
+      const why = message(err);
+      console.error(`[app] an entity-destroyed listener (mod "${owner ?? 'none'}") threw and was removed:`, err);
+      if (owner !== undefined) fail(owner, text('destroy_listener'), why, text('mod_unloaded_destroy', { why }));
+    },
+    modFailed(owner, reason) {
+      console.error(`[app] mod "${owner}" failed: ${reason}`);
+      fail(owner, owner, reason, reason);
     },
   };
 }

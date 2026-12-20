@@ -28,7 +28,7 @@ function biome(over: Partial<Record<keyof BiomeDef, unknown>> = {}): BiomeDef {
 function segments(defs: Record<string, { length: number; weight?: number; minDifficulty?: number }>): Registry<SegmentDef> {
   const reg = new Registry<SegmentDef>('segments', SegmentDefSchema);
   for (const [name, d] of Object.entries(defs)) reg.add(`t:${name}` as Id, { weight: 1, minDifficulty: 0, spawns: [], ...d }, 't');
-  reg.tag(TAG, Object.keys(defs).map((n) => `t:${n}` as Id));
+  reg.tag(TAG, Object.keys(defs).map((n) => `t:${n}` as Id), 't');
   return reg;
 }
 

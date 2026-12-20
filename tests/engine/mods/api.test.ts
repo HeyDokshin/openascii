@@ -99,7 +99,10 @@ describe('createModApi', () => {
     expect(new Set(seen).size).toBe(1);
     expect(ticks).toEqual([0, 1]);
     const w = seen[0]!;
-    expect(w.entities).toBe(sim.entities);
+    // The shared store, without its host-only parts (listening for destroys is owned: api.entities.onDestroy).
+    const e = w.entities.create();
+    expect(sim.entities.alive(e)).toBe(true);
+    expect(Object.keys(w.entities).sort()).toEqual(['alive', 'component', 'create', 'defineComponent', 'defineQuery', 'destroy', 'hasComponent', 'query']);
     expect(w.grid).toBe(sim.grid);
     expect(w.rng).toBe(sim.rng);
     sim.removeOwner('a');
@@ -149,7 +152,9 @@ describe('createModApi', () => {
     expect(world.registries.get('nope', 'core:one' as Id)).toBeUndefined();
     expect(world.registries.ids('things')).toEqual(['core:one']);
     expect(world.registries.ids('nope')).toEqual([]);
-    expect(Object.keys(world.registries).sort()).toEqual(['get', 'ids', 'resolve']);
+    expect(Object.keys(world.registries).sort()).toEqual(['get', 'ids', 'resolve', 'sourceOf']);
+    expect(world.registries.sourceOf('things', 'core:one' as Id)).toBe('core');
+    expect(world.registries.sourceOf('nope', 'core:one' as Id)).toBeUndefined();
     world.events.emit('ping', 7);
     expect(got).toEqual([7]);
     expect(Object.keys(world.events)).toEqual(['emit']);
@@ -321,7 +326,7 @@ describe('createModApi', () => {
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
-      ['account', 'config', 'effects', 'events', 'files', 'lang', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdk', 'sdkVersion', 'settings', 'systems', 't', 'ui', 'world', 'z'].sort(),
+      ['account', 'config', 'effects', 'entities', 'events', 'files', 'lang', 'log', 'modId', 'mods', 'registries', 'rng', 'save', 'sdk', 'sdkVersion', 'settings', 'systems', 't', 'ui', 'world', 'z'].sort(),
     );
   });
 
@@ -342,14 +347,27 @@ describe('createModApi', () => {
     expect(seen).toEqual([{ by: 'm' }]);
   });
 
+  it('entities.onDestroy listeners are owned by the mod: removeOwner drops them', () => {
+    const { sim, api } = setup();
+    const heard: string[] = [];
+    api('m').entities.onDestroy(() => heard.push('m'));
+    const off = api('n').entities.onDestroy(() => heard.push('n'));
+    sim.entities.destroy(sim.entities.create());
+    sim.removeOwner('m');
+    sim.entities.destroy(sim.entities.create());
+    off();
+    sim.entities.destroy(sim.entities.create());
+    expect(heard).toEqual(['m', 'n', 'n']);
+  });
+
   it('api.world is the shared World, usable at load time', () => {
     const { sim, api } = setup();
     const a = api('m');
     const b = api('n');
     expect(a.world).toBe(b.world);
-    expect(a.world.entities).toBe(sim.entities);
     const hp = a.world.entities.defineComponent('m:hp', () => ({ n: 0 }), (c) => void (c.n = 0));
     expect(hp).toBeDefined();
+    expect(sim.entities.hasComponent('m:hp')).toBe(true);
     expect(a.world.entities.component('m:hp')).toBe(hp);
     expect(a.world.entities.hasComponent('m:hp')).toBe(true);
   });

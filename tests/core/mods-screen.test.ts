@@ -7,7 +7,8 @@ import { openModStore, type ModStore } from '../../src/engine/mods/store';
 import { loadAccount, openKV, type KV } from '../../src/engine/save/idb';
 import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
 import { coreOf } from '../../src/mods/core/run/context';
-import type { Id, LoadedMod, Tag } from '../../src/sdk/index';
+import { spawnEnemy } from '../../src/mods/core/run/spawn';
+import { createModApi, type Id, type LoadedMod, type Tag } from '../../src/sdk/index';
 import { bootCore } from './boot';
 import { strToU8 } from 'fflate';
 import { FIXTURES, importForTests, json, manifest, zip } from '../fixtures/mods/index';
@@ -415,6 +416,109 @@ describe('a third-party system that throws during a run', () => {
     for (let i = 0; i < 10; i++) b.game.frame(DT);
     expect(b.game.sim.tickCount).toBeGreaterThan(ticks);
     expect(b.game.screen()).toBe('core:run');
+    expect(err).toHaveBeenCalled();
+  });
+});
+
+describe('a mod removed this session whose system then throws', () => {
+  it('is still unloaded (it is still running until the reload)', async () => {
+    const account = newAccount();
+    createSlot(account, 0, 'Ada', 'core:wanderer' as Id);
+    const gone: LoadedMod = {
+      manifest: { id: 'gone', name: 'Gone', version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } },
+      data: {},
+      builtIn: false,
+      entry(api) {
+        api.systems.add('tick', 10, () => {
+          throw new Error('gone blew up');
+        });
+      },
+    };
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const b = await boot({ account, extra: [gone] });
+    await manager(b).remove('gone');
+    b.press('confirm');
+    b.press('confirm');
+    for (let i = 0; i < 5; i++) b.game.frame(DT);
+    expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
+    expect(b.game.noticeText()).toContain('Gone');
+    expect(b.game.noticeText()).toContain('gone blew up');
+    expect(err).toHaveBeenCalled();
+  });
+});
+
+describe('third-party code that core calls, failing during a run', () => {
+  const MANIFEST = (id: string) => ({ id, name: `Mod ${id}`, version: '0.2.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } });
+
+  async function playing(extra: LoadedMod[]): Promise<Booted> {
+    const account = newAccount();
+    createSlot(account, 0, 'Ada', 'core:wanderer' as Id);
+    const b = await boot({ account, extra });
+    b.press('confirm');
+    b.press('confirm');
+    expect(b.game.screen()).toBe('core:run');
+    return b;
+  }
+
+  it("a throwing behaviour: the enemy marches instead, core:behaviors stays, and the behaviour's mod is unloaded with a notice", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad: LoadedMod = {
+      manifest: MANIFEST('badbeh'),
+      builtIn: false,
+      data: { 'data/enemies/bomber.json': { id: 'bomber', glyph: 'b', hp: 999, speed: 3, contactDamage: 1, xp: 1, coin: 0, behavior: 'badbeh:boom' } },
+      entry(api) {
+        api.registries.add('behaviors', 'boom', () => {
+          throw new Error('behaviour blew up');
+        });
+      },
+    };
+    const b = await playing([bad]);
+    const world = createModApi(b.game.sim, b.game.host, 'tests').world;
+    const c = coreOf(world);
+    const e = spawnEnemy(c, world, 'badbeh:bomber' as Id, 60, 0);
+    const x0 = c.pos.get(e)!.x;
+    for (let i = 0; i < 5; i++) b.game.frame(DT);
+    expect(b.game.sim.systemIds()).toContain('core:behaviors');
+    expect(c.enemy.get(e)!.behavior).toBe('core:march');
+    expect(c.pos.get(e)!.x).toBeLessThan(x0);
+    expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
+    expect(b.game.noticeText()).toContain('Mod badbeh');
+    expect(b.game.noticeText()).toContain('behaviour blew up');
+    expect(listing(b, 'badbeh')).toMatchObject({ status: 'failed', errors: [expect.stringContaining('behaviour blew up')] });
+    expect(warn).toHaveBeenCalled();
+    expect(err).toHaveBeenCalled();
+  });
+
+  it("a throwing entity-destroyed listener: core's systems stay, and the listener's mod is unloaded with a notice", async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let calls = 0;
+    const bad: LoadedMod = {
+      manifest: MANIFEST('baddestroy'),
+      builtIn: false,
+      data: {},
+      entry(api) {
+        api.entities.onDestroy(() => {
+          calls++;
+          throw new Error('listener blew up');
+        });
+      },
+    };
+    const b = await playing([bad]);
+    const world = createModApi(b.game.sim, b.game.host, 'tests').world;
+    const c = coreOf(world);
+    // An enemy already past the despawn line: core:scroll destroys it on the next tick.
+    spawnEnemy(c, world, 'core:bog_imp' as Id, -50, 0);
+    for (let i = 0; i < 5; i++) b.game.frame(DT);
+    expect(calls).toBe(1);
+    for (const id of ['core:scroll', 'core:collide', 'core:projectiles', 'core:behaviors']) expect(b.game.sim.systemIds()).toContain(id);
+    expect(b.game.host.mods.map((m) => m.id)).toEqual(['core']);
+    expect(b.game.noticeText()).toContain('Mod baddestroy');
+    expect(listing(b, 'baddestroy')).toMatchObject({ status: 'failed', errors: [expect.stringContaining('listener blew up')] });
+    // Unloaded: its listener is gone.
+    spawnEnemy(c, world, 'core:bog_imp' as Id, -50, 0);
+    for (let i = 0; i < 5; i++) b.game.frame(DT);
+    expect(calls).toBe(1);
     expect(err).toHaveBeenCalled();
   });
 });

@@ -180,7 +180,7 @@ game's own build, not something a Blob-URL module can resolve), so `api` carries
 - `api.sdk` holds every other runtime export of the SDK module, the same objects a built-in mod imports:
   the content schemas `IdSchema`, `TagSchema`, `RefSchema` and `EffectSpecSchema`; `applyEffects`; the
   widget `box` and `menuLabel`; `createRng`; the constants `SDK_VERSION`, `TICK_HZ`, `SLOT_COUNT`,
-  `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE` and `MOD_INSTALL_SCREEN`; the app settings `DisplaySettingsSchema`,
+  `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE`, `MOD_INSTALL_SCREEN` and `MOD_FAILED_EVENT`; the app settings `DisplaySettingsSchema`,
   `DisplaySettingsDef`, `DISPLAY_SETTINGS`, `InputSettingsDef`, `INPUT_SETTINGS`, `storedDisplaySettings`
   and `applySavedBindings`; and the host functions the app itself uses (`createModHost`,
   `ensureSdkRegistries`, `createModApi`), which a mod has no use for. `api.sdk.z` is `api.z`.
@@ -211,6 +211,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `lang.find(key, vars?)`, `lang.lookup(locale, key)` | `find`: like `t`, but undefined when the key has no string; `lookup`: the string in one locale only, without fallback or placeholders |
 | `lang.protect(prefix)` | makes this mod's keys starting with `prefix` unchangeable by other mods' language files |
 | `world` | the shared `World` (below), available during the entry |
+| `entities.onDestroy(fn)` | `fn(e)` runs after an entity is destroyed (and for every entity a restore ends); owned by the mod. Returns an unsubscribe. |
 | `registries.define(kind, schema)` | a new registry kind; data files `data/<kind>/` then fill it. A kind name with `:` must be in the mod's namespace. |
 | `registries.add(kind, name, value)` | adds `<modId>:<name>` (validated against the kind's schema) |
 | `registries.get(kind, id)`, `registries.resolve(kind, idOrTag)` | an entry; the ids an id or tag stands for |
@@ -241,11 +242,12 @@ One `World` per simulation is passed to every system tick and effect handler (an
   `defineComponent(name, make, reset)` for a new component; `component(name)` for an existing one (also
   another mod's, by name — this is how a mod reaches core's components); `hasComponent(name)`;
   `defineQuery(...names)` returns a query whose `ids` lists the entities having all those components. Call
-  `defineQuery` once (e.g. in the entry) and read `.ids` each tick.
+  `defineQuery` once (e.g. in the entry) and read `.ids` each tick. To hear about destroyed entities, use
+  `api.entities.onDestroy`, which keeps the listener owned by the mod.
 - `events.emit(type, payload?)` (subscribe with `api.events.on`).
 - `grid`: the 80×30 character grid: `text(x, y, s, fg?, bg?)`, `set(x, y, ch, fg?, bg?)`; colours are
   `0xRRGGBB`.
-- `registries.get / resolve / ids(kind)`; `stats(e)`: the entity's stats (`get(statId)`, `add(modifier)`, …),
+- `registries.get / resolve / ids(kind)`, and `sourceOf(kind, id)`: the mod that added an entry; `stats(e)`: the entity's stats (`get(statId)`, `add(modifier)`, …),
   computed from the `stats` registry as `(base + Σflat) × (1 + Σadd_pct) × Πmul`, clamped to `min`/`max`.
 - `input`, `rng`, `tickCount`.
 
@@ -408,8 +410,19 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
   script cannot be imported) is shown as failed on the Mods screen with the reason; the game still starts.
   It is tried again at the next start.
 - A system of an installed mod that throws during a run is removed, and that mod is unloaded for the rest of
-  the session (its systems, listeners, entries, screens and menu entries go) and shown as failed. It is not
-  disabled: it loads again after the next reload.
+  the session and shown as failed. So is the mod of an entity-destroyed listener (`api.entities.onDestroy`)
+  that throws, and the mod of a behaviour that throws when core's `core:behaviors` runs it (the enemy marches
+  from then on). A mod whose code calls another mod's code can report such a failure the same way by emitting
+  `MOD_FAILED_EVENT` (`host:mod_failed`) with `{ mod, reason }`. The failed mod is not disabled: it loads
+  again after the next reload. This also applies to a mod installed or removed since the game started: it
+  runs until the reload.
+- **What unloading removes, and what stays until the reload.** Unloading removes the mod's systems, event
+  listeners and entity-destroyed listeners; the registry entries it added (and those ids from every tag);
+  the tag memberships it gave to other mods' entries (unless another mod gave the same one); its screens
+  from the screen registry, its menu entries, its settings section in Settings and its strings. Kept until
+  the reload: registry kinds and components it defined; patches it applied to other mods' entries; entities
+  alive now (also ones made from its content) and stat modifiers it added to them; and its screens already
+  open on the screen stack. A mod failing while it loads is unloaded the same way.
 - An effect handler that throws (or an unknown effect id) is logged once and skipped; the other effects run.
 - An event listener that throws is logged; the other listeners still get the event.
 - A screen that throws shows a notice; after three failed frames in a row it is closed.

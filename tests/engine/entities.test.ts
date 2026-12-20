@@ -146,6 +146,36 @@ describe('EntityStore', () => {
     expect(heard).toEqual([a, b]);
   });
 
+  it('a throwing onDestroy listener is dropped and reported with its owner; the destroy and the other listeners finish', () => {
+    const { s } = setup();
+    const errors: [string | undefined, unknown][] = [];
+    s.onListenerError = (owner, err) => errors.push([owner, err]);
+    const heard: number[] = [];
+    s.onDestroy(() => {
+      throw new Error('boom');
+    }, 'bad');
+    s.onDestroy((e) => heard.push(e), 'good');
+    const a = s.create();
+    const b = s.create();
+    expect(() => s.destroy(a)).not.toThrow();
+    expect(s.alive(a)).toBe(false);
+    expect(heard).toEqual([a]);
+    expect(errors).toEqual([['bad', expect.objectContaining({ message: 'boom' })]]);
+    s.destroy(b);
+    expect(heard).toEqual([a, b]);
+    expect(errors).toHaveLength(1);
+  });
+
+  it('removeOwner drops that owner\'s onDestroy listeners', () => {
+    const { s } = setup();
+    const heard: string[] = [];
+    s.onDestroy(() => heard.push('x'), 'x');
+    s.onDestroy(() => heard.push('y'), 'y');
+    s.removeOwner('x');
+    s.destroy(s.create());
+    expect(heard).toEqual(['y']);
+  });
+
   it('component(name) returns the store defined under that name; hasComponent reports it', () => {
     const { s, pos } = setup();
     expect(s.component('pos')).toBe(pos);

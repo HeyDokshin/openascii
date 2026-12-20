@@ -132,6 +132,7 @@
   "mods.status_failed": "ошибка",
   "mods.status_disabled": "выключен",
   "mods.status_pending": "ожидает",
+  "mods.failure_behavior": "его поведение «{id}» выдало ошибку: {why} (выгружен до перезагрузки игры)",
   "install.unmanaged": "здесь нельзя управлять модами",
   "language.name": "Русский",
   "settings.backend": "Отрисовка",

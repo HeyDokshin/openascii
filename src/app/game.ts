@@ -14,7 +14,7 @@ import { loadMods, type InstalledMods } from '../engine/mods/loader';
 import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { applySavedBindings, box, createModApi, createModHost, type HostFiles, type Id, type ModHost } from '../sdk/index';
+import { MOD_FAILED_EVENT, applySavedBindings, box, createModApi, createModHost, type HostFiles, type Id, type ModFailedEvent, type ModHost } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { createModManager } from './mods';
 import { addAppStrings, appText, type AppText } from './strings';
@@ -187,6 +187,15 @@ export function createGame(opts: GameOptions): Game {
   host.manager = mods;
   // A system that throws is already removed by the simulation; one of a third-party mod unloads that mod.
   sim.onSystemError = (s, err) => mods.systemFailed(s.owner, s.id, err);
+  sim.entities.onListenerError = (owner, err) => mods.destroyListenerFailed(owner, err);
+  sim.events.on(
+    MOD_FAILED_EVENT,
+    (p) => {
+      const { mod, reason } = (p ?? {}) as Partial<ModFailedEvent>;
+      if (typeof mod === 'string' && typeof reason === 'string') mods.modFailed(mod, reason);
+    },
+    'app',
+  );
 
   sim.events.on('host:save_requested', requestSave, 'app');
   sim.events.on(

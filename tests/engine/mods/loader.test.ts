@@ -177,6 +177,27 @@ describe('loadMods', () => {
     expect(ticked).toEqual([]);
   });
 
+  it("unloadMod removes the mod's entity-destroyed listeners and the tag memberships it gave other mods' entries", () => {
+    const { sim, host, account } = setup();
+    const destroyed: number[] = [];
+    const base: LoadedMod = { ...mod('base', enemies, {}, true), data: { 'data/enemies/e.json': { id: 'imp', hp: 1, tags: ['#base:foes'] } } };
+    const extra: LoadedMod = {
+      ...mod('extra', (api) => void api.entities.onDestroy((e) => destroyed.push(e))),
+      data: { 'data/tags/enemies.json': { '#base:foes': ['base:imp'], '#extra:mine': ['base:imp'] } },
+    };
+    expect(loadMods(sim, host, [base, extra], account)).toMatchObject({ failed: [], dataErrors: [] });
+    const reg = sim.registries.get('enemies');
+    expect(reg.byTag('#extra:mine' as never)).toEqual(['base:imp']);
+    sim.entities.destroy(sim.entities.create());
+    expect(destroyed).toHaveLength(1);
+    expect(unloadMod(sim, host, 'extra')).toEqual([]);
+    expect(reg.byTag('#extra:mine' as never)).toEqual([]);
+    // base gave that membership itself, so it stays.
+    expect(reg.byTag('#base:foes' as never)).toEqual(['base:imp']);
+    sim.entities.destroy(sim.entities.create());
+    expect(destroyed).toHaveLength(1);
+  });
+
   it('an installed mod reusing a built-in id is refused (even listed first); the built-in loads and its dependants too', () => {
     const { sim, host, account } = setup();
     const calls: string[] = [];

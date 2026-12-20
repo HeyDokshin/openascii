@@ -1,7 +1,8 @@
-import { TICK_HZ, type Id, type World } from '@openascii/sdk';
+import { MOD_FAILED_EVENT, TICK_HZ, type Id, type ModFailedEvent, type World } from '@openascii/sdk';
 import { spawnProjectile } from './combat';
 import { activeRun, paletteColor, warnOnce, type Core } from './context';
 import type { Behavior, BiomeDef } from './defs';
+import { t } from '../strings';
 
 const HOSTILE_GLYPH = '•'.codePointAt(0)!;
 const DEFAULT_HOSTILE_FG = 0xff7040;
@@ -11,6 +12,8 @@ const MARCH = 'core:march' as Id;
 /**
  * `core:behaviors`: moves each enemy left by its own speed (the biome scroll is `core:scroll`'s),
  * then runs its `behaviors` entry. An unknown behaviour is warned about once and the enemy just marches.
+ * A behaviour that throws is warned about once, the enemy marches from then on, and the mod that added the
+ * behaviour is reported with `host:mod_failed`.
  */
 export function behaviorsSystem(c: Core): (w: World) => void {
   return (w) => {
@@ -22,13 +25,31 @@ export function behaviorsSystem(c: Core): (w: World) => void {
       const en = c.enemy.get(e)!;
       c.pos.get(e)!.x -= en.speed / TICK_HZ;
       const fn = w.registries.get<Behavior>('behaviors', en.behavior);
-      if (fn !== undefined) fn(w, e);
-      else {
+      if (fn !== undefined) {
+        try {
+          fn(w, e);
+        } catch (err) {
+          behaviorFailed(c, w, en.behavior, err);
+          en.behavior = MARCH;
+        }
+      } else {
         warnOnce(c, `behavior:${en.behavior}`, `unknown behavior "${en.behavior}"; enemies with it march instead`);
         en.behavior = MARCH;
       }
     }
   };
+}
+
+function behaviorFailed(c: Core, w: World, id: Id, err: unknown): void {
+  const why = err instanceof Error ? err.message : String(err);
+  const key = `behavior_threw:${id}`;
+  if (c.warned.has(key)) return;
+  warnOnce(c, key, `behavior "${id}" threw (${why}); enemies with it march instead`);
+  const mod = w.registries.sourceOf('behaviors', id);
+  if (mod !== undefined) {
+    const event: ModFailedEvent = { mod, reason: t(c, 'mods.failure_behavior', { id, why }) };
+    w.events.emit(MOD_FAILED_EVENT, event);
+  }
 }
 
 /** `core:march`: nothing beyond scrolling and the enemy's own speed. */

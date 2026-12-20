@@ -47,6 +47,15 @@ export class Simulation {
     for (const s of doomed) this.dropSystem(s);
     this.pendingAdd = this.pendingAdd.filter((s) => s.owner !== owner);
     this.events.removeOwner(owner);
+    this.entities.removeOwner(owner);
+  }
+
+  /** Ids of the systems that run on the next tick (added ones included, removed ones not), in no particular order. */
+  systemIds(): string[] {
+    const ids: string[] = [];
+    for (const s of this.systems) if (!this.pendingRemove.has(s)) ids.push(s.id);
+    for (const s of this.pendingAdd) ids.push(s.id);
+    return ids;
   }
 
   tick(): void {

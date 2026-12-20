@@ -42,7 +42,6 @@ export { z, EffectSpecSchema, applyEffects, TICK_HZ, box, SLOT_COUNT, MAX_NAME_L
 export type { EffectSpec };
 export type {
   ComponentStore,
-  EntityStore,
   GridBuffer,
   I18n,
   I18nVars,
@@ -213,6 +212,19 @@ export interface ModInstallOffer {
   readonly refused?: string;
 }
 
+/**
+ * Event a mod emits when code of another mod that it called failed (e.g. core's `behaviors` system when a
+ * behaviour throws); the app unloads mod `mod` for the session, as for a throwing system. Payload: `ModFailedEvent`.
+ */
+export const MOD_FAILED_EVENT = 'host:mod_failed';
+
+export interface ModFailedEvent {
+  /** The failed mod's id. */
+  readonly mod: string;
+  /** Why, in the player's language (shown on the Mods screen). */
+  readonly reason: string;
+}
+
 /** The screen the app opens with a `ModInstallOffer` when a zip is dropped on the game. */
 export const MOD_INSTALL_SCREEN = 'core:mod_install' as Id;
 
@@ -250,7 +262,15 @@ export interface RegistryView {
   resolve(kind: string, ref: Id | Tag): readonly Id[];
   /** Every id of `kind`, in registration order. */
   ids(kind: string): readonly Id[];
+  /** The mod that added entry `id` of `kind` (e.g. to report which mod's behaviour failed); undefined if there is none. */
+  sourceOf(kind: string, id: Id): string | undefined;
 }
+
+/**
+ * The shared entity store as systems see it. Listening for destroyed entities goes through
+ * `api.entities.onDestroy`, so the listener stays owned by its mod.
+ */
+export type WorldEntities = Pick<EntityStore, 'create' | 'destroy' | 'alive' | 'defineComponent' | 'component' | 'hasComponent' | 'defineQuery' | 'query'>;
 
 /** Systems may emit; subscribing goes through `api.events.on` so listeners stay owned by their mod. */
 export interface WorldEvents {
@@ -259,7 +279,7 @@ export interface WorldEvents {
 
 /** One shared object per simulation, passed to every system tick and effect handler. */
 export interface World {
-  readonly entities: EntityStore;
+  readonly entities: WorldEntities;
   readonly events: WorldEvents;
   readonly grid: GridBuffer;
   readonly tickCount: number;
@@ -310,6 +330,13 @@ export interface ModApi {
   };
   /** The shared World, available during the mod's entry (e.g. for `world.entities.defineComponent`). */
   readonly world: World;
+  entities: {
+    /**
+     * `fn` runs after an entity is destroyed (and for every entity a restore ends). Owned by this mod: removed
+     * when the mod is unloaded; one that throws is removed and its mod fails. Returns an unsubscribe.
+     */
+    onDestroy(fn: (e: number) => void): () => void;
+  };
   registries: {
     define<T>(kind: string, schema: z.ZodType<T>): void;
     add(kind: string, name: string, value: unknown): void;
@@ -490,8 +517,19 @@ function worldFor(sim: Simulation, host: ModHost): World {
   const statDefs = sim.registries.get<StatDef>('stats');
   const blocks = new Map<number, StatBlock>();
   sim.entities.onDestroy((e) => blocks.delete(e));
+  const store = sim.entities;
+  const entities: WorldEntities = {
+    create: () => store.create(),
+    destroy: (e) => store.destroy(e),
+    alive: (e) => store.alive(e),
+    defineComponent: (name, make, reset) => store.defineComponent(name, make, reset),
+    component: (name) => store.component(name),
+    hasComponent: (name) => store.hasComponent(name),
+    defineQuery: (...names) => store.defineQuery(...names),
+    query: (...names) => store.query(...names),
+  };
   const world: World = {
-    entities: sim.entities,
+    entities,
     events: { emit: (type, payload) => sim.events.emit(type, payload) },
     grid: sim.grid,
     get tickCount() {
@@ -503,6 +541,7 @@ function worldFor(sim: Simulation, host: ModHost): World {
       get: <T>(kind: string, id: Id) => (sim.registries.has(kind) ? sim.registries.get<T>(kind).get(id) : undefined),
       resolve: (kind, ref) => (sim.registries.has(kind) ? sim.registries.get(kind).resolve(ref) : EMPTY),
       ids: (kind) => (sim.registries.has(kind) ? sim.registries.get(kind).ids() : EMPTY),
+      sourceOf: (kind, id) => (sim.registries.has(kind) ? sim.registries.get(kind).sourcesOf(id)[0] : undefined),
     },
     stats(e) {
       let b = blocks.get(e);
@@ -579,6 +618,9 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       },
     },
     world,
+    entities: {
+      onDestroy: (fn) => sim.entities.onDestroy(fn, modId),
+    },
     registries: {
       define(kind, schema) {
         if (kind.includes(':')) own(kind);
@@ -590,7 +632,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       get: <T>(kind: string, id: Id) => (sim.registries.has(kind) ? sim.registries.get<T>(kind).get(id) : undefined),
       resolve: (kind, ref) => (sim.registries.has(kind) ? sim.registries.get(kind).resolve(ref) : EMPTY),
       tag(kind, tag, ids) {
-        sim.registries.get(kind).tag(tag, ids);
+        sim.registries.get(kind).tag(tag, ids, modId);
       },
     },
     events: {
@@ -792,6 +834,7 @@ const SDK_EXPORTS = Object.freeze({
   storedDisplaySettings,
   applySavedBindings,
   MOD_INSTALL_SCREEN,
+  MOD_FAILED_EVENT,
   createRng,
   menuLabel,
   createModHost,

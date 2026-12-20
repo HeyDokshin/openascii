@@ -7,6 +7,11 @@ export interface ComponentStore<T> {
   remove(e: number): void;
 }
 
+interface DestroyListener {
+  fn: (e: number) => void;
+  owner: string | undefined;
+}
+
 interface EntitySnapshot {
   next: number;
   alive: number[];
@@ -105,7 +110,12 @@ export class EntityStore {
   private readonly aliveSet = new Set<number>();
   private readonly pools = new Map<string, Pool<object>>();
   private readonly queries = new Map<string, QueryImpl>();
-  private destroyListeners: readonly ((e: number) => void)[] = [];
+  private destroyListeners: readonly DestroyListener[] = [];
+  /**
+   * Called when an `onDestroy` listener throws; that listener is already removed. Default: console.error.
+   * The destroy itself and the other listeners still run.
+   */
+  onListenerError?: (owner: string | undefined, err: unknown) => void;
 
   create(): number {
     const e = this.nextId++;
@@ -123,16 +133,31 @@ export class EntityStore {
    * Called after an entity is destroyed, and by `restore()` for every entity alive
    * before it (restore ends the old world; ids may then be reused). Returns an unsubscribe.
    */
-  onDestroy(fn: (e: number) => void): () => void {
-    this.destroyListeners = [...this.destroyListeners, fn];
+  onDestroy(fn: (e: number) => void, owner?: string): () => void {
+    const entry: DestroyListener = { fn, owner };
+    this.destroyListeners = [...this.destroyListeners, entry];
     return () => {
-      this.destroyListeners = this.destroyListeners.filter((f) => f !== fn);
+      this.destroyListeners = this.destroyListeners.filter((l) => l !== entry);
     };
+  }
+
+  /** Removes every `onDestroy` listener registered with `owner`. */
+  removeOwner(owner: string): void {
+    if (this.destroyListeners.some((l) => l.owner === owner)) this.destroyListeners = this.destroyListeners.filter((l) => l.owner !== owner);
   }
 
   private notifyDestroyed(e: number): void {
     const list = this.destroyListeners;
-    for (let i = 0; i < list.length; i++) list[i]!(e);
+    for (let i = 0; i < list.length; i++) {
+      const l = list[i]!;
+      try {
+        l.fn(e);
+      } catch (err) {
+        this.destroyListeners = this.destroyListeners.filter((x) => x !== l);
+        if (this.onListenerError) this.onListenerError(l.owner, err);
+        else console.error(`[entities] onDestroy listener (owner: ${l.owner ?? 'none'}) threw and was removed`, err);
+      }
+    }
   }
 
   alive(e: number): boolean {

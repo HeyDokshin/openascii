@@ -132,6 +132,7 @@
   "mods.status_failed": "failed",
   "mods.status_disabled": "disabled",
   "mods.status_pending": "pending",
+  "mods.failure_behavior": "its behaviour \"{id}\" threw: {why} (unloaded until the game reloads)",
   "install.unmanaged": "mods cannot be managed here",
   "language.name": "English",
   "settings.backend": "Renderer",

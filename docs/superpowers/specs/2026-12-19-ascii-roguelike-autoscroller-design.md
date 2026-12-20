@@ -153,7 +153,8 @@ for schema validation, Playwright for a small end-to-end smoke suite.
   either backend.
 - The grid is one instanced quad mesh: per-instance glyph index, foreground and
   background colour, sampled from a glyph atlas generated at startup from a bundled
-  monospace font. Only changed cells update their instance attributes; no per-frame
+  monospace font. The grid tracks changed cells on the CPU, so only they are rewritten in the
+  instance arrays, and a frame with changes re-uploads those attributes whole; no per-frame
   allocation. Materials are written with three.js node materials (TSL) so the same
   shader runs on both backends.
 - A native macOS app is produced with Tauri (WKWebView → Metal), universal binary
@@ -205,7 +206,14 @@ registry kinds and effect handlers its own data uses (it cannot read its own dat
 its entry). A mod that fails to validate or throws during load is unloaded (everything it
 registered is removed) and reported as failed with its error on the Mods screen; the game
 still starts. It is not disabled: it is tried again at the next start. A system of an
-installed mod that throws mid-run unloads that mod until the next reload.
+installed mod that throws mid-run unloads that mod until the next reload; so does an
+entity-destroyed listener it registered (`api.entities.onDestroy`), or a behaviour of it
+that throws when core runs it (core reports it with `host:mod_failed`). Unloading removes
+the mod's systems, event and entity-destroyed listeners, the registry entries it added (and
+those ids from every tag), the tag memberships it gave to other mods' entries, its screens
+in the screen registry, menu entries, settings section and strings. Until the reload it
+leaves its registry kinds and components, its patches to other mods' entries, entities
+alive now with stat modifiers it added, and its screens already open on the stack.
 
 **Script API:** the `api` object is the SDK scoped to that mod (its namespace, its
 config, its save section). Scripts can register systems (ordered tick functions),

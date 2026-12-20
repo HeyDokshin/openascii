@@ -74,7 +74,7 @@ function applyEntry(reg: Registry<unknown>, kind: string, modId: string, entry: 
   if (!parsed) throw new Error(`invalid id "${rawId}"`);
   if (parsed.ns !== modId) throw new Error(`mod "${modId}" cannot add "${id}" outside its own namespace`);
   reg.add(id, fields, modId);
-  for (const tag of tags) reg.tag(tag, [id]);
+  for (const tag of tags) reg.tag(tag, [id], modId);
 }
 
 /** The entry's top-level `tags` (tag strings the entry joins), validated; absent → none. */
@@ -101,7 +101,7 @@ function applyTags(reg: Registry<unknown>, modId: string, content: unknown, erro
       const ids = (rawIds as string[]).map((s) => qualify(modId, s));
       const badId = ids.find((id) => !parseId(id));
       if (badId !== undefined) throw new Error(`tag "${rawTag}" lists invalid id "${badId}"`);
-      reg.tag(tag, ids);
+      reg.tag(tag, ids, modId);
     } catch (e) {
       errors.push({ file, message: errMessage(e) });
     }

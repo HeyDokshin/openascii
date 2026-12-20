@@ -36,6 +36,8 @@ export class Registry<T> {
   private readonly entries = new Map<Id, T>();
   private readonly sources = new Map<Id, string[]>();
   private readonly tags = new Map<Tag, Id[]>();
+  /** tag → id → the sources that gave that id the tag. */
+  private readonly tagSources = new Map<Tag, Map<Id, string[]>>();
   private readonly tagCache = new Map<Tag, readonly Id[]>();
   private idList: readonly Id[] | null = null;
   private frozen = false;
@@ -75,12 +77,20 @@ export class Registry<T> {
     this.sources.get(id)!.push(source);
   }
 
-  tag(tag: Tag, ids: Id[]): void {
+  /** Gives `ids` the tag `tag`, recorded as given by `source` (so `removeSource` can take it back). */
+  tag(tag: Tag, ids: Id[], source: string): void {
     this.mutable(tag);
     if (!isTag(tag)) throw new RegistryError(`invalid tag "${tag}"`, tag);
     for (const id of ids) this.checkId(id);
     const cur = this.tags.get(tag) ?? [];
-    for (const id of ids) if (!cur.includes(id)) cur.push(id);
+    let given = this.tagSources.get(tag);
+    if (given === undefined) this.tagSources.set(tag, (given = new Map()));
+    for (const id of ids) {
+      if (!cur.includes(id)) cur.push(id);
+      const by = given.get(id);
+      if (by === undefined) given.set(id, [source]);
+      else if (!by.includes(source)) by.push(source);
+    }
     this.tags.set(tag, cur);
     this.tagCache.delete(tag);
   }
@@ -109,21 +119,37 @@ export class Registry<T> {
   sourcesOf(id: Id): readonly string[] { return this.sources.get(id) ?? []; }
 
   /**
-   * Removes every entry that `source` added (and those ids from all tag lists).
-   * Limitation: nothing else is reverted — patches that `source` applied to entries
-   * added by other sources stay, and so do tag memberships it gave to other ids.
+   * Removes every entry that `source` added (and those ids from all tag lists), and every tag membership
+   * `source` gave that no other source also gave. Limitation: patches that `source` applied to entries
+   * added by other sources stay.
    */
   removeSource(source: string): void {
     this.mutable(source);
-    const doomed: Id[] = [];
-    for (const [id, srcs] of this.sources) if (srcs[0] === source) doomed.push(id);
-    if (doomed.length === 0) return;
+    const doomed = new Set<Id>();
+    for (const [id, srcs] of this.sources) if (srcs[0] === source) doomed.add(id);
     for (const id of doomed) {
       this.entries.delete(id);
       this.sources.delete(id);
     }
-    for (const [tag, ids] of this.tags) this.tags.set(tag, ids.filter((id) => !doomed.includes(id)));
-    this.invalidate();
+    let changed = doomed.size > 0;
+    for (const [tag, ids] of this.tags) {
+      const given = this.tagSources.get(tag)!;
+      const kept = ids.filter((id) => {
+        const by = given.get(id)!;
+        const rest = by.filter((s) => s !== source);
+        if (doomed.has(id) || rest.length === 0) {
+          given.delete(id);
+          return false;
+        }
+        if (rest.length !== by.length) given.set(id, rest);
+        return true;
+      });
+      if (kept.length !== ids.length) {
+        this.tags.set(tag, kept);
+        changed = true;
+      }
+    }
+    if (changed) this.invalidate();
   }
 
   freeze(): void { this.frozen = true; }

@@ -41,7 +41,7 @@ describe('Registry', () => {
   it('rejects malformed ids and tags', () => {
     const r = mk();
     expect(() => r.add('bad' as Id, { hp: 1 }, 'core')).toThrow(RegistryError);
-    expect(() => r.tag('nohash:x' as Tag, [])).toThrow(RegistryError);
+    expect(() => r.tag('nohash:x' as Tag, [], 'core')).toThrow(RegistryError);
     expect(() => r.patch('bad' as Id, {}, 'core')).toThrow(RegistryError);
   });
 
@@ -94,11 +94,11 @@ describe('Registry', () => {
     r.add(A, { hp: 1 }, 'core');
     r.add(B, { hp: 1 }, 'core');
     const t = '#core:fruits' as Tag;
-    r.tag(t, [A, C]);
+    r.tag(t, [A, C], 'core');
     const first = r.byTag(t);
     expect(first).toEqual([A]);
     expect(r.byTag(t)).toBe(first);
-    r.tag(t, [B, A]);
+    r.tag(t, [B, A], 'core');
     const second = r.byTag(t);
     expect(second).not.toBe(first);
     expect(second).toEqual([A, B]);
@@ -109,7 +109,7 @@ describe('Registry', () => {
   it('resolve handles ids, tags and unknowns', () => {
     const r = mk();
     r.add(A, { hp: 1 }, 'core');
-    r.tag('#core:x' as Tag, [A]);
+    r.tag('#core:x' as Tag, [A], 'core');
     expect(r.resolve('#core:x')).toEqual([A]);
     expect(r.resolve('#x:y')).toEqual([]);
     expect(r.resolve(A)).toEqual([A]);
@@ -137,7 +137,7 @@ describe('Registry', () => {
     r.freeze();
     expect(() => r.add(B, { hp: 1 }, 'm')).toThrow();
     expect(() => r.patch(A, { set: { hp: 2 } }, 'm')).toThrow();
-    expect(() => r.tag('#core:x' as Tag, [A])).toThrow();
+    expect(() => r.tag('#core:x' as Tag, [A], 'm')).toThrow();
     expect(() => r.removeSource('m')).toThrow(RegistryError);
   });
 
@@ -147,7 +147,7 @@ describe('Registry', () => {
     r.add(B, { hp: 2 }, 'mod');
     r.add(C, { hp: 3 }, 'mod');
     const t = '#core:all' as Tag;
-    r.tag(t, [A, B, C]);
+    r.tag(t, [A, B, C], 'core');
     expect(r.ids()).toEqual([A, B, C]);
     expect(r.byTag(t)).toEqual([A, B, C]);
     r.removeSource('mod');
@@ -168,6 +168,23 @@ describe('Registry', () => {
     r.removeSource('mod');
     expect(r.get(A)!.hp).toBe(9);
     expect(r.sourcesOf(A)).toEqual(['core', 'mod']);
+  });
+
+  it('removeSource drops the tag memberships that source gave to other sources\' ids, unless another source gave them too', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'core');
+    r.add(B, { hp: 2 }, 'core');
+    const only = '#core:only' as Tag;
+    const both = '#core:both' as Tag;
+    r.tag(both, [A], 'core');
+    r.tag(only, [A, B], 'mod');
+    r.tag(both, [A, B], 'mod');
+    expect(r.byTag(only)).toEqual([A, B]);
+    expect(r.byTag(both)).toEqual([A, B]);
+    r.removeSource('mod');
+    expect(r.ids()).toEqual([A, B]);
+    expect(r.byTag(only)).toEqual([]);
+    expect(r.byTag(both)).toEqual([A]);
   });
 
   it('removeSource of an unknown source is a no-op', () => {
