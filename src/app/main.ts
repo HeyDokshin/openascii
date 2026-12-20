@@ -3,7 +3,13 @@
 import { z } from 'zod';
 import { GridBuffer } from '../engine/grid';
 import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
+import { FixedLoop } from '../engine/loop';
+import { loadMods } from '../engine/mods/loader';
 import { Registry } from '../engine/registry';
+import { newAccount } from '../engine/save/schema';
+import { Simulation } from '../engine/sim';
+import { coreMod } from '../mods/core/index';
+import { createModHost } from '../sdk/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
@@ -79,6 +85,23 @@ function createDemoScreen(): Screen {
   };
 }
 
+/** `?run`: core loaded through the mod loader, a run started for the wanderer, driven at a fixed tick. */
+function startDevRun(input: InputMap): { grid: GridBuffer; frame(dt: number): void } {
+  const parsed = Number.parseInt(params.get('seed') ?? '1', 10);
+  const seed = Number.isFinite(parsed) ? parsed : 1;
+  const account = newAccount();
+  const sim = new Simulation({ seed });
+  const result = loadMods(sim, createModHost(account, input), [coreMod], account);
+  for (const f of result.failed) console.error(`mod "${f.id}" failed: ${f.reason}`);
+  for (const d of result.dataErrors) console.error(`mod "${d.mod}" ${d.file}: ${d.message}`);
+  sim.events.emit('core:start_run', { classId: 'core:wanderer', seed, slot: 0 });
+  const loop = new FixedLoop(() => {
+    sim.tick();
+    input.endFrame();
+  });
+  return { grid: sim.grid, frame: (dt) => void loop.advance(dt) };
+}
+
 function setupInput(input: InputMap): void {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -118,7 +141,10 @@ async function boot(): Promise<void> {
     return;
   }
 
-  const grid = new GridBuffer();
+  const input = new InputMap(DEFAULT_BINDINGS);
+  setupInput(input);
+  const run = params.has('run') ? startDevRun(input) : null;
+  const grid = run ? run.grid : new GridBuffer();
   if (params.has('pattern')) drawTestPattern(grid);
   const renderer = await GridRenderer.create(canvas, grid, pref);
   if (renderer.notice) showNotice(renderer.notice);
@@ -134,8 +160,6 @@ async function boot(): Promise<void> {
     };
   }
 
-  const input = new InputMap(DEFAULT_BINDINGS);
-  setupInput(input);
   const screens = new Registry<Screen>('screen', z.custom<Screen>());
   const stack = new ScreenStack(screens, { input, services: {} });
   if (params.has('uidemo')) {
@@ -144,10 +168,16 @@ async function boot(): Promise<void> {
   }
 
   window.addEventListener('resize', () => renderer.resize());
-  const frame = (): void => {
-    stack.update(1 / 60);
-    input.endFrame();
-    stack.draw(grid);
+  let last: number | null = null;
+  const frame = (now: number): void => {
+    const dt = last === null ? 0 : (now - last) / 1000;
+    last = now;
+    if (run) run.frame(dt);
+    else {
+      stack.update(1 / 60);
+      input.endFrame();
+      stack.draw(grid);
+    }
     renderer.draw();
     requestAnimationFrame(frame);
   };

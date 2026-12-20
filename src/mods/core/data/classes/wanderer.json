@@ -1,0 +1,17 @@
+{
+  "id": "wanderer",
+  "name": "Wanderer",
+  "glyph": "@",
+  "baseStats": {
+    "core:max_hp": 100,
+    "core:move_speed": 1,
+    "core:damage": 10,
+    "core:attack_rate": 1,
+    "core:pickup_range": 2,
+    "core:xp_gain": 1,
+    "core:luck": 0
+  },
+  "startingWeapons": [],
+  "abilities": [],
+  "tree": "core:wanderer"
+}

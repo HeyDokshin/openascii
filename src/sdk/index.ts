@@ -8,7 +8,9 @@ import type { ComponentStore, EntityStore, Query } from '../engine/entities';
 import type { GridBuffer } from '../engine/grid';
 import { parseId, qualify, type Id, type Tag } from '../engine/ids';
 import type { InputMap } from '../engine/input';
+import { TICK_HZ } from '../engine/loop';
 import { EffectSpecSchema, applyEffects, type EffectSpec } from '../engine/mods/data';
+import type { LoadedMod } from '../engine/mods/loader';
 import type { ModManifest } from '../engine/mods/manifest';
 import { Registry } from '../engine/registry';
 import type { Rng } from '../engine/rng';
@@ -20,7 +22,7 @@ import type { Screen, ScreenCtx } from '../ui/screens';
 
 export const SDK_VERSION = '0.1.0';
 
-export { z, EffectSpecSchema, applyEffects };
+export { z, EffectSpecSchema, applyEffects, TICK_HZ };
 export type { EffectSpec };
 export type {
   ComponentStore,
@@ -28,6 +30,7 @@ export type {
   GridBuffer,
   Id,
   InputMap,
+  LoadedMod,
   ModManifest,
   Modifier,
   Query,
@@ -38,6 +41,9 @@ export type {
   Tag,
   Versioned,
 };
+
+/** A qualified content id (`namespace:name`), for mods' own registry and config schemas. */
+export const IdSchema = z.custom<Id>((v) => typeof v === 'string' && parseId(v) !== null, 'must be a qualified id like "namespace:name"');
 
 /** Read-only registry access for systems and effect handlers. Unknown kinds read as empty. */
 export interface RegistryView {

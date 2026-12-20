@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  IdSchema,
   SDK_VERSION,
+  TICK_HZ,
   createModApi,
   createModHost,
   z,
@@ -13,6 +15,7 @@ import {
 import { Simulation } from '../../../src/engine/sim';
 import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
 import { newAccount } from '../../../src/engine/save/schema';
+import { TICK_HZ as ENGINE_TICK_HZ } from '../../../src/engine/loop';
 
 function setup() {
   const sim = new Simulation({ seed: 1 });
@@ -277,5 +280,18 @@ describe('createModApi', () => {
     a.effects.apply(4, [{ effect: 'm:hit' as Id, params: { n: 2 } }]);
     a.effects.apply(5, [{ effect: 'm:hit' as Id }], 3);
     expect(calls).toEqual([[true, 4, { n: 2 }, 1], [true, 5, undefined, 3]]);
+  });
+});
+
+describe('sdk exports for mod schemas', () => {
+  it('IdSchema accepts qualified ids and refuses anything else', () => {
+    expect(IdSchema.safeParse('core:max_hp').success).toBe(true);
+    expect(IdSchema.safeParse('core:a/b').success).toBe(true);
+    for (const bad of ['max_hp', 'Core:x', '#core:x', 3, null]) expect(IdSchema.safeParse(bad).success, String(bad)).toBe(false);
+  });
+
+  it('TICK_HZ is the simulation tick rate', () => {
+    expect(TICK_HZ).toBe(ENGINE_TICK_HZ);
+    expect(TICK_HZ).toBe(60);
   });
 });
