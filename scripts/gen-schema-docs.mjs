@@ -89,13 +89,18 @@ function objectOf(js, depth) {
 }
 
 /**
- * The reference section: one heading and type listing per kind. `kinds`: `{ kind, owner, schema, fn?, register? }`
- * (`schema` null for function kinds); `named`: schema → the name to show for it (e.g. IdSchema → `id`).
+ * The reference section: one heading and type listing per kind. `kinds`: `{ kind, owner, schema, fn?, register?, note? }`
+ * (`schema` null for function kinds, or with `note` for kinds whose entries come from elsewhere, e.g. files);
+ * `named`: schema → the name to show for it (e.g. IdSchema → `id`).
  */
 export function renderSchemaDocs(kinds, named) {
   const out = [];
   for (const k of kinds) {
     out.push(`#### \`${k.kind}\` (${k.owner})`, '');
+    if (k.note !== undefined) {
+      out.push(k.note, '');
+      continue;
+    }
     if (k.schema === null) {
       out.push(`A function \`${k.fn}\`, added by a script with \`${k.register ?? 'api.registries.add'}\`; data files cannot add these.`, '');
       continue;

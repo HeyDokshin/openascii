@@ -2,17 +2,21 @@
  * Reads a mod zip in memory (fflate) into a `ModPackage`, refusing malformed or hostile archives
  * with a `ModZipError`. Pure: no DOM, no storage.
  *
- * Layout (after normalising paths): `mod.json`, `data/**.json`, `lang/<locale>.json`, `assets/**`,
- * and the script — the manifest's `entry`, else `main.js` if present. Other files are ignored; a `lang/` file
- * whose name is not a locale (`LOCALE_PATTERN`) is skipped and listed in `skipped`.
+ * Layout (after normalising paths): `mod.json`, `data/**.json`, `lang/<locale>.json`, `sprites/<name>.sprite`
+ * (and `sprites/<mod>/<name>.sprite`), `assets/**`, and the script — the manifest's `entry`, else `main.js` if
+ * present. Other files are ignored; a `lang/` file whose name is not a locale (`LOCALE_PATTERN`), and a file
+ * under `sprites/` that is not a sprite file or is over `SPRITE_LIMITS.maxBytes`, are skipped and listed in
+ * `skipped`. A sprite file is text and never runs anything: a zip with data and sprites only has no script.
  */
 
 import { unzipSync } from 'fflate';
 import { LOCALE_PATTERN } from '../i18n';
 import { parseId, qualify, type Id } from '../ids';
 import type { Registries } from '../registry';
+import { SPRITE_LIMITS } from '../sprites/model';
 import { NO_KIND_FOLDER } from './data';
 import { ManifestError, parseManifest, type ModManifest } from './manifest';
+import { NOT_A_SPRITE_PATH, SPRITE_KINDS, describeSprites, isSpritePath, type SpriteFile } from './sprites';
 
 export const ZIP_LIMITS = { maxBytes: 50 * 1024 * 1024, maxEntries: 2000, maxUnpackedBytes: 200 * 1024 * 1024 };
 export type ZipLimits = typeof ZIP_LIMITS;
@@ -56,6 +60,8 @@ export interface ModPackage {
   lang: Record<string, Record<string, string>>;
   /** `assets/**` → bytes. */
   assets: Record<string, Uint8Array>;
+  /** `sprites/**.sprite` files as text, sorted by path. */
+  sprites: SpriteFile[];
   script?: string;
   hasScript: boolean;
   /** Files that were left out, each as `<path>: <why>`, sorted (shown as problems by `describePackage`). */
@@ -169,11 +175,17 @@ export function readModZip(bytes: Uint8Array, limits: ZipLimits = ZIP_LIMITS): M
     if (scriptPath === null || !byPath.has(scriptPath)) throw new ModZipError('bad_manifest', `entry "${manifest.entry}" is not in the zip`);
   } else if (byPath.has(DEFAULT_SCRIPT)) scriptPath = DEFAULT_SCRIPT;
 
-  const pkg: ModPackage = { manifest, data: {}, lang: {}, assets: {}, hasScript: scriptPath !== null, skipped: [] };
+  const pkg: ModPackage = { manifest, data: {}, lang: {}, assets: {}, sprites: [], hasScript: scriptPath !== null, skipped: [] };
   for (const [path, content] of byPath) {
     if (path === scriptPath) pkg.script = decodeText(path, content);
     else if (path.startsWith('data/') && path.endsWith('.json')) pkg.data[path] = parseJson(path, content, 'bad_json');
     else if (path.startsWith('assets/')) pkg.assets[path] = content;
+    else if (path.startsWith('sprites/')) {
+      if (!isSpritePath(path)) pkg.skipped.push(`${path}: ${NOT_A_SPRITE_PATH}`);
+      else if (content.length > SPRITE_LIMITS.maxBytes)
+        pkg.skipped.push(`${path}: larger than ${SPRITE_LIMITS.maxBytes / 1024} KB, the limit for a sprite file; the file is skipped`);
+      else pkg.sprites.push({ path, text: decodeText(path, content) });
+    }
     else if (/^lang\/[^/]+\.json$/.test(path)) {
       const locale = path.slice('lang/'.length, -'.json'.length);
       if (!LOCALE_PATTERN.test(locale)) {
@@ -187,6 +199,7 @@ export function readModZip(bytes: Uint8Array, limits: ZipLimits = ZIP_LIMITS): M
     }
   }
   pkg.skipped.sort();
+  pkg.sprites.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return pkg;
 }
 
@@ -196,13 +209,16 @@ export interface PackageSummary {
   /** Entries of other mods it patches, in file order. */
   patches: Id[];
   hasScript: boolean;
-  /** Files the zip reader skipped, then problems found against the registries as they are now (unknown kinds, unknown patch targets, malformed entries). */
+  /**
+   * Files the zip reader skipped, then problems found against the registries as they are now (unknown kinds, unknown
+   * patch targets, malformed entries), then problems in its sprite files (`<path>:<line>: <message>`).
+   */
   problems: string[];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** What installing `p` would do, for the install dialog. Tag files are not counted. */
+/** What installing `p` would do, for the install dialog. Tag files are not counted; each sprite file counts as one `sprites`. */
 export function describePackage(p: ModPackage, regs: Registries): PackageSummary {
   const out: PackageSummary = { adds: {}, patches: [], hasScript: p.hasScript, problems: [...p.skipped] };
   const modId = p.manifest.id;
@@ -227,5 +243,7 @@ export function describePackage(p: ModPackage, regs: Registries): PackageSummary
       } else out.problems.push(`${file}: an entry needs "id" or "patch"`);
     }
   }
+  if (p.sprites.length > 0) out.adds[SPRITE_KINDS.sprites] = (out.adds[SPRITE_KINDS.sprites] ?? 0) + p.sprites.length;
+  out.problems.push(...describeSprites(p.sprites, modId, regs));
   return out;
 }

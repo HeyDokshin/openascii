@@ -86,7 +86,34 @@ export interface SpriteProblem {
   message: string;
 }
 
+/**
+ * Code points a picture cell may not hold (control characters, lone surrogates, BOM, non-characters):
+ * the parser blanks them in art, and particle glyphs refuse them.
+ */
+export function isBadGlyph(cp: number): boolean {
+  return cp < 32 || (cp >= 0x7f && cp <= 0x9f) || (cp >= 0xd800 && cp <= 0xdfff) || cp === 0xfeff || cp === 0xfffe || cp === 0xffff;
+}
+
+/** Whitespace that is not a plain space or tab (NBSP, ideographic space, ...). */
+export function isOddSpace(cp: number): boolean {
+  return cp === 0xa0 || cp === 0x1680 || (cp >= 0x2000 && cp <= 0x200a) || cp === 0x2028 || cp === 0x2029 || cp === 0x202f || cp === 0x205f || cp === 0x3000;
+}
+
 const FALLBACK_COLOR = 0xb05050;
+
+/** Models made by the parser or `fallbackModel`: only these are accepted where a model is stored. */
+const sealed = new WeakSet<object>();
+
+/** Marks `m` as a model built by this module or the parser; returns it. */
+export function sealModel(m: SpriteModel): SpriteModel {
+  sealed.add(m);
+  return m;
+}
+
+/** Whether `v` is a model the parser (or `fallbackModel`) built, not a look-alike or a modified copy. */
+export function isSpriteModel(v: unknown): v is SpriteModel {
+  return typeof v === 'object' && v !== null && sealed.has(v);
+}
 
 /** A visible 6×4 block of '?' used when a model is missing or failed to parse. */
 export function fallbackModel(name: string): SpriteModel {
@@ -100,7 +127,7 @@ export function fallbackModel(name: string): SpriteModel {
     attach: new Map<string, Cell>(),
   });
   const idle: SpriteAction = Object.freeze({ name: 'idle', fps: 1, loop: true, frames: Object.freeze([frame]) });
-  return Object.freeze({
+  return sealModel(Object.freeze({
     name,
     w,
     h,
@@ -112,5 +139,5 @@ export function fallbackModel(name: string): SpriteModel {
     mirror: false,
     pairs: new Map<number, number>(),
     priority: new Map<string, number>(),
-  });
+  }));
 }

@@ -131,6 +131,48 @@ describe('Registry', () => {
     expect(r.get(A)!.run).toBe(fn);
   });
 
+  it('replace swaps an entry for a later source, recorded in sourcesOf; removing the replacer restores the value before it', () => {
+    const r = mk();
+    expect(() => r.replace(A, { hp: 1 }, 'b')).toThrow(RegistryError);
+    r.add(A, { hp: 1 }, 'a');
+    r.tag('#core:t' as Tag, [A], 'a');
+    r.replace(A, { hp: 2 }, 'b');
+    r.replace(A, { hp: 3 }, 'c');
+    expect(r.get(A)!.hp).toBe(3);
+    expect(r.sourcesOf(A)).toEqual(['a', 'b', 'c']);
+    expect(() => r.replace(A, { hp: 'x' }, 'd')).toThrow(RegistryError);
+    expect(r.get(A)!.hp).toBe(3);
+    r.removeSource('b');
+    expect(r.get(A)!.hp).toBe(3);
+    expect(r.sourcesOf(A)).toEqual(['a', 'c']);
+    r.removeSource('c');
+    expect(r.get(A)!.hp).toBe(1);
+    expect(r.sourcesOf(A)).toEqual(['a']);
+    expect(r.byTag('#core:t' as Tag)).toEqual([A]);
+    r.replace(A, { hp: 4 }, 'b');
+    r.removeSource('a');
+    expect(r.has(A)).toBe(false);
+    r.add(A, { hp: 5 }, 'a');
+    r.removeSource('b');
+    expect(r.get(A)!.hp).toBe(5);
+    r.freeze();
+    expect(() => r.replace(A, { hp: 6 }, 'b')).toThrow(/frozen/);
+  });
+
+  it('replace by the source that added the entry updates it in place (no new source), also under later replacements', () => {
+    const r = mk();
+    r.add(A, { hp: 1 }, 'a');
+    r.replace(A, { hp: 2 }, 'a');
+    expect(r.get(A)!.hp).toBe(2);
+    expect(r.sourcesOf(A)).toEqual(['a']);
+    r.replace(A, { hp: 3 }, 'b');
+    r.replace(A, { hp: 4 }, 'a');
+    expect(r.get(A)!.hp).toBe(3);
+    r.removeSource('b');
+    expect(r.get(A)!.hp).toBe(4);
+    expect(r.sourcesOf(A)).toEqual(['a']);
+  });
+
   it('mutation after freeze throws', () => {
     const r = mk();
     r.add(A, { hp: 1 }, 'core');

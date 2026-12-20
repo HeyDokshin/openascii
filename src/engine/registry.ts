@@ -35,6 +35,8 @@ function deepEqual(a: unknown, b: unknown): boolean {
 export class Registry<T> {
   private readonly entries = new Map<Id, T>();
   private readonly sources = new Map<Id, string[]>();
+  /** Entries `replace`d by later sources: each layer is the replacing source and the value it replaced. */
+  private readonly replaced = new Map<Id, { source: string; prev: T }[]>();
   private readonly tags = new Map<Tag, Id[]>();
   /** tag → id → the sources that gave that id the tag. */
   private readonly tagSources = new Map<Tag, Map<Id, string[]>>();
@@ -75,6 +77,32 @@ export class Registry<T> {
     }
     this.entries.set(id, this.validate(id, next));
     this.sources.get(id)!.push(source);
+  }
+
+  /**
+   * Swaps entry `id` for `value`, recorded as `source`'s. `removeSource(source)` brings back
+   * the value it replaced; removing the source that added the entry removes it with every replacement. The source
+   * that added the entry updates it in place (under later replacements, the value they would give back).
+   */
+  replace(id: Id, value: unknown, source: string): void {
+    this.mutable(id);
+    this.checkId(id);
+    const cur = this.entries.get(id);
+    if (cur === undefined) throw new RegistryError(`cannot replace unknown ${this.kind} "${id}"`, id);
+    const next = this.validate(id, value);
+    const srcs = this.sources.get(id)!;
+    if (source === srcs[0]) {
+      // The adder updates its own entry; under later replacements, the value they would hand back.
+      const below = this.replaced.get(id)?.[0];
+      if (below === undefined) this.entries.set(id, next);
+      else below.prev = next;
+      return;
+    }
+    let layers = this.replaced.get(id);
+    if (layers === undefined) this.replaced.set(id, (layers = []));
+    layers.push({ source, prev: cur });
+    this.entries.set(id, next);
+    srcs.push(source);
   }
 
   /** Gives `ids` the tag `tag`, recorded as given by `source` (so `removeSource` can take it back). */
@@ -119,8 +147,8 @@ export class Registry<T> {
   sourcesOf(id: Id): readonly string[] { return this.sources.get(id) ?? []; }
 
   /**
-   * Removes every entry that `source` added (and those ids from all tag lists), and every tag membership
-   * `source` gave that no other source also gave. Limitation: patches that `source` applied to entries
+   * Removes every entry that `source` added (and those ids from all tag lists), every tag membership
+   * `source` gave that no other source also gave, and every `replace` it made. Limitation: patches that `source` applied to entries
    * added by other sources stay.
    */
   removeSource(source: string): void {
@@ -130,6 +158,19 @@ export class Registry<T> {
     for (const id of doomed) {
       this.entries.delete(id);
       this.sources.delete(id);
+      this.replaced.delete(id);
+    }
+    for (const [id, layers] of this.replaced) {
+      for (let k = layers.length - 1; k >= 0; k--) {
+        if (layers[k]!.source !== source) continue;
+        // The newest layer gives the current value back; an older one hands its value to the layer above it.
+        if (k === layers.length - 1) this.entries.set(id, layers[k]!.prev);
+        else layers[k + 1]!.prev = layers[k]!.prev;
+        layers.splice(k, 1);
+        const srcs = this.sources.get(id)!;
+        srcs.splice(srcs.lastIndexOf(source), 1);
+      }
+      if (layers.length === 0) this.replaced.delete(id);
     }
     let changed = doomed.size > 0;
     for (const [tag, ids] of this.tags) {

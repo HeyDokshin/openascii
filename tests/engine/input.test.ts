@@ -88,6 +88,11 @@ describe('InputMap', () => {
       delete: ['Delete', 'KeyX'],
       export: ['KeyE'],
       import: ['KeyI'],
+      sprite_palette: ['KeyP'],
+      sprite_mirror: ['KeyM'],
+      sprite_effect: ['KeyE'],
+      sprite_step: ['Period'],
+      sprite_points: ['KeyO'],
     });
   });
 

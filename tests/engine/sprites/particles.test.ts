@@ -3,6 +3,7 @@ import { GridBuffer } from '../../../src/engine/grid';
 import { Rng } from '../../../src/engine/rng';
 import {
   DEFAULT_EMITTER,
+  EMITTER_LIMITS,
   EmitterDefSchema,
   FLOAT_TEXT_CAPACITY,
   FLOAT_TEXT_MAX_LEN,
@@ -30,6 +31,28 @@ describe('EmitterDefSchema', () => {
     expect(d.gravity).toBe(DEFAULT_EMITTER.gravity);
     expect(d.life).toEqual([...DEFAULT_EMITTER.life]);
   });
+  it('bounds what mod data can ask for: count, speed, life and ramp lengths (named limits)', () => {
+    const L = EMITTER_LIMITS;
+    expect(EmitterDefSchema.safeParse({ count: [1, L.maxCount] }).success).toBe(true);
+    expect(EmitterDefSchema.safeParse({ count: [1, L.maxCount + 1] }).success).toBe(false);
+    expect(EmitterDefSchema.safeParse({ count: [1, 1e12] }).success).toBe(false);
+    expect(EmitterDefSchema.safeParse({ speed: [0, L.maxSpeed] }).success).toBe(true);
+    expect(EmitterDefSchema.safeParse({ speed: [0, L.maxSpeed + 0.5] }).success).toBe(false);
+    expect(EmitterDefSchema.safeParse({ life: [1, L.maxLife] }).success).toBe(true);
+    expect(EmitterDefSchema.safeParse({ life: [1, L.maxLife + 1] }).success).toBe(false);
+    expect(EmitterDefSchema.safeParse({ gravity: L.maxGravity + 1 }).success).toBe(false);
+    expect(EmitterDefSchema.safeParse({ gravity: -L.maxGravity - 1 }).success).toBe(false);
+    expect(EmitterDefSchema.safeParse({ glyphs: '*'.repeat(L.maxRamp) }).success).toBe(true);
+    expect(EmitterDefSchema.safeParse({ glyphs: '*'.repeat(L.maxRamp + 1) }).success).toBe(false);
+    expect(EmitterDefSchema.safeParse({ colors: Array(L.maxRamp + 1).fill('#ffffff') }).success).toBe(false);
+  });
+
+  it('particle glyphs follow the character rules of sprite art (no blanks, control or invalid characters)', () => {
+    expect(EmitterDefSchema.safeParse({ glyphs: '*.·✦' }).success).toBe(true);
+    for (const bad of ['a\tb', 'a\u0007', '\u0085', 'x\ud800', '\ufeff', ' ', 'a\u00a0', '\uffff'])
+      expect(EmitterDefSchema.safeParse({ glyphs: bad }).success, JSON.stringify(bad)).toBe(false);
+  });
+
   it('rejects bad colours and inverted ranges', () => {
     expect(EmitterDefSchema.safeParse({ colors: ['red'] }).success).toBe(false);
     expect(EmitterDefSchema.safeParse({ count: [5, 2] }).success).toBe(false);

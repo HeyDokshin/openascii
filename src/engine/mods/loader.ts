@@ -12,6 +12,7 @@ import type { Simulation } from '../sim';
 import type { ModManifest } from './manifest';
 import { applyData } from './data';
 import { resolveOrder } from './resolve';
+import { applySprites, removeSprites, type SpriteFile } from './sprites';
 import type { ModStore } from './store';
 import { readModZip } from './zip';
 
@@ -21,6 +22,8 @@ export interface LoadedMod {
   data: Record<string, unknown>;
   /** locale → strings (`lang/<locale>.json`), added before the entry runs. */
   lang?: Record<string, Record<string, string>>;
+  /** `sprites/**.sprite` files, registered before the entry runs (so it can use its own models). */
+  sprites?: SpriteFile[];
   entry?: ModEntry;
   builtIn: boolean;
   /** Set when an installed mod could not be prepared (zip unreadable, script failed to import): it fails to load with this reason. */
@@ -67,6 +70,7 @@ export async function prepareInstalled(
       mod.manifest = pkg.manifest;
       mod.data = pkg.data;
       mod.lang = pkg.lang;
+      mod.sprites = pkg.sprites;
       if (pkg.hasScript) withScript.add(manifest.id);
       if (pkg.script === undefined || disabled === null || disabled.has(manifest.id)) continue;
       try {
@@ -90,8 +94,8 @@ export interface LoadResult {
    */
   failed: { id: string; reason: string; kind?: 'duplicate' | 'reserved-id' }[];
   /**
-   * Problems in mod data and language files (including strings another mod protects). They do not fail the mod:
-   * the entries and strings that were fine are applied.
+   * Problems in mod data, sprite and language files (including strings another mod protects). They do not fail the
+   * mod: the entries, models and strings that were fine are applied (a sprite that cannot be read as the fallback block).
    */
   dataErrors: { mod: string; file: string; message: string }[];
 }
@@ -116,6 +120,7 @@ export function unloadMod(sim: Simulation, host: ModHost, modId: string): string
   attempt('systems and listeners', () => sim.removeOwner(modId));
   const reg = sim.registries;
   for (const kind of reg.kinds()) attempt(`registry "${kind}"`, () => reg.get(kind).removeSource(modId));
+  attempt('sprite problems', () => removeSprites(reg, modId));
   attempt('screens', () => host.screens.removeSource(modId));
   attempt('menu entries', () => {
     const entries = host.menuEntries;
@@ -177,16 +182,18 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
       continue;
     }
     try {
-      // Strings first, so the entry can translate; data after the entry: it may define the registry kinds its own data files fill.
+      // Strings and sprites first, so the entry can translate and use its models; data after the entry: it may
+      // define the registry kinds its own data files fill.
       const langErrors: LoadResult['dataErrors'] = [];
       for (const [locale, table] of Object.entries(mod.lang ?? {})) {
         const ignored = host.i18n.add(locale, id, table);
         if (ignored.length > 0)
           langErrors.push({ mod: id, file: `lang/${locale}.json`, message: `protected strings of other mods cannot be changed; ignored ${ignored.join(', ')}` });
       }
+      const spriteErrors = applySprites(sim.registries, id, mod.sprites ?? []).map((e) => ({ mod: id, ...e }));
       mod.entry?.(createModApi(sim, host, id));
       const errs = applyModData(sim, mod);
-      dataErrors.push(...langErrors, ...errs);
+      dataErrors.push(...langErrors, ...spriteErrors, ...errs);
       loaded.push(id);
       const m = mod.manifest;
       host.mods.push(Object.freeze({ id, version: m.version, name: m.name, builtIn: mod.builtIn }));

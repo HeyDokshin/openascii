@@ -1,6 +1,7 @@
 /**
  * Boot: storage and the account, installed mods (read and their scripts imported), the renderer on the page
- * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it. `?nomods` lists installed mods without loading any (no script is imported). Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
+ * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it, a `.sprite`
+ * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths: `?run` starts a throwaway run directly, `?uidemo` shows the widgets, `?pattern`
  * draws the renderer test pattern. Outside production builds, or with `?debug`, `window.__openascii` exposes
  * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
  */
@@ -308,7 +309,12 @@ async function boot(): Promise<void> {
           files: browserFiles(document),
           noMods,
         });
-  if (game !== null) setupDropInstall(window, (bytes, file) => game.offerInstall(bytes, file), (text) => game.notice(text), game.text);
+  if (game !== null)
+    setupDropInstall(
+      window,
+      { onZip: (bytes, file) => game.offerInstall(bytes, file), onSprite: (text, file) => game.previewSprite(text, file), onRefused: (text) => game.notice(text) },
+      game.text,
+    );
   const grid = run ? run.grid : game ? game.grid : new GridBuffer();
   if (params.has('pattern')) drawTestPattern(grid);
   const renderer = await GridRenderer.create(canvas, grid, pref);

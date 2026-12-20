@@ -1,7 +1,8 @@
 # Modding OpenASCII
 
 A mod is a `.zip` the player drops on the game window. It can add content (enemies, upgrades, biomes,
-classes, …) as JSON data, change content of other mods with patches, ship translations, and — with an
+classes, …) as JSON data, draw creatures as `.sprite` text files, change content of other mods with patches,
+ship translations, and — with an
 optional script — add new mechanics: systems that run every tick, effect handlers, screens, menu entries,
 settings and saved data.
 
@@ -13,6 +14,7 @@ When this guide says "core's schema" or "core's events", the source of truth is 
 - [Package layout](#package-layout)
 - [Manifest (`mod.json`)](#manifest-modjson)
 - [Content: ids, tags, data files and patches](#content-ids-tags-data-files-and-patches)
+- [Sprites](#sprites)
 - [Load order and conflicts](#load-order-and-conflicts)
 - [Script API](#script-api)
 - [Core's public contract: components and events](#cores-public-contract-components-and-events)
@@ -62,6 +64,8 @@ main.js               the entry script (optional; another path with "entry" in t
 data/<kind>/**.json   content entries and patches of registry kind <kind>
 data/tags/<kind>.json tag → ids for registry kind <kind>
 lang/<locale>.json    strings: key → text
+sprites/<name>.sprite         a character model <mod id>:<name> (see Sprites)
+sprites/<mod>/<name>.sprite   a model that replaces mod <mod>'s <mod>:<name>
 assets/**             accepted, but this release gives mods no way to read them
 ```
 
@@ -74,6 +78,9 @@ assets/**             accepted, but this release gives mods no way to read them
   parse as JSON, and the script must be UTF-8; a `lang` file must map keys to strings. Otherwise the zip is
   refused. Other files (assets, ignored files) are not read.
 - A data file directly under `data/` (no kind folder) is ignored.
+- A sprite file must be UTF-8 (or the zip is refused) and at most 256 KB; a larger one, and any other file
+  under `sprites/`, is skipped and reported as a problem in the install dialog. A sprite file is text: it never
+  runs anything, so a zip of data and sprites only is a data-only mod.
 
 ## Manifest (`mod.json`)
 
@@ -124,6 +131,83 @@ rest of the mod loads. These problems are listed under the mod on the Mods scree
 already lists unknown kinds, unknown patch targets and entries without `id`/`patch`; schema errors show
 after the reload, when the data is applied.
 
+## Sprites
+
+Creatures are drawn with **models**: blocks of characters, 6 wide × 4 tall by default (at most 16 × 8), with
+named actions made of frames. A model is a plain text file, `sprites/<name>.sprite`, typed by hand; mod `m`'s
+`sprites/imp.sprite` is the model `m:imp` (the file name must be `[a-z0-9_]+`). Core's own models live the same
+way in `src/mods/core/sprites/` (`test_dummy.sprite` uses every feature below).
+
+```
+sprite imp                # its name (the id comes from the file name)
+size 6 4                  # width and height; before the first action
+anchor 3 3                # column and row of the feet: where the model stands
+attach hand 5 1           # a fixed attachment point (a frame may move it)
+priority hurt 5           # optional: this model's animation priority of an action
+pair d b                  # optional: characters swapped when mirrored (besides /\ () <> [] {} db qp)
+
+palette default           # roles: a letter, a role name, a colour (#rrggbb or #rgb)
+  b body #8a6a4a
+  e eyes #d05040
+palette pale              # more palettes: same letters, other colours
+  b body #c0b0a0
+  e eyes #4050d0
+
+action idle fps 3         # idle is required; idle and walk loop, the rest play once ('loop'/'once' overrides)
+--- art
+ (oo)
+ /||\
+  /\
+--- colour
+ beeb
+ bbbb
+  bb
+action attack fps 10 hit 2
+--- art
+…
+attach hand 5 0
+event swing
+```
+
+- Art lines are padded with spaces to the width; a space draws nothing. `#` is part of the picture inside a
+  block and starts a comment outside one (so the comments above are only for this guide: inside a block they
+  would be drawn). Tabs count as one blank cell; control and invalid characters become blanks; a CRLF file and
+  a BOM are fine.
+- The colour layer (`--- colour`) is optional: one role letter per cell, `.` or a space meaning the first
+  role; without it the whole frame takes the first role.
+- `hit N` tags frame N with the event `hit`; `event <name>` after a frame tags that frame, and
+  `attach <name> <col> <row>` after a frame moves that point for the frame. The game reacts to events (a blow
+  lands on the `hit` frame).
+- Standard actions: `idle`, `walk`, `attack`, `cast`, `hurt`, `die`; a creature asked for an action its model
+  lacks plays `idle`. Models face right; facing left mirrors the columns, attachment points and paired
+  characters, unless the file says `nomirror`.
+- **Problems** are reported with the file and line (on the Mods screen, in the install dialog and in the
+  Bestiary) and never stop the mod: whatever can be read is used, and a file that cannot be read as a model
+  at all (no `idle`, a size over 16 × 8, …) is registered as a block of `?`, so creatures using it still show.
+- **Replacing a model.** `sprites/<mod>/<name>.sprite` replaces mod `<mod>`'s model `<mod>:<name>` (a reskin);
+  depend on that mod so it loads first. Unloading the replacing mod brings the original back. Like patches, a
+  model replaced by more than one mod is listed as a conflict, and the last one in load order is drawn.
+- **Palettes** can also be data: `data/palettes/<file>.json` entries `{ "id": "ash", "roles": { "body": "#808080" } }`
+  give colours by role name, so one model serves several creatures.
+- **The Bestiary** (main menu) lists every loaded model and plays its actions: ↑/↓ model, ←/→ action, P
+  palette, M mirror, E effect, O attachment points, Enter pause, `.` one frame. It shows the size, frame
+  n/N, the events of the frame and the problems of the file. **Dropping a single `.sprite` file** on the game
+  window opens it there as a preview (with its problems and their lines) without installing or keeping it.
+  With the dev server running, saving one of core's sprite files updates the Bestiary at once.
+- **Draw effects** (`sprite_effects`), **tween presets** (`tweens`) and **particle emitters** (`emitters`) are
+  registries too. Core adds the built-in effects `core:tint`, `core:flash`, `core:fade`, `core:dissolve`,
+  `core:silhouette`, `core:scramble` and `core:recolor` (the colour of one role: param
+  `recolorParam(role, 0xRRGGBB)`), and the tweens `core:lunge`, `core:knockback`, `core:bob`, `core:shake`,
+  `core:drop_in` and `core:rise`. Data files add tweens and emitters (`data/tweens/`, `data/emitters/`); a
+  script adds effects with `api.registries.add('sprite_effects', name, { apply, glyph?, ticks })`. Emitter
+  values are bounded (`EMITTER_LIMITS`: at most 64 particles a burst, a speed of 4 cells a tick, a life of 600
+  ticks, gravity ±1, 16 glyphs and 16 colours), and particle glyphs must be visible characters, so a mistaken
+  value cannot stall the game.
+
+A script uses models through `api.sprites` (see the [Script API](#script-api)): `model(id)`, `palette(model, id?)`
+and `scene()`, a scene holding instances it can `play` actions on, attach models to, add effects and tweens to,
+step each tick and draw.
+
 ## Load order and conflicts
 
 When the game starts it decides which mods load, and in what order:
@@ -139,7 +223,7 @@ When the game starts it decides which mods load, and in what order:
 
 Each mod then loads in three steps:
 
-1. its `lang/` strings are added (so the script can translate);
+1. its `lang/` strings are added (so the script can translate), and its `sprites/` models (so it can use them);
 2. its script's default export runs: `(api) => void`;
 3. its `data/` files are applied.
 
@@ -180,7 +264,11 @@ game's own build, not something a Blob-URL module can resolve), so `api` carries
 - `api.sdk` holds every other runtime export of the SDK module, the same objects a built-in mod imports:
   the content schemas `IdSchema`, `TagSchema`, `RefSchema` and `EffectSpecSchema`; `applyEffects`; the
   widget `box` and `menuLabel`; `createRng`; the constants `SDK_VERSION`, `TICK_HZ`, `SLOT_COUNT`,
-  `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE`, `MOD_INSTALL_SCREEN` and `MOD_FAILED_EVENT`; the app settings `DisplaySettingsSchema`,
+  `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE`, `MOD_INSTALL_SCREEN`, `MOD_FAILED_EVENT`, `SPRITE_PREVIEW_SCREEN` and
+  `SPRITE_SCENE_DEFAULTS`; the sprite engine's functions on scene instances `play`, `queue`, `attach`, `detach`,
+  `addEffect`, `removeEffect`, `tween`, `startTween`, `currentFrame`, `recolorParam` and `fallbackModel`, its
+  tables `BUILTIN_EFFECTS`, `DEFAULT_TWEENS`, `STANDARD_ACTIONS`, `SPRITE_LIMITS`, `TWEEN_SLOT` and
+  `EMITTER_LIMITS`, and the schemas `PaletteDefSchema`, `EmitterDefSchema` and `TweenPresetSchema`; the app settings `DisplaySettingsSchema`,
   `DisplaySettingsDef`, `DISPLAY_SETTINGS`, `InputSettingsDef`, `INPUT_SETTINGS`, `storedDisplaySettings`
   and `applySavedBindings`; and the host functions the app itself uses (`createModHost`,
   `ensureSdkRegistries`, `createModApi`), which a mod has no use for. `api.sdk.z` is `api.z`.
@@ -220,6 +308,11 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `systems.add(name, order, tick)` | a function `(world) => void` run every simulation tick, in ascending `order` |
 | `effects.register(name, handler)` | an effect handler `(world, target, params, stacks) => void`, usable from any mod's data as `{ "effect": "<modId>:<name>", "params": … }` |
 | `effects.apply(target, specs, stacks?)` | runs `[{ effect, params }]` on an entity |
+| `sprites.model(id)`, `sprites.palette(model, id?)` | a model (unknown: a `?` block, warned once); its colours by role: the first palette, a palette of the model by name, or a `palettes` entry by id (shared array: do not change it) |
+| `sprites.scene(opts?)` | a new scene (`{ instances?, particles?, maxInstances? }`): `add(model, palette)` gives an instance (a hidden stand-in when the pool is full), `step(rng, onEvent)` each tick, `draw(grid)` |
+| `sprites.problems()`, `sprites.problemsOf(id)` | problems of the loaded sprite files, `{ file, line, message }`; those of the file a model is drawn from |
+| `sprites.preview(text, file)` | parses a `.sprite` text without registering it: `{ model, problems }` (`model` null when unreadable) |
+| `sprites.update(path, text)`, `sprites.revision()` | re-reads one of the mod's own sprite files (live editing); a number that changes whenever models change |
 | `ui.screen(name, screen)` | a screen: `{ update(ctx, dt), draw(ctx, grid), enter?(ctx, params), exit?(ctx), resume?(ctx), opaque? }` |
 | `ui.menuEntry({ label, screen, order, enabled? })` | a main-menu entry opening `screen` |
 | `ui.menuEntries()` | every mod's menu entries, sorted |
@@ -401,6 +494,10 @@ no such confirmation. That verdict is drawn below a rule, in rows of its own tha
 take; the zip's name, author and description are cut to a fixed length and always follow a label. Mods
 cannot change the dialog's text, nor the app's own messages or the Mods screen's status and kind labels.
 
+**Sprite files never run anything.** A zip with data and `.sprite` files only gets the data-only verdict. A
+sprite file is untrusted text: the parser never throws, caps the problems it lists, and refuses sizes over
+16 × 8, more than 64 frames an action or 32 actions; a file it cannot read is drawn as the `?` block.
+
 **Limits.** A zip is refused when it is over 50 MB, has more than 2000 files, or would be more than
 200 MB unpacked; when an entry's path is absolute, has a drive letter, a `..` segment or a NUL; when it
 has no `mod.json` (at its top or in its only folder) or the manifest is invalid; when the manifest's
@@ -444,7 +541,7 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
 
 `SDK_VERSION` is `0.1.0`. The SDK is still in its first, unreleased version: it has grown during
 development — the files (`api.files`), character export/import (`account.exportSlot`/`importSlot`), the
-`lang` members and `api.t`, `api.settings`, `api.z` and `api.sdk`, and menu entry labels that may be a function (`MenuLabel`,
+`lang` members and `api.t`, `api.settings`, `api.z` and `api.sdk`, `api.sprites` with the sprite registries, and menu entry labels that may be a function (`MenuLabel`,
 `menuLabel()`) were all added under `0.1.0` — and it stays `0.1.0` until the first release.
 
 After that, the version follows the same range rules as the manifest (`^0.1.0` means `>=0.1.0 <0.2.0`;
@@ -462,7 +559,8 @@ components or events bumps it. Depend on it with `"dependencies": { "core": "^0.
 
 ## Registry kinds
 
-The SDK defines `stats` and `effects`; core defines the rest. A mod can define more with
+The SDK defines `stats`, `effects` and the sprite engine's `sprites`, `palettes`, `emitters`, `sprite_effects`
+and `tweens`; core defines the rest. A mod can define more with
 `api.registries.define`. In the listings below, `?` marks an optional field, `= v` its default, `id` a
 qualified id (`ns:name`), `tag` a qualified tag (`#ns:name`), and `effect` an effect spec
 `{ effect: id, params?: any }`. The listings are generated from the schemas; constraints that are checked
@@ -503,6 +601,51 @@ references) are noted here instead:
 #### `effects` (sdk)
 
 A function `(world, target, params, stacks) => void`, added by a script with `api.effects.register`; data files cannot add these.
+
+#### `sprites` (sdk)
+
+Models read from the mod's `sprites/<name>.sprite` files (see [Sprites](#sprites)); data files and scripts cannot add these.
+
+#### `palettes` (sdk)
+
+```
+{
+  roles: { [key: string]: string (matching /^#[0-9a-fA-F]{6}$/) }
+}
+```
+
+#### `emitters` (sdk)
+
+```
+{
+  glyphs?: string (min length 1) = "*"
+  colors?: (string (matching /^#[0-9a-fA-F]{6}$/))[] (at least 1) = ["#c0c0c0"]
+  count?: [integer (>= 0, <= 64), integer (>= 0, <= 64)] = [1,1]
+  speed?: [number (>= 0, <= 4), number (>= 0, <= 4)] = [0.2,0.5]
+  angle?: [number, number] = [0,360]
+  gravity?: number (>= -1, <= 1) = 0
+  life?: [integer (>= 1, <= 600), integer (>= 1, <= 600)] = [8,16]
+  layer?: integer
+}
+```
+
+#### `sprite_effects` (sdk)
+
+An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell, t, param) => number, ticks }` (`ticks` a whole number, 0 = until removed), added by a script with `api.registries.add`; data files cannot add these. Core adds the built-ins (see [Sprites](#sprites)).
+
+#### `tweens` (sdk)
+
+```
+{
+  dx: number
+  dy: number
+  ticks: integer (> 0)
+  ease: "linear" | "out" | "in" | "inout" | "bounce"
+  returnTicks?: integer (>= 0)
+  shake?: number (>= 0)
+  hold?: boolean
+}
+```
 
 #### `classes` (core)
 

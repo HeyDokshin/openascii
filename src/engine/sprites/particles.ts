@@ -29,6 +29,7 @@ import { z } from 'zod';
 import type { GridBuffer } from '../grid';
 import type { Rng } from '../rng';
 import type { ClipRect } from './draw';
+import { isBadGlyph, isOddSpace } from './model';
 
 /** Defaults of an emitter definition. */
 export const DEFAULT_EMITTER = {
@@ -41,6 +42,13 @@ export const DEFAULT_EMITTER = {
   life: [8, 16],
   layer: 0,
 } as const;
+
+/**
+ * Upper bounds of an emitter definition, so mod data cannot make one emit or tick forever: particles
+ * per burst, speed (cells per tick), lifetime (ticks), |gravity| (cells per tick²) and the length of the
+ * glyph and colour ramps.
+ */
+export const EMITTER_LIMITS = { maxCount: 64, maxSpeed: 4, maxLife: 600, maxGravity: 1, maxRamp: 16 } as const;
 
 /** Particles are drawn in layers 0..PARTICLE_LAYERS-1, lowest first; floating text is drawn on top. */
 export const PARTICLE_LAYERS = 4;
@@ -55,6 +63,9 @@ const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const TO_RAD = Math.PI / 180;
 const FADE_ONE = 256;
 
+/** A glyph a particle may show: what sprite art may hold, and not blank. */
+const isParticleGlyph = (cp: number): boolean => cp !== 32 && !isBadGlyph(cp) && !isOddSpace(cp);
+
 function range<T extends z.ZodNumber>(item: T) {
   return z
     .tuple([item, item])
@@ -63,14 +74,19 @@ function range<T extends z.ZodNumber>(item: T) {
 
 export const EmitterDefSchema = z.object({
   /** One glyph per ramp step; split by code point. */
-  glyphs: z.string().min(1).default(DEFAULT_EMITTER.glyphs),
-  colors: z.array(z.string().regex(COLOR_RE)).min(1).default([...DEFAULT_EMITTER.colors]),
-  count: range(z.number().int().min(0)).default([...DEFAULT_EMITTER.count]),
-  speed: range(z.number().finite().min(0)).default([...DEFAULT_EMITTER.speed]),
+  glyphs: z
+    .string()
+    .min(1)
+    .refine((s) => [...s].length <= EMITTER_LIMITS.maxRamp, `at most ${EMITTER_LIMITS.maxRamp} glyphs`)
+    .refine((s) => [...s].every((ch) => isParticleGlyph(ch.codePointAt(0)!)), 'glyphs must be visible characters (no spaces, tabs, control or invalid characters)')
+    .default(DEFAULT_EMITTER.glyphs),
+  colors: z.array(z.string().regex(COLOR_RE)).min(1).max(EMITTER_LIMITS.maxRamp).default([...DEFAULT_EMITTER.colors]),
+  count: range(z.number().int().min(0).max(EMITTER_LIMITS.maxCount)).default([...DEFAULT_EMITTER.count]),
+  speed: range(z.number().finite().min(0).max(EMITTER_LIMITS.maxSpeed)).default([...DEFAULT_EMITTER.speed]),
   angle: range(z.number().finite()).default([...DEFAULT_EMITTER.angle]),
-  gravity: z.number().finite().default(DEFAULT_EMITTER.gravity),
+  gravity: z.number().finite().min(-EMITTER_LIMITS.maxGravity).max(EMITTER_LIMITS.maxGravity).default(DEFAULT_EMITTER.gravity),
   /** Lifetime in ticks. */
-  life: range(z.number().int().min(1)).default([...DEFAULT_EMITTER.life]),
+  life: range(z.number().int().min(1).max(EMITTER_LIMITS.maxLife)).default([...DEFAULT_EMITTER.life]),
   /** Draw layer, 0..PARTICLE_LAYERS-1 (values outside are clamped). */
   layer: z.number().int().optional(),
 });

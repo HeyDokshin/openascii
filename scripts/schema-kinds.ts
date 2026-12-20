@@ -19,7 +19,7 @@ import {
   UpgradeDefSchema,
   WeaponDefSchema,
 } from '../src/mods/core/run/defs';
-import { EffectSpecSchema, IdSchema, RefSchema, TagSchema, type z } from '../src/sdk/index';
+import { EffectSpecSchema, EmitterDefSchema, IdSchema, PaletteDefSchema, RefSchema, TagSchema, TweenPresetSchema, type z } from '../src/sdk/index';
 
 export interface SchemaKind {
   kind: string;
@@ -31,6 +31,8 @@ export interface SchemaKind {
   fn?: string;
   /** For function kinds: how a script adds one (default `api.registries.add`). */
   register?: string;
+  /** Shown instead of a listing, for kinds whose entries come from elsewhere (e.g. `.sprite` files). */
+  note?: string;
 }
 
 /** Schemas shown by name instead of by their structure. */
@@ -44,6 +46,21 @@ export const NAMED_SCHEMAS: ReadonlyMap<z.ZodType, string> = new Map<z.ZodType, 
 export const SCHEMA_KINDS: readonly SchemaKind[] = [
   { kind: 'stats', owner: 'sdk', schema: StatDefSchema },
   { kind: 'effects', owner: 'sdk', schema: null, fn: '(world, target, params, stacks) => void', register: 'api.effects.register' },
+  {
+    kind: 'sprites',
+    owner: 'sdk',
+    schema: null,
+    note: 'Models read from the mod\'s `sprites/<name>.sprite` files (see [Sprites](#sprites)); data files and scripts cannot add these.',
+  },
+  { kind: 'palettes', owner: 'sdk', schema: PaletteDefSchema },
+  { kind: 'emitters', owner: 'sdk', schema: EmitterDefSchema },
+  {
+    kind: 'sprite_effects',
+    owner: 'sdk',
+    schema: null,
+    note: 'An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell, t, param) => number, ticks }` (`ticks` a whole number, 0 = until removed), added by a script with `api.registries.add`; data files cannot add these. Core adds the built-ins (see [Sprites](#sprites)).',
+  },
+  { kind: 'tweens', owner: 'sdk', schema: TweenPresetSchema },
   { kind: 'classes', owner: 'core', schema: ClassDefSchema },
   { kind: 'biomes', owner: 'core', schema: BiomeDefSchema },
   { kind: 'enemies', owner: 'core', schema: EnemyDefSchema },

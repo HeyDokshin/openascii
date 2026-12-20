@@ -25,6 +25,9 @@ import {
   MAX_ROLES,
   SPRITE_LIMITS,
   fallbackModel,
+  isBadGlyph,
+  isOddSpace,
+  sealModel,
   type Cell,
   type SpriteAction,
   type SpriteFrame,
@@ -81,8 +84,6 @@ interface Row {
 }
 
 const isBlank = (s: string): boolean => /^\s*$/.test(s);
-/** Whitespace that is not a plain space or tab (NBSP, ideographic space, ...). */
-const isOddSpace = (cp: number): boolean => cp === 0xa0 || cp === 0x1680 || (cp >= 0x2000 && cp <= 0x200a) || cp === 0x2028 || cp === 0x2029 || cp === 0x202f || cp === 0x205f || cp === 0x3000;
 
 function parseColor(token: string): number | null {
   if (!HEX.test(token)) return null;
@@ -94,10 +95,6 @@ function baseName(file: string): string {
   const leaf = file.split(/[\\/]/).pop() ?? file;
   const dot = leaf.lastIndexOf('.');
   return (dot > 0 ? leaf.slice(0, dot) : leaf) || 'sprite';
-}
-
-function isBadCell(cp: number): boolean {
-  return cp < 32 || (cp >= 0x7f && cp <= 0x9f) || (cp >= 0xd800 && cp <= 0xdfff) || cp === 0xfeff || cp === 0xfffe || cp === 0xffff;
 }
 
 export function parseSprite(text: string, file: string): { model: SpriteModel | null; problems: SpriteProblem[] } {
@@ -200,7 +197,7 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
         if (cp === 9) {
           tabs = true;
           cp = 32;
-        } else if (isBadCell(cp)) {
+        } else if (isBadGlyph(cp)) {
           bad = true;
           cp = 32;
         }
@@ -517,7 +514,7 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
     name = baseName(file);
   }
 
-  return Object.freeze({
+  return sealModel(Object.freeze({
     name,
     w,
     h,
@@ -529,5 +526,5 @@ function run(input: string, file: string, problems: SpriteProblem[]): SpriteMode
     mirror,
     pairs,
     priority,
-  });
+  }));
 }

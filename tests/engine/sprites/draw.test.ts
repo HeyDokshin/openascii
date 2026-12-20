@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GridBuffer } from '../../../src/engine/grid';
 import { play } from '../../../src/engine/sprites/animator';
 import { drawInstance } from '../../../src/engine/sprites/draw';
-import { BUILTIN_EFFECTS, SILHOUETTE_GLYPH, type SpriteEffectDef } from '../../../src/engine/sprites/effects';
+import { BUILTIN_EFFECTS, SILHOUETTE_GLYPH, recolorParam, type SpriteEffectDef } from '../../../src/engine/sprites/effects';
 import {
   POOL_GROWTH_FACTOR,
   POOL_MAX_CAPACITY,
@@ -363,6 +363,32 @@ describe('effects', () => {
     expect(i.effects.slice(0, i.effectCount).map((e) => e.def)).toEqual([defs[0], defs[2], defs[3]]);
   });
 
+  it("passes each cell's role index to apply", () => {
+    const i = hero();
+    const seen = new Map<number, number>();
+    const probe: SpriteEffectDef = { ticks: 0, apply: (_c, fg, cell, _t, _p, role) => (seen.set(cell, role), fg) };
+    addEffect(i, probe, 0);
+    drawInstance(grid(), i, 0, ALL);
+    // idle frame: row 0 " o" is the eye role (1), rows 1-2 the body role (0).
+    expect(seen.get(1)).toBe(1);
+    expect(seen.get(4)).toBe(0);
+    expect(seen.get(8)).toBe(0);
+  });
+
+  it('recolor overrides the colour of one role only, by index, and lasts until removed', () => {
+    const recolor = BUILTIN_EFFECTS['recolor']!;
+    const i = hero();
+    addEffect(i, recolor, recolorParam(1, 0xabcdef));
+    steps(i, 100);
+    const g = grid();
+    drawInstance(g, i, 0, ALL);
+    expect(fgAt(g, 10, 8)).toBe(0xabcdef);
+    expect(fgAt(g, 9, 9)).toBe(BODY);
+    expect(recolor.apply(65, 0x111111, 0, 0, recolorParam(0, 0x222222), 0)).toBe(0x222222);
+    expect(recolor.apply(65, 0x111111, 0, 0, recolorParam(0, 0x222222), 3)).toBe(0x111111);
+    expect(recolor.ticks).toBe(0);
+  });
+
   it('a zero-tick effect lasts until removed', () => {
     const i = hero();
     addEffect(i, BUILTIN_EFFECTS['silhouette']!, 0x202020);
@@ -376,20 +402,20 @@ describe('effects', () => {
     addEffect(i, BUILTIN_EFFECTS['tint']!, 0x0000ff);
     const g = grid();
     drawInstance(g, i, 0, ALL);
-    expect(fgAt(g, 9, 9)).toBe(BUILTIN_EFFECTS['tint']!.apply(47, 0xff0000, 0, 0, 0x0000ff));
+    expect(fgAt(g, 9, 9)).toBe(BUILTIN_EFFECTS['tint']!.apply(47, 0xff0000, 0, 0, 0x0000ff, 0));
   });
 
   it('built-ins: tint mixes toward param, fade reaches param, silhouette is a flat block, scramble settles', () => {
     const { tint, fade, silhouette, scramble } = BUILTIN_EFFECTS as Record<string, SpriteEffectDef>;
-    const mixed = tint!.apply(65, 0x000000, 0, 0, 0xff8040);
+    const mixed = tint!.apply(65, 0x000000, 0, 0, 0xff8040, 0);
     expect(mixed).not.toBe(0);
     expect(mixed).not.toBe(0xff8040);
-    expect(fade!.apply(65, 0xffffff, 3, 0, 0x000000)).toBe(0xffffff);
-    expect(fade!.apply(65, 0xffffff, 3, 1, 0x000000)).toBe(0x000000);
-    expect(fade!.apply(65, 0xffffff, 3, 0.5, 0x000000)).toBe(0x808080);
-    expect(silhouette!.apply(65, 0x123456, 0, 0, 0x202020)).toBe(0x202020);
+    expect(fade!.apply(65, 0xffffff, 3, 0, 0x000000, 0)).toBe(0xffffff);
+    expect(fade!.apply(65, 0xffffff, 3, 1, 0x000000, 0)).toBe(0x000000);
+    expect(fade!.apply(65, 0xffffff, 3, 0.5, 0x000000, 0)).toBe(0x808080);
+    expect(silhouette!.apply(65, 0x123456, 0, 0, 0x202020, 0)).toBe(0x202020);
     expect(silhouette!.glyph!(65, 0, 0, 0)).toBe(SILHOUETTE_GLYPH);
-    expect(scramble!.apply(65, 0x123456, 0, 0.5, 0)).toBe(0x123456);
+    expect(scramble!.apply(65, 0x123456, 0, 0.5, 0, 0)).toBe(0x123456);
     let changedAtStart = 0;
     for (let c = 0; c < 64; c++) {
       if (scramble!.glyph!(65, c, 0, 9) !== 65) changedAtStart++;

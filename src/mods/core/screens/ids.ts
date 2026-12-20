@@ -11,3 +11,4 @@ export const MODS_SCREEN = 'core:mods' as Id;
 export const SETTINGS_SCREEN = 'core:settings' as Id;
 export const CREDITS_SCREEN = 'core:credits' as Id;
 export const RUN_SCREEN = 'core:run' as Id;
+export const BESTIARY_SCREEN = 'core:bestiary' as Id;

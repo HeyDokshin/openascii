@@ -14,6 +14,7 @@
  *  - `dissolve`: a seed salt; each cell vanishes once `t` passes its hash, so all are gone at `t = 1`.
  *  - `silhouette`: the colour of a flat block drawn in every non-blank cell; until removed.
  *  - `scramble`: a seed salt; random glyphs that settle back to the art as `t` reaches 1.
+ *  - `recolor`: `recolorParam(role, colour)`; cells of that role index take the colour; until removed.
  *
  * Allocation-free and deterministic: hashes of the cell index, never a random source.
  */
@@ -21,9 +22,11 @@
 export interface SpriteEffectDef {
   /**
    * Returns the foreground colour for a non-blank cell, or -1 to hide the cell. `cellIndex` is the
-   * cell's row-major index in the right-facing frame (stable when the sprite turns), `t` the progress.
+   * cell's row-major index in the right-facing frame (stable when the sprite turns), `t` the progress,
+   * `role` the cell's colour role index in the model being drawn (for a base's effects run on an
+   * attachment, the attachment's role).
    */
-  apply(code: number, fg: number, cellIndex: number, t: number, param: number): number;
+  apply(code: number, fg: number, cellIndex: number, t: number, param: number, role: number): number;
   /** Optional: the code point to draw instead of `code` (run before `apply`, which then sees it). */
   glyph?(code: number, cellIndex: number, t: number, param: number): number;
   /** Duration in ticks; 0 = until removed. */
@@ -46,6 +49,9 @@ export const SCRAMBLE_TICKS = 12;
 export const TINT_STRENGTH = 0.5;
 /** Full block. */
 export const SILHOUETTE_GLYPH = 0x2588;
+/** `recolorParam` keeps the colour in the low 24 bits and the role index above them. */
+const RECOLOR_ROLE_SHIFT = 24;
+const RGB_MASK = 0xffffff;
 /** Glyphs a scrambled cell cycles through. */
 const SCRAMBLE_GLYPHS = new Uint32Array(Array.from('#%&*+=?@$/\\|<>~^', (c) => c.codePointAt(0)!));
 /** How many times per effect the scrambled glyphs change. */
@@ -118,4 +124,14 @@ const scramble: SpriteEffectDef = {
   apply: (_code, fg) => fg,
 };
 
-export const BUILTIN_EFFECTS: Readonly<Record<string, SpriteEffectDef>> = Object.freeze({ tint, flash, fade, dissolve, silhouette, scramble });
+/** The `recolor` param for giving cells of role index `role` the colour `color` (0xRRGGBB). */
+export function recolorParam(role: number, color: number): number {
+  return (role & 0x7f) * (1 << RECOLOR_ROLE_SHIFT) + (color & RGB_MASK);
+}
+
+const recolor: SpriteEffectDef = {
+  ticks: 0,
+  apply: (_code, fg, _cell, _t, param, role) => (Math.floor(param / (1 << RECOLOR_ROLE_SHIFT)) === role ? param % (1 << RECOLOR_ROLE_SHIFT) : fg),
+};
+
+export const BUILTIN_EFFECTS: Readonly<Record<string, SpriteEffectDef>> = Object.freeze({ tint, flash, fade, dissolve, silhouette, scramble, recolor });

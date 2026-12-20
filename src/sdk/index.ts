@@ -13,6 +13,7 @@ import { TICK_HZ } from '../engine/loop';
 import { EffectSpecSchema, applyEffects, type EffectSpec } from '../engine/mods/data';
 import type { LoadedMod } from '../engine/mods/loader';
 import type { ModManifest } from '../engine/mods/manifest';
+import { defineSpriteRegistries, spriteProblems, spriteProblemsOf, spriteRevision, updateSprite, SPRITE_KINDS } from '../engine/mods/sprites';
 import { Registry, UNSAFE_KEYS } from '../engine/registry';
 import { Rng } from '../engine/rng';
 import { decode, encode, type Versioned } from '../engine/save/codec';
@@ -31,6 +32,44 @@ import {
   type SlotSave,
 } from '../engine/save/schema';
 import type { Simulation } from '../engine/sim';
+import {
+  BUILTIN_EFFECTS,
+  DEFAULT_TWEENS,
+  EMITTER_LIMITS,
+  EmitterDefSchema,
+  PaletteDefSchema,
+  SPRITE_LIMITS,
+  STANDARD_ACTIONS,
+  SpriteScene,
+  TWEEN_SLOT,
+  TweenPresetSchema,
+  addEffect,
+  attach,
+  currentFrame,
+  detach,
+  fallbackModel,
+  parseSprite,
+  play,
+  queue,
+  recolorParam,
+  removeEffect,
+  resolvePalette,
+  startTween,
+  tween,
+  type AnimState,
+  type Backdrop,
+  type Cell,
+  type ClipRect,
+  type EmitterDef,
+  type PaletteDef,
+  type SpriteAction,
+  type SpriteEffectDef,
+  type SpriteFrame,
+  type SpriteInstance,
+  type SpriteModel,
+  type SpriteProblem,
+  type TweenPreset,
+} from '../engine/sprites/index';
 import { StatBlock, StatDefSchema, type Modifier, type StatDef } from '../engine/stats';
 import type { Screen, ScreenCtx, ScreenStack } from '../ui/screens';
 import { box } from '../ui/widgets';
@@ -40,6 +79,45 @@ export const SDK_VERSION = '0.1.0';
 /** `box(g, x, y, w, h, title?, fg?)`: a light-line frame for mod screens. */
 export { z, EffectSpecSchema, applyEffects, TICK_HZ, box, SLOT_COUNT, MAX_NAME_LENGTH };
 export type { EffectSpec };
+/** The sprite engine: animation, attachments, effects and tweens on scene instances (see `api.sprites`). */
+export {
+  play,
+  queue,
+  attach,
+  detach,
+  addEffect,
+  removeEffect,
+  tween,
+  startTween,
+  currentFrame,
+  recolorParam,
+  fallbackModel,
+  BUILTIN_EFFECTS,
+  DEFAULT_TWEENS,
+  STANDARD_ACTIONS,
+  SPRITE_LIMITS,
+  TWEEN_SLOT,
+  EMITTER_LIMITS,
+  PaletteDefSchema,
+  EmitterDefSchema,
+  TweenPresetSchema,
+};
+export type {
+  AnimState,
+  Backdrop,
+  Cell,
+  ClipRect,
+  EmitterDef,
+  PaletteDef,
+  SpriteAction,
+  SpriteEffectDef,
+  SpriteFrame,
+  SpriteInstance,
+  SpriteModel,
+  SpriteProblem,
+  SpriteScene,
+  TweenPreset,
+};
 export type {
   ComponentStore,
   GridBuffer,
@@ -228,6 +306,44 @@ export interface ModFailedEvent {
 /** The screen the app opens with a `ModInstallOffer` when a zip is dropped on the game. */
 export const MOD_INSTALL_SCREEN = 'core:mod_install' as Id;
 
+/** The screen the app opens with a `SpritePreview` when a single `.sprite` file is dropped on the game. */
+export const SPRITE_PREVIEW_SCREEN = 'core:bestiary' as Id;
+
+/** A dropped `.sprite` file to show (`SPRITE_PREVIEW_SCREEN`'s params): it is only previewed, never installed or kept. */
+export interface SpritePreview {
+  readonly preview: { readonly file: string; readonly text: string };
+}
+
+/** Pool and particle sizes of `api.sprites.scene()` when not given. */
+export const SPRITE_SCENE_DEFAULTS = Object.freeze({ instances: 64, particles: 256 });
+
+/** The sprite engine as a mod sees it (`api.sprites`). */
+export interface SpriteApi {
+  /** Model `id` (`<mod>:<sprite file name>`); unknown: a `?` block, warned once per id. */
+  model(id: Id): SpriteModel;
+  /**
+   * Colours by role index for `model`: its first palette; or, with `id`, its own palette of that name or a
+   * `palettes` entry (`namespace:name`, colours by role name over the first palette). Unknown: the first palette,
+   * warned once. The array is shared and cached: do not change it.
+   */
+  palette(model: SpriteModel, id?: Id | string): Uint32Array;
+  /** A new scene (instance pool, particles, camera) stepping at the simulation's tick rate. */
+  scene(opts?: { instances?: number; particles?: number; maxInstances?: number }): SpriteScene;
+  /** Problems in every loaded sprite file (file = its path in its mod, line 1-based). */
+  problems(): readonly SpriteProblem[];
+  /** Problems of the file sprite `id` is drawn from now. */
+  problemsOf(id: Id): readonly SpriteProblem[];
+  /** Parses a `.sprite` text without registering it (e.g. a dropped file); `model` is null when it cannot be read. */
+  preview(text: string, file: string): { model: SpriteModel | null; problems: SpriteProblem[] };
+  /**
+   * Re-reads this mod's sprite file `path` (`sprites/<name>.sprite`) from `text` and replaces its model (live
+   * editing); instances already drawing the old model keep it. Returns the file's problems.
+   */
+  update(path: string, text: string): readonly SpriteProblem[];
+  /** Changes whenever models are loaded, updated or removed (rebuild lists when it does). */
+  revision(): number;
+}
+
 /**
  * Installed-mod management, provided by the app (`api.mods.manager()`). Changes are written to the account
  * and storage at once but apply on reload (`reload()`): the mods running now never change.
@@ -346,6 +462,8 @@ export interface ModApi {
   };
   events: { on(type: string, fn: (p: any) => void): void; emit(type: string, p?: unknown): void };
   systems: { add(name: string, order: number, tick: (w: World) => void): void };
+  /** Sprite models, palettes and scenes (registries `sprites`, `palettes`, `emitters`, `sprite_effects`, `tweens`). */
+  sprites: SpriteApi;
   effects: {
     register(name: string, handler: EffectHandler): void;
     /** Runs data-declared effects on `target` against the shared World; `stacks` defaults to 1. */
@@ -501,10 +619,72 @@ export function createModHost(account: AccountSave, input: InputMap): ModHost {
   return { screens: new Registry<Screen>('screens', ScreenSchema), menuEntries: [], input, account, configSchemas: new Map(), mods: [], i18n };
 }
 
-/** Defines the registries the SDK itself relies on (`stats`, `effects`) if absent. Idempotent. */
+/**
+ * Defines the registries the SDK itself relies on (`stats`, `effects`, and the sprite engine's `sprites`, `palettes`,
+ * `emitters`, `sprite_effects`, `tweens`) if absent. Idempotent.
+ */
 export function ensureSdkRegistries(sim: Simulation): void {
   if (!sim.registries.has('stats')) sim.registries.define('stats', StatDefSchema);
   if (!sim.registries.has('effects')) sim.registries.define('effects', EffectHandlerSchema);
+  defineSpriteRegistries(sim.registries);
+}
+
+/** Palettes resolved per model, by palette name or id ('' = the first); a `palettes` entry is re-read when it changes. */
+const paletteCache = new WeakMap<SpriteModel, Map<string, { def: PaletteDef | undefined; colors: Uint32Array }>>();
+
+/** `api.sprites` for mod `modId`; warnings go to `warn`. */
+function spriteApi(sim: Simulation, modId: string, warn: (message: string) => void): SpriteApi {
+  const regs = sim.registries;
+  const models = regs.get<SpriteModel>(SPRITE_KINDS.sprites);
+  const palettes = regs.get<PaletteDef>(SPRITE_KINDS.palettes);
+  const fallbacks = new Map<Id, SpriteModel>();
+  const warned = new Set<string>();
+  const warnOnce = (key: string, message: string): void => {
+    if (warned.has(key)) return;
+    warned.add(key);
+    warn(message);
+  };
+  return {
+    model(id) {
+      const m = models.get(id);
+      if (m !== undefined) return m;
+      let f = fallbacks.get(id);
+      if (f === undefined) {
+        fallbacks.set(id, (f = fallbackModel(id)));
+        warnOnce(`model:${id}`, `unknown sprite "${id}"; it is drawn as a block of "?"`);
+      }
+      return f;
+    },
+    palette(model, id) {
+      const key = id ?? '';
+      let byKey = paletteCache.get(model);
+      if (byKey === undefined) paletteCache.set(model, (byKey = new Map()));
+      const isEntry = key.includes(':');
+      const def = isEntry ? palettes.get(key as Id) : undefined;
+      const hit = byKey.get(key);
+      if (hit !== undefined && hit.def === def) return hit.colors;
+      if (isEntry && def === undefined) warnOnce(`palette:${key}`, `unknown palette "${key}"; using the model's first palette`);
+      else if (!isEntry && key !== '' && !model.palettes.some((p) => p.name === key))
+        warnOnce(`palette:${model.name}:${key}`, `sprite "${model.name}" has no palette "${key}"; using its first palette`);
+      const colors = resolvePalette(model, isEntry ? undefined : key || undefined, def);
+      byKey.set(key, { def, colors });
+      return colors;
+    },
+    scene(opts) {
+      return new SpriteScene({
+        instances: opts?.instances ?? SPRITE_SCENE_DEFAULTS.instances,
+        particles: opts?.particles ?? SPRITE_SCENE_DEFAULTS.particles,
+        tickHz: TICK_HZ,
+        ...(opts?.maxInstances !== undefined ? { maxInstances: opts.maxInstances } : {}),
+        warn,
+      });
+    },
+    problems: () => spriteProblems(regs),
+    problemsOf: (id) => spriteProblemsOf(regs, id),
+    preview: (text, file) => parseSprite(text, file),
+    update: (path, text) => updateSprite(regs, modId, { path, text }),
+    revision: () => spriteRevision(regs),
+  };
 }
 
 const EMPTY: readonly Id[] = Object.freeze([]);
@@ -653,6 +833,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         sim.addSystem({ id, order, owner: modId, tick: () => tick(world) });
       },
     },
+    sprites: spriteApi(sim, modId, (m) => emit('warn', [m])),
     effects: {
       register(name, handler) {
         sim.registries.get<EffectHandler>('effects').add(own(name), handler, modId);
@@ -837,6 +1018,28 @@ const SDK_EXPORTS = Object.freeze({
   applySavedBindings,
   MOD_INSTALL_SCREEN,
   MOD_FAILED_EVENT,
+  SPRITE_PREVIEW_SCREEN,
+  SPRITE_SCENE_DEFAULTS,
+  play,
+  queue,
+  attach,
+  detach,
+  addEffect,
+  removeEffect,
+  tween,
+  startTween,
+  currentFrame,
+  recolorParam,
+  fallbackModel,
+  BUILTIN_EFFECTS,
+  DEFAULT_TWEENS,
+  STANDARD_ACTIONS,
+  SPRITE_LIMITS,
+  TWEEN_SLOT,
+  EMITTER_LIMITS,
+  PaletteDefSchema,
+  EmitterDefSchema,
+  TweenPresetSchema,
   createRng,
   menuLabel,
   createModHost,

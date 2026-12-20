@@ -52,6 +52,12 @@ describe('renderSchemaDocs', () => {
     );
   });
 
+  it('writes a kind with a note (entries that come from elsewhere) as that note', () => {
+    expect(renderSchemaDocs([{ kind: 'files', owner: 'test', schema: null, note: 'Read from `files/*.txt`.' }], NAMED_SCHEMAS)).toBe(
+      ['#### `files` (test)', '', 'Read from `files/*.txt`.', ''].join('\n'),
+    );
+  });
+
   it('writes a function kind as registered by scripts', () => {
     expect(renderSchemaDocs([{ kind: 'fns', owner: 'test', schema: null, fn: '(w: World) => void' }], NAMED_SCHEMAS)).toContain(
       'A function `(w: World) => void`, added by a script with `api.registries.add`',

@@ -14,7 +14,7 @@ import { loadMods, type InstalledMods } from '../engine/mods/loader';
 import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { MOD_FAILED_EVENT, applySavedBindings, box, createModApi, createModHost, type HostFiles, type Id, type ModFailedEvent, type ModHost } from '../sdk/index';
+import { MOD_FAILED_EVENT, SPRITE_PREVIEW_SCREEN, applySavedBindings, box, createModApi, createModHost, type HostFiles, type Id, type ModFailedEvent, type ModHost, type SpritePreview } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { createModManager } from './mods';
 import { addAppStrings, appText, type AppText } from './strings';
@@ -123,6 +123,8 @@ export interface Game {
   text: AppText;
   /** A zip dropped on the game: opens core's install dialog, or a notice saying why it cannot be installed. */
   offerInstall(bytes: Uint8Array, file: string): void;
+  /** A `.sprite` file dropped on the game: shown in the Bestiary (`SPRITE_PREVIEW_SCREEN`), never installed or kept. */
+  previewSprite(text: string, file: string): void;
   /** For automated checks: the top screen, the run's stage, the notice shown. */
   screen(): string;
   stage(): string;
@@ -322,6 +324,16 @@ export function createGame(opts: GameOptions): Game {
     notice,
     text,
     offerInstall: (bytes, file) => mods.offer(bytes, file),
+    previewSprite(spriteText, file) {
+      const params: SpritePreview = { preview: { file, text: spriteText } };
+      try {
+        // A second drop replaces the preview open on top instead of stacking another.
+        if (stack.top() === SPRITE_PREVIEW_SCREEN) stack.replace(SPRITE_PREVIEW_SCREEN, params);
+        else stack.push(SPRITE_PREVIEW_SCREEN, params);
+      } catch (err) {
+        notice(text('screen_error', { screen: SPRITE_PREVIEW_SCREEN, why: message(err) }));
+      }
+    },
     screen: () => stack.top() ?? '',
     stage: () => stage(),
     noticeText: () => notices.current(),

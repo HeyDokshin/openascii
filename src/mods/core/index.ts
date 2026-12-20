@@ -2,6 +2,7 @@
 
 import type { LoadedMod, ModManifest } from '@openascii/sdk';
 import main from './main';
+import { spriteFiles } from './sprites';
 
 const manifest = import.meta.glob<ModManifest>('./mod.json', { eager: true, import: 'default' })['./mod.json']!;
 const files = import.meta.glob('./data/**/*.json', { eager: true, import: 'default' });
@@ -17,4 +18,4 @@ for (const [path, table] of Object.entries(langFiles)) lang[path.slice('./lang/'
 
 export type { LoadedMod };
 
-export const coreMod: LoadedMod = { manifest, data, lang, entry: main, builtIn: true };
+export const coreMod: LoadedMod = { manifest, data, lang, sprites: spriteFiles.map((f) => ({ ...f })), entry: main, builtIn: true };

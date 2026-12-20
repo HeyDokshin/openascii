@@ -33,13 +33,13 @@ export function currentFrame(m: SpriteModel, anim: AnimState): SpriteFrame | und
 let cellGlyph = 0;
 
 /** Runs `inst`'s effects on one cell. Returns the colour, or -1 to hide it; the glyph goes to `cellGlyph`. */
-function applyEffects(inst: SpriteInstance, fg: number, cell: number): number {
+function applyEffects(inst: SpriteInstance, fg: number, cell: number, role: number): number {
   for (let k = 0; k < inst.effectCount; k++) {
     const e = inst.effects[k]!;
     const def = e.def!;
     const t = effectProgress(e);
     if (def.glyph !== undefined) cellGlyph = def.glyph(cellGlyph, cell, t, e.param);
-    fg = def.apply(cellGlyph, fg, cell, t, e.param);
+    fg = def.apply(cellGlyph, fg, cell, t, e.param, role);
     if (fg < 0) return -1;
   }
   return fg;
@@ -70,12 +70,13 @@ function drawCells(
       const code = codes[idx]!;
       if (code === 0) continue;
       const cell = mirrored ? r * w + (w - 1 - c) : idx;
-      let fg = pal[roles[idx]!] ?? DEFAULT_FG;
+      const role = roles[idx]!;
+      let fg = pal[role] ?? DEFAULT_FG;
       cellGlyph = code;
-      fg = applyEffects(inst, fg, cell);
+      fg = applyEffects(inst, fg, cell, role);
       if (fg < 0) continue;
       if (parent !== null) {
-        fg = applyEffects(parent, fg, cell);
+        fg = applyEffects(parent, fg, cell, role);
         if (fg < 0) continue;
       }
       g.put(left + c, top + r, cellGlyph, fg);
