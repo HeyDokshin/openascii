@@ -35,6 +35,8 @@ export function registerMenus(c: Core): void {
   ui.screen('meta_tree', metaTreeScreen(c));
   ui.screen('mods', modsScreen(c));
   ui.screen('mod_install', modInstallScreen(c));
+  // The install dialog's text (the script-trust warning above all) must not be changed by the mods it installs.
+  c.api.lang.protect('install.');
   ui.screen('settings', settingsScreen(c));
   ui.screen('credits', creditsScreen(c));
   const playable = (): boolean => playableSlot(c) !== null;

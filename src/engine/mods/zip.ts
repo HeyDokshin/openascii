@@ -3,10 +3,12 @@
  * with a `ModZipError`. Pure: no DOM, no storage.
  *
  * Layout (after normalising paths): `mod.json`, `data/**.json`, `lang/<locale>.json`, `assets/**`,
- * and the script — the manifest's `entry`, else `main.js` if present. Other files are ignored.
+ * and the script — the manifest's `entry`, else `main.js` if present. Other files are ignored; a `lang/` file
+ * whose name is not a locale (`LOCALE_PATTERN`) is skipped and listed in `skipped`.
  */
 
 import { unzipSync } from 'fflate';
+import { LOCALE_PATTERN } from '../i18n';
 import { parseId, qualify, type Id } from '../ids';
 import type { Registries } from '../registry';
 import { ManifestError, parseManifest, type ModManifest } from './manifest';
@@ -55,6 +57,8 @@ export interface ModPackage {
   assets: Record<string, Uint8Array>;
   script?: string;
   hasScript: boolean;
+  /** Files that were left out, each as `<path>: <why>`, sorted (shown as problems by `describePackage`). */
+  skipped: string[];
 }
 
 const MANIFEST = 'mod.json';
@@ -164,18 +168,24 @@ export function readModZip(bytes: Uint8Array, limits: ZipLimits = ZIP_LIMITS): M
     if (scriptPath === null || !byPath.has(scriptPath)) throw new ModZipError('bad_manifest', `entry "${manifest.entry}" is not in the zip`);
   } else if (byPath.has(DEFAULT_SCRIPT)) scriptPath = DEFAULT_SCRIPT;
 
-  const pkg: ModPackage = { manifest, data: {}, lang: {}, assets: {}, hasScript: scriptPath !== null };
+  const pkg: ModPackage = { manifest, data: {}, lang: {}, assets: {}, hasScript: scriptPath !== null, skipped: [] };
   for (const [path, content] of byPath) {
     if (path === scriptPath) pkg.script = decodeText(path, content);
     else if (path.startsWith('data/') && path.endsWith('.json')) pkg.data[path] = parseJson(path, content, 'bad_json');
     else if (path.startsWith('assets/')) pkg.assets[path] = content;
     else if (/^lang\/[^/]+\.json$/.test(path)) {
+      const locale = path.slice('lang/'.length, -'.json'.length);
+      if (!LOCALE_PATTERN.test(locale)) {
+        pkg.skipped.push(`${path}: "${locale}" is not a language code (such as en or pt-BR); the file is skipped`);
+        continue;
+      }
       const strings = parseJson(path, content, 'bad_json');
       if (typeof strings !== 'object' || strings === null || Array.isArray(strings) || Object.values(strings).some((s) => typeof s !== 'string'))
         throw new ModZipError('bad_json', `${path}: a lang file must map keys to strings`);
-      pkg.lang[path.slice('lang/'.length, -'.json'.length)] = strings as Record<string, string>;
+      pkg.lang[locale] = strings as Record<string, string>;
     }
   }
+  pkg.skipped.sort();
   return pkg;
 }
 
@@ -185,7 +195,7 @@ export interface PackageSummary {
   /** Entries of other mods it patches, in file order. */
   patches: Id[];
   hasScript: boolean;
-  /** Problems found against the registries as they are now (unknown kinds, unknown patch targets, malformed entries). */
+  /** Files the zip reader skipped, then problems found against the registries as they are now (unknown kinds, unknown patch targets, malformed entries). */
   problems: string[];
 }
 
@@ -193,7 +203,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** What installing `p` would do, for the install dialog. Tag files are not counted. */
 export function describePackage(p: ModPackage, regs: Registries): PackageSummary {
-  const out: PackageSummary = { adds: {}, patches: [], hasScript: p.hasScript, problems: [] };
+  const out: PackageSummary = { adds: {}, patches: [], hasScript: p.hasScript, problems: [...p.skipped] };
   const modId = p.manifest.id;
   for (const file of Object.keys(p.data).sort()) {
     const parts = file.slice('data/'.length).split('/');

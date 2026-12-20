@@ -294,6 +294,12 @@ export interface ModApi {
     find(key: string, vars?: I18nVars): string | undefined;
     /** `key` in `locale` only, without fallback or placeholders (e.g. a language's name for itself). */
     lookup(locale: string, key: string): string | undefined;
+    /**
+     * Protects this mod's keys starting with `prefix` (e.g. `install.`): other mods' `lang` files can no longer
+     * change them, in any language (one this mod has no string for shows its English). For text a player must be
+     * able to trust, such as a warning. `prefix` names this mod's own keys, so it cannot contain `:`.
+     */
+    protect(prefix: string): void;
   };
   /** The shared World, available during the mod's entry (e.g. for `world.entities.defineComponent`). */
   readonly world: World;
@@ -558,6 +564,10 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       revision: () => i18n.revision,
       find: (key, vars) => i18n.find(qualifyKey(modId, key), vars),
       lookup: (locale, key) => i18n.lookup(locale, qualifyKey(modId, key)),
+      protect(prefix) {
+        if (prefix.includes(':')) throw new Error(`lang.protect("${prefix}"): a mod protects only its own keys, so the prefix cannot contain ":"`);
+        i18n.protect(modId, `${modId}.${prefix}`);
+      },
     },
     world,
     registries: {

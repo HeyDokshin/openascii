@@ -462,6 +462,17 @@ describe('settings', () => {
     expect(a.lang.locale()).toBe('ru');
   });
 
+  it("lang.protect protects the mod's own keys from other mods' tables; a prefix with ':' is refused", () => {
+    const { host, api } = setup();
+    const a = api('m');
+    host.i18n.add('en', 'm', { 'warn.x': 'Real' });
+    a.lang.protect('warn.');
+    expect(host.i18n.add('en', 'other', { 'm:warn.x': 'Fake' })).toEqual(['m:warn.x']);
+    expect(a.t('warn.x')).toBe('Real');
+    expect(() => api('other').lang.protect('m:warn.')).toThrow(/cannot contain ":"/);
+    expect(host.i18n.add('en', 'other', { 'm:other.y': 'ok' })).toEqual([]);
+  });
+
   it('bindings/rebind change host.input and persist under account.settings.$input; defaultBindings is a copy', () => {
     const { account, host, api } = setup();
     const s = api('m').settings;

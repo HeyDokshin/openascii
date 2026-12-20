@@ -1,18 +1,28 @@
 /**
  * UI strings by locale. Every mod adds tables (its `lang/<locale>.json`); a table's key `k` is stored as
  * `<modId>.k`, and a key written `ns:k` as `ns.k`, so a mod can translate or reword another mod's string.
- * Later tables override earlier ones. Lookups try the current locale, then `FALLBACK_LOCALE`; a key found
- * in neither is returned as is. Pure: no DOM.
+ * Later tables override earlier ones, except for protected keys (`protect`): only their owner's tables set
+ * those, whatever the locale. Lookups try the current locale, then `FALLBACK_LOCALE`; a key found in neither
+ * is returned as is. Pure: no DOM.
  */
 
 export const FALLBACK_LOCALE = 'en';
+
+/** A locale name a mod may ship strings for (`lang/<locale>.json`): `en`, `pt-BR`, `zh-Hant-TW`. */
+export const LOCALE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 export type I18nVars = Readonly<Record<string, string | number>>;
 
 interface Layer {
   locale: string;
   modId: string;
+  /** Full key → string, as the table gave it (protected keys are skipped when merging). */
   strings: Map<string, string>;
+}
+
+interface Protection {
+  owner: string;
+  prefix: string;
 }
 
 const PLACEHOLDER = /\{([A-Za-z0-9_]+)\}/g;
@@ -33,6 +43,7 @@ export class I18n {
   private readonly layers: Layer[] = [];
   /** locale → full key → string, every layer of that locale merged in order. */
   private readonly merged = new Map<string, Map<string, string>>();
+  private readonly protections: Protection[] = [];
   private current = FALLBACK_LOCALE;
   private rev = 0;
 
@@ -46,29 +57,60 @@ export class I18n {
     return this.rev;
   }
 
-  /** Adds `modId`'s strings for `locale`; they override any already added for the same keys. */
-  add(locale: string, modId: string, table: Readonly<Record<string, string>>): void {
+  /**
+   * Adds `modId`'s strings for `locale`; they override any already added for the same keys, except keys another
+   * owner protects. Returns the keys of `table` (as written) that were ignored for that reason.
+   */
+  add(locale: string, modId: string, table: Readonly<Record<string, string>>): string[] {
     const strings = new Map<string, string>();
-    for (const [k, v] of Object.entries(table)) if (typeof v === 'string') strings.set(qualifyKey(modId, k), v);
-    this.layers.push({ locale, modId, strings });
-    let into = this.merged.get(locale);
-    if (into === undefined) this.merged.set(locale, (into = new Map()));
-    for (const [k, v] of strings) into.set(k, v);
+    const ignored: string[] = [];
+    for (const [k, v] of Object.entries(table)) {
+      if (typeof v !== 'string') continue;
+      const key = qualifyKey(modId, k);
+      strings.set(key, v);
+      if (this.isProtected(key, modId)) ignored.push(k);
+    }
+    const layer: Layer = { locale, modId, strings };
+    this.layers.push(layer);
+    this.merge(layer);
+    this.rev++;
+    return ignored;
+  }
+
+  /**
+   * Makes the full keys starting with `prefix` (e.g. `core.install.`) `owner`'s: tables of any other mod no
+   * longer set them, in any locale (a locale `owner` has no string for falls back to `owner`'s own). Applies
+   * to tables already added too, and stays when mods are removed.
+   */
+  protect(owner: string, prefix: string): void {
+    this.protections.push({ owner, prefix });
+    this.rebuild();
     this.rev++;
   }
 
-  /** Drops every table `modId` added (strings it overrode show again). */
+  /** Drops every table `modId` added (strings it overrode show again). Protections stay. */
   remove(modId: string): void {
     const before = this.layers.length;
     for (let i = this.layers.length - 1; i >= 0; i--) if (this.layers[i]!.modId === modId) this.layers.splice(i, 1);
     if (this.layers.length === before) return;
-    this.merged.clear();
-    for (const l of this.layers) {
-      let into = this.merged.get(l.locale);
-      if (into === undefined) this.merged.set(l.locale, (into = new Map()));
-      for (const [k, v] of l.strings) into.set(k, v);
-    }
+    this.rebuild();
     this.rev++;
+  }
+
+  private isProtected(key: string, modId: string): boolean {
+    for (const p of this.protections) if (p.owner !== modId && key.startsWith(p.prefix)) return true;
+    return false;
+  }
+
+  private merge(layer: Layer): void {
+    let into = this.merged.get(layer.locale);
+    if (into === undefined) this.merged.set(layer.locale, (into = new Map()));
+    for (const [k, v] of layer.strings) if (!this.isProtected(k, layer.modId)) into.set(k, v);
+  }
+
+  private rebuild(): void {
+    this.merged.clear();
+    for (const l of this.layers) this.merge(l);
   }
 
   setLocale(locale: string): void {

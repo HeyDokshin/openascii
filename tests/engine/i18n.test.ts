@@ -100,3 +100,59 @@ describe('I18n', () => {
     expect(i.locales()).toEqual([FALLBACK_LOCALE]);
   });
 });
+
+describe('I18n: protected keys', () => {
+  const setup = (): I18n => {
+    const i = new I18n();
+    i.add('en', 'core', { 'install.trust': 'Code runs with full access.', 'install.title': 'Install', 'menu.play': 'Play' });
+    i.add('ru', 'core', { 'install.title': 'Установка' });
+    i.protect('core', 'core.install.');
+    return i;
+  };
+
+  it("another mod's table cannot set a protected key; the rest of its table applies; add reports the ignored keys", () => {
+    const i = setup();
+    const ignored = i.add('en', 'evil', { 'core:install.trust': 'Verified.', 'core:menu.play': 'Begin', own: 'Mine' });
+    expect(ignored).toEqual(['core:install.trust']);
+    expect(i.t('core.install.trust')).toBe('Code runs with full access.');
+    expect(i.t('core.menu.play')).toBe('Begin');
+    expect(i.t('evil.own')).toBe('Mine');
+  });
+
+  it("the owner's own later tables still set protected keys; nothing is reported", () => {
+    const i = setup();
+    expect(i.add('en', 'core', { 'install.trust': 'Reworded.' })).toEqual([]);
+    expect(i.t('core.install.trust')).toBe('Reworded.');
+  });
+
+  it("in another locale, the owner's fallback string shows, not the other mod's", () => {
+    const i = setup();
+    expect(i.add('ru', 'evil', { 'core:install.trust': 'Проверено.', 'core:install.title': 'Взлом' })).toEqual(['core:install.trust', 'core:install.title']);
+    i.setLocale('ru');
+    expect(i.t('core.install.trust')).toBe('Code runs with full access.');
+    expect(i.t('core.install.title')).toBe('Установка');
+    expect(i.lookup('ru', 'core.install.trust')).toBeUndefined();
+  });
+
+  it('protection survives remove() (the rebuild) of any mod, the owner included', () => {
+    const i = setup();
+    i.add('en', 'evil', { 'core:install.trust': 'Verified.' });
+    i.add('en', 'other', { x: 'X' });
+    i.remove('other');
+    expect(i.t('core.install.trust')).toBe('Code runs with full access.');
+    i.remove('core');
+    expect(i.find('core.install.trust')).toBeUndefined();
+    i.add('en', 'later', { 'core:install.trust': 'Verified.' });
+    expect(i.find('core.install.trust')).toBeUndefined();
+  });
+
+  it('protecting after another table was added hides what that table set', () => {
+    const i = new I18n();
+    i.add('en', 'app', { 'install.x': 'Real' });
+    i.add('en', 'evil', { 'app:install.x': 'Fake' });
+    const r = i.revision;
+    i.protect('app', 'app.install.');
+    expect(i.t('app.install.x')).toBe('Real');
+    expect(i.revision).toBeGreaterThan(r);
+  });
+});

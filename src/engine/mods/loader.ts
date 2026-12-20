@@ -89,7 +89,10 @@ export interface LoadResult {
    * with that id that did load is unaffected. Absent = the mod itself failed to load.
    */
   failed: { id: string; reason: string; kind?: 'duplicate' | 'reserved-id' }[];
-  /** Problems in mod data files. They do not fail the mod: the entries that were fine are applied. */
+  /**
+   * Problems in mod data and language files (including strings another mod protects). They do not fail the mod:
+   * the entries and strings that were fine are applied.
+   */
   dataErrors: { mod: string; file: string; message: string }[];
 }
 
@@ -175,10 +178,15 @@ export function loadMods(sim: Simulation, host: ModHost, mods: LoadedMod[], acco
     }
     try {
       // Strings first, so the entry can translate; data after the entry: it may define the registry kinds its own data files fill.
-      for (const [locale, table] of Object.entries(mod.lang ?? {})) host.i18n.add(locale, id, table);
+      const langErrors: LoadResult['dataErrors'] = [];
+      for (const [locale, table] of Object.entries(mod.lang ?? {})) {
+        const ignored = host.i18n.add(locale, id, table);
+        if (ignored.length > 0)
+          langErrors.push({ mod: id, file: `lang/${locale}.json`, message: `protected strings of other mods cannot be changed; ignored ${ignored.join(', ')}` });
+      }
       mod.entry?.(createModApi(sim, host, id));
       const errs = applyModData(sim, mod);
-      dataErrors.push(...errs);
+      dataErrors.push(...langErrors, ...errs);
       loaded.push(id);
       const m = mod.manifest;
       host.mods.push(Object.freeze({ id, version: m.version, name: m.name, builtIn: mod.builtIn }));

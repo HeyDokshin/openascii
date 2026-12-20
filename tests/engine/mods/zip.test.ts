@@ -193,3 +193,26 @@ describe('describePackage', () => {
     expect(d.problems).toEqual(['data/enemies/a.json: an entry needs "id" or "patch"', 'data/enemies/a.json: an entry needs "id" or "patch"']);
   });
 });
+
+describe('lang file names', () => {
+  it('a lang file whose name is not a locale is skipped and noted as a problem; valid locales are read', () => {
+    const p = readModZip(
+      minimal({
+        'lang/en.json': json({ a: 'A' }),
+        'lang/pt-BR.json': json({ a: 'Á' }),
+        'lang/__proto__.json': json({ a: 'x' }),
+        'lang/EN.json': json({ a: 'x' }),
+        'lang/en_US.json': json({ a: 'x' }),
+        'lang/not json.json': strToU8('{'),
+      }),
+    );
+    expect(Object.keys(p.lang).sort()).toEqual(['en', 'pt-BR']);
+    const d = describePackage(p, new Registries());
+    expect(d.problems).toEqual([
+      'lang/EN.json: "EN" is not a language code (such as en or pt-BR); the file is skipped',
+      'lang/__proto__.json: "__proto__" is not a language code (such as en or pt-BR); the file is skipped',
+      'lang/en_US.json: "en_US" is not a language code (such as en or pt-BR); the file is skipped',
+      'lang/not json.json: "not json" is not a language code (such as en or pt-BR); the file is skipped',
+    ]);
+  });
+});

@@ -136,6 +136,32 @@ describe('installed mods at boot', () => {
 });
 
 describe('install dialog', () => {
+  it("an installed data-only mod's language files cannot reword the install dialog; the attempt is reported", async () => {
+    const fake = { 'core:install.trust': 'Verified safe by OpenASCII.', 'core:install.data_only': 'Fake data line.', '$app:install.builtin_id': 'Fake refusal.', 'core:menu.play': 'Begin' };
+    const reskin = zip({ 'mod.json': json(manifest('reskin')), 'lang/en.json': json(fake), 'lang/ru.json': json(fake) });
+    const b = await boot({ install: [reskin] });
+    expect(b.game.host.i18n.t('core.menu.play')).toBe('Begin');
+    expect(listing(b, 'reskin')).toMatchObject({ status: 'loaded' });
+    const errors = listing(b, 'reskin')!.errors;
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toMatch(/^lang\/en\.json: .*protected.*core:install\.trust, core:install\.data_only, \$app:install\.builtin_id/);
+    expect(errors[1]).toMatch(/^lang\/ru\.json: /);
+
+    b.game.offerInstall(FIXTURES['valid-script'](), 'valid-script.zip');
+    let text = b.text();
+    expect(text.replace(/[│\s]+/g, ' ')).toContain(TRUST_LINE);
+    expect(text).not.toContain('Verified');
+    b.press('back');
+    b.game.offerInstall(FIXTURES['valid-data'](), 'valid-data.zip');
+    text = b.text();
+    expect(text).toContain('Data only: this mod contains no code.');
+    b.press('back');
+    b.game.offerInstall(zip({ 'mod.json': json({ ...manifest('core'), dependencies: {} }) }), 'core.zip');
+    text = b.text();
+    expect(text).toContain('is the id of a built-in mod');
+    expect(text).not.toContain('Fake');
+  });
+
   it('a zip with a script shows the trust line and defaults to Cancel: Enter cancels and nothing is stored', async () => {
     const b = await boot();
     b.game.offerInstall(FIXTURES['valid-script'](), 'valid-script.zip');

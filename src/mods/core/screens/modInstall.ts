@@ -1,7 +1,8 @@
 /**
  * `core:mod_install`: the dialog the app opens with a `ModInstallOffer` when a zip is dropped on the game.
  * It shows what the mod is and adds, its problems, and either that it is data only or the fixed trust line
- * (a script runs with full access to the page; focus then starts on Cancel). Install stores it through
+ * (a script runs with full access to the page; focus then starts on Cancel). Its `install.*` strings are
+ * protected (`api.lang.protect`), so other mods' language files cannot reword them. Install stores it through
  * `api.mods.manager()`, then offers Reload now / Later. A zip that cannot be installed only has Close.
  * ←/→ (or ↑/↓) choose, Enter acts, `back` cancels. Pauses a run under it while open.
  */
