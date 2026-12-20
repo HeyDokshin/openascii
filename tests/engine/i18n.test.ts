@@ -155,4 +155,27 @@ describe('I18n: protected keys', () => {
     expect(i.t('app.install.x')).toBe('Real');
     expect(i.revision).toBeGreaterThan(r);
   });
+  it('picks a plural form by the locale\'s rule: {n|one:…|few:…|many:…|other:…}', () => {
+    const i = new I18n();
+    i.add('en', 'm', { pts: '{n} {n|one:point|other:points}' });
+    i.add('ru', 'm', { pts: '{n} {n|one:очко|few:очка|many:очков|other:очка}' });
+    expect(i.t('m.pts', { n: 1 })).toBe('1 point');
+    expect(i.t('m.pts', { n: 5 })).toBe('5 points');
+    i.setLocale('ru');
+    expect([1, 2, 4, 5, 11, 21, 22, 25, 0].map((n) => i.t('m.pts', { n }))).toEqual([
+      '1 очко', '2 очка', '4 очка', '5 очков', '11 очков', '21 очко', '22 очка', '25 очков', '0 очков',
+    ]);
+    // A fraction takes the locale's rule for it; a form the string lacks falls back to "other".
+    expect(i.t('m.pts', { n: 1.5 })).toBe('1.5 очка');
+  });
+
+  it('a plural whose value is missing or not a number stays as written; a string falling back to English uses the English rule', () => {
+    const i = new I18n();
+    i.add('en', 'm', { a: '{n|one:x|other:y}', b: '{n|one:day|other:days}' });
+    expect(i.t('m.a')).toBe('{n|one:x|other:y}');
+    expect(i.t('m.a', { n: 'many' })).toBe('{n|one:x|other:y}');
+    i.setLocale('ru');
+    expect(i.t('m.b', { n: 2 })).toBe('days');
+    expect(i.t('m.b', { n: 1 })).toBe('day');
+  });
 });

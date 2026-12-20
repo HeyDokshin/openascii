@@ -25,12 +25,45 @@ interface Protection {
   prefix: string;
 }
 
-const PLACEHOLDER = /\{([A-Za-z0-9_]+)\}/g;
+/** `{name}`, or a plural `{name|one:…|few:…|other:…}` (forms by `Intl.PluralRules` category). */
+const PLACEHOLDER = /\{([A-Za-z0-9_]+)((?:\|[a-z]+:[^|{}]*)+)?\}/g;
+const PLURAL_FORM = /\|([a-z]+):([^|{}]*)/g;
 
-/** `s` with each `{name}` replaced by `vars.name`; placeholders without a value stay. */
-function interpolate(s: string, vars: I18nVars | undefined): string {
+/** Plural rules per locale, made once each (an unknown locale uses the fallback's). */
+const pluralRules = new Map<string, Intl.PluralRules>();
+function pluralCategory(locale: string, n: number): string {
+  let rules = pluralRules.get(locale);
+  if (rules === undefined) {
+    try {
+      rules = new Intl.PluralRules(locale);
+    } catch {
+      rules = new Intl.PluralRules(FALLBACK_LOCALE);
+    }
+    pluralRules.set(locale, rules);
+  }
+  return rules.select(n);
+}
+
+/**
+ * `s` with each `{name}` replaced by `vars.name`, and each `{name|one:…|other:…}` by the form of `vars.name`'s plural
+ * category in `locale` (`one`, `two`, `few`, `many`, `other`; `other` when the string lacks that form). Placeholders
+ * without a value, and plurals whose value is not a number, stay as written.
+ */
+function interpolate(s: string, vars: I18nVars | undefined, locale: string): string {
   if (vars === undefined) return s;
-  return s.replace(PLACEHOLDER, (whole, name: string) => (Object.hasOwn(vars, name) ? String(vars[name]) : whole));
+  return s.replace(PLACEHOLDER, (whole, name: string, forms: string | undefined) => {
+    if (!Object.hasOwn(vars, name)) return whole;
+    const v = vars[name]!;
+    if (forms === undefined) return String(v);
+    if (typeof v !== 'number') return whole;
+    const cat = pluralCategory(locale, v);
+    let other: string | undefined;
+    for (const m of forms.matchAll(PLURAL_FORM)) {
+      if (m[1] === cat) return m[2]!;
+      if (m[1] === 'other') other = m[2];
+    }
+    return other ?? whole;
+  });
 }
 
 /** Key `k` as mod `modId` writes it (in its tables, or to `api.t`) as a full key: `ns:k` → `ns.k`, otherwise `modId.k`. */
@@ -125,10 +158,15 @@ export class I18n {
     return [FALLBACK_LOCALE, ...rest];
   }
 
-  /** `key` (`modid.key`) in the current locale, else the fallback locale, with `vars` filled in; else undefined. */
+  /**
+   * `key` (`modid.key`) in the current locale, else the fallback locale, with `vars` filled in (plurals by the rule of
+   * the locale the string came from); else undefined.
+   */
   find(key: string, vars?: I18nVars): string | undefined {
-    const s = this.merged.get(this.current)?.get(key) ?? this.merged.get(FALLBACK_LOCALE)?.get(key);
-    return s === undefined ? undefined : interpolate(s, vars);
+    const own = this.merged.get(this.current)?.get(key);
+    if (own !== undefined) return interpolate(own, vars, this.current);
+    const s = this.merged.get(FALLBACK_LOCALE)?.get(key);
+    return s === undefined ? undefined : interpolate(s, vars, FALLBACK_LOCALE);
   }
 
   /** Like `find`, but a missing key is returned as is. */
