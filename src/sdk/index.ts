@@ -13,7 +13,7 @@ import { TICK_HZ } from '../engine/loop';
 import { EffectSpecSchema, applyEffects, type EffectSpec } from '../engine/mods/data';
 import type { LoadedMod } from '../engine/mods/loader';
 import type { ModManifest } from '../engine/mods/manifest';
-import { Registry } from '../engine/registry';
+import { Registry, UNSAFE_KEYS } from '../engine/registry';
 import { Rng } from '../engine/rng';
 import { decode, encode, type Versioned } from '../engine/save/codec';
 import {
@@ -571,6 +571,8 @@ function configSchema(host: ModHost, id: string): z.ZodType<unknown> {
  */
 export function createModApi(sim: Simulation, host: ModHost, modId: string): ModApi {
   if (!/^[a-z0-9_]+$/.test(modId)) throw new Error(`invalid mod id "${modId}"`);
+  // Mod ids key plain objects (`account.settings`, `account.modData`, `writtenWith`).
+  if (UNSAFE_KEYS.has(modId)) throw new Error(`mod id "${modId}" is reserved`);
   ensureSdkRegistries(sim);
 
   const own = (name: string): Id => {

@@ -23,6 +23,12 @@ describe('parseManifest', () => {
     expect(() => parseManifest({ ...ok, id: 'Bad-Id' })).toThrow(/id/);
   });
 
+  it.each(['__proto__', 'constructor', 'prototype'])('rejects the object-key name %s as an id, dependency or loadAfter entry', (bad) => {
+    expect(() => parseManifest({ ...ok, id: bad })).toThrow(/id:.*reserved/);
+    expect(() => parseManifest(JSON.parse(`{"id":"my_mod","name":"n","version":"1.0.0","sdk":"*","dependencies":{"${bad}":"*"}}`))).toThrow(/dependencies/);
+    expect(() => parseManifest({ ...ok, loadAfter: [bad] })).toThrow(/loadAfter/);
+  });
+
   it('rejects non-semver version and unparsable sdk / dependency ranges', () => {
     expect(() => parseManifest({ ...ok, version: '1.0' })).toThrow(/version/);
     expect(() => parseManifest({ ...ok, sdk: 'latest' })).toThrow(/sdk/);

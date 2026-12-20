@@ -79,7 +79,7 @@ assets/**             accepted, but this release gives mods no way to read them
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `id` | yes | the mod's namespace: `[a-z0-9_]+`. Every id it adds is `<id>:<name>`. Built-in ids (`core`) cannot be reused. |
+| `id` | yes | the mod's namespace: `[a-z0-9_]+`. Every id it adds is `<id>:<name>`. Built-in ids (`core`) cannot be reused, and `__proto__`, `constructor` and `prototype` are reserved (here and as dependency or `loadAfter` ids). |
 | `name` | yes | shown on the Mods screen and as its Settings section title |
 | `version` | yes | `x.y.z` |
 | `sdk` | yes | the SDK versions it works with, as a range: `^x.y.z`, `~x.y.z`, `>=x.y.z`, `x.y.z` (exact) or `*` |
@@ -87,7 +87,7 @@ assets/**             accepted, but this release gives mods no way to read them
 | `optionalDependencies` | no | mod id → range. When present, it loads first where possible (a preference, like `loadAfter`); when present but out of range, this mod is not loaded. |
 | `loadAfter` | no | mod ids this mod should load after when they are present (a preference, never a reason to refuse) |
 | `entry` | no | the script's path in the zip; default `main.js` if that file exists |
-| `description`, `author` | no | shown in the install dialog |
+| `description`, `author` | no | shown in the install dialog, after a label and cut to a fixed length |
 
 A mod cannot depend on itself. A mod that changes core's content should list `"dependencies": { "core": "^0.1.0" }`.
 

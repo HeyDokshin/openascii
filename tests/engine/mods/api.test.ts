@@ -323,6 +323,11 @@ describe('createModApi', () => {
     expect(warn).toHaveBeenCalledWith('[a]', 'careful');
   });
 
+  it.each(['__proto__', 'constructor', 'prototype'])('refuses the object-key name %s as a mod id', (bad) => {
+    const { sim, host } = setup();
+    expect(() => createModApi(sim, host, bad)).toThrow(/reserved/);
+  });
+
   it('api exposes exactly the documented surface', () => {
     const { api } = setup();
     expect(Object.keys(api('a')).sort()).toEqual(
