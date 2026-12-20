@@ -6,14 +6,14 @@
 import { z } from 'zod';
 import type { ComponentStore, EntityStore, Query } from '../engine/entities';
 import type { GridBuffer } from '../engine/grid';
-import { parseId, qualify, type Id, type Tag } from '../engine/ids';
+import { isTag, parseId, qualify, type Id, type Tag } from '../engine/ids';
 import type { InputMap } from '../engine/input';
 import { TICK_HZ } from '../engine/loop';
 import { EffectSpecSchema, applyEffects, type EffectSpec } from '../engine/mods/data';
 import type { LoadedMod } from '../engine/mods/loader';
 import type { ModManifest } from '../engine/mods/manifest';
 import { Registry } from '../engine/registry';
-import type { Rng } from '../engine/rng';
+import { Rng } from '../engine/rng';
 import { decode, encode, type Versioned } from '../engine/save/codec';
 import type { AccountSave } from '../engine/save/schema';
 import type { Simulation } from '../engine/sim';
@@ -44,6 +44,20 @@ export type {
 
 /** A qualified content id (`namespace:name`), for mods' own registry and config schemas. */
 export const IdSchema = z.custom<Id>((v) => typeof v === 'string' && parseId(v) !== null, 'must be a qualified id like "namespace:name"');
+
+/** A qualified tag (`#namespace:name`). */
+export const TagSchema = z.custom<Tag>((v) => typeof v === 'string' && isTag(v), 'must be a qualified tag like "#namespace:name"');
+
+/** A reference to content: one id, or a tag naming a set of ids (resolve it with `registries.resolve`). */
+export const RefSchema = z.custom<Id | Tag>(
+  (v) => typeof v === 'string' && (parseId(v) !== null || isTag(v)),
+  'must be a qualified id ("namespace:name") or tag ("#namespace:name")',
+);
+
+/** A seeded Rng independent of the simulation's own stream (e.g. one per run, from the run's seed). */
+export function createRng(seed: number): Rng {
+  return new Rng(seed);
+}
 
 /** Read-only registry access for systems and effect handlers. Unknown kinds read as empty. */
 export interface RegistryView {

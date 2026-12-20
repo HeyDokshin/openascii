@@ -1,0 +1,133 @@
+/** Schemas of core's content kinds (data files and script-registered entries). */
+
+import { EffectSpecSchema, IdSchema, RefSchema, TagSchema, z, type World } from '@openascii/sdk';
+
+const Char = z.string().refine((s) => [...s].length === 1, 'must be a single character');
+
+/** 0xRRGGBB as a number, or a `"#rrggbb"` string (stored as the number). */
+export const ColorSchema = z.union([
+  z.number().int().min(0).max(0xffffff),
+  z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'must be "#rrggbb"')
+    .transform((s) => Number.parseInt(s.slice(1), 16)),
+]);
+
+export const BiomeDefSchema = z.object({
+  name: z.string().min(1),
+  /** Cells per second everything that scrolls moves left. */
+  scrollSpeed: z.number().finite().positive(),
+  /** Cells of segments planned before the boss. */
+  length: z.number().finite().positive(),
+  /** Tag of the segments this biome is built from. */
+  segments: TagSchema,
+  /** The biome's boss (bosses arrive in a later version; not validated here). */
+  boss: IdSchema,
+  /** Role → colour, e.g. `enemy`, `hazard`, `projectile`, `xp`, `coin`, `heal`. */
+  palette: z.record(z.string(), ColorSchema),
+  /** Difficulty at the biome's start and end; segments need `minDifficulty` ≤ the current value. */
+  difficulty: z.tuple([z.number().finite(), z.number().finite()]),
+});
+export type BiomeDef = z.infer<typeof BiomeDefSchema>;
+
+export const ClassDefSchema = z.object({
+  name: z.string().min(1),
+  /** One character drawn for the hero. */
+  glyph: Char,
+  /** Stat id → base value, applied with `setBase`. */
+  baseStats: z.record(z.string(), z.number().finite()).refine(
+    (r) => Object.keys(r).every((k) => IdSchema.safeParse(k).success),
+    'stat keys must be qualified ids like "core:max_hp"',
+  ),
+  startingWeapons: z.array(IdSchema),
+  abilities: z.array(IdSchema),
+  tree: IdSchema,
+});
+export type ClassDef = z.infer<typeof ClassDefSchema>;
+
+export const EnemyDefSchema = z.object({
+  glyph: Char,
+  /** Colour; default: the biome palette's `enemy`. */
+  fg: ColorSchema.optional(),
+  hp: z.number().finite().positive(),
+  /** Own leftward speed in cells/second, on top of the biome scroll. */
+  speed: z.number().finite().min(0),
+  contactDamage: z.number().finite().min(0),
+  /** XP in the shard it drops. */
+  xp: z.number().finite().min(0),
+  /** Coins in the coin it may drop. */
+  coin: z.number().finite().min(0),
+  /** A `behaviors` entry run every tick. */
+  behavior: IdSchema,
+  tags: z.array(TagSchema).optional(),
+});
+export type EnemyDef = z.infer<typeof EnemyDefSchema>;
+
+/** A behaviour: runs once per tick for each enemy that names it. */
+export type Behavior = (w: World, enemy: number) => void;
+export const BehaviorSchema = z.custom<Behavior>((v) => typeof v === 'function', 'a behavior must be a function');
+
+export const WeaponDefSchema = z.object({
+  cooldownTicks: z.number().finite().positive(),
+  damage: z.number().finite().min(0),
+  projectile: z.object({
+    glyph: Char,
+    /** Cells/second to the right. */
+    speed: z.number().finite().positive(),
+    /** Extra enemies one projectile can hit. */
+    pierce: z.number().int().min(0),
+  }),
+  /** `lane`: only enemies in the hero's lane; `nearest`: the nearest enemy ahead, down its lane. */
+  targeting: z.enum(['lane', 'nearest']),
+  /** `levels[n]`: effects applied when the weapon reaches level n + 1. */
+  levels: z.array(z.array(EffectSpecSchema)),
+  evolvesTo: z.object({ id: IdSchema, requires: RefSchema }).optional(),
+});
+export type WeaponDef = z.infer<typeof WeaponDefSchema>;
+
+export const PickupKindSchema = z.enum(['xp', 'coin', 'heal']);
+export type PickupKind = z.infer<typeof PickupKindSchema>;
+
+export const PickupDefSchema = z.object({
+  glyph: Char,
+  /** Colour; default: the biome palette entry named after `kind`. */
+  fg: ColorSchema.optional(),
+  kind: PickupKindSchema,
+  amount: z.number().finite().positive(),
+});
+export type PickupDef = z.infer<typeof PickupDefSchema>;
+
+export const HazardDefSchema = z.object({
+  glyph: Char,
+  /** Colour; default: the biome palette's `hazard`. */
+  fg: ColorSchema.optional(),
+  /** Dealt once, the first time the hero touches it. */
+  contactDamage: z.number().finite().min(0),
+});
+export type HazardDef = z.infer<typeof HazardDefSchema>;
+
+export const SpawnKindSchema = z.enum(['enemy', 'hazard', 'pickup']);
+export type SpawnKind = z.infer<typeof SpawnKindSchema>;
+
+export const SegmentDefSchema = z
+  .object({
+    /** Cells of world this segment spans. */
+    length: z.number().finite().positive(),
+    /** Relative pick weight among the segments that qualify. */
+    weight: z.number().finite().positive().default(1),
+    /** Picked only once the biome's difficulty has reached this. */
+    minDifficulty: z.number().finite().default(0),
+    spawns: z.array(
+      z.object({
+        /** Cells from the segment's start. */
+        at: z.number().finite().min(0),
+        lane: z.union([z.number().int().min(0), z.literal('any')]),
+        ref: RefSchema,
+        kind: SpawnKindSchema,
+      }),
+    ),
+  })
+  .refine((s) => s.spawns.every((sp) => sp.at < s.length), 'every spawn needs at < length')
+  // Spawning walks the list in order, so keep it sorted by `at` (patches may append anywhere).
+  .transform((s) => ({ ...s, spawns: [...s.spawns].sort((a, b) => a.at - b.at) }));
+export type SegmentDef = z.infer<typeof SegmentDefSchema>;

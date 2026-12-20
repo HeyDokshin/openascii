@@ -20,6 +20,27 @@ export const CoreConfigSchema = z.object({
   dashCharges: z.number().int().min(0).default(2),
   /** Scrolling entities are destroyed once their x is below this. */
   despawnX: z.number().default(-2),
+  /** A planned spawn is created once its world x is this many cells past the right edge of the grid. */
+  spawnLead: z.number().min(0).default(4),
+  /** Projectiles are destroyed once their x is this many cells past the right edge (or below despawnX). */
+  projectileDespawnMargin: z.number().min(0).default(2),
+  /** Two bodies in the same lane touch when their swept x spans come within this many cells. */
+  hitRadius: z.number().min(0).default(0.5),
+  /** Hero `core:damage` value at which weapons deal exactly their listed damage (damage scales linearly). */
+  damageStatUnit: z.number().positive().default(10),
+  /** Chance a killed enemy also drops a coin. */
+  coinDropChance: z.number().min(0).max(1).default(0.35),
+  /** A lane chaser switches one lane per this many cells of its own travel (interval = cells / speed). */
+  chaserSwitchCells: z.number().positive().default(1),
+  /** Ticks between a shooter's shots. */
+  shooterCooldownTicks: z.number().int().min(1).default(120),
+  /** Speed of a shooter's projectile, cells/second to the left. */
+  shooterProjectileSpeed: z.number().positive().default(14),
+  shooterProjectileDamage: z.number().min(0).default(6),
+  /** XP for level 1 → 2. */
+  xpBase: z.number().positive().default(5),
+  /** Each further level needs this times the previous one (rounded). */
+  xpGrowth: z.number().min(1).default(1.25),
 });
 
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

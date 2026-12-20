@@ -1,0 +1,6 @@
+[
+  { "id": "bog_imp", "glyph": "i", "hp": 12, "speed": 0, "contactDamage": 8, "xp": 1, "coin": 1, "behavior": "core:march" },
+  { "id": "reed_stalker", "glyph": "s", "fg": "#d98a5a", "hp": 16, "speed": 1.5, "contactDamage": 10, "xp": 2, "coin": 1, "behavior": "core:lane_chaser" },
+  { "id": "spore_spitter", "glyph": "y", "fg": "#b070d0", "hp": 22, "speed": 0, "contactDamage": 6, "xp": 3, "coin": 2, "behavior": "core:shooter" },
+  { "id": "mire_brute", "glyph": "B", "fg": "#e04030", "hp": 70, "speed": 0.5, "contactDamage": 22, "xp": 6, "coin": 4, "behavior": "core:march" }
+]

@@ -11,7 +11,7 @@
     "core:xp_gain": 1,
     "core:luck": 0
   },
-  "startingWeapons": [],
+  "startingWeapons": ["core:dart"],
   "abilities": [],
   "tree": "core:wanderer"
 }

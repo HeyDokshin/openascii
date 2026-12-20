@@ -3,5 +3,5 @@
   "name": "OpenASCII Core",
   "version": "0.1.0",
   "sdk": "^0.1.0",
-  "description": "The base game: runs, the hero, lanes and scrolling."
+  "description": "The base game: runs, the hero, lanes, enemies, weapons, pickups and levels."
 }

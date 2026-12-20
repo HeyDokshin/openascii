@@ -1,14 +1,15 @@
 import type { World } from '@openascii/sdk';
-import type { Core } from './context';
+import { activeRun, type Core } from './context';
 
 /**
- * `core:input`: lane switching and dash for every hero.
+ * `core:input`: lane switching and dash for every hero, while a run is being played.
  * A press moves one lane at once; a held key repeats every `laneSwitchTicks`.
  * A dash spends a charge and makes the hero invulnerable for `dashTicks`;
  * spent charges return one at a time, each after `dashCooldownTicks`.
  */
 export function heroSystem(c: Core): (w: World) => void {
   return (w) => {
+    if (activeRun(c) === undefined) return;
     const cfg = c.cfg();
     const input = w.input;
     const ids = c.heroes.ids;

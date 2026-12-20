@@ -1,4 +1,6 @@
 import type { Id } from '@openascii/sdk';
+import type { PickupKind } from './defs';
+import type { PlannedSegment } from './segments';
 
 /** World position: x in cells (fractional while scrolling), lane index (0 = top). */
 export interface Pos {
@@ -31,6 +33,59 @@ export interface Health {
 /** Marker: moved left by the biome's scroll speed and destroyed once off screen. */
 export type Scrolls = Record<string, never>;
 
+/** A hostile thing in the field, built from an `enemies` entry. */
+export interface Enemy {
+  def: Id;
+  /** Own leftward speed, cells/second (on top of the biome scroll). */
+  speed: number;
+  contactDamage: number;
+  xp: number;
+  coin: number;
+  behavior: Id;
+  /** Free for the behaviour (ticks until its next action). */
+  timer: number;
+}
+
+/** Swept collision: `core:collide` tests the span from `lastX` (x at its previous pass) to the current x. */
+export interface Body {
+  lastX: number;
+}
+
+export interface Projectile {
+  damage: number;
+  /** Cells/second; positive = right. Projectiles do not scroll. */
+  speed: number;
+  /** Extra hits left. */
+  pierce: number;
+  /** Fired by an enemy: hits the hero instead of enemies. */
+  hostile: boolean;
+  /** Entities already hit, so a piercing projectile hits each one once. */
+  hits: number[];
+}
+
+export interface Pickup {
+  kind: PickupKind;
+  amount: number;
+}
+
+export interface Hazard {
+  damage: number;
+  /** Already hurt the hero. */
+  spent: boolean;
+}
+
+export interface WeaponSlot {
+  id: Id;
+  level: number;
+  /** Ticks until it may fire again. */
+  cd: number;
+}
+
+/** The hero's weapons. */
+export interface Arsenal {
+  slots: WeaponSlot[];
+}
+
 /** The current run; held by a single entity so it lives in the simulation. */
 export interface Run {
   biome: Id;
@@ -40,6 +95,20 @@ export interface Run {
   /** Cells scrolled since the run started. */
   distance: number;
   hero: number;
+  level: number;
+  /** XP toward the next level. */
+  xp: number;
+  coins: number;
+  kills: number;
+  /** Set once `core:run_ended` fired; gameplay systems then stop. */
+  ended: boolean;
+  /** Planned segments, in world x (distance) order. */
+  plan: PlannedSegment[];
+  /** Next plan entry / spawn within it that `core:spawn` has not created yet. */
+  planIndex: number;
+  spawnIndex: number;
+  /** World x where the plan ends; the next plan starts there. */
+  planEnd: number;
 }
 
 export const makePos = (): Pos => ({ x: 0, lane: 0 });
@@ -71,7 +140,65 @@ export const resetHealth = (h: Health): void => {
 export const makeScrolls = (): Scrolls => ({});
 export const resetScrolls = (): void => {};
 
-export const makeRun = (): Run => ({ biome: 'core:none' as Id, classId: 'core:none' as Id, seed: 0, slot: 0, distance: 0, hero: 0 });
+export const makeEnemy = (): Enemy => ({ def: 'core:none' as Id, speed: 0, contactDamage: 0, xp: 0, coin: 0, behavior: 'core:none' as Id, timer: 0 });
+export const resetEnemy = (e: Enemy): void => {
+  e.def = 'core:none' as Id;
+  e.speed = 0;
+  e.contactDamage = 0;
+  e.xp = 0;
+  e.coin = 0;
+  e.behavior = 'core:none' as Id;
+  e.timer = 0;
+};
+
+export const makeBody = (): Body => ({ lastX: 0 });
+export const resetBody = (b: Body): void => {
+  b.lastX = 0;
+};
+
+export const makeProjectile = (): Projectile => ({ damage: 0, speed: 0, pierce: 0, hostile: false, hits: [] });
+export const resetProjectile = (p: Projectile): void => {
+  p.damage = 0;
+  p.speed = 0;
+  p.pierce = 0;
+  p.hostile = false;
+  p.hits.length = 0;
+};
+
+export const makePickup = (): Pickup => ({ kind: 'xp', amount: 0 });
+export const resetPickup = (p: Pickup): void => {
+  p.kind = 'xp';
+  p.amount = 0;
+};
+
+export const makeHazard = (): Hazard => ({ damage: 0, spent: false });
+export const resetHazard = (h: Hazard): void => {
+  h.damage = 0;
+  h.spent = false;
+};
+
+export const makeArsenal = (): Arsenal => ({ slots: [] });
+export const resetArsenal = (a: Arsenal): void => {
+  a.slots.length = 0;
+};
+
+export const makeRun = (): Run => ({
+  biome: 'core:none' as Id,
+  classId: 'core:none' as Id,
+  seed: 0,
+  slot: 0,
+  distance: 0,
+  hero: 0,
+  level: 1,
+  xp: 0,
+  coins: 0,
+  kills: 0,
+  ended: false,
+  plan: [],
+  planIndex: 0,
+  spawnIndex: 0,
+  planEnd: 0,
+});
 export const resetRun = (r: Run): void => {
   r.biome = 'core:none' as Id;
   r.classId = 'core:none' as Id;
@@ -79,4 +206,13 @@ export const resetRun = (r: Run): void => {
   r.slot = 0;
   r.distance = 0;
   r.hero = 0;
+  r.level = 1;
+  r.xp = 0;
+  r.coins = 0;
+  r.kills = 0;
+  r.ended = false;
+  r.plan.length = 0;
+  r.planIndex = 0;
+  r.spawnIndex = 0;
+  r.planEnd = 0;
 };

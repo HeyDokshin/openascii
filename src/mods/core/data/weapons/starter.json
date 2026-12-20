@@ -1,0 +1,25 @@
+[
+  {
+    "id": "dart",
+    "cooldownTicks": 30,
+    "damage": 8,
+    "projectile": { "glyph": "›", "speed": 30, "pierce": 0 },
+    "targeting": "lane",
+    "levels": [
+      [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.15 } }],
+      [{ "effect": "core:stat_mod", "params": { "stat": "core:attack_rate", "op": "add_pct", "value": 0.15 } }],
+      [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.25 } }]
+    ]
+  },
+  {
+    "id": "wisp",
+    "cooldownTicks": 54,
+    "damage": 6,
+    "projectile": { "glyph": "*", "speed": 22, "pierce": 1 },
+    "targeting": "nearest",
+    "levels": [
+      [{ "effect": "core:stat_mod", "params": { "stat": "core:attack_rate", "op": "add_pct", "value": 0.2 } }],
+      [{ "effect": "core:stat_mod", "params": { "stat": "core:damage", "op": "add_pct", "value": 0.2 } }]
+    ]
+  }
+]

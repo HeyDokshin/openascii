@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   IdSchema,
+  RefSchema,
   SDK_VERSION,
+  TagSchema,
+  createRng,
   TICK_HZ,
   createModApi,
   createModHost,
@@ -16,6 +19,7 @@ import { Simulation } from '../../../src/engine/sim';
 import { DEFAULT_BINDINGS, InputMap } from '../../../src/engine/input';
 import { newAccount } from '../../../src/engine/save/schema';
 import { TICK_HZ as ENGINE_TICK_HZ } from '../../../src/engine/loop';
+import { Rng } from '../../../src/engine/rng';
 
 function setup() {
   const sim = new Simulation({ seed: 1 });
@@ -293,5 +297,20 @@ describe('sdk exports for mod schemas', () => {
   it('TICK_HZ is the simulation tick rate', () => {
     expect(TICK_HZ).toBe(ENGINE_TICK_HZ);
     expect(TICK_HZ).toBe(60);
+  });
+
+  it('TagSchema accepts qualified tags only; RefSchema accepts an id or a tag', () => {
+    expect(TagSchema.safeParse('#core:fruits').success).toBe(true);
+    for (const bad of ['core:fruits', '#fruits', '#Core:x', 3]) expect(TagSchema.safeParse(bad).success, String(bad)).toBe(false);
+    expect(RefSchema.safeParse('core:goblin').success).toBe(true);
+    expect(RefSchema.safeParse('#core:goblins').success).toBe(true);
+    for (const bad of ['goblin', '#goblins', '', null]) expect(RefSchema.safeParse(bad).success, String(bad)).toBe(false);
+  });
+
+  it('createRng gives a seeded Rng that matches the engine stream', () => {
+    const a = createRng(99);
+    const b = new Rng(99);
+    for (let i = 0; i < 20; i++) expect(a.next()).toBe(b.next());
+    expect(createRng(5).fork('x').next()).toBe(new Rng(5).fork('x').next());
   });
 });

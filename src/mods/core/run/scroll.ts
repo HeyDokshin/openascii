@@ -1,12 +1,12 @@
 import { TICK_HZ, type World } from '@openascii/sdk';
-import { runEntity, type BiomeDef, type Core } from './context';
+import { activeRun, type Core } from './context';
+import type { BiomeDef } from './defs';
 
 /** `core:scroll`: moves every `scrolls` entity left by the biome's speed; destroys those past `despawnX`. */
 export function scrollSystem(c: Core): (w: World) => void {
   return (w) => {
-    const runE = runEntity(c);
-    if (runE === 0) return;
-    const run = c.run.get(runE)!;
+    const run = activeRun(c);
+    if (run === undefined) return;
     const biome = w.registries.get<BiomeDef>('biomes', run.biome);
     if (biome === undefined) return;
     const step = biome.scrollSpeed / TICK_HZ;

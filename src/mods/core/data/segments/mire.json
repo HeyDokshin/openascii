@@ -1,0 +1,87 @@
+[
+  {
+    "id": "mire_trickle",
+    "length": 40,
+    "weight": 3,
+    "minDifficulty": 0,
+    "spawns": [
+      { "at": 0, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 10, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 20, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 30, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" }
+    ]
+  },
+  {
+    "id": "reed_rows",
+    "length": 50,
+    "weight": 2,
+    "minDifficulty": 0.1,
+    "spawns": [
+      { "at": 0, "lane": 0, "ref": "#core:mire_swarm", "kind": "enemy" },
+      { "at": 4, "lane": 4, "ref": "#core:mire_swarm", "kind": "enemy" },
+      { "at": 14, "lane": 2, "ref": "core:coin", "kind": "pickup" },
+      { "at": 22, "lane": "any", "ref": "core:reed_stalker", "kind": "enemy" },
+      { "at": 36, "lane": "any", "ref": "#core:mire_swarm", "kind": "enemy" },
+      { "at": 44, "lane": "any", "ref": "#core:mire_swarm", "kind": "enemy" }
+    ]
+  },
+  {
+    "id": "bramble_path",
+    "length": 45,
+    "weight": 2,
+    "minDifficulty": 0.2,
+    "spawns": [
+      { "at": 0, "lane": 1, "ref": "core:bramble", "kind": "hazard" },
+      { "at": 0, "lane": 3, "ref": "core:bramble", "kind": "hazard" },
+      { "at": 8, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 18, "lane": "any", "ref": "#core:mire_hazards", "kind": "hazard" },
+      { "at": 26, "lane": "any", "ref": "#core:mire_swarm", "kind": "enemy" },
+      { "at": 34, "lane": "any", "ref": "#core:mire_hazards", "kind": "hazard" },
+      { "at": 40, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" }
+    ]
+  },
+  {
+    "id": "spitter_nest",
+    "length": 50,
+    "weight": 2,
+    "minDifficulty": 0.35,
+    "spawns": [
+      { "at": 0, "lane": "any", "ref": "core:spore_spitter", "kind": "enemy" },
+      { "at": 6, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 12, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 24, "lane": "any", "ref": "core:spore_spitter", "kind": "enemy" },
+      { "at": 32, "lane": "any", "ref": "#core:mire_swarm", "kind": "enemy" },
+      { "at": 42, "lane": "any", "ref": "core:coin", "kind": "pickup" }
+    ]
+  },
+  {
+    "id": "stalker_pack",
+    "length": 55,
+    "weight": 2,
+    "minDifficulty": 0.5,
+    "spawns": [
+      { "at": 0, "lane": 0, "ref": "core:reed_stalker", "kind": "enemy" },
+      { "at": 0, "lane": 4, "ref": "core:reed_stalker", "kind": "enemy" },
+      { "at": 10, "lane": "any", "ref": "core:reed_stalker", "kind": "enemy" },
+      { "at": 20, "lane": "any", "ref": "core:spore_spitter", "kind": "enemy" },
+      { "at": 30, "lane": "any", "ref": "#core:mire_hazards", "kind": "hazard" },
+      { "at": 38, "lane": "any", "ref": "#core:mire_swarm", "kind": "enemy" },
+      { "at": 46, "lane": "any", "ref": "#core:mire_swarm", "kind": "enemy" }
+    ]
+  },
+  {
+    "id": "brute_march",
+    "length": 60,
+    "weight": 1,
+    "minDifficulty": 0.7,
+    "spawns": [
+      { "at": 0, "lane": "any", "ref": "core:mire_brute", "kind": "enemy" },
+      { "at": 6, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 12, "lane": "any", "ref": "core:bog_imp", "kind": "enemy" },
+      { "at": 20, "lane": "any", "ref": "core:spore_spitter", "kind": "enemy" },
+      { "at": 30, "lane": "any", "ref": "core:heal_herb", "kind": "pickup" },
+      { "at": 36, "lane": "any", "ref": "core:mire_brute", "kind": "enemy" },
+      { "at": 48, "lane": "any", "ref": "#core:mire_swarm", "kind": "enemy" }
+    ]
+  }
+]

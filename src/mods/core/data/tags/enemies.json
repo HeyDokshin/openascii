@@ -1,0 +1,4 @@
+{
+  "#enemies": ["bog_imp", "reed_stalker", "spore_spitter", "mire_brute"],
+  "#mire_swarm": ["bog_imp", "reed_stalker"]
+}

@@ -1,5 +1,7 @@
-import { IdSchema, z, type Id, type World } from '@openascii/sdk';
-import { coreOf, type BiomeDef, type ClassDef } from './context';
+import { IdSchema, createRng, z, type Id, type World } from '@openascii/sdk';
+import { coreOf } from './context';
+import type { BiomeDef, ClassDef, WeaponDef } from './defs';
+import { planRun } from './spawn';
 
 export const DEFAULT_BIOME = 'core:mire' as Id;
 const HERO_FG = 0xffffff;
@@ -14,7 +16,8 @@ export type StartRunOpts = z.infer<typeof StartRunOptsSchema>;
 
 /**
  * Ends any current run (destroys the run entity and everything positioned in the field)
- * and starts a new one: a run singleton and the hero, built from the class's data.
+ * and starts a new one: a run singleton and the hero, built from the class's data, armed with
+ * its starting weapons; the run's Rng is seeded from `seed` and its segments are planned.
  * Emits `core:run_started` with the run's fields.
  */
 export function startRun(w: World, opts: StartRunOpts): void {
@@ -42,6 +45,11 @@ export function startRun(w: World, opts: StartRunOpts): void {
   const stats = w.stats(hero);
   for (const [stat, value] of Object.entries(cls.baseStats)) stats.setBase(stat as Id, value);
   c.health.add(hero).hp = stats.get('core:max_hp' as Id);
+  const slots = c.arsenal.add(hero).slots;
+  for (const id of cls.startingWeapons) {
+    if (w.registries.get<WeaponDef>('weapons', id) === undefined) c.api.log.warn(`class "${opts.classId}": unknown starting weapon "${id}" skipped`);
+    else slots.push({ id, level: 1, cd: 0 });
+  }
 
   const runE = entities.create();
   const run = c.run.add(runE);
@@ -51,6 +59,8 @@ export function startRun(w: World, opts: StartRunOpts): void {
   run.slot = opts.slot;
   run.distance = 0;
   run.hero = hero;
+  c.runRng = createRng(opts.seed);
+  planRun(c, w, run, 0);
 
   w.events.emit('core:run_started', { classId: opts.classId, seed: opts.seed, slot: opts.slot, biome, hero });
 }

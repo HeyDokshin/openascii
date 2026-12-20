@@ -1,0 +1,5 @@
+[
+  { "id": "xp_shard", "glyph": "◆", "kind": "xp", "amount": 1 },
+  { "id": "coin", "glyph": "$", "kind": "coin", "amount": 1 },
+  { "id": "heal_herb", "glyph": "♥", "kind": "heal", "amount": 20 }
+]

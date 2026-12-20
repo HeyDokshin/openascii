@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Id } from '../../src/sdk/index';
 import { coreOf, type Core } from '../../src/mods/core/run/context';
 import { startRun } from '../../src/mods/core/run/start';
+import { arena } from './arena';
 import { bootCore, type CoreBoot } from './boot';
 
 const WANDERER = 'core:wanderer' as Id;
@@ -185,13 +186,31 @@ describe('core run: draw', () => {
     const heroRow = cfg.fieldTop + 2 * cfg.laneHeight + Math.floor(cfg.laneHeight / 2);
     expect(heroRow).toBe(10);
     expect(row(b, heroRow)[cfg.heroColumn]).toBe('@');
-    expect(row(b, 0)).toMatch(/HP 100\b.*●●/);
+    expect(row(b, 1)).toMatch(/●●/);
     b.press('down');
     b.press('dash');
     b.step();
     expect(row(b, heroRow)[cfg.heroColumn]).toBe(' ');
     expect(row(b, heroRow + cfg.laneHeight)[cfg.heroColumn]).toBe('@');
-    expect(row(b, 0)).toMatch(/●○/);
+    expect(row(b, 1)).toMatch(/●○/);
+  });
+
+  it('HUD: row 0 has an hp bar, level, coins and the biome progress right-aligned; row 1 an xp bar', () => {
+    const b = started();
+    b.step();
+    expect(row(b, 0)).toMatch(/^ HP █{10} 100 {2}LV 1 {2}✦ 0 +The Mire 0% $/);
+    expect(row(b, 1)).toMatch(/^ XP ░{10} /);
+
+    const a = arena(); // length 100, nothing spawns on its own
+    a.arm();
+    a.c.health.get(a.hero)!.hp = 50;
+    a.run.coins = 12;
+    a.run.level = 3;
+    a.run.xp = 4; // of xpForLevel(3) = 8
+    a.run.distance = 37;
+    a.step();
+    expect(row(a, 0)).toMatch(/^ HP █{5}░{5} 50 {2}LV 3 {2}✦ 12 +Arena 37% $/);
+    expect(row(a, 1)).toMatch(/^ XP █{5}░{5} /);
   });
 
   it('draws scrolling entities at their rounded column', () => {
