@@ -9,7 +9,9 @@ import { ScreenStack, type Screen } from '../../src/ui/screens';
 function setup() {
   const log: string[] = [];
   const screens = new Registry<Screen>('screen', z.custom<Screen>());
-  const make = (id: Id, glyph: string, opaque?: boolean): void => {
+  // Each screen draws its glyph in its own column (row 0) and logs its draw call,
+  // so both the cell contents and the draw order are observable.
+  const make = (id: Id, glyph: string, x: number, opaque?: boolean): void => {
     screens.add(
       id,
       {
@@ -17,15 +19,19 @@ function setup() {
         opaque,
         enter: (_c, p) => log.push(`enter ${id} ${String(p)}`),
         update: (_c, dt) => log.push(`update ${id} ${dt}`),
-        draw: (_c, g) => g.set(0, 0, glyph),
+        draw: (_c, g) => {
+          log.push(`draw ${id}`);
+          g.set(x, 0, glyph);
+        },
         exit: () => log.push(`exit ${id}`),
       } satisfies Screen,
       'test',
     );
   };
-  make('t:a', 'A', true);
-  make('t:b', 'B', true);
-  make('t:overlay', 'O', false);
+  make('t:a', 'A', 0, true);
+  make('t:b', 'B', 1, true);
+  make('t:overlay', 'O', 1, false);
+  make('t:c', 'C', 2, false);
   const stack = new ScreenStack(screens, { input: new InputMap({}), services: {} });
   return { stack, log, g: new GridBuffer(4, 2) };
 }
@@ -80,23 +86,38 @@ describe('ScreenStack', () => {
   });
 
   it('a non-opaque top draws the screen beneath it first', () => {
-    const { stack, g } = setup();
+    const { stack, log, g } = setup();
     stack.push('t:a');
     stack.push('t:overlay');
+    log.length = 0;
     stack.draw(g);
-    expect(g.glyph[0]).toBe('O'.codePointAt(0));
-    // The overlay is drawn last; make it skip cell 0 to prove A was drawn first.
-    stack.pop();
-    stack.draw(g);
+    expect(log).toEqual(['draw t:a', 'draw t:overlay']);
     expect(g.glyph[0]).toBe('A'.codePointAt(0));
+    expect(g.glyph[1]).toBe('O'.codePointAt(0));
   });
 
   it('draw starts at the topmost opaque screen, not below it', () => {
-    const { stack, g } = setup();
+    const { stack, log, g } = setup();
     stack.push('t:a');
     stack.push('t:b');
+    log.length = 0;
     stack.draw(g);
-    expect(g.glyph[0]).toBe('B'.codePointAt(0));
+    expect(log).toEqual(['draw t:b']);
+    expect(g.glyph[0]).toBe(' '.codePointAt(0));
+    expect(g.glyph[1]).toBe('B'.codePointAt(0));
+  });
+
+  it('a non-opaque screen above an opaque one keeps the opaque one as the start of draw', () => {
+    const { stack, log, g } = setup();
+    stack.push('t:a');
+    stack.push('t:b');
+    stack.push('t:c');
+    log.length = 0;
+    stack.draw(g);
+    expect(log).toEqual(['draw t:b', 'draw t:c']);
+    expect(g.glyph[0]).toBe(' '.codePointAt(0));
+    expect(g.glyph[1]).toBe('B'.codePointAt(0));
+    expect(g.glyph[2]).toBe('C'.codePointAt(0));
   });
 
   it('draw clears the grid first', () => {
