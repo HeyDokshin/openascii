@@ -308,6 +308,24 @@ describe('createModApi', () => {
     expect(() => a.save.define(def, () => ({ best: 0 }))).toThrow(/save/);
   });
 
+  it('save.define: set checks the value with the section\'s schema and that it can be stored; a refused value changes nothing', () => {
+    const { account, api } = setup();
+    type Section = { best: number; extra?: unknown };
+    const def: Versioned<Section> = { version: 1, schema: z.object({ best: z.number(), extra: z.unknown().optional() }), migrate: {} };
+    const s = api('core').save.define<Section>(def, () => ({ best: 0 }));
+    s.set({ best: 3 });
+    expect(() => s.set({ best: 'many' } as unknown as { best: number })).toThrow(/save\.set/);
+    expect(() => s.set({ best: 4, extra: () => 1 })).toThrow(/save\.set/);
+    expect(account.modData.core).toEqual({ v: 1, data: { best: 3 } });
+    expect(s.get()).toEqual({ best: 3 });
+    // What is stored is a copy: changing the object passed afterwards changes nothing stored.
+    const v = { best: 5 };
+    s.set(v);
+    v.best = 6;
+    expect(account.modData.core).toEqual({ v: 1, data: { best: 5 } });
+    expect(() => structuredClone(account)).not.toThrow();
+  });
+
   it("account.stash() hands out the stash's two live arrays and nothing else of the account", () => {
     const { account, api } = setup();
     const st = api('m').account.stash();

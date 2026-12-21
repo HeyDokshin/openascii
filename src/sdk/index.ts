@@ -960,8 +960,17 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         return {
           get: () => value,
           set(v: T) {
-            value = v;
-            host.account.modData[modId] = encode(def, v);
+            // Checked here, so a value the account cannot hold fails this call, not every later save.
+            const r = def.schema.safeParse(v);
+            if (!r.success) throw new Error(`save.set: the value does not match the save section's schema: ${r.error.message}`);
+            let copy: T;
+            try {
+              copy = structuredClone(r.data);
+            } catch (err) {
+              throw new Error(`save.set: the value cannot be stored (${message(err)})`);
+            }
+            value = r.data;
+            host.account.modData[modId] = encode(def, copy);
           },
         };
       },

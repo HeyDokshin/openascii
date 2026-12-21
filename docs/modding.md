@@ -1955,7 +1955,9 @@ The account (characters, settings, installed-mod order) is stored in the browser
   `n + 1` until it reaches `version`, then `schema` (zod) validates it. Bump `version` and add a `migrate`
   step for every change of the shape, even a new field. Data that cannot be read (a newer version, a failed
   migration) is kept unchanged — with a warning, `get()` returns `initial()` — until the mod calls `set`.
-  `set(v)` updates the account in memory; `api.account.requestSave()` asks the game to write it.
+  `set(v)` checks `v` with `schema` and that it can be stored (no functions or other values a save cannot
+  hold), throwing and changing nothing when not, then updates the account in memory with a copy;
+  `api.account.requestSave()` asks the game to write it.
 - **When a mod is missing**, its section is kept as it was, and so are the characters: a character whose
   class's mod is missing is kept as it is but cannot play. Items of a missing mod are set aside whole into
   `SlotSave.parked` (and the stash's into `AccountSave.parkedStash`) instead of being deleted, and come back with
