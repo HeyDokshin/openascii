@@ -78,6 +78,19 @@ export async function createCharacter(page: Page, name: string): Promise<void> {
   await expect.poll(() => grid(page)).toContain(name);
 }
 
+/**
+ * How many simulation events named `event` were sent since the game was created: a counter that only grows, so a test
+ * polls it (`expect.poll`) instead of looking for a moment on screen.
+ */
+export const countOf = (page: Page, event: string): Promise<number> => page.evaluate((name) => window.__openascii!.eventCount!(name), event);
+
+/** Taps (a touch, not a click: the page needs `hasTouch`) the centre of grid cell (`col`, `row`). */
+export async function tapCell(page: Page, col: number, row: number): Promise<void> {
+  const at = await page.evaluate(([c, r]) => window.__openascii!.cellCenter!(c!, r!), [col, row]);
+  if (at === null) throw new Error(`cell ${col},${row} is not on the grid`);
+  await page.touchscreen.tap(at.x, at.y);
+}
+
 /** Every notice the game sent lately, oldest first (the notice line shows them in turn). */
 export const notices = (page: Page): Promise<string[]> => page.evaluate(() => window.__openascii!.notices());
 
@@ -128,12 +141,12 @@ export async function watchFrames(page: Page, pattern: RegExp): Promise<() => Pr
 /** How often a walked floor is looked at, ms. */
 const LOOK_MS = 50;
 
-/** Most forks a floor has before its stairs. */
-const MAX_FORKS = 12;
+/** Most choices a floor asks for before its stairs: a fork per room, and an offer per room's feature. */
+const MAX_FORKS = 16;
 
 /**
- * In a delve: takes the first door at every fork down to the stairs, then returns to the hub; resolves on the
- * summary. `seen` is called with the grid as the delve goes (to look for what a test expects on the way).
+ * In a delve: takes the first door at every fork (and what a room's feature offers first) down to the stairs, then
+ * returns to the hub; resolves on the summary. `seen` is called with the grid as the delve goes (to look for what a test expects on the way).
  */
 export async function walkFloorAndReturn(page: Page, seen: (grid: string) => void = () => {}): Promise<void> {
   for (let forks = 0; ; forks++) {
@@ -150,7 +163,8 @@ export async function walkFloorAndReturn(page: Page, seen: (grid: string) => voi
       .toBe('core:fork');
     const choice = await grid(page);
     if (choice.includes('Descend')) break;
-    expect(choice).toContain('The passage forks');
+    // A fork's doors, or what a room's feature offers (a shrine's blessings, a chest's Open or Pass by): Enter takes
+    // the one the cursor starts on.
     await press(page, 'Enter');
     // The door is taken once the delve is back on top or the next room's fork is already up: at `turbo` speeds a
     // slow machine can run a whole empty room between two looks.

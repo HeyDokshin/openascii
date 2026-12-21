@@ -9,12 +9,8 @@ import { boot, frames, grid, screen, waitForScreen } from './game';
 
 test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
 
-/**
- * Every content security policy violation on the page since it loaded (watched from the first script), but the one
- * booting always reports: the schema library tries `new Function` once (`eval` refused) to learn it must go without.
- */
-const violations = (page: Page): Promise<string[]> =>
-  page.evaluate(() => (window as unknown as { __csp: string[] }).__csp.filter((v) => !v.endsWith(' eval')));
+/** Every content security policy violation on the page since it loaded (watched from the first script). */
+const violations = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { __csp: string[] }).__csp);
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -26,16 +22,9 @@ test.beforeEach(async ({ page }) => {
 
 /** The page point (CSS px) at the centre of grid cell (`col`, `row`). */
 async function cellPoint(page: Page, col: number, row: number): Promise<{ x: number; y: number }> {
-  return page.evaluate(
-    ([c, r]) => {
-      const l = window.__openascii!.layout!();
-      const rect = document.getElementById('game')!.getBoundingClientRect();
-      const px = l.fit.offX + (c! + 0.5) * l.cellW * l.fit.scale;
-      const py = l.fit.offY + (r! + 0.5) * l.cellH * l.fit.scale;
-      return { x: rect.left + (px * rect.width) / l.viewW, y: rect.top + (py * rect.height) / l.viewH };
-    },
-    [col, row],
-  );
+  const at = await page.evaluate(([c, r]) => window.__openascii!.cellCenter!(c!, r!), [col, row]);
+  if (at === null) throw new Error(`cell ${col},${row} is not on the grid`);
+  return at;
 }
 
 /** Taps the grid cell in the middle of the first `label` on the screen (on row `row` when given). */

@@ -886,8 +886,20 @@ Systems read key presses with `world.input.pressedTick(action)` (each press is s
 many a frame runs; a press made while the simulation is stopped is seen by none); screens read them with
 `ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks, so neither can stand in for
 the other. `held(action)` tells whether a key of the action is down. The actions are `up`, `down`, `left`,
-`right`, `confirm`, `back`, `pause`, `speed`, `skill1`, `skill2`, `skill3`, `potion`, `auto`, `bag`, `junk`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
+`right`, `confirm`, `back`, `pause`, `speed`, `skill1`, `skill2`, `skill3`, `potion`, `auto`, `companion`, `bag`, `junk`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
 `sprite_mirror`, `sprite_effect`, `sprite_step`, `sprite_points`; the player can rebind them.
+
+**Touch.** The app maps touch to the same actions, so a screen written for keys plays by touch as it is: a swipe
+presses the arrow action of its direction, a long press `back`, a button of the touch strip its own action, each one
+`InputMap.press(action)`: a press on both channels (`pressed` for the frame, `pressedTick` for the next tick) with
+nothing held. A tap on the grid is `InputMap.tap(col, row)`, on the frame channel only: a screen reads it with
+`ctx.input.peekTap()` (left unread) or `ctx.input.consumeTap()` (now read), `{ col, row }` or null (the object is
+reused: read it at once), to act on the row tapped. A tap no screen read in its frame becomes one `confirm` on the
+next frame (never a tick's), so a screen of one choice needs nothing for touch. A screen where a stray `confirm` would
+spend or commit something the player did not point at consumes every tap it does not act on (core's delve, fork,
+pause, Mentor, companion sheet, bag, shops and stash do). The mouse is not mapped. `api.ui.touch()` says whether the
+player plays by touch and whether the app placed the strip beside the grid; `api.ui.touchStrip(buttons)` sets the
+strip's buttons (see the table below); `host:orientation` says when the window turns to portrait or back.
 
 Code that runs every tick or frame should not allocate: keep queries, arrays and translated text from the
 entry and reuse them (the Lamplighter's screen rebuilds its text only when `api.lang.revision()` or its count changes).
@@ -1110,8 +1122,12 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `mods` (`{ stat, op, value }`), optional `onHit` (effect specs put on whoever the wearer's blow damages, like a
   skill's), `flavour` and `palette` (recolours the base's model). Core ships 8.
 - **`materials`**: crafting materials that drop: `name`, `icon` and `color`. Core ships `core:bone_dust`,
-  `core:iron_scrap`, `core:ember_shard` and `core:oath_mark` (rare: foes, elites and bosses drop it from their own
-  tables `core:marks_*`, rolled with their own Rng so no other drop moves).
+  `core:iron_scrap`, `core:ember_shard` and `core:oath_mark` (Oath Marks, rare, spent on a companion's ranks).
+  Marks drop from their own tables (`MARK_LOOT` in `src/mods/core/delve/loot.ts`): every foe slain rolls
+  `core:marks_foe` (not a boss's summoned ones), every elite `core:marks_elite` too, and a boss `core:marks_boss` only
+  when the hero lived through the tick it fell; they roll with their own Rng, forked from the delve's seed, so no other
+  drop moves. A hero who falls keeps half of them, as of any material. Patch these tables to change how often marks
+  drop.
 - **`loot_tables`**: what a slain enemy drops (its `loot` names a table or a tag of tables; every table in a tag
   rolls). `chance` (0..1) that it drops anything (grown per depth by `chancePerDepth`, default 0: `min(1, chance × (1 + chancePerDepth × (depth − 1)))`), `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
   (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
@@ -1119,7 +1135,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   (`LOOT_LIMITS` in `src/mods/core/game/loot.ts`): at most 32 entries, 6 draws, 12 drops per roll, a table may
   name tables (itself included) only 4 deep, and one roll does at most 256 units of work (each table rolled and each
   entry drawn, `maxDraws`): a tag of tables that draw the tag again is cut short there, with one warning. Core ships `core:gear`, `core:foe`, `core:swarm`, `core:strong_foe`,
-  the chests' `core:hoard` and `core:cursed_hoard`, every elite's `core:elite` and `core:plague_hoard`.
+  the chests' `core:hoard` and `core:cursed_hoard`, every elite's `core:elite` and `core:plague_hoard`, the marks'
+  `core:marks_foe`, `core:marks_elite` and `core:marks_boss`, and the later dungeons' own.
 - **`vendors`**: a post in the hub's town: `name`, `desc` (the line under the town while it is chosen), `sprite` and
   optional `palette` (the model standing at the post), `order` (left to right; ties keep registry order) and optional
   `x` (its column in the town), `screen` (the screen Confirm opens with `{ vendor: <its id> }`, default `core:shop`),
@@ -1334,9 +1351,15 @@ heals is refused at full life (the HUD says "full life"), as the potion is. A ke
 pressed during another skill's wind-up is refused, never queued; of two keys on one tick the lower slot casts. A
 refused key blinks its slot in the HUD. Each slot and the potion also has an auto flag, saved with the hero (`auto`;
 all on for a new hero): an auto slot casts by itself on a tick its key would be accepted and the cast is worth it (an
-attack with an enemy within its reach, a heal below `autoUse.healBelow` of max life, a shield, buff or summon not
-already holding with an enemy within `autoUse.supportReach`), lower slots first and after any key of the tick; the
-potion drinks itself below `autoUse.potionBelow`. Auto never refuses, so an unusable slot never blinks. `auto` (T)
+attack with an enemy within its reach (a projectile's reach is `autoUse.projectileReach`, 30 columns), a heal below
+`autoUse.healBelow` of max life (0.5), a shield, buff or summon not already holding with an enemy within
+`autoUse.supportReach` (12 columns)), lower slots first and after any key of the tick (a slot whose key was pressed
+on that tick is not also cast by auto); the potion drinks itself below `autoUse.potionBelow` (0.35). A skill is judged by its
+effects (`autoProfile`, `wantsCast` and `wantsPotion` in `src/mods/core/game/autoUse.ts`, pure): with one of
+`core:damage_area`, `core:damage_target` or `core:projectile` it is an attack; of nothing but `core:heal` a heal;
+anything else (a mod's own effect too) is a support skill, which holds for its effects' longest `seconds` param. A
+skill none of whose effects is registered never uses itself; its key still tries it. The numbers are core's
+settings under `autoUse`, shown in Settings like any other. Auto never refuses, so an unusable slot never blinks. `auto` (T)
 turns every flag off (any on) or on (all off) and sends `core:auto_toggled`; the Mentor toggles one slot's (T) or the
 potion's (Q); the HUD marks auto slots with "•" after the key. Core's settings also hold `heroScreenX`,
 `walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `deathLossShare`, and for fights
@@ -1358,6 +1381,13 @@ rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 | `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `offer` (the player chooses at a room's feature), `use` (the hero stands at it while it acts), `dying`, `ended`), the room's `feature`, `featureX` and `featureStep` (`none`, `ahead`, `done`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
 | `core:elite` | `Elite` (`src/mods/core/delve/components.ts`) | on an elite enemy: its modifiers (`mods[0..count)`), `leech`, the effects its blows `cast`, its `aura` sprite |
 | `core:boss` | `Boss` (`src/mods/core/delve/components.ts`) | on a boss (also a `core:fighter`, whose `def` is its `bosses` id): `def`, `awake` (it has entered), `intro` (ticks it still stands), `phase`, `move` (the move winding up, -1: none) and `moveTicks`, `timers` |
+
+The companion is not a component of its own: find it as the unit of team 0 whose `core:fighter` `def` is a
+`companions` id (`core:companion_joined` and `core:companion_returned` name its entity). Inside core its part of the
+fight is `Combat.companion` (`attack.ts`, set by `companion.ts`: `begin`, `land`, `status` and `deaths` at their steps
+of the tick), and a taunt is the delve context's `ctx.guard` (`{ e, ticks }`: while `ticks` runs and fighter `e` has
+life, `deal` turns a blow aimed at the hero onto `e`); neither is reachable from a mod's script, which sees the
+companion through the components and events above.
 
 A room with a unit of team 1 in it is fought (`phase` `fight`) until none is left: the hero does not leave it, and
 stops while one is within `engageRange` columns. Add the gold, materials, items and experience a delve finds to
@@ -1816,6 +1846,13 @@ The moths' drops, the Lamplighter's wares (magic or better), and an entry append
 ]
 ```
 
+A table whose chance grows with depth (`chancePerDepth`): core's Oath Mark roll for every foe slain, 1.5% at depth 1,
+5% more of that per depth below (about 2.2% at depth 10):
+
+```json file=src/mods/core/data/loot_tables/core.json id=marks_foe
+{ "id": "marks_foe", "chance": 0.015, "chancePerDepth": 0.05, "rolls": [1, 1], "entries": [{ "type": "material", "weight": 1, "material": "core:oath_mark", "amount": [1, 1] }] }
+```
+
 ### Skills and skill trees
 
 A Warden skill. Its effect is the script's `example_pack:flare` (see [Script API](#script-api)); `ranks.perRank` adds
@@ -1957,7 +1994,7 @@ A tonic: joining `#core:tonics` puts it on the Alchemist's shelf; it lasts one d
 ```
 
 A companion: a fighter the hero swears to at a tree node (`grants: { companion }`; the pack adds no node, so core's
-heroes never meet this one). Its ranks are bought with Oath Marks.
+heroes never meet this one). Its ranks are bought with Oath Marks at the Mentor's companion sheet (C).
 
 ```json file=examples/mods/example-pack/data/companions/moth_familiar.json
 [
@@ -1985,6 +2022,30 @@ heroes never meet this one). Its ranks are bought with Oath Marks.
   }
 ]
 ```
+
+A node that would swear a Warden to it: one rank (the first swears; a sworn node cannot be refunded), here from level
+4 as core's own sworn nodes (`core:warden_sworn` → `core:lantern_archer`, `core:hexwright_sworn` →
+`core:shieldbearer`):
+
+```json kind=skill_trees
+{
+  "id": "warden_familiar",
+  "class": "core:warden",
+  "nodes": [
+    {
+      "id": "example_pack:familiar_oath",
+      "name": "Oath of the Lamp",
+      "desc": "A lantern moth takes the oath and flutters at the warden's side.",
+      "pos": [4, 2],
+      "max": 1,
+      "minLevel": 4,
+      "grants": { "companion": "example_pack:moth_familiar" }
+    }
+  ]
+}
+```
+
+A hero has one companion: a second sworn node does not swap it (the first one sworn stays).
 
 ### Extension points
 
@@ -2176,12 +2237,13 @@ a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=exa
 
 | Parameter | What it does |
 | --- | --- |
-| `debug` | turns on the options below in a built game, and exposes `window.__openascii` (screen, ticks, notices, the grid as text) for automated checks |
+| `debug` | turns on the options below in a built game, and exposes `window.__openascii` (screen, ticks, notices, the grid as text, where it is drawn, how many of each simulation event were sent, a grid cell's centre on the page) for automated checks |
 | `seed=N` | fixes the simulation's seed, so delves repeat exactly (with the same mods, enabled and in the same order) |
 | `turbo=N` | runs N simulation steps per frame (1–16): the same delve, N times faster; for tests and for watching long runs |
-| `delve=<dungeon>` | starts straight in a delve of that dungeon with a throwaway character that is never saved, with the installed mods the stored account has enabled. With it: `depth=N` (default 1), `class=<id>` (default `core:warden`), `level=N`, `gold=N` and `lang=<locale>` |
+| `delve=<dungeon>` | starts straight in a delve of that dungeon with a throwaway character that is never saved, with the installed mods the stored account has enabled. With it: `depth=N` (default 1), `class=<id>` (default `core:warden`), `level=N`, `gold=N`, `companion=<id>` (the hero is sworn to that `companions` entry, ranks 0) and `lang=<locale>` |
 | `nomods` | (always) loads no installed mod and imports no script (see [Failures](#trust-limits-and-failures)) |
 | `backend=webgpu` / `backend=webgl2` | (always) the renderer to use instead of the Display setting |
+| `pattern` / `uidemo` | (always) draws the renderer's test pattern / shows the UI widgets, instead of the game |
 
 ## SDK versioning
 

@@ -3,14 +3,15 @@
  * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it, a `.sprite`
  * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths:
  * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern; with `?debug`, `?delve=<dungeon>&depth=N&seed=S`
- * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0) starts a delve at once for a
+ * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0; `companion=<id>`, sworn to none) starts a delve at once for a
  * throwaway character that is never saved, with the installed mods the player has enabled (a deep depth with `level` reaches a boss:
  * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given; `seed=S` alone fixes the game's
  * seed, and `turbo=N` (1..16) runs N times the simulation time each frame (the same ticks, sooner). Outside production
- * builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen, ticks, grid text) for the
+ * builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen, ticks, grid text, event counts, cell centres) for the
  * end-to-end tests.
  */
 
+import './zodConfig';
 import { z } from 'zod';
 import { GridBuffer } from '../engine/grid';
 import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
@@ -51,6 +52,10 @@ export interface DebugHook {
   text(): string;
   /** Where the grid is drawn in the canvas (device pixels); absent when nothing is drawn. */
   layout?(): GridLayout;
+  /** How many simulation events named `name` were sent since the game was created (every event is counted from then, so one sent at boot, a dev delve's start, is too). */
+  eventCount?(name: string): number;
+  /** The centre of grid cell (`col`, `row`) on the page (client CSS pixels, as a pointer event gives them); null off the grid or while the canvas has no size. */
+  cellCenter?(col: number, row: number): { x: number; y: number } | null;
 }
 
 declare global {
@@ -294,6 +299,9 @@ async function boot(): Promise<void> {
           turbo: debug ? Math.min(MAX_TURBO, Math.max(1, intParam('turbo', 1))) : 1,
           ...(strip !== null ? { touch: strip } : {}),
         });
+  // `?debug`: every simulation event is counted from here on (`eventCount`), a dev delve's start included.
+  const eventCounts = new Map<string, number>();
+  if (debug && game !== null) game.sim.events.onEmit = (type) => eventCounts.set(type, (eventCounts.get(type) ?? 0) + 1);
   if (game !== null && devDelve !== null) {
     game.host.stack?.push('core:hub' as Id);
     const seed = intParam('seed', NaN);
@@ -331,6 +339,16 @@ async function boot(): Promise<void> {
       notices: () => [...(game?.noticeLog() ?? [])],
       text: () => gridText(grid),
       layout: () => renderer.layout(),
+      eventCount: (name) => eventCounts.get(name) ?? 0,
+      cellCenter(col, row) {
+        if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0 || col >= grid.cols || row >= grid.rows) return null;
+        const l = renderer.layout();
+        const rect = (document.getElementById('game') ?? canvas).getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0 || l.viewW <= 0 || l.viewH <= 0) return null;
+        const px = l.fit.offX + (col + 0.5) * l.cellW * l.fit.scale;
+        const py = l.fit.offY + (row + 0.5) * l.cellH * l.fit.scale;
+        return { x: rect.left + (px * rect.width) / l.viewW, y: rect.top + (py * rect.height) / l.viewH };
+      },
     };
   }
 

@@ -36,7 +36,10 @@ Touch plays the same game as the keys: it is mapped to the same actions (`src/ap
   screen reads is one Enter (`confirm`) on the next frame, except where an Enter would commit something the player
   did not point at: a tap off the options of a fork, the stairs, a feature or the pause screen, or anywhere in a delve,
   does nothing; on the Mentor, the bag, the shops and the stash only a tap on the hint row (the frame's last line) is
-  Enter, and any other tap does nothing. A tap in a letterbox presses the arrow toward that side.
+  Enter, and any other tap does nothing (their rows take no taps yet: swipe to choose, then tap the hint row). On the
+  companion's sheet a tap on a rank line chooses it and buys a rank, a tap on the hint row buys the chosen line, and
+  any other tap does nothing. A tap in a letterbox presses the arrow toward that side. A slot created by touch (no
+  keyboard to type a name) is named "Wanderer" ("Странник" in Russian).
 - A **swipe** (30 CSS px or more) presses the arrow of its direction; a **long press** (450 ms, barely moving) is Esc
   (`back`), never also a tap.
 - In a delve, the **touch strip** (`#touch-strip`) shows the three skills by their icons, potion, speed, bag, pause and
@@ -44,6 +47,11 @@ Touch plays the same game as the keys: it is mapped to the same actions (`src/ap
   tall, else a column on the right when the one there is eight cell columns wide (`stripPlace` in `src/render/fit.ts`).
   A window too close to the grid's shape for either (most tablets) shows the same buttons on the HUD's hint row
   instead. The strip appears after the first touch, only while the delve is on top.
+- A **portrait** window (taller than wide) shows "Turn your device to play" over the canvas (`#portrait-notice`) and
+  pauses a delve; turning back hides it, and the delve stays paused until the player resumes.
+
+All of this is tested only in desktop Chromium's touch emulation (Playwright's `hasTouch`, and pointer events sent
+by the tests): see [What has NOT been verified](#what-has-not-been-verified).
 
 ### macOS app (Tauri v2)
 
@@ -104,17 +112,23 @@ public even when the repository is private.
 | `tests/ci/build.test.ts` | the build is one file, under 2560 KB and 840 KB gzipped, with no script or stylesheet loaded from outside it |
 | `e2e/ci/file.spec.ts` | the build opened from `file://` boots, a character can be created, nothing is read from disk but the page; from `file://` a dropped script mod is stored and its script imported after the reload (Chromium only) |
 | `e2e/ci/delve.spec.ts` | two floors of a delve with skills pressed, then home: deeper starting depths open in the Portal and the levels are kept |
+| `e2e/ci/play.spec.ts` | a whole crypt floor with a sworn companion (`?companion=core:lantern_archer`): it joins once and its HUD line shows; a whole floor of Thornwood Barrow, its foes slain; both back to the summary, the delve ended once |
 | `e2e/ci/saves.spec.ts` | an account written by the lane-runner release loads: its characters are level-1 Wardens with their coins as gold, its missing mod listed, in Russian |
 
 ## End-to-end tests
 
 `npm run e2e` (Playwright; config `playwright.config.ts`, specs in `e2e/`) builds the game, serves it with `vite
 preview`, and opens it with `?debug`, which exposes read-only state as `window.__openascii` (`backend`, `screen()`,
-`tick()`, `noticeLine()`, `notices()` (the latest notices, newest last), `text()`: the grid as text, `layout()`: where
-the grid is drawn in the canvas, in device pixels). The game draws
+`notice` (the renderer's fallback notice), `tick()`, `noticeLine()`, `notices()` (the latest notices, newest last),
+`text()`: the grid as text, `layout()`: where the grid is drawn in the canvas, in device pixels, `eventCount(name)`:
+how many simulation events of that name were sent since the game was created, `cellCenter(col, row)`: a grid cell's
+centre on the page, in CSS pixels, where a touch taps it). The game draws
 to a canvas, so tests read that grid text instead of matching pixels. `window.__openascii` is present in
 non-production builds and, in production builds, only with `?debug`. Delves are made quick and repeatable with
-`?debug&seed=N&turbo=8` (a fixed seed, eight simulation steps a frame); `e2e/game.ts` holds the shared steps.
+`?debug&seed=N&turbo=8` (a fixed seed, eight simulation steps a frame); `e2e/game.ts` holds the shared steps
+(`countOf(event)` reads `eventCount`, `tapCell(col, row)` taps `cellCenter`). What lasts only a few frames is never
+read in one look from outside: a test polls (`expect.poll`), reads a counter that only grows (`countOf`), or watches
+every frame inside the page (`watchFrames`).
 
 | Spec | Checks |
 | --- | --- |
@@ -122,6 +136,7 @@ non-production builds and, in production builds, only with `?debug`. Delves are 
 | `flows.spec.ts` | a character exported to a file (download) imports into another slot (file chooser); Russian chosen in Settings is kept over a reload, and on the main menu, Characters and Settings → Display every checked Russian string is shown whole and no box frame is overwritten; a `.sprite` file dropped on the game opens in the Bestiary as a preview and installs nothing |
 | `layout.spec.ts` | the grid fills the window at the fit scale, centred, and follows a resize; a portrait window shows the notice and pauses a delve |
 | `touch.spec.ts` | with touch: a tap opens the title and a menu row, a swipe moves the cursor, a long press goes back; in a delve on a landscape phone the strip stands in the right letterbox and its buttons press pause and bag; in a window of the grid's shape the hint row's buttons take taps; no content security policy violation while tapping |
+| `play.spec.ts` | a new Hexwright's skills cast themselves with no key pressed; T turns auto off (twenty blows go by and no skill lands) and on again (they cast again); with touch on a landscape phone a tap on the main menu's Play row opens Play, and in a delve a tap shows the strip, whose pause button pauses; a portrait phone shows the notice and the delve is paused; no content security policy violation at all |
 | `mods.spec.ts` | the example pack (`examples/mods/example-pack`, zipped by `scripts/pack-mod.mjs`): trust warning, install, reload; a dev delve of Moth Hollow (`?delve=`) meets a moth; the Lamplighter stands in the town; Moth Hollow is in the Portal; a floor of it is walked, its moths met and items kept; the Hooded Lamp is worn and stays worn over a reload; the pack is removed on the Mods screen: the lamp is set aside (one notice), Moth Hollow leaves the Portal; the pack is reinstalled: the lamp comes back worn (a notice). The data-only first mod (`examples/mods/first-mod`) gets the "no code" verdict and is listed loaded as data |
 
 Unit tests (`npx vitest run`, `tests/**/*.test.ts`) and e2e specs (`e2e/*.spec.ts`) are kept apart.
@@ -132,7 +147,7 @@ As of 2026-12-21, on a Linux container (no GPU, no WebGPU adapter):
 
 - **WebGL2 path, headless Chromium**: the e2e suite above passes, and each slow check in `e2e/ci/` and `tests/ci/`
   has passed (the `file://` checks included). The renderer reports `webgl2` there (no WebGPU adapter).
-- The production build is one `dist/index.html` (about 1.9 MB, 624 KB gzipped).
+- The production build is one `dist/index.html` (about 2.0 MB, 650 KB gzipped).
 - `src-tauri/tauri.conf.json` is accepted by the Tauri CLI 2.13.1 (it rejects an invalid value for
   `dragDropEnabled`, so it does validate the file), and its `beforeBuildCommand` runs. The Rust crate's
   dependencies resolve (`Cargo.lock`, tauri 2.13.1).
@@ -146,6 +161,11 @@ As of 2026-12-21, on a Linux container (no GPU, no WebGPU adapter):
 - **The macOS app**: never built or launched. A macOS bundle cannot be built on Linux, and the Rust crate
   could not even be compiled there (Tauri's Linux webview libraries are missing, and the macOS target
   needs Apple's toolchain). The first `macos-latest` CI run is the first build; nobody has launched the app.
+- **Touch on real devices**: touch is tested only in desktop Chromium's emulation (Playwright's `hasTouch`, taps
+  and pointer events sent by the tests). No phone or tablet has played it: real fingers (several at once, palm
+  rests), iOS Safari's viewport (its toolbars coming and going, the safe areas, the long-press callout and text
+  selection), Android's back gesture (which may leave the page rather than reach the game), and turning a real device
+  are unverified.
 - Firefox: not configured.
 - The glyph atlas reusing its slots once more than 512 distinct characters have been drawn is unit tested only;
   no browser session has drawn that many.
