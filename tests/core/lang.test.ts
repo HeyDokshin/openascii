@@ -46,9 +46,11 @@ describe("core's language files", () => {
             .find((n) => n.id === `core:${name}`);
           if (typeof node?.[field!] !== 'string') stale.push(key);
         } else {
-          const field = rest.pop()!;
-          const def = registries.get<Record<string, unknown>>(head!, `core:${rest.join('.')}` as Id);
-          if (typeof def?.[field] !== 'string') stale.push(key);
+          // `<kind>.<name>.<field>`, or a field nested in the entry: `companions.<name>.ability.name`.
+          const [name, ...path] = rest;
+          let at: unknown = registries.get(head!, `core:${name}` as Id);
+          for (const step of path) at = typeof at === 'object' && at !== null ? (at as Record<string, unknown>)[step] : undefined;
+          if (typeof at !== 'string') stale.push(key);
         }
       }
       expect(stale).toEqual([]);

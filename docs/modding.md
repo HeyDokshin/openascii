@@ -1274,7 +1274,11 @@ materials, unspent points and the tonics waiting for the next delve. Core's post
   10% stronger a rank; affixes stay as rolled. A reroll replaces the chosen affix with another of its kind that fits
   the item (or the same one rolled anew when there is none).
 - **Campfire** (`core:bag`): wear and take off gear; mark bag items as junk (`J` by default) for the Smith.
-- **Mentor** (`core:mentor`): the skill tree (see Progression above).
+- **Mentor** (`core:mentor`): the skill tree (see Progression above). `companion` (C by default) opens the
+  companion's sheet (`core:companion`): the sworn companion, its life and damage now, its ability, and its three lines
+  of ranks (vigour, arms, the ability) with what the next rank gives and what it costs in Oath Marks; `confirm` buys
+  one. A companion's text translates as other content: `companions.<name>.name`/`desc`, and its ability's
+  `companions.<name>.ability.name`/`ability.desc`.
 - **Portal** (`core:portal`): the `dungeons` loaded, each with the deepest depth reached or what opens it (a dungeon
   of a mod that is not loaded is not listed); ↑/↓ chooses an open one, ←/→ the starting depth, 1 to the deepest
   reached (the deepest first; a boss floor names its boss and how often this hero slew it). Confirm starts the
