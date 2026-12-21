@@ -2,7 +2,7 @@
 /**
  * Plays the built-in `core` mod headless with the balance bot (`tests/core/bot.ts`) and prints what it measured.
  *
- *   node scripts/playtest.mjs [--seeds N] [--classes core:warden,core:hexwright] [--delves N] [--boss-depth N] [--max-depth N] [--cursed-depth N] [--trace N] [--json] [--verbose]
+ *   node scripts/playtest.mjs [--seeds N] [--seed-from S] [--policy casual|sharp|hands_off] [--classes core:warden,core:hexwright] [--delves N] [--boss-depth N] [--max-depth N] [--cursed-depth N] [--trace N] [--json] [--verbose]
  *
  * For each class it plays N fresh level-1 heroes from crypt depth 1 until they fall (or reach the stairs of depth
  * `--max-depth`), then N replayed heroes (hub between delves) until the boss of `--boss-depth` first falls or `--delves`
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 function args(argv) {
-  const o = { seeds: 40, classes: ['core:warden', 'core:hexwright'], delves: 20, bossDepth: 5, maxDepth: 8, cursedDepth: 3, json: false, verbose: false, trace: 0 };
+  const o = { seeds: 40, classes: ['core:warden', 'core:hexwright'], delves: 20, bossDepth: 5, maxDepth: 8, cursedDepth: 3, policy: 'casual', seedFrom: 1, json: false, verbose: false, trace: 0 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -28,6 +28,8 @@ function args(argv) {
     else if (a === '--boss-depth') o.bossDepth = Number(next());
     else if (a === '--max-depth') o.maxDepth = Number(next());
     else if (a === '--json') o.json = true;
+    else if (a === '--policy') o.policy = next();
+    else if (a === '--seed-from') o.seedFrom = Number(next());
     else if (a === '--verbose') o.verbose = true;
     else if (a === '--trace') o.trace = Number(next());
     else if (a === '--cursed-depth') o.cursedDepth = Number(next());
@@ -45,20 +47,22 @@ async function main() {
   const server = await createServer({ root: ROOT, configFile: `${ROOT}vite.config.ts`, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
   try {
     const bot = await server.ssrLoadModule('/tests/core/bot.ts');
+    const policy = bot.POLICIES[o.policy];
+    if (policy === undefined) throw new Error(`unknown policy ${o.policy}: ${Object.keys(bot.POLICIES).join(', ')}`);
     const out = {};
     for (const cls of o.classes) {
       const fresh = [];
       const runs = [];
-      for (let s = 1; s <= o.seeds; s++) {
+      for (let s = o.seedFrom; s < o.seedFrom + o.seeds; s++) {
         const t0 = Date.now();
-        fresh.push(bot.freshRun(cls, s, o.maxDepth));
+        fresh.push(bot.freshRun(cls, s, o.maxDepth, policy));
         if (o.verbose) console.error(`${cls} fresh ${s}: ${Date.now() - t0} ms`);
       }
-      for (let s = 1; s <= o.seeds; s++) {
+      for (let s = o.seedFrom; s < o.seedFrom + o.seeds; s++) {
         const t0 = Date.now();
-        const run = bot.campaign(cls, s, o.delves, o.bossDepth);
+        const run = bot.campaign(cls, s, o.delves, o.bossDepth, policy);
         runs.push(run);
-        if (o.trace && s <= o.trace)
+        if (o.trace && s < o.seedFrom + o.trace)
           run.delves.forEach((d, i) => {
             const hub = run.hubs[i];
             console.error(
@@ -71,8 +75,8 @@ async function main() {
       const cursed = [];
       const cursedFresh = [];
       // A hero with one delve and one hub visit behind it (the replayed hero's), from depth 1.
-      for (let s = 1; s <= o.seeds; s++) cursed.push(bot.cursedTrial(cls, s, o.cursedDepth, 1, runs[s - 1].heroes[0]));
-      for (let s = 1; s <= o.seeds; s++) cursedFresh.push(bot.cursedTrial(cls, s, o.cursedDepth));
+      for (let s = o.seedFrom; s < o.seedFrom + o.seeds; s++) cursed.push(bot.cursedTrial(cls, s, o.cursedDepth, 1, runs[s - o.seedFrom].heroes[0], policy));
+      for (let s = o.seedFrom; s < o.seedFrom + o.seeds; s++) cursedFresh.push(bot.cursedTrial(cls, s, o.cursedDepth, o.cursedDepth, undefined, policy));
       out[cls] = bot.summarize(fresh, runs, o.bossDepth, cursed);
       out[cls].cursedAtLevel1 = bot.summarize([], [], o.bossDepth, cursedFresh).cursed;
     }
@@ -81,7 +85,7 @@ async function main() {
       return;
     }
     for (const [cls, r] of Object.entries(out)) {
-      console.log(`\n== ${cls}: ${o.seeds} seeds ==`);
+      console.log(`\n== ${cls}: seeds ${o.seedFrom}-${o.seedFrom + o.seeds - 1}, policy ${o.policy} ==`);
       console.log(`fresh level-1 hero, pushing on: clears depth 1 ${pct(r.fresh.clearedFirst, r.fresh.n)}, falls before depth ${o.bossDepth} ${pct(r.fresh.diedBeforeBoss, r.fresh.n)}, median deepest ${fmt(r.fresh.medianDeepest, 0)}`);
       console.log('fresh deaths by depth:', r.fresh.deathDepths.map(([k, n]) => `${k}: ${n}`).join(', ') || '-');
       console.log('damage taken (fresh):', r.fresh.taken.map(([k, n]) => `${k} ${n}`).join(', ') || '-');
@@ -91,6 +95,7 @@ async function main() {
       console.log(`replayed: ${r.campaign.deaths} deaths in ${r.campaign.delves} delves; level at the first kill ${fmt(r.campaign.levelAtKill)}; levels gained in ${r.campaign.bossFights} boss fights: ${r.campaign.bossLevelUps}`);
       console.log(`cursed chest by depth ${o.cursedDepth}, hero after one delve and the hub, from depth 1: opened in ${r.cursed.opened} of ${r.cursed.n} seeds, fell there ${r.cursed.died}`);
       console.log(`cursed chest at depth ${o.cursedDepth}, level 1 from there: opened in ${r.cursedAtLevel1.opened} of ${r.cursedAtLevel1.n} seeds, fell there ${r.cursedAtLevel1.died}`);
+      console.log(`depth 1 to the stairs of depth ${o.bossDepth} (sum of median floors): ${fmt(r.toBossMinutes)} min`);
       console.log(`room idle (longest stretch with nothing to press): mean ${fmt(r.idleMean)} s, p90 ${fmt(r.idleP90)} s`);
       const w = [6, 8, 8, 8, 6, 6, 6, 7];
       console.log(row(['depth', 'floor s', 'p10 s', 'p90 s', 'level', 'ilvl', 'life', 'floors'], w));

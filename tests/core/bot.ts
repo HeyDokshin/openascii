@@ -3,7 +3,8 @@
  * mod loaded, the screens on a stack, keys pressed through the input map) and a plain hub routine between them.
  *
  * In a delve it fires every skill that is off cooldown and affordable while a monster stands within `skillRange`
- * columns (a heal-only skill only below `healBelow` of its life), drinks the potion below `potionBelow`, takes the
+ * columns (a heal-only skill only below `healBelow` of its life), drinks the potion below `potionBelow` — each after
+ * its policy's reaction (`POLICIES`: `sharp` at once, `casual` after half a second to a second, `hands_off` never) —, takes the
  * door whose kind comes first in `doors` at every fork, takes the first option a room's feature offers, and at the
  * stairs goes down unless the potion is empty and its life is below `leaveBelow` (or it has finished `stopAfter`).
  * Between delves (`hubVisit`) it wears the item of the highest item level for every slot, sells the rest, buys the
@@ -19,7 +20,7 @@ import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/
 import { Simulation } from '../../src/engine/sim';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
 import { loadMods } from '../../src/engine/mods/loader';
-import { createModApi, createModHost, type Id, type RegistryView } from '../../src/sdk/index';
+import { createModApi, createModHost, createRng, type Id, type RegistryView } from '../../src/sdk/index';
 import { ScreenStack } from '../../src/ui/screens';
 import type { Core } from '../../src/mods/core/core';
 import { coreMod } from '../../src/mods/core/index';
@@ -41,6 +42,14 @@ const CURSED_CHEST = 'core:cursed_chest' as Id;
 const TICKS_PER_SECOND = 60;
 
 export interface BotPolicy {
+  /** Whether it fires skills at all, and drinks the potion at all. */
+  skills: boolean;
+  potion: boolean;
+  /**
+   * Seconds between something to press appearing (a skill ready with a foe near, life below a threshold) and the key
+   * being pressed, drawn evenly from `[min, max]` for each press; null presses on the tick it appears.
+   */
+  reaction: { readonly min: number; readonly max: number } | null;
   /** Drink the potion below this share of life. */
   potionBelow: number;
   /** Cast a heal-only skill below this share of life. */
@@ -57,7 +66,13 @@ export interface BotPolicy {
   stopAfter: number;
 }
 
-export const DEFAULT_POLICY: Readonly<BotPolicy> = Object.freeze({
+/** The casual player's reaction, in seconds: half a second to a second before each key. */
+export const CASUAL_REACTION = Object.freeze({ min: 0.5, max: 1 });
+
+const SHARP: Readonly<BotPolicy> = Object.freeze({
+  skills: true,
+  potion: true,
+  reaction: null,
   potionBelow: 0.4,
   healBelow: 0.6,
   leaveBelow: 0.5,
@@ -66,6 +81,20 @@ export const DEFAULT_POLICY: Readonly<BotPolicy> = Object.freeze({
   doors: Object.freeze(['treasure', 'fight', 'shrine', 'rest', 'elite', 'cursed'] as RoomKind[]),
   stopAfter: Infinity,
 });
+
+/**
+ * The bot's players. `sharp` presses on the tick something becomes useful; `casual` (the reference for the balance
+ * targets) reacts after `CASUAL_REACTION`; `hands_off` presses no skill and no potion, and only chooses (doors, stairs,
+ * features) as the others do.
+ */
+export const POLICIES = Object.freeze({
+  sharp: SHARP,
+  casual: Object.freeze({ ...SHARP, reaction: CASUAL_REACTION }),
+  hands_off: Object.freeze({ ...SHARP, skills: false, potion: false }),
+}) satisfies Readonly<Record<string, Readonly<BotPolicy>>>;
+export type PolicyName = keyof typeof POLICIES;
+/** The policy the balance targets are measured with. */
+export const REFERENCE_POLICY: PolicyName = 'casual';
 
 /** A delve gives up after this many ticks (four simulated hours: a bot stuck somewhere, not a long delve). */
 export const MAX_DELVE_TICKS = TICKS_PER_SECOND * 60 * 60 * 4;
@@ -95,9 +124,14 @@ export interface DelveReport {
   roomIdle: number[];
   /** Kinds of the rooms entered, in order. */
   rooms: RoomKind[];
-  /** Bosses slain and kept, and the depths they fell on (in order). */
+  /** Bosses slain and kept; each boss slain in this delve with its depth and the hero's level as it fell. */
   bosses: Id[];
-  bossDepths: number[];
+  bossKills: { depth: number; level: number }[];
+  /** Bosses that entered the fight. */
+  bossFights: number;
+  /** Keys pressed (skills and potion), and the ticks of reaction before each. */
+  presses: number;
+  reactions: number[];
   /** Damage the hero took, by who dealt it (an enemy or boss id; 'hazard' or 'unknown' otherwise). */
   taken: Record<string, number>;
   /** Levels gained while a boss was in the fight (each refills life and mana). */
@@ -195,27 +229,21 @@ function foeNear(ctx: DelveContext, range: number): boolean {
   return false;
 }
 
-/** What the bot presses this tick; whether it pressed anything. */
-function act(b: Booted, ctx: DelveContext, policy: BotPolicy): boolean {
+/** The key the bot would press this tick (a skill or the potion), or null. */
+function wanted(b: Booted, ctx: DelveContext, policy: BotPolicy): string | null {
   const hf = ctx.fighters.get(ctx.hero);
   const k = b.core.api.world.entities.component<HeroSkills>(SKILLS).get(ctx.hero);
-  if (hf === undefined || k === undefined || hf.life <= 0) return false;
+  if (hf === undefined || k === undefined || hf.life <= 0) return null;
   const share = hf.life / hf.maxLife;
-  if (share < policy.potionBelow && k.potions > 0 && k.potionCooldown === 0) {
-    press(b.input, POTION_ACTION);
-    return true;
-  }
-  if (k.casting >= 0 || hf.stunTicks > 0) return false;
+  if (policy.potion && share < policy.potionBelow && k.potions > 0 && k.potionCooldown === 0) return POTION_ACTION;
+  if (!policy.skills || k.casting >= 0 || hf.stunTicks > 0) return null;
   const near = foeNear(ctx, policy.skillRange ?? Math.max(ctx.config().engageRange, ctx.heroAttack?.range ?? 0));
   for (let i = 0; i < k.slots.length; i++) {
     const slot = k.slots[i]!;
     if (slot.def === null || slot.cooldown > 0 || k.mana < slot.def.cost) continue;
-    if (slot.healOnly ? share < policy.healBelow : near) {
-      press(b.input, SKILL_ACTIONS[i]!);
-      return true;
-    }
+    if (slot.healOnly ? share < policy.healBelow : near) return SKILL_ACTIONS[i]!;
   }
-  return false;
+  return null;
 }
 
 export interface DelveOptions {
@@ -229,7 +257,15 @@ export interface DelveOptions {
 
 /** Plays one delve with the bot's policy; the hero comes back as its slot holds it after the delve. */
 export function playDelve(opts: DelveOptions): DelveReport {
-  const policy: BotPolicy = { ...DEFAULT_POLICY, ...opts.policy };
+  const policy: BotPolicy = { ...POLICIES[REFERENCE_POLICY], ...opts.policy };
+  const reactionRng = createRng(opts.seed).fork('bot_reaction');
+  const drawReaction = (): number =>
+    policy.reaction === null ? 0 : Math.round((policy.reaction.min + reactionRng.next() * (policy.reaction.max - policy.reaction.min)) * TICKS_PER_SECOND);
+  /** Ticks left before the wanted key is pressed (-1: nothing wanted yet), and the reaction drawn for it. */
+  let waitLeft = -1;
+  let waited = 0;
+  let presses = 0;
+  const reactions: number[] = [];
   const b = bootHero(opts.cls, opts.hero);
   const api = b.core.api;
   const ctx = delveContext(b.core);
@@ -275,14 +311,16 @@ export function playDelve(opts: DelveOptions): DelveReport {
     const who = ctx.fighters.get(hit.src)?.def ?? (hit.src === 0 ? 'unknown' : 'hazard');
     taken[who] = (taken[who] ?? 0) + hit.amount;
   });
+  let bossFights = 0;
   api.events.on('core:boss_spawned', () => {
     bossUp = true;
+    bossFights++;
   });
-  const bossDepths: number[] = [];
+  const bossKills: { depth: number; level: number }[] = [];
   api.events.on('core:boss_killed', (p) => {
     bossUp = false;
     const s = activeDelve(ctx);
-    if ((p as { won: boolean }).won && s !== undefined) bossDepths.push(s.depth);
+    if ((p as { won: boolean }).won && s !== undefined) bossKills.push({ depth: s.depth, level: ctx.heroSave?.level ?? 0 });
   });
   api.events.on('core:level_up', (p) => {
     if (bossUp) bossLevelUps += (p as { levels: number }).levels;
@@ -317,7 +355,19 @@ export function playDelve(opts: DelveOptions): DelveReport {
       idle = 0;
       continue;
     }
-    const pressed = act(b, ctx, policy);
+    const key = wanted(b, ctx, policy);
+    let pressed = false;
+    if (key === null) waitLeft = -1;
+    else {
+      if (waitLeft < 0) waitLeft = waited = drawReaction();
+      if (waitLeft === 0) {
+        press(b.input, key);
+        pressed = true;
+        presses++;
+        reactions.push(waited);
+        waitLeft = -1;
+      } else waitLeft--;
+    }
     step(b);
     idle = pressed ? 0 : idle + 1;
     if (idle > roomMax) roomMax = idle;
@@ -330,7 +380,7 @@ export function playDelve(opts: DelveOptions): DelveReport {
   const finished = end as DelveEnd | null;
   if (finished === null) throw new Error(`delve seed ${opts.seed} did not end within ${MAX_DELVE_TICKS} ticks`);
   const hero = decode(HeroSaveDef, b.account.slots[0]!.hero);
-  return { end: finished, startDepth, deepest, floors, killer, diedIn, roomIdle, rooms, bosses: finished.bosses, bossDepths, bossLevelUps, openedCursed, taken, ticks: finished.ticks, hero };
+  return { end: finished, startDepth, deepest, floors, killer, diedIn, roomIdle, rooms, bosses: finished.bosses, bossKills, bossFights, presses, reactions, bossLevelUps, openedCursed, taken, ticks: finished.ticks, hero };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -343,10 +393,7 @@ const beats = (a: ItemInstance, b: ItemInstance | undefined): boolean =>
   a !== b &&
   (b === undefined || a.ilvl > b.ilvl || (a.ilvl === b.ilvl && RARITY_RANK[a.rarity] > RARITY_RANK[b.rarity]));
 
-/**
- * The worn item `it` would replace (rings: the weaker ring, moved to `ring1` where `equip` puts a ring); `it` itself
- * when the bot will not wear it.
- */
+/** The worn item `it` would replace (rings: the weaker of two worn rings); `it` itself when the bot will not wear it. Changes nothing. */
 function rival(h: HeroSave, it: ItemInstance, regs: RegistryView, ranged: boolean): ItemInstance | undefined {
   const base = regs.get<ItemBase>('items', it.base);
   if (base === undefined) return undefined;
@@ -361,16 +408,29 @@ function rival(h: HeroSave, it: ItemInstance, regs: RegistryView, ranged: boolea
   const r1 = h.equipped.ring1;
   const r2 = h.equipped.ring2;
   if (r1 === undefined || r2 === undefined) return undefined;
-  if (beats(r1, r2)) {
+  return beats(r1, r2) ? r2 : r1;
+}
+
+/**
+ * Wears bag cell `cell`. `equip` puts a ring in `ring1` when both are worn, so the weaker ring is moved there first:
+ * the ring that goes back to the bag is the one `rival` named. Whether it was worn.
+ */
+function wear(h: HeroSave, cell: number, regs: RegistryView): boolean {
+  const it = h.bag[cell];
+  const r1 = h.equipped.ring1;
+  const r2 = h.equipped.ring2;
+  if (it !== null && it !== undefined && regs.get<ItemBase>('items', it.base)?.slot === 'ring' && r1 !== undefined && r2 !== undefined && beats(r1, r2)) {
     h.equipped.ring1 = r2;
     h.equipped.ring2 = r1;
   }
-  return h.equipped.ring1;
+  return equip(h, cell, regs).ok;
 }
 
 export interface HubReport {
   sold: number;
   bought: number;
+  /** Items sold that were bought in the same visit (the bot never does this; kept as a check). */
+  soldBought: number;
   spent: number;
   earned: number;
   potions: number;
@@ -384,30 +444,34 @@ export function hubVisit(cls: Id, hero: HeroSave): HubReport {
   const regs = api.world.registries;
   const cfg = delveContext(b.core).config();
   const ranged = regs.get<ClassDef>('classes', cls)?.attack.projectile !== undefined;
-  const report: HubReport = { sold: 0, bought: 0, spent: 0, earned: 0, potions: 0, ranks: 0 };
+  const report: HubReport = { sold: 0, bought: 0, soldBought: 0, spent: 0, earned: 0, potions: 0, ranks: 0 };
+  const bought = new Set<ItemInstance>();
   // Wear the best of the bag.
   for (let changed = true; changed; ) {
     changed = false;
     for (let i = 0; i < hero.bag.length; i++) {
       const it = hero.bag[i];
       if (it === null || it === undefined || !beats(it, rival(hero, it, regs, ranged))) continue;
-      if (equip(hero, i, regs).ok) changed = true;
+      if (wear(hero, i, regs)) changed = true;
     }
   }
   const smith = regs.get<VendorDef>('vendors', SMITH);
   const sellSvc = smith?.services.find((s) => s.type === 'sell');
-  // Sell the rest.
-  if (sellSvc !== undefined && sellSvc.type === 'sell')
+  /** Sells every bag item not bought in this visit. */
+  const sellRest = (): void => {
+    if (sellSvc === undefined || sellSvc.type !== 'sell') return;
     for (let i = 0; i < hero.bag.length; i++) {
       const it = hero.bag[i];
-      if (it === null || it === undefined) continue;
+      if (it === null || it === undefined || bought.has(it)) continue;
       const price = sellPrice(it, sellSvc.share, cfg.economy);
       if (sell(hero, { kind: 'bag', cell: i }, price).ok) {
         report.sold++;
         report.earned += price;
       }
     }
-  // Buy what beats what is worn.
+  };
+  sellRest();
+  // Buy what beats what is worn, and wear it.
   if (smith?.stock !== undefined) {
     const stock = rollStock(SMITH, smith.stock, hero, { regs, slot: 0, rarityWeights: cfg.loot.rarity });
     for (let i = 0; i < stock.length; i++) {
@@ -416,20 +480,15 @@ export function hubVisit(cls: Id, hero: HeroSave): HubReport {
       const price = stockPrice(it, smith.stock, cfg.economy);
       const r = buyStock(hero, SMITH, i, stock, price);
       if (!r.ok) continue;
+      bought.add(hero.bag[r.cell]!);
       report.bought++;
       report.spent += price;
-      equip(hero, r.cell, regs);
-      // What it replaced is sold at once.
-      const old = hero.bag[r.cell];
-      if (old !== null && old !== undefined && sellSvc?.type === 'sell') {
-        const p = sellPrice(old, sellSvc.share, cfg.economy);
-        if (sell(hero, { kind: 'bag', cell: r.cell }, p).ok) {
-          report.sold++;
-          report.earned += p;
-        }
-      }
+      wear(hero, r.cell, regs);
     }
+    // What the wares replaced goes to the smith; a ware that could not be worn stays in the bag.
+    sellRest();
   }
+  for (const it of bought) if (!hero.bag.includes(it) && !Object.values(hero.equipped).includes(it)) report.soldBought++;
   // The potion, cheapest improvement first, while gold lasts.
   const alchemist = regs.get<VendorDef>('vendors', ALCHEMIST);
   const potionSvcs = (alchemist?.services ?? []).flatMap((s) => (s.type === 'potion' ? [s] : []));
@@ -471,8 +530,9 @@ export function hubVisit(cls: Id, hero: HeroSave): HubReport {
 export interface CampaignReport {
   cls: Id;
   seed: number;
-  /** The delve (from 1) in which the depth-`bossDepth` boss first fell, or null within `maxDelves`. */
+  /** The delve (from 1) in which the depth-`bossDepth` boss first fell, or null within `maxDelves`; the hero's level as it fell. */
   bossDelve: number | null;
+  levelAtKill: number | null;
   delves: DelveReport[];
   hubs: HubReport[];
   /** The hero after each hub visit (copies). */
@@ -491,16 +551,19 @@ export function campaign(cls: Id, seed: number, maxDelves: number, bossDepth: nu
   const hubs: HubReport[] = [];
   const heroes: HeroSave[] = [];
   let bossDelve: number | null = null;
+  let levelAtKill: number | null = null;
   let gold = 0;
   let ticks = 0;
   for (let i = 0; i < maxDelves; i++) {
     const depth = Math.min(bossDepth, hero.unlocked[CRYPT] ?? 1);
-    const r = playDelve({ cls, hero, depth, seed: seed * 1009 + i, policy: { stopAfter: bossDepth, ...policy } });
+    const r = playDelve({ cls, hero, depth, seed: seed * 1009 + i, policy: { ...policy, stopAfter: bossDepth } });
     delves.push(r);
     gold += r.end.kept.gold;
     ticks += r.ticks;
     hero = r.hero;
-    if (r.bossDepths.includes(bossDepth)) {
+    const kill = r.bossKills.find((k) => k.depth === bossDepth);
+    if (kill !== undefined) {
+      levelAtKill = kill.level;
       bossDelve = i + 1;
       break;
     }
@@ -509,12 +572,12 @@ export function campaign(cls: Id, seed: number, maxDelves: number, bossDepth: nu
     heroes.push(structuredClone(hero));
     gold += hub.earned;
   }
-  return { cls, seed, bossDelve, delves, hubs, heroes, goldPerHour: ticks === 0 ? 0 : gold / (ticks / TICKS_PER_SECOND / 3600) };
+  return { cls, seed, bossDelve, levelAtKill, delves, hubs, heroes, goldPerHour: ticks === 0 ? 0 : gold / (ticks / TICKS_PER_SECOND / 3600) };
 }
 
 /** A fresh level-1 hero, with nothing but its class, pushing on from depth 1 until it falls (or `maxDepth`'s stairs). */
 export function freshRun(cls: Id, seed: number, maxDepth: number, policy: Partial<BotPolicy> = {}): DelveReport {
-  return playDelve({ cls, hero: newHero(), depth: 1, seed, policy: { pushOn: true, stopAfter: maxDepth, ...policy } });
+  return playDelve({ cls, hero: newHero(), depth: 1, seed, policy: { ...policy, pushOn: true, stopAfter: maxDepth } });
 }
 
 /**
@@ -522,13 +585,13 @@ export function freshRun(cls: Id, seed: number, maxDepth: number, policy: Partia
  * every cursed-chest door it is offered and opens the chest, and goes no deeper than `depth`. Whether it opened one is in `openedCursed`,
  * whether it fell there in `diedIn`.
  */
-export function cursedTrial(cls: Id, seed: number, depth: number, startDepth = depth, hero: HeroSave = newHero()): DelveReport {
+export function cursedTrial(cls: Id, seed: number, depth: number, startDepth = depth, hero: HeroSave = newHero(), policy: Partial<BotPolicy> = {}): DelveReport {
   return playDelve({
     cls,
     hero: structuredClone(hero),
     depth: startDepth,
     seed,
-    policy: { pushOn: true, stopAfter: depth, doors: ['cursed', ...DEFAULT_POLICY.doors.filter((k) => k !== 'cursed')] },
+    policy: { ...policy, pushOn: true, stopAfter: depth, doors: ['cursed', ...SHARP.doors.filter((k) => k !== 'cursed')] },
   });
 }
 
@@ -597,6 +660,8 @@ export interface Summary {
   /** Per room, the longest stretch with nothing pressed, in seconds: mean and 90th percentile over every room. */
   idleMean: number;
   idleP90: number;
+  /** Minutes from depth 1 to the stairs of `bossDepth`: the sum of the per-depth median floor times (NaN when a depth has none). */
+  toBossMinutes: number;
 }
 
 /** What the runs of one class measured. A campaign that never killed the boss counts as `maxDelves + 1` in the median. */
@@ -636,11 +701,12 @@ export function summarize(fresh: readonly DelveReport[], runs: readonly Campaign
       deaths: campaignDelves.filter(died).length,
       delves: campaignDelves.length,
       bossLevelUps: sum(all.map((d) => d.bossLevelUps)),
-      bossFights: all.filter((d) => d.deepest >= bossDepth).length,
-      levelAtKill: mean(runs.flatMap((r) => (r.bossDelve === null ? [] : [r.delves[r.bossDelve - 1]!.hero.level]))),
+      bossFights: sum(all.map((d) => d.bossFights)),
+      levelAtKill: mean(runs.flatMap((r) => (r.levelAtKill === null ? [] : [r.levelAtKill]))),
     },
     cursed: { n: cursed.length, opened: cursed.filter((d) => d.openedCursed).length, died: cursed.filter((d) => died(d) && d.diedIn === 'cursed').length },
     byDepth: rows,
+    toBossMinutes: sum(Array.from({ length: bossDepth }, (_, i) => rows.find((r) => r.depth === i + 1)?.floorSeconds ?? NaN)) / 60,
     idleMean: mean(idle),
     idleP90: quantile(idle, 0.9),
   };

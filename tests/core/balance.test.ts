@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CLASSES, CRYPT, DEFAULT_POLICY, campaign, freshRun, gearIlvl, hubVisit, median, playDelve, summarize, type DelveReport } from './bot';
+import { CASUAL_REACTION, CLASSES, CRYPT, POLICIES, campaign, freshRun, gearIlvl, hubVisit, median, playDelve, summarize, type DelveReport } from './bot';
 import { newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
 import type { Id } from '../../src/sdk/index';
 
@@ -19,8 +19,8 @@ describe('the balance bot', () => {
     for (const f of r.floors) expect(f.ticks).toBeGreaterThan(0);
     expect(r.rooms.length).toBe(r.roomIdle.length);
     expect(r.rooms.length).toBeGreaterThan(r.floors.length);
-    // Pushing on: it never leaves before `stopAfter` by choice.
-    if (r.end.reason === 'left') expect(r.deepest).toBe(2);
+    // Pushing on: it ends at the stairs of `stopAfter` (left, at depth 2) or by falling, never by choice before.
+    expect(r.end.reason === 'died' || (r.end.reason === 'left' && r.deepest === 2)).toBe(true);
     expect(r.ticks).toBeGreaterThan(0);
   });
 
@@ -32,10 +32,28 @@ describe('the balance bot', () => {
     expect(a.hero).toEqual(b.hero);
   });
 
-  it('leaves at the stairs when it says to, and goes down otherwise', () => {
-    const r = playDelve({ cls: 'core:warden' as Id, hero: newHero(), seed: 2, policy: { stopAfter: 1 } });
-    if (r.end.reason === 'left') expect(r.floors.map((f) => f.depth)).toEqual([1]);
-    expect(DEFAULT_POLICY.doors[0]).toBe('treasure');
+  it('leaves at the stairs when it says to', () => {
+    // An immortal-enough hero: level 12 at depth 1 lives to the stairs on this seed.
+    const r = playDelve({ cls: 'core:warden' as Id, hero: { ...newHero(), level: 12 }, seed: 2, policy: { stopAfter: 1 } });
+    expect(r.end.reason).toBe('left');
+    expect(r.floors.map((f) => f.depth)).toEqual([1]);
+    expect(POLICIES.sharp.doors[0]).toBe('treasure');
+  });
+
+  it('policies: hands_off presses nothing but choices; casual waits 0.5–1 s before a key; sharp presses at once', () => {
+    const off = playDelve({ cls: 'core:warden' as Id, hero: { ...newHero(), level: 12 }, seed: 2, policy: { ...POLICIES.hands_off, stopAfter: 1 } });
+    expect(off.presses).toBe(0);
+    expect(off.reactions).toEqual([]);
+    const casual = playDelve({ cls: 'core:warden' as Id, hero: { ...newHero(), level: 12 }, seed: 2, policy: { ...POLICIES.casual, stopAfter: 1 } });
+    expect(casual.presses).toBeGreaterThan(0);
+    expect(casual.reactions.length).toBe(casual.presses);
+    for (const t of casual.reactions) {
+      expect(t).toBeGreaterThanOrEqual(CASUAL_REACTION.min * 60);
+      expect(t).toBeLessThanOrEqual(CASUAL_REACTION.max * 60);
+    }
+    const sharp = playDelve({ cls: 'core:warden' as Id, hero: { ...newHero(), level: 12 }, seed: 2, policy: { ...POLICIES.sharp, stopAfter: 1 } });
+    expect(sharp.presses).toBeGreaterThan(0);
+    expect(new Set(sharp.reactions)).toEqual(new Set([0]));
   });
 
   it('in the hub: wears the highest item level per slot, sells the rest, ranks the tree round-robin', () => {
@@ -67,11 +85,31 @@ describe('the balance bot', () => {
     expect(c.delves[0]!.startDepth).toBe(1);
     if (c.delves.length > 1) expect(c.delves[1]!.startDepth).toBe(Math.min(5, c.delves[0]!.hero.unlocked[CRYPT] ?? 1));
     expect(c.hubs.length).toBe(c.bossDelve === null ? c.delves.length : c.delves.length - 1);
+    // Boss fights are counted by the boss entering, and the level at a kill is the hero's level when it fell.
+    for (const d of c.delves) {
+      expect(d.bossFights).toBe(d.rooms.includes('boss') ? 1 : 0);
+      for (const k of d.bossKills) expect(k.level).toBeLessThanOrEqual(d.hero.level);
+    }
     const s = summarize([freshRun('core:hexwright' as Id, 1, 1)], [c], 5);
     expect(s.fresh.n).toBe(1);
     expect(s.campaign.n).toBe(1);
     expect(s.byDepth[0]!.depth).toBe(1);
     expect(s.idleMean).toBeGreaterThan(0);
+  });
+
+  it('the hub never sells what it has just bought, and buys only what it can wear', () => {
+    const hero: HeroSave = newHero();
+    hero.gold = 100_000;
+    const r = hubVisit('core:warden' as Id, hero);
+    expect(r.bought).toBeGreaterThan(0);
+    expect(r.soldBought).toBe(0);
+    expect(hero.bag.every((c) => c === null)).toBe(true);
+  });
+
+  it('seed sets: a run of seed s plays the same delve whatever set it is part of', () => {
+    const a = freshRun('core:warden' as Id, 41, 1);
+    const b = freshRun('core:warden' as Id, 41, 1);
+    expect(a.ticks).toBe(b.ticks);
   });
 
   it('median', () => {
