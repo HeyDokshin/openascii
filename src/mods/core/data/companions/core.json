@@ -24,7 +24,7 @@
     },
     "ability": {
       "name": "Hold the Line",
-      "desc": "Plants the shield, draws the foes' attention and takes a share of every blow aimed at it.",
+      "desc": "Plants the shield and draws the foes' eye: while it lasts, every blow aimed at the hero lands on it instead.",
       "cooldown": 12,
       "reach": 12,
       "effects": [

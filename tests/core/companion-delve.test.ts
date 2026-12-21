@@ -108,11 +108,12 @@ const EVENTS = ['core:room_entered', 'core:room_cleared', 'core:hit', 'core:kill
 
 const sworn = (id: Id | null, o: Partial<HeroSave['companion']> = {}, hero: Partial<HeroSave> = {}): HeroSave => ({ ...newHero(), ...hero, companion: { id, vigour: 0, arms: 0, ability: 0, ...o } });
 
-function delve(mod: LoadedMod, hero: HeroSave, opts: { cls?: Id; seed?: number; immortal?: boolean; dungeon?: string } = {}): Delve {
+function delve(mod: LoadedMod, hero: HeroSave, opts: { cls?: Id; seed?: number; immortal?: boolean; dungeon?: string; lang?: string } = {}): Delve {
   const acc: AccountSave = newAccount();
   createSlot(acc, 0, 'Ada', opts.cls ?? ('core:warden' as Id));
   acc.slots[0]!.hero = encode(HeroSaveDef, keysOnly(hero));
-  const b = bootCore(1, [mod], 'core:title' as Id, {}, {}, acc);
+  const settings = opts.lang === undefined ? {} : { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: opts.lang } } };
+  const b = bootCore(1, [mod], 'core:title' as Id, settings, {}, acc);
   const events: [string, unknown, number][] = [];
   for (const type of EVENTS) b.sim.events.on(type, (p) => events.push([type, structuredClone(p), b.sim.tickCount]), 'tests');
   b.stack.push('core:hub' as Id);
@@ -472,6 +473,18 @@ describe('the HUD', () => {
     row = potionRow(d.screen());
     expect(row.slice(18, 32)).toBe('Sworn Shieldb…');
     expect(row.slice(33, 41).trimEnd()).toBe('down');
+  });
+
+  it('in both languages the two companions are told apart within their name cells', () => {
+    for (const lang of ['en', 'ru']) {
+      const names = [SHIELD, ARCHER].map((id) => {
+        const d = delve(yard([grunt()], one(0.95)), sworn(id), { lang });
+        d.step();
+        return d.screen().split('\n').find((r) => r.includes(lang === 'en' ? 'Potion' : 'Зелье'))!.slice(18, 32);
+      });
+      expect(names[0]!.trim().length, lang).toBeGreaterThan(0);
+      expect(names[0], lang).not.toBe(names[1]);
+    }
   });
 
   it('shows nothing of a companion when the hero has none, or its companion is not loaded', () => {

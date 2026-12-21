@@ -211,7 +211,7 @@ describe('the companion’s sheet', () => {
   it('in Russian, the ability’s name and the sworn node are translated', () => {
     const s = sheet({ id: SHIELDBEARER }, 3, { lang: 'ru', cls: HEXWRIGHT });
     const text = s.screen();
-    expect(text).toContain('Присягнувший щитоносец');
+    expect(text).toContain('Щитоносец клятвы');
     expect(text).not.toContain('Hold the Line');
     const none = sheet(null, 0, { lang: 'ru' });
     expect(none.screen()).not.toContain('Sworn Companion');
