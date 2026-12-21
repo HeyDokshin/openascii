@@ -22,7 +22,8 @@ test('the grid fills the window at the fit scale, centred, and follows a resize'
   expect(Math.min(at1280.viewW / (gridW * at1280.fit.scale), at1280.viewH / (gridH * at1280.fit.scale))).toBeCloseTo(1, 5);
   expect(at1280.fit.offX).toBe(Math.floor((at1280.viewW - gridW * at1280.fit.scale) / 2));
   await page.setViewportSize({ width: 1000, height: 700 });
-  await expect.poll(async () => (await layout(page)).viewW).toBe(1000);
+  // The view is in device pixels: a browser with a pixel ratio of 2 reports twice the window's width.
+  await expect.poll(async () => (await layout(page)).viewW).toBe(1000 * at1280.dpr);
   expect((await layout(page)).fit.scale).toBe(1);
 });
 
