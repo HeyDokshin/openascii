@@ -3,24 +3,29 @@
  * (`window.__openascii`, present with `?debug`): the top screen and the grid as text.
  */
 
-import { expect, type Page } from '@playwright/test';
-import { strToU8 } from 'fflate';
-import { json, manifest, zip } from '../tests/fixtures/mods/index';
+import { expect, type Page } from "@playwright/test";
+import { strToU8 } from "fflate";
+import { json, manifest, zip } from "../tests/fixtures/mods/index";
 
 /** The cursor glyph core's menus draw in front of the highlighted entry. */
-const MARKER = '>';
+const MARKER = ">";
 /** Most presses it takes to walk once through any of core's menus. */
 const MAX_STEPS = 12;
 
 /** Opens the game (`query` is added to `?debug`) and waits until a screen is shown. */
-export async function boot(page: Page, query = '', url = './'): Promise<void> {
+export async function boot(page: Page, query = "", url = "./"): Promise<void> {
   await page.goto(`${url}?debug${query}`);
-  await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
+  await page.waitForFunction(() => (window.__openascii?.screen() ?? "") !== "");
 }
 
 /** Resolves after two animation frames: one frame update has seen everything sent before. */
 export const frames = (page: Page): Promise<void> =>
-  page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
 
 /** Presses each key and lets a frame see it before the next. */
 export async function press(page: Page, ...keys: string[]): Promise<void> {
@@ -36,8 +41,10 @@ export async function type(page: Page, text: string): Promise<void> {
   await frames(page);
 }
 
-export const screen = (page: Page): Promise<string> => page.evaluate(() => window.__openascii!.screen());
-export const backend = (page: Page): Promise<string | null> => page.evaluate(() => window.__openascii!.backend);
+export const screen = (page: Page): Promise<string> =>
+  page.evaluate(() => window.__openascii!.screen());
+export const backend = (page: Page): Promise<string | null> =>
+  page.evaluate(() => window.__openascii!.backend);
 /** The grid as drawn on the last frame, one line per row. */
 export const grid = async (page: Page): Promise<string> => {
   await frames(page);
@@ -49,56 +56,71 @@ export async function waitForScreen(page: Page, id: string): Promise<void> {
 }
 
 /** Presses `key` until the line with the menu cursor contains `label`. */
-export async function moveTo(page: Page, label: string, key = 'ArrowDown'): Promise<void> {
+export async function moveTo(
+  page: Page,
+  label: string,
+  key = "ArrowDown",
+): Promise<void> {
   for (let i = 0; i < MAX_STEPS; i++) {
-    const cursor = (await grid(page)).split('\n').find((l) => l.includes(`${MARKER}`) && l.includes(label));
-    if (cursor !== undefined && cursor.indexOf(MARKER) < cursor.indexOf(label)) return;
+    const cursor = (await grid(page))
+      .split("\n")
+      .find((l) => l.includes(`${MARKER}`) && l.includes(label));
+    if (cursor !== undefined && cursor.indexOf(MARKER) < cursor.indexOf(label))
+      return;
     await press(page, key);
   }
   throw new Error(`no menu cursor reached "${label}":\n${await grid(page)}`);
 }
 
 /** From the title: the main menu, then the entry `label` opened. */
-export async function openFromMenu(page: Page, label: string, id: string): Promise<void> {
-  if ((await screen(page)) === 'core:title') await press(page, 'Enter');
-  await waitForScreen(page, 'core:main_menu');
+export async function openFromMenu(
+  page: Page,
+  label: string,
+  id: string,
+): Promise<void> {
+  if ((await screen(page)) === "core:title") await press(page, "Enter");
+  await waitForScreen(page, "core:main_menu");
   await moveTo(page, label);
-  await press(page, 'Enter');
+  await press(page, "Enter");
   await waitForScreen(page, id);
 }
 
 /** On Characters with the cursor on an empty card: names a new character, takes the first class and lands in its hub. */
 export async function createCharacter(page: Page, name: string): Promise<void> {
-  await press(page, 'Enter');
+  await press(page, "Enter");
   await type(page, name);
-  await press(page, 'Enter');
-  await waitForScreen(page, 'core:class_select');
-  await press(page, 'Enter');
-  await waitForScreen(page, 'core:hub');
+  await press(page, "Enter");
+  await waitForScreen(page, "core:class_select");
+  await press(page, "Enter");
+  await waitForScreen(page, "core:hub");
   await expect.poll(() => grid(page)).toContain(name);
 }
 
 /** Every notice the game sent lately, oldest first (the notice line shows them in turn). */
-export const notices = (page: Page): Promise<string[]> => page.evaluate(() => window.__openascii!.notices());
+export const notices = (page: Page): Promise<string[]> =>
+  page.evaluate(() => window.__openascii!.notices());
 
 /** In the install dialog: Install, then Reload now; resolves once the reloaded game shows a screen. */
 export async function installAndReload(page: Page): Promise<void> {
-  await waitForScreen(page, 'core:mod_install');
-  await moveTo(page, 'Install', 'ArrowLeft');
-  await press(page, 'Enter');
-  await expect.poll(() => grid(page)).toContain('Reload now');
-  await moveTo(page, 'Reload now', 'ArrowLeft');
-  await reloadBy(page, 'Enter');
+  await waitForScreen(page, "core:mod_install");
+  await moveTo(page, "Install", "ArrowLeft");
+  await press(page, "Enter");
+  await expect.poll(() => grid(page)).toContain("Reload now");
+  await moveTo(page, "Reload now", "ArrowLeft");
+  await reloadBy(page, "Enter");
 }
 
 /** Presses `key`, which reloads the page; resolves once the reloaded game shows a screen. */
 export async function reloadBy(page: Page, key: string): Promise<void> {
   // Not `press`: the page reloads under it.
-  const reloaded = page.waitForEvent('load');
+  const reloaded = page.waitForEvent("load");
   await page.keyboard.press(key);
   await reloaded;
-  await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
+  await page.waitForFunction(() => (window.__openascii?.screen() ?? "") !== "");
 }
+
+/** The room the HUD names: `Room 2 of 5` → 2. */
+const roomOf = (g: string): number => Number(/Room (\d+) of/.exec(g)?.[1] ?? 0);
 
 /** Most forks a floor has before its stairs. */
 const MAX_FORKS = 12;
@@ -107,9 +129,12 @@ const MAX_FORKS = 12;
  * In a delve: takes the first door at every fork down to the stairs, then returns to the hub; resolves on the
  * summary. `seen` is called with the grid as the delve goes (to look for what a test expects on the way).
  */
-export async function walkFloorAndReturn(page: Page, seen: (grid: string) => void = () => {}): Promise<void> {
+export async function walkFloorAndReturn(
+  page: Page,
+  seen: (grid: string) => void = () => {},
+): Promise<void> {
   for (let forks = 0; ; forks++) {
-    expect(forks, 'the stairs were never reached').toBeLessThan(MAX_FORKS);
+    expect(forks, "the stairs were never reached").toBeLessThan(MAX_FORKS);
     await expect
       .poll(
         async () => {
@@ -118,36 +143,58 @@ export async function walkFloorAndReturn(page: Page, seen: (grid: string) => voi
         },
         { timeout: 30_000 },
       )
-      .toBe('core:fork');
+      .toBe("core:fork");
     const choice = await grid(page);
-    if (choice.includes('Descend')) break;
-    expect(choice).toContain('The passage forks');
-    await press(page, 'Enter');
-    await expect.poll(() => screen(page)).toBe('core:delve');
+    if (choice.includes("Descend")) break;
+    expect(choice).toContain("The passage forks");
+    await press(page, "Enter");
+    // The door is taken once the delve is back on top or the next room's fork is already up: at `turbo` speeds a
+    // slow machine can run a whole empty room between two looks.
+    const room = roomOf(choice);
+    await expect
+      .poll(
+        async () =>
+          (await screen(page)) === "core:delve" ||
+          roomOf(await grid(page)) !== room,
+        { message: "the door was not taken" },
+      )
+      .toBe(true);
   }
-  await press(page, 'ArrowRight');
+  await press(page, "ArrowRight");
   expect(await grid(page)).toMatch(/> Return to hub/);
-  await press(page, 'Enter');
-  await waitForScreen(page, 'core:summary');
+  await press(page, "Enter");
+  await waitForScreen(page, "core:summary");
 }
 
 /** On the delve summary: Enter (once its guard time is over) returns to the town. */
 export async function leaveSummary(page: Page): Promise<void> {
   await expect
     .poll(async () => {
-      await press(page, 'Enter');
+      await press(page, "Enter");
       return screen(page);
     })
-    .toBe('core:hub');
+    .toBe("core:hub");
 }
 
 /** Drops a file on the page the way a player drags one from the desktop. */
-export async function dropFile(page: Page, name: string, bytes: Uint8Array): Promise<void> {
+export async function dropFile(
+  page: Page,
+  name: string,
+  bytes: Uint8Array,
+): Promise<void> {
   await page.evaluate(
     ({ name, data }) => {
       const dt = new DataTransfer();
-      dt.items.add(new File([new Uint8Array(data)], name, { type: 'application/zip' }));
-      document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      dt.items.add(
+        new File([new Uint8Array(data)], name, { type: "application/zip" }),
+      );
+      document.body.dispatchEvent(
+        new DragEvent("drop", {
+          dataTransfer: dt,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
     },
     { name, data: Array.from(bytes) },
   );
@@ -156,8 +203,8 @@ export async function dropFile(page: Page, name: string, bytes: Uint8Array): Pro
 /** A mod whose script adds a main-menu entry opening its own screen, to see that the script ran. */
 export const scriptMod = (): Uint8Array =>
   zip({
-    'mod.json': json(manifest('e2e_script', { name: 'Script Probe' })),
-    'main.js': strToU8(`export default function main(api) {
+    "mod.json": json(manifest("e2e_script", { name: "Script Probe" })),
+    "main.js": strToU8(`export default function main(api) {
       api.ui.screen('hello', {
         update(ctx) { if (ctx.input.pressed('back')) ctx.stack.pop(); },
         draw(_ctx, g) { g.text(2, 2, 'Hello from a mod script'); },
@@ -167,18 +214,21 @@ export const scriptMod = (): Uint8Array =>
   });
 
 /** From the main menu at `url`: drops the script mod, trusts and installs it, and opens its screen after the reload. */
-export async function installScriptMod(page: Page, url?: string): Promise<void> {
-  await boot(page, '', url);
-  await press(page, 'Enter');
-  await waitForScreen(page, 'core:main_menu');
-  await dropFile(page, 'script-probe.zip', scriptMod());
-  await waitForScreen(page, 'core:mod_install');
+export async function installScriptMod(
+  page: Page,
+  url?: string,
+): Promise<void> {
+  await boot(page, "", url);
+  await press(page, "Enter");
+  await waitForScreen(page, "core:main_menu");
+  await dropFile(page, "script-probe.zip", scriptMod());
+  await waitForScreen(page, "core:mod_install");
   // A script gets the trust warning, and the focus starts on Cancel.
   const dialog = await grid(page);
-  expect(dialog).toContain('This mod contains code that runs with full access');
+  expect(dialog).toContain("This mod contains code that runs with full access");
   expect(dialog).toMatch(/> *Cancel/);
   await installAndReload(page);
   // The entry and the screen exist only if the stored script was imported and ran.
-  await openFromMenu(page, 'Script probe', 'e2e_script:hello');
-  expect(await grid(page)).toContain('Hello from a mod script');
+  await openFromMenu(page, "Script probe", "e2e_script:hello");
+  expect(await grid(page)).toContain("Hello from a mod script");
 }
