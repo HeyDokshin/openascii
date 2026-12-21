@@ -1,0 +1,222 @@
+# An ember adept: a keeper of the vault's fires in a long leather robe, its face behind an iron grille
+# with the glow of coals behind it, holding out a brazier on a short chain. The vault's caster: it lifts
+# the brazier, the coals flare, and it pours them out (cast's hit, frame 4): fire wells up from the
+# ground under its foe, wider than any hex.
+sprite ember_adept
+size 6 4
+anchor 2 3
+attach head 2 0
+attach feet 2 3
+attach hand 5 2
+
+palette default
+  c cloth  #6e4a3a
+  b body   #a08a78
+  m metal  #7a706a
+  s shade  #4a362c
+  g glow   #e8903c
+  e eye    #f0c060
+
+palette ashen
+  c cloth  #625c58
+  b body   #a49c94
+  m metal  #6e6c6a
+  s shade  #44403c
+  g glow   #d8a860
+  e eye    #e8d8a0
+
+action idle fps 3
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+/%%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+cccccc
+--- art
+ [#] *
+/%%%\'
+|%%%=u
+/%%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+cccccc
+
+action walk fps 5
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+/%%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+cccccc
+event step
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+ /%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+ ccccc
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+/%%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+cccccc
+event step
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+/%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+ccccc
+
+action cast fps 7 hit 4
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+/%%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+cccccc
+--- art
+ [#]**
+/%%%=u
+|%%%|
+/%%%%\
+--- colour
+ mgmgg
+ccccbm
+ccccb
+cccccc
+attach hand 5 1
+--- art
+ [#]*'
+/%%%=u
+|%%%|'
+/%%%%\
+--- colour
+ mgmgg
+ccccbm
+ccccbg
+cccccc
+attach hand 5 1
+--- art
+ [#]
+/%%%\
+|%%%=u
+/%%%%*
+--- colour
+ mgm
+ccccc
+ccccbm
+cccccg
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+/%%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+cccccc
+
+action hurt fps 8
+--- art
+[x] '
+%%%\*
+%%%=u
+%%%%\
+--- colour
+mem g
+ccccg
+cccbm
+ccccc
+attach head 1 0
+attach feet 1 3
+attach hand 4 2
+--- art
+ [#] '
+/%%%\*
+|%%%=u
+/%%%%\
+--- colour
+ mgm g
+cccccg
+ccccbm
+cccccc
+
+action die fps 5
+--- art
+[x] '
+%%%\*
+%%%=u
+%%%%\
+--- colour
+mem g
+ccccg
+cccbm
+ccccc
+attach head 1 0
+attach feet 1 3
+attach hand 4 2
+--- art
+
+ [x] '
+/%%%\*
+|%%%=u
+--- colour
+
+ mem g
+cccccg
+ccccbm
+attach head 2 1
+attach hand 5 3
+--- art
+
+
+ [x]
+/%%%=u
+--- colour
+
+
+ mem
+ccccbm
+attach head 2 2
+attach hand 5 3
+--- art
+
+
+
+_%[x].
+--- colour
+
+
+
+scmemg
+attach head 3 3
+attach hand 5 3

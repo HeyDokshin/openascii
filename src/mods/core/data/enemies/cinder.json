@@ -1,0 +1,172 @@
+[
+  {
+    "id": "cinder_golem",
+    "tags": [
+      "#core:cinder_golems",
+      "#core:cinder",
+      "#core:enemies"
+    ],
+    "name": "Cinder Golem",
+    "sprite": "core:cinder_golem",
+    "life": 290,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 34,
+      "type": "core:physical",
+      "interval": 3.0,
+      "range": 1,
+      "windup": 1.0
+    },
+    "speed": 4.5,
+    "xp": 26,
+    "resist": {
+      "core:fire": 0.6
+    },
+    "armour": 45,
+    "hitEmitter": "core:embers",
+    "loot": "core:foe_cinder"
+  },
+  {
+    "id": "slag_hurler",
+    "tags": [
+      "#core:slag_hurlers",
+      "#core:cinder",
+      "#core:enemies"
+    ],
+    "name": "Slag Hurler",
+    "sprite": "core:slag_hurler",
+    "life": 130,
+    "ai": "core:ranged",
+    "attack": {
+      "damage": 23,
+      "type": "core:fire",
+      "interval": 3.0,
+      "range": 28,
+      "windup": 0.6,
+      "projectile": {
+        "sprite": "core:bolt",
+        "speed": 26
+      }
+    },
+    "speed": 7.6,
+    "xp": 17,
+    "resist": {
+      "core:fire": 0.5
+    },
+    "hitEmitter": "core:embers",
+    "loot": "core:foe_cinder"
+  },
+  {
+    "id": "ember_adept",
+    "tags": [
+      "#core:ember_adepts",
+      "#core:cinder",
+      "#core:enemies"
+    ],
+    "name": "Ember Adept",
+    "sprite": "core:ember_adept",
+    "life": 120,
+    "ai": "core:caster",
+    "attack": {
+      "damage": 33,
+      "type": "core:fire",
+      "interval": 3.8,
+      "range": 30,
+      "windup": 0.8,
+      "hazard": {
+        "warn": 1.4,
+        "width": 8
+      }
+    },
+    "speed": 6.6,
+    "xp": 18,
+    "resist": {
+      "core:fire": 0.5
+    },
+    "hitEmitter": "core:magic",
+    "loot": "core:foe_cinder"
+  },
+  {
+    "id": "forge_mite",
+    "tags": [
+      "#core:forge_mites",
+      "#core:cinder",
+      "#core:enemies"
+    ],
+    "name": "Forge Mites",
+    "sprite": "core:forge_mite",
+    "life": 68,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 7.5,
+      "type": "core:physical",
+      "interval": 0.8,
+      "range": 1,
+      "windup": 0.2
+    },
+    "speed": 14.5,
+    "xp": 8,
+    "resist": {
+      "core:fire": 0.75
+    },
+    "hitEmitter": "core:embers",
+    "loot": "core:foe_cinder"
+  },
+  {
+    "id": "scorched_brute",
+    "tags": [
+      "#core:scorched_brutes",
+      "#core:cinder",
+      "#core:enemies"
+    ],
+    "name": "Scorched Brute",
+    "sprite": "core:brute",
+    "palette": "core:ember",
+    "life": 240,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 50,
+      "type": "core:physical",
+      "interval": 3.4,
+      "range": 1,
+      "windup": 1.5
+    },
+    "speed": 5.4,
+    "xp": 24,
+    "resist": {
+      "core:fire": 0.3
+    },
+    "armour": 30,
+    "loot": "core:foe_cinder"
+  },
+  {
+    "id": "ash_cultist",
+    "tags": [
+      "#core:ash_cultists",
+      "#core:cinder",
+      "#core:enemies"
+    ],
+    "name": "Ash Cultist",
+    "sprite": "core:cultist",
+    "palette": "core:cinder",
+    "life": 112,
+    "ai": "core:caster",
+    "attack": {
+      "damage": 30,
+      "type": "core:fire",
+      "interval": 3.4,
+      "range": 30,
+      "windup": 0.7,
+      "hazard": {
+        "warn": 1.2,
+        "width": 6
+      }
+    },
+    "speed": 6.8,
+    "xp": 16,
+    "resist": {
+      "core:fire": 0.4
+    },
+    "loot": "core:foe_cinder"
+  }
+]

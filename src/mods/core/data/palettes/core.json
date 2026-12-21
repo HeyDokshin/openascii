@@ -103,5 +103,20 @@
       "accent": "#7a8a4a",
       "blood": "#7a2e24"
     }
+  },
+  {
+    "id": "cinder",
+    "roles": {
+      "body": "#a49a90",
+      "shade": "#4e4642",
+      "cloth": "#8c8078",
+      "metal": "#7a7068",
+      "wood": "#5a4a3e",
+      "weapon": "#b0a498",
+      "eye": "#f0a040",
+      "glow": "#e07a30",
+      "accent": "#b85a2a",
+      "blood": "#8a3a1a"
+    }
   }
 ]

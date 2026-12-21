@@ -72,5 +72,31 @@
       "dungeon": "core:sunken_mine",
       "depth": 5
     }
+  },
+  {
+    "id": "cinder_vault",
+    "name": "Cinder Vault",
+    "rooms": "#core:cinder_rooms",
+    "bossEvery": 5,
+    "bosses": [
+      "core:crucible_tyrant",
+      "core:ashen_forgemaster"
+    ],
+    "floorRooms": [
+      6,
+      8
+    ],
+    "scaling": {
+      "life": 0.6,
+      "damage": 0.6,
+      "ilvlPerDepth": 2.2,
+      "xp": 0.16
+    },
+    "backdrop": "core:cinder_halls",
+    "palette": "core:cinder",
+    "unlock": {
+      "dungeon": "core:thornwood_barrow",
+      "depth": 5
+    }
   }
 ]

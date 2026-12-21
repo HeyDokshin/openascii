@@ -495,5 +495,95 @@
         "ilvlBonus": 1
       }
     ]
+  },
+  {
+    "id": "foe_cinder",
+    "chance": 0.5,
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 6,
+        "amount": [
+          4,
+          10
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:ember_shard",
+        "amount": [
+          1,
+          1
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:iron_scrap",
+        "amount": [
+          1,
+          2
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "ilvlBonus": 2
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "items": "#core:heavy",
+        "ilvlBonus": 2
+      },
+      {
+        "type": "nothing",
+        "weight": 2
+      }
+    ]
+  },
+  {
+    "id": "boss_cinder",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 3,
+        "amount": [
+          60,
+          110
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:ember_shard",
+        "amount": [
+          2,
+          4
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 1,
+        "items": "#core:heavy",
+        "minRarity": "magic",
+        "ilvlBonus": 2
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "minRarity": "magic",
+        "ilvlBonus": 2
+      }
+    ]
   }
 ]

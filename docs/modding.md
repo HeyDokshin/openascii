@@ -625,8 +625,9 @@ that mirror, emoticon-free faces) are a good checklist; the example pack's tests
 
 **Core's models and their conventions.** Core ships the starter art in `src/mods/core/sprites/`: the heroes
 `warden` and `hexwright`; the enemies `corpse`, `skeleton`, `skeleton_archer`, `bat_swarm`, `cultist`, `rat_pack`,
-`slime`, `ghost`, `brute`, `mimic`, `briar_hound`, `bramble_crawler`, `thorn_witch` and `mossback`; the summoned allies `shade` and `wisp`; the companions `shieldbearer` and
-`lantern_archer` (creatures with both `attack` and `cast`: the cast is their ability); the bosses `gravelord` (12 × 8), `deep_maw` (14 × 8) and `thorn_regent` (12 × 8); the hub's `smith`,
+`slime`, `ghost`, `brute`, `mimic`, `briar_hound`, `bramble_crawler`, `thorn_witch`, `mossback`, `cinder_golem`, `slag_hurler`,
+`ember_adept` and `forge_mite`; the summoned allies `shade` and `wisp`; the companions `shieldbearer` and
+`lantern_archer` (creatures with both `attack` and `cast`: the cast is their ability); the bosses `gravelord` (12 × 8), `deep_maw` (14 × 8), `thorn_regent` (12 × 8) and `crucible_tyrant` (14 × 8); the hub's `smith`,
 `alchemist`, `mentor`, `stash_chest` and `portal`; the attachments `sword`, `staff`, `shield`, `bow`, `helm` and
 `aura_elite`; and `arrow`, `bolt`, `hazard_mark` (one column of a hazard's mark on the ground, laid across its
 width), `door`, `stairs`, `torch`, `shrine` and `chest`. A model meant to work with them
@@ -634,7 +635,7 @@ follows the same conventions:
 
 - **Role names** come from one list, so a `palettes` entry recolours any model: `body`, `shade`, `cloth`, `metal`,
   `wood`, `weapon`, `eye`, `glow`, `accent`, `blood`. Core's entries are `core:base` (the plain colour of each
-  role) and the recolours `core:frost`, `core:glacial`, `core:plague`, `core:ember`, `core:gilded` and `core:moss`. Keep `body`, `shade`,
+  role) and the recolours `core:frost`, `core:glacial`, `core:plague`, `core:ember`, `core:gilded`, `core:moss` and `core:cinder`. Keep `body`, `shade`,
   `cloth`, `metal`, `wood` and `weapon` muted; only `eye`, `glow`, `accent` and `blood` may be strong.
 - **Points**: a hero has `hand` (the weapon's grip), `offhand`, `head` and `back` in every frame; every other
   creature has `head` (status marks) and `feet` (the elite aura). Move them in the frames where the body moves, so
@@ -953,7 +954,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   floor, the last step included), `scaling` (per-depth growth of enemy life, damage and xp, and item levels per depth),
   `backdrop`, an optional `palette` and an optional `unlock` (`{ dungeon, depth }`: the Portal offers it once the hero
   has reached that depth of that dungeon; a hero who has been in it keeps it open). Core ships `core:crypt`,
-  `core:sunken_mine` (unlocked at depth 5 of the crypt) and `core:thornwood_barrow` (unlocked at depth 5 of the mine).
+  `core:sunken_mine` (unlocked at depth 5 of the crypt), `core:thornwood_barrow` (unlocked at depth 5 of the mine) and
+  `core:cinder_vault` (unlocked at depth 5 of Thornwood Barrow).
 - **`rooms`**: a room template: `kind` (`fight`, `elite`, `shrine`, `treasure`, `cursed`, `rest`, `stairs` or `boss`),
   `width` in columns (60..240), `packs` (enemies by id or tag, a count, where in the room, and `elite`: `[min, max]`
   modifiers every enemy of the pack shares; every pack of an `elite` room is elite, `[1, 2]` unless it says), `guardians`
@@ -1014,8 +1016,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   the next stairs room (or when the delve ends by leaving or dying: a record like experience; abandoning loses it). A
   kill opens no depth: a depth unlocks only when the hero arrives on it. A boss that is not loaded leaves its room
   crossable (warned once). Core ships `core:gravelord` and `core:hollow_king` (the crypt, depths 5 and 10) and
-  `core:deep_maw` and `core:drowned_foreman` (the mine), and `core:thorn_regent` and `core:barrow_mother` (Thornwood
-  Barrow).
+  `core:deep_maw` and `core:drowned_foreman` (the mine), `core:thorn_regent` and `core:barrow_mother` (Thornwood
+  Barrow), and `core:crucible_tyrant` and `core:ashen_forgemaster` (the Cinder Vault).
 - **`boss_moves`**: a function `(world, call) => void`, added by a script with `api.registries.add`; it runs twice
   per move: `call.stage` `start` (the wind-up begins: lay telegraphs) and `land` (it ran out). `call` is `{ stage,
   move, params, boss, hero, windup (ticks), depth, heroX, front, rng, hazard(x, width, warn, damage, type?),
@@ -1043,7 +1045,7 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   glyphs, sparse wall marks and their density, the floor line's glyph and marks, marks on the ground, their
   colours, and a torch every `torchEvery` columns (`torchPalette` recolours them). Every cell is picked from its
   world column and row, so the walls scroll with the corridor. Core ships `core:crypt_walls`,
-  `core:mine_walls` and `core:thornwood_trees`; a dungeon whose backdrop is not loaded is drawn plain, warned once.
+  `core:mine_walls`, `core:thornwood_trees` and `core:cinder_halls`; a dungeon whose backdrop is not loaded is drawn plain, warned once.
 - **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
   and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
   a type adds those two stats too.

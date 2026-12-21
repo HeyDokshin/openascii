@@ -1,0 +1,272 @@
+[
+  {
+    "id": "cinder_coal_bins",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "fight",
+    "width": 150,
+    "packs": [
+      {
+        "enemies": "#core:forge_mites",
+        "count": [
+          2,
+          4
+        ],
+        "at": [
+          0.3,
+          1
+        ]
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "id": "cinder_casting_floor",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "fight",
+    "width": 180,
+    "packs": [
+      {
+        "enemies": "#core:cinder_golems",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.3,
+          0.6
+        ]
+      },
+      {
+        "enemies": "#core:slag_hurlers",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "cinder_ash_chapel",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "#core:forge_mites",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.5
+        ]
+      },
+      {
+        "enemies": "#core:ash_cultists",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.5,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "cinder_bellows_hall",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "#core:scorched_brutes",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.6
+        ]
+      },
+      {
+        "enemies": "#core:ember_adepts",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cinder_anvil_ward",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "elite",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "#core:cinder_golems",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.3,
+          0.6
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      },
+      {
+        "enemies": "#core:slag_hurlers",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.6,
+          1
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "cinder_kiln_sanctum",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "elite",
+    "width": 200,
+    "packs": [
+      {
+        "enemies": "#core:scorched_brutes",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.3,
+          0.6
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      },
+      {
+        "enemies": "#core:ember_adepts",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      }
+    ],
+    "minDepth": 4
+  },
+  {
+    "id": "cinder_quenching_font",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "shrine",
+    "width": 90,
+    "feature": "core:blessing_shrine"
+  },
+  {
+    "id": "cinder_tithe_hoard",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "treasure",
+    "width": 100,
+    "feature": "core:treasure_chest"
+  },
+  {
+    "id": "cinder_sealed_strongbox",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "cursed",
+    "width": 110,
+    "feature": "core:cursed_chest",
+    "minDepth": 3,
+    "guardians": [
+      {
+        "enemies": "#core:forge_mites",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0,
+          0.3
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cinder_cooling_hearth",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "rest",
+    "width": 80,
+    "feature": "core:campfire"
+  },
+  {
+    "id": "cinder_slag_chute",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "stairs",
+    "width": 100,
+    "feature": "core:stairs_down"
+  },
+  {
+    "id": "cinder_crucible_floor",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "boss",
+    "width": 240
+  }
+]
