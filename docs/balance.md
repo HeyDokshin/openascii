@@ -94,7 +94,7 @@ the hub). The replayed hero's gear shows from depth 3 on.
 | | Warden | Hexwright |
 |---|---|---|
 | Fresh: where it fell | depth 2: 8, 3: 18, 4: 13, 5: 1 | depth 3: 7, 4: 21, 5: 12 |
-| Fresh: who killed it | ghost 9, corpse 8, rimebound skeleton 7, skeleton archer 6, skeleton 5, others 7 | skeleton 9, ghost 7, corpse 5, Gravelord 5, skeleton archer 5, others 9 |
+| Fresh: who killed it | ghost 9, corpse 8, rimebound skeleton 7, skeleton archer 6, skeleton 5, others 5 | skeleton 9, ghost 7, corpse 5, Gravelord 5, skeleton archer 5, others 9 |
 | Replayed: deaths / delves | 118 / 183 | 107 / 150 |
 | Replayed: Gravelord deaths | 42 | 53 |
 | Replayed: hero level at the first kill (mean) | 5.5 | 5.5 |
