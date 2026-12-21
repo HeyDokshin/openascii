@@ -50,6 +50,7 @@ describe('newHero', () => {
       delves: 0,
       tonics: [],
       shop: {},
+      auto: { skills: [true, true, true], potion: true },
     });
     expect(SKILL_SLOTS).toBe(3);
     expect(EQUIP_SLOTS).toEqual(['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2']);
