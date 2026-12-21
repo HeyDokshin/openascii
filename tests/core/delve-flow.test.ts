@@ -498,6 +498,10 @@ describe('touch in a delve', () => {
     d.step(5);
     expect(k.potions).toBe(charges - 1);
     expect(k.potionRefusedAt).toBe(-Infinity);
+    // Under the pause screen the hint row shows the keys again: the buttons are read only while the delve is on top.
+    d.press('pause');
+    d.frame();
+    expect(colOf(d, TOUCH_ROW, 'Potion')).toBe(-1);
   });
 
   it('a tap on the Portal\'s dungeon starts the delve there; a tap on Abandon in the pause screen abandons it', () => {

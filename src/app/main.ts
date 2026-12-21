@@ -23,14 +23,16 @@ import { createSlot, newAccount, type AccountSave } from '../engine/save/schema'
 import { DISPLAY_SETTINGS, DisplaySettingsDef, DisplaySettingsSchema, encode, storedDisplaySettings, type Id } from '../sdk/index';
 import { devHero } from '../mods/core/index';
 import { pickBackend, type BackendPref } from '../render/backend';
-import { isPortrait } from '../render/fit';
-import { GridRenderer, probeBackendCaps, type GridLayout } from '../render/gridRenderer';
+import { isPortrait, stripPlace } from '../render/fit';
+import { FONT_FAMILY, GridRenderer, probeBackendCaps, type GridLayout } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
 import { setupDropInstall } from './dropInstall';
 import { browserFiles } from './files';
 import { createGame, type Game } from './game';
 import { rendererNoticeRoute } from './rendererNotice';
+import { letterboxSide, setupTouch } from './touch';
+import { createTouchStrip, type TouchStrip } from './touchStrip';
 
 /** Read-only view of the running game for automated checks (`window.__openascii`); not in production builds unless `?debug`. */
 export interface DebugHook {
@@ -263,6 +265,8 @@ async function boot(): Promise<void> {
 
   const input = new InputMap(DEFAULT_BINDINGS);
   setupInput(input);
+  // The delve's on-screen buttons; placed, and touch wired to the canvas, once the renderer is up.
+  const strip: TouchStrip | null = storage === null ? null : createTouchStrip(document, input, FONT_FAMILY);
   const store = stored?.kv ? openModStore(stored.kv) : null;
   // An unreadable account imports no script: which mods the player disabled is unknown (fail closed). `?nomods`
   // takes the same path on purpose, so a mod whose script hangs or breaks the page can still be removed.
@@ -285,6 +289,7 @@ async function boot(): Promise<void> {
           files: browserFiles(document),
           noMods,
           turbo: debug ? Math.min(MAX_TURBO, Math.max(1, intParam('turbo', 1))) : 1,
+          ...(strip !== null ? { touch: strip } : {}),
         });
   if (game !== null && devDelve !== null) {
     game.host.stack?.push('core:hub' as Id);
@@ -339,11 +344,36 @@ async function boot(): Promise<void> {
   const refit = (): void => {
     renderer.resize();
     if (game === null || portraitNotice === null) return;
+    if (strip !== null) {
+      const l = renderer.layout();
+      const rect = (document.getElementById('game') ?? canvas).getBoundingClientRect();
+      strip.place(stripPlace(l.fit, l.viewW, l.viewH, grid.cols, grid.rows, l.cellW, l.cellH), {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        viewW: l.viewW,
+        viewH: l.viewH,
+      });
+    }
     const portrait = isPortrait(window.innerWidth, window.innerHeight);
     if (portrait) portraitNotice.textContent = game.text('portrait');
     portraitNotice.classList.toggle('shown', portrait);
     game.setPortrait(portrait);
   };
+  if (game !== null && strip !== null)
+    setupTouch(document, input, {
+      canvas: () => document.getElementById('game'),
+      cellAt: (x, y) => renderer.cellAt(x, y),
+      sideAt(x, y) {
+        const l = renderer.layout();
+        const rect = (document.getElementById('game') ?? canvas).getBoundingClientRect();
+        const px = ((x - rect.left) * l.viewW) / Math.max(1, rect.width);
+        const py = ((y - rect.top) * l.viewH) / Math.max(1, rect.height);
+        return letterboxSide(l.fit, grid.cols, grid.rows, l.cellW, l.cellH, px, py);
+      },
+      onTouch: () => strip.touched(),
+    });
   window.addEventListener('resize', refit);
   window.visualViewport?.addEventListener('resize', refit);
   watchPixelRatio(refit);
@@ -358,8 +388,10 @@ async function boot(): Promise<void> {
     const dt = last === null ? 0 : (now - last) / 1000;
     last = now;
     try {
-      if (game) game.frame(dt);
-      else {
+      if (game) {
+        game.frame(dt);
+        strip?.sync(game.host.stack?.top());
+      } else {
         stack.update(dt);
         input.endFrame();
         stack.draw(grid);

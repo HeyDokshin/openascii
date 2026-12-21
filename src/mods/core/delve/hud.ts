@@ -29,6 +29,7 @@ import { SKILL_SLOTS } from '../game/hero';
 import { STATS } from '../game/stats';
 import { LOOK } from '../look';
 import { MARKER } from '../screens/frame';
+import { DELVE_SCREEN } from '../screens/ids';
 import { clearCells, codes, ellipsize, highlight, put } from '../screens/text';
 import { contentText, localized, t, textRevision } from '../strings';
 import { keyOf } from '../screens/keys';
@@ -481,8 +482,9 @@ export function createHud(c: Core): Hud {
       put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
       if (potionMark >= 0 && ctx.heroSave?.auto.potion === true) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
       if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
+      // Only while the delve is on top (it reads their taps): under a choice or the pause screen the keys show.
       const touch = api.ui.touch();
-      if (!touch.active || touch.stripPlaced || touchLabels.length === 0) put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
+      if (!touch.active || touch.stripPlaced || touchLabels.length === 0 || api.ui.top() !== DELVE_SCREEN) put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
       else
         for (let i = 0; i < touchLabels.length; i++) {
           put(g, touchAt[i]!, TOUCH_ROW, touchLabels[i]!, LOOK.bone);

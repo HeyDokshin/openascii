@@ -19,7 +19,7 @@ import { loadMods, type InstalledMods } from '../engine/mods/loader';
 import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { MOD_FAILED_EVENT, SPRITE_PREVIEW_SCREEN, applySavedBindings, box, createModHost, type HostFiles, type Id, type ModFailedEvent, type ModHost, type SpritePreview } from '../sdk/index';
+import { MOD_FAILED_EVENT, SPRITE_PREVIEW_SCREEN, applySavedBindings, box, createModHost, type HostFiles, type HostTouch, type Id, type ModFailedEvent, type ModHost, type SpritePreview } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { createModManager } from './mods';
 import { addAppStrings, appText, type AppText } from './strings';
@@ -153,6 +153,8 @@ export interface GameOptions {
   reload?: () => void;
   /** The player's files (slot export/import); absent: not available. */
   files?: HostFiles;
+  /** Touch and the touch strip (`api.ui.touchStrip`, `api.ui.touch`); absent: no touch. */
+  touch?: HostTouch;
   /**
    * `?nomods`: installed mods are listed (so they can be removed or disabled) but none is loaded; give
    * `installed` prepared without an account, so no script was imported. The account is not changed.
@@ -225,6 +227,7 @@ export function createGame(opts: GameOptions): Game {
   addAppStrings(host.i18n);
   const text = appText(host.i18n);
   if (opts.files !== undefined) host.files = opts.files;
+  if (opts.touch !== undefined) host.touch = opts.touch;
   applySavedBindings(host);
   const stack = new ScreenStack(host.screens, { input, services: {} });
   host.stack = stack;

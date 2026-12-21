@@ -26,6 +26,22 @@ through ANGLE). Settings → Display → Renderer forces either one; a forced ba
 falls back with a notice. The choice is the pure function `pickBackend` (`src/render/backend.ts`, unit
 tested).
 
+### Touch
+
+Touch plays the same game as the keys: it is mapped to the same actions (`src/app/touch.ts`, gestures classified by
+`classifyGesture` in `src/engine/gesture.ts`). Only touch and pen pointers count; a mouse is left to the keys.
+
+- A **tap** inside the grid is a tap on that cell: menus that list rows (main menu, Characters, class select, pause,
+  the fork, stairs and feature choices, the Portal, the mod install dialog) move their cursor there and act. A tap no
+  screen reads is one Enter (`confirm`) on the next frame. A tap in a letterbox presses the arrow toward that side.
+- A **swipe** (30 CSS px or more) presses the arrow of its direction; a **long press** (450 ms, barely moving) is Esc
+  (`back`), never also a tap.
+- In a delve, the **touch strip** (`#touch-strip`) shows the three skills by their icons, potion, speed, bag, pause and
+  auto in the letterbox beside the grid: a row across the bottom when the letterbox under the grid is two cell rows
+  tall, else a column on the right when the one there is eight cell columns wide (`stripPlace` in `src/render/fit.ts`).
+  A window too close to the grid's shape for either (most tablets) shows the same buttons on the HUD's hint row
+  instead. The strip appears after the first touch, only while the delve is on top.
+
 ### macOS app (Tauri v2)
 
 `src-tauri/` wraps the same build (`frontendDist: ../dist`; `beforeBuildCommand` runs `npm run build`):
@@ -101,6 +117,8 @@ non-production builds and, in production builds, only with `?debug`. Delves are 
 | --- | --- |
 | `smoke.spec.ts` | boot → title → main menu (the backend is `webgpu` or `webgl2`); a new character lands in its hub, and Play from the main menu returns to it; from the hub's Portal the hero walks a crypt floor (hurt, foes slain, doors taken at forks) to the stairs, goes home, and the gold kept survives a reload; a data mod dropped on the page installs and is listed enabled after the reload; a script mod asks for trust (focus on Cancel) and its script runs after the reload |
 | `flows.spec.ts` | a character exported to a file (download) imports into another slot (file chooser); Russian chosen in Settings is kept over a reload, and on the main menu, Characters and Settings → Display every checked Russian string is shown whole and no box frame is overwritten; a `.sprite` file dropped on the game opens in the Bestiary as a preview and installs nothing |
+| `layout.spec.ts` | the grid fills the window at the fit scale, centred, and follows a resize; a portrait window shows the notice and pauses a delve |
+| `touch.spec.ts` | with touch: a tap opens the title and a menu row, a swipe moves the cursor, a long press goes back; in a delve on a landscape phone the strip stands in the right letterbox and its buttons press pause and bag; in a window of the grid's shape the hint row's buttons take taps; no content security policy violation while tapping |
 | `mods.spec.ts` | the example pack (`examples/mods/example-pack`, zipped by `scripts/pack-mod.mjs`): trust warning, install, reload; a dev delve of Moth Hollow (`?delve=`) meets a moth; the Lamplighter stands in the town; Moth Hollow is in the Portal; a floor of it is walked, its moths met and items kept; the Hooded Lamp is worn and stays worn over a reload; the pack is removed on the Mods screen: the lamp is set aside (one notice), Moth Hollow leaves the Portal; the pack is reinstalled: the lamp comes back worn (a notice). The data-only first mod (`examples/mods/first-mod`) gets the "no code" verdict and is listed loaded as data |
 
 Unit tests (`npx vitest run`, `tests/**/*.test.ts`) and e2e specs (`e2e/*.spec.ts`) are kept apart.
