@@ -42,7 +42,7 @@ function mentor(hero: Partial<HeroSave>, opts: { cls?: Id; lang?: string; mods?:
   };
   b.stack.push('core:hub' as Id);
   if (opts.open !== false) {
-    m.go('right', 'right', 'confirm');
+    m.go('left', 'confirm'); // The Mentor's post is left of the Portal, where the town starts.
     expect(b.stack.top()).toBe('core:mentor');
   }
   return m;
@@ -64,9 +64,10 @@ describe('the hub', () => {
     expect(text).toContain('Level 3   XP 40/197');
     expect(text).toContain('█');
     expect(text).toContain('2 unspent skill points');
-    expect(text).toContain('Mentor: skills and the skill tree');
-    // The Mentor's model (its staff's top; he faces the posts).
-    expect(text).toContain('Y.-.');
+    // The Mentor's post, named under it.
+    expect(text).toContain('Mentor');
+    // The Mentor's model (its face) by the post.
+    expect(text).toContain('(o_)');
   });
 
   it('in Russian, the points take the plural of their number', () => {

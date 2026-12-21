@@ -3,9 +3,9 @@
  * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it, a `.sprite`
  * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths:
  * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern; with `?debug`, `?delve=<dungeon>&depth=N&seed=S`
- * (and `class=<id>`, default `core:warden`; `level=N`, default 1) starts a delve at once for a throwaway character that is
- * never saved (a deep depth with `level` reaches a boss: `?debug&delve=core:crypt&depth=5&level=8`), in the language
- * `lang=<locale>` when given. Outside production builds, or with `?debug`, `window.__openascii` exposes
+ * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0) starts a delve at once for a
+ * throwaway character that is never saved (a deep depth with `level` reaches a boss:
+ * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given. Outside production builds, or with `?debug`, `window.__openascii` exposes
  * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
  */
 
@@ -74,7 +74,8 @@ function devDelveAccount(): AccountSave {
   const account = newAccount();
   createSlot(account, 0, DEV_DELVE.name, (params.get('class') ?? DEV_DELVE.classId) as Id);
   const level = Math.min(DEV_DELVE.maxLevel, Math.max(1, intParam('level', 1)));
-  if (level > 1) account.slots[0]!.hero = devHero(level);
+  const gold = intParam('gold', 0);
+  if (level > 1 || gold !== 0) account.slots[0]!.hero = devHero(level, gold);
   // A `?lang=` that is not a locale is ignored (the default language), never a failed boot.
   const settings = DisplaySettingsSchema.safeParse({ language: params.get('lang') ?? undefined });
   if (params.has('lang') && settings.success) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, settings.data);

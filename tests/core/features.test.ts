@@ -331,7 +331,7 @@ describe('a shrine', () => {
     d.frame();
     d.press('confirm');
     d.frame(3);
-    expect(d.stack.top()).toBe('core:hub');
+    expect(d.stack.top()).toBe('core:summary'); // The delve's summary, over the town.
     expect(d.ofType('core:delve_end').map((e) => e.reason)).toEqual(['closed']);
     expect(d.ofType('core:feature_used')).toEqual([]);
     expect(delveContext(d.core).blessings.some((b) => b.active)).toBe(false);

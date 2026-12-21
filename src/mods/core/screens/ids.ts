@@ -16,3 +16,7 @@ export const FORK_SCREEN = 'core:fork' as Id;
 export const PAUSE_SCREEN = 'core:pause' as Id;
 export const BAG_SCREEN = 'core:bag' as Id;
 export const MENTOR_SCREEN = 'core:mentor' as Id;
+export { SHOP_SCREEN } from '../game/vendors';
+export const STASH_SCREEN = 'core:stash' as Id;
+export const PORTAL_SCREEN = 'core:portal' as Id;
+export const SUMMARY_SCREEN = 'core:summary' as Id;

@@ -6,6 +6,7 @@ import {
   EQUIP_SLOTS,
   HeroSaveDef,
   MIGRATED_GOLD_CAP,
+  PURSE_MAX,
   SKILL_SLOTS,
   POTION_START,
   newHero,
@@ -188,9 +189,10 @@ describe('from boot to the hub', () => {
     expect(hub).toContain('Warden');
     expect(hub).toMatch(/level 1/);
     expect(hub).toMatch(/Gold 0/);
-    expect(hub).toMatch(/> Enter the Ashen Crypt/);
-    expect(hub).toContain('Leave to menu');
-    go(b, 'right', 'right', 'right', 'confirm');
+    // The town: the cursor starts at the Portal.
+    expect(hub).toContain('Choose a dungeon and a depth');
+    expect(hub).toContain('Esc menu');
+    go(b, 'back');
     expect(b.stack.top()).toBe('core:main_menu');
     go(b, 'confirm'); // Play again: straight to the hub
     expect(b.stack.top()).toBe('core:hub');
@@ -260,5 +262,12 @@ describe('the dev delve hero (`?debug&delve=…&level=N`)', () => {
   it('is a fresh hero of the level asked, stored the way a slot stores it', async () => {
     const { devHero } = await import('../../src/mods/core/index');
     expect(decode(HeroSaveDef, devHero(8))).toEqual({ ...newHero(), level: 8 });
+  });
+
+  it('with `gold=N`, carries that gold (by the purse rule: a negative or huge number is made to fit)', async () => {
+    const { devHero } = await import('../../src/mods/core/index');
+    expect(decode(HeroSaveDef, devHero(1, 500))).toEqual({ ...newHero(), gold: 500 });
+    expect(decode(HeroSaveDef, devHero(1, -3)).gold).toBe(0);
+    expect(decode(HeroSaveDef, devHero(1, 1e12)).gold).toBe(PURSE_MAX);
   });
 });

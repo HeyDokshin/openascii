@@ -21,5 +21,8 @@ export type { LoadedMod };
 
 export const coreMod: LoadedMod = { manifest, data, lang, sprites: spriteFiles.map((f) => ({ ...f })), entry: main, builtIn: true };
 
-/** A hero of `level` as a character slot stores it: for the dev path `?debug&delve=…&level=N` (`src/app/main.ts`), never saved. */
-export const devHero = (level: number) => encode(HeroSaveDef, { ...newHero(), level });
+/**
+ * A hero of `level` with `gold` as a character slot stores it: for the dev path `?debug&delve=…&level=N&gold=N`
+ * (`src/app/main.ts`), never saved. The gold is made to fit the purse the way a loaded hero's is.
+ */
+export const devHero = (level: number, gold = 0) => encode(HeroSaveDef, { ...newHero(), level, gold });

@@ -313,7 +313,7 @@ export type { DelveEnd };
 /** Applies the end of the delve `s` for `reason` to the hero (`settleDelve`) and writes it; what it kept and lost. */
 function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReason): DelveEnd {
   const hero = ctx.heroSave;
-  const summary = { depth: s.depth, startDepth: s.startDepth, kills: s.kills, ticks: Math.max(0, c.api.world.tickCount - s.startTick) };
+  const summary = { dungeon: s.dungeon, depth: s.depth, startDepth: s.startDepth, kills: s.kills, ticks: Math.max(0, c.api.world.tickCount - s.startTick) };
   if (hero === null) return { reason, ...summary, kept: newFound(), lost: newFound(), levels: 0, bosses: [...s.bossesBanked] };
   // Abandoned: the items picked up since the last checkpoint go, wherever they are now (bag or worn).
   if (reason === 'closed') {
@@ -339,7 +339,8 @@ function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReaso
 
 /**
  * Ends the delve in progress for `reason`: applies the outcome to the hero (`settleDelve`), writes it and asks for a
- * save, sends `core:delve_end`, removes the delve and stops the simulation (the delve screen then returns to the hub).
+ * save, sends `core:delve_end` (kept as `lastEnd` for the town's summary), removes the delve and stops the simulation
+ * (the delve screen then returns to the hub).
  * Does nothing when no delve is in progress, so a delve ends exactly once. While the hero's death plays (`dying`) the
  * outcome is already `died` and settled: whatever `reason` says, the delve ends with it.
  */
@@ -354,6 +355,7 @@ export function endDelve(c: Core, reason: DelveEndReason): void {
   ctx.deathEnd = null;
   tearDown(c, ctx);
   applySpeed(c, ctx);
+  ctx.lastEnd = end;
   c.api.events.emit('core:delve_end', end);
 }
 
@@ -383,7 +385,7 @@ export function resolveStaleCheckpoint(c: Core, hero: HeroSave): boolean {
   const cp = hero.checkpoint;
   if (cp === null) return false;
   // What the closed delve did besides its finds is not known any more: no kills, levels, bosses or time are claimed.
-  const end: DelveEnd = { reason: 'closed', depth: cp.depth, startDepth: cp.depth, ...settleDelve(hero, cp.banked, 'closed', 0), kills: 0, levels: 0, bosses: [], ticks: 0 };
+  const end: DelveEnd = { reason: 'closed', dungeon: cp.dungeon, depth: cp.depth, startDepth: cp.depth, ...settleDelve(hero, cp.banked, 'closed', 0), kills: 0, levels: 0, bosses: [], ticks: 0 };
   c.api.events.emit('core:delve_end', end);
   return true;
 }

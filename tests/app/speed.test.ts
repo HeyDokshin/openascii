@@ -142,7 +142,7 @@ interface DelveGame {
 }
 
 /**
- * A game with Ada (a Warden) in her hub, the delve post opened: the delve is being walked at 1×. `life`: the hero's
+ * A game with Ada (a Warden) in her hub, gone down through the Portal: the delve is being walked at 1×. `life`: the hero's
  * life is set to it at the start of every tick (a huge one keeps it alive through every fight), or once on the first
  * tick with `once`.
  */
@@ -155,7 +155,8 @@ function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGam
     input.keyDown(DEFAULT_BINDINGS[a]![0]!);
     input.keyUp(DEFAULT_BINDINGS[a]![0]!);
   };
-  for (const a of ['confirm', 'confirm', 'confirm']) {
+  // Title → menu → the hub (its cursor at the Portal) → the Portal → down.
+  for (const a of ['confirm', 'confirm', 'confirm', 'confirm']) {
     tap(a);
     game.frame(DT);
   }
@@ -203,7 +204,7 @@ function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGam
 function play(r: DelveGame, end: number, before?: (tick: number) => void): { forks: number; stairs: number } {
   let forks = 0;
   let stairs = 0;
-  for (let frame = 0; frame < 2 * end && r.game.sim.tickCount < end && r.game.screen() !== 'core:hub'; frame++) {
+  for (let frame = 0; frame < 2 * end && r.game.sim.tickCount < end && r.game.screen() !== 'core:summary'; frame++) {
     if (r.game.screen() === 'core:delve') before?.(r.game.sim.tickCount);
     if (r.game.screen() === 'core:fork') {
       if (r.phase() === 'stairs') stairs++;
@@ -264,7 +265,7 @@ describe('a delve at game speed', () => {
       return r;
     });
     const [one] = runs;
-    expect(one!.game.screen()).toBe('core:hub');
+    expect(one!.game.screen()).toBe('core:summary');
     expect(one!.log.filter((l) => l.includes('core:hero_died'))).toHaveLength(1);
     const ends = one!.log.filter((l) => l.includes('core:delve_end'));
     expect(ends).toHaveLength(1);
@@ -388,7 +389,7 @@ describe('a delve with room features and elites at game speed', () => {
     expect(game.screen()).toBe('core:delve');
     /** Plays frame by frame until tick `end`: doors by `PREFER`, a feature's first option (a chest that asks: opened), descending at the stairs. */
     const play = (end: number): void => {
-      for (let frame = 0; frame < 2 * end && game.sim.tickCount < end && game.screen() !== 'core:hub'; frame++) {
+      for (let frame = 0; frame < 2 * end && game.sim.tickCount < end && game.screen() !== 'core:summary'; frame++) {
         if (game.screen() === 'core:fork') {
           const s = state()!;
           // A chest that asks starts the cursor on Pass by: move it to the chest's first option.

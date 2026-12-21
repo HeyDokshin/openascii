@@ -1,17 +1,21 @@
 /**
- * `core:bag`: the hero's gear and bag. Opened from the hub (its Hero post, or the `bag` key) and from the delve (the
- * `bag` key, also at a fork, the stairs or a feature's choice), where it holds the simulation while open (`core:pause` / `core:resume`).
+ * `core:bag`: the hero's gear and bag. Opened from the hub (the Campfire's post, or the `bag` key) and from the delve
+ * (the `bag` key, also at a fork, the stairs or a feature's choice), where it holds the simulation while open
+ * (`core:pause` / `core:resume`); and by a vendor's item service (the Smith's sell, upgrade, reroll and salvage), when
+ * it is opened with `{ vendor, service }` — the index of that service in the vendor's data.
  *
  * Left: the seven worn slots (label, glyph, name in its rarity's colour) and the bag, `BAG_SIZE` cells in a grid of
- * glyphs. Right: the selected item — its name, its description (`describeItem`: kind, blow, base and rolled
- * modifiers, on-hit effects, flavour) and, for an item in the bag, how wearing it would change the stats against what
- * would come off for it (`wornFor`: a ring into a free ring slot replaces nothing; a two-handed weapon
- * replaces the weapon and the off-hand). Names too long for their place end in a visible "…".
+ * glyphs. Right: the selected item (`itemDetail`) — its name, its description and, for an item in the bag, how wearing
+ * it would change the stats against what would come off for it (`wornFor`). With a service, the comparison gives way
+ * to what the service offers for the item: its price, its cost and the materials held, what salvaging it gives, or
+ * the affixes to choose from for a reroll. Names too long for their place end in a visible "…".
  *
  * Keys (the frame channel): arrows move (from the last worn slot down into the bag grid, from its top row up again);
  * `confirm` wears the selected bag item (what it replaces goes to the bag) or takes the worn one off; `delete` (X)
  * asks, and a second X throws the item away for good; `back` or `bag` closes. A refusal (the bag is full, the item's
- * mod is not loaded) is said on the message line.
+ * mod is not loaded) is said on the message line. With a service, `confirm` does the service on the selected item
+ * instead (`game/vendors.ts`): selling or salvaging a unique asks for a second `confirm`; a reroll first asks which
+ * affix (↑/↓, `confirm`; `back` cancels the choice); X does nothing; a refusal says why and changes nothing.
  *
  * In the hub, every change is written to the slot and saved at once. In a delve the change is to the hero being
  * played (`ctx.heroSave`): its stats, attack and drawn gear follow at once (`applyGear`), and it is written at the
@@ -22,20 +26,35 @@
  * Text is built when the screen opens, after every change and when the language changes; drawing builds no strings.
  */
 
-import type { GridBuffer, Screen } from '@openascii/sdk';
+import type { GridBuffer, Id, Screen } from '@openascii/sdk';
 import type { Core } from '../core';
 import { activeDelve, delveContext } from '../delve/context';
 import { writeHero } from '../delve/flow';
 import { applyGear } from '../delve/gear';
 import { collectLoot } from '../delve/loot';
 import { BAG_SIZE, EQUIP_SLOTS, type EquipSlot, type HeroSave, type ItemInstance } from '../game/hero';
-import { compareItems, equip, itemState, removeItem, unequip, wornFor, type ItemBase } from '../game/items';
+import { UPGRADE_LIMITS, equip, removeItem, unequip, type AffixDef, type ItemBase, type MaterialDef } from '../game/items';
+import {
+  reroll,
+  rerollCost,
+  salvage,
+  salvageYield,
+  sell,
+  sellPrice,
+  upgrade,
+  upgradeCost,
+  type Outcome,
+  type Place,
+  type ServiceDef,
+  type VendorDef,
+} from '../game/vendors';
 import { loadSlotHero } from '../hub/heroSlot';
 import { LOOK } from '../look';
-import { t } from '../strings';
-import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, MARKER, drawFrame } from './frame';
-import { deltaText, describeItem, itemName, rarityFg } from './itemText';
-import { codes, ellipsize, highlight, put, wrap } from './text';
+import { contentText, t, type CoreKey } from '../strings';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
+import { itemDetail, pushWrapped, type PaneLine } from './itemDetail';
+import { itemName, modText, rarityFg } from './itemText';
+import { codes, ellipsize, highlight, put } from './text';
 
 /** Layout on the 80×30 grid (the frame takes rows 0..28, its hint row 27). */
 const L = Object.freeze({
@@ -64,6 +83,9 @@ const WORN = EQUIP_SLOTS.length;
 const SEP = '│'.codePointAt(0)!;
 const EMPTY_CELL = '·'.codePointAt(0)!;
 const UNKNOWN = '?'.codePointAt(0)!;
+/** The item services the bag screen does. */
+type ItemService = Extract<ServiceDef, { type: 'sell' | 'upgrade' | 'reroll' | 'salvage' }>;
+const ITEM_SERVICES: readonly string[] = ['sell', 'upgrade', 'reroll', 'salvage'];
 
 interface Row {
   label: number[];
@@ -71,12 +93,14 @@ interface Row {
   fg: number;
   name: number[];
 }
-interface Line {
-  text: number[];
-  fg: number;
-}
 
 const glyphOf = (base: ItemBase | undefined): number => (base === undefined || base.icon.length === 0 ? UNKNOWN : base.icon.codePointAt(0)!);
+
+/** What a vendor opens the bag with: the vendor's id and which of its services. */
+export interface BagParams {
+  vendor?: Id;
+  service?: number;
+}
 
 export function bagScreen(c: Core): Omit<Screen, 'id'> {
   const api = c.api;
@@ -89,11 +113,17 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
   let name = '';
   /** 0..WORN-1 a worn slot, then the bag cells. */
   let selected = 0;
-  /** The selection X was pressed on once, or -1. */
+  /** The selection X (or a service's confirm) was pressed on once, or -1. */
   let dropping = -1;
   let message = '';
   let revision = NaN;
   let dirty = true;
+  /** The vendor's service this bag does, if any; and, choosing a reroll, the affix chosen (-1: not choosing). */
+  let vendorId = '' as Id;
+  let vendor: VendorDef | null = null;
+  let service: ItemService | null = null;
+  let choosing = -1;
+  const rerolls = api.rng('core:reroll');
 
   let title: number[] = [];
   let hint: number[] = [];
@@ -101,12 +131,53 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
   let bagLabel: number[] = [];
   const rows: Row[] = EQUIP_SLOTS.map(() => ({ label: [], glyph: 0, fg: 0, name: [] }));
   const cells = Array.from({ length: BAG_SIZE }, () => ({ glyph: EMPTY_CELL, fg: DIM_FG }));
-  let right: Line[] = [];
+  let right: PaneLine[] = [];
   let messageText: number[] = [];
 
+  const placeOf = (i: number): Place => (i < WORN ? { kind: 'worn', slot: EQUIP_SLOTS[i]! } : { kind: 'bag', cell: i - WORN });
   const itemAt = (i: number): ItemInstance | null => {
     if (hero === null) return null;
     return i < WORN ? (hero.equipped[EQUIP_SLOTS[i]!] ?? null) : (hero.bag[i - WORN] ?? null);
+  };
+  const money = (n: number): string => t(c, 'money', { n });
+  const materialName = (id: Id): string => {
+    const m = regs.get<MaterialDef>('materials', id);
+    return m === undefined ? id : contentText(c, 'materials', id, 'name', m.name);
+  };
+  const vendorName = (): string => (vendor === null ? '' : contentText(c, 'vendors', vendorId, 'name', vendor.name));
+  const economy = () => ctx.config().economy;
+
+  /** What the service offers for `it`, below its description. */
+  const offer = (h: HeroSave, it: ItemInstance, room: number): void => {
+    const s = service;
+    if (s === null) return;
+    const push = (text: string, fg: number): void => pushWrapped(right, text, fg, L.rightW, room);
+    if (right.length < room) right.push({ text: [], fg: LOOK.ash });
+    if (s.type === 'sell') push(t(c, 'vendor.offer.sell', { price: money(sellPrice(it, s.share, economy())) }), ACCENT_FG);
+    else if (s.type === 'upgrade') {
+      if (it.upgrade >= UPGRADE_LIMITS.max) push(t(c, 'vendor.offer.maxed', { n: it.upgrade }), LOOK.ash);
+      else {
+        const cost = upgradeCost(it, s);
+        push(t(c, 'vendor.offer.upgrade', { n: it.upgrade + 1, price: money(cost.gold) }), ACCENT_FG);
+        if (cost.material !== undefined)
+          push(t(c, 'vendor.offer.material', { material: materialName(cost.material), n: cost.materials, have: h.materials[cost.material] ?? 0 }), TEXT_FG);
+      }
+    } else if (s.type === 'reroll') {
+      const cost = rerollCost(s);
+      push(t(c, 'vendor.offer.reroll', { price: money(cost.gold) }), ACCENT_FG);
+      push(t(c, 'vendor.offer.material', { material: materialName(cost.material), n: cost.materials, have: h.materials[cost.material] ?? 0 }), TEXT_FG);
+      if (choosing >= 0) {
+        push(t(c, 'vendor.offer.choose'), LABEL_FG);
+        it.affixes.forEach((a, k) => {
+          const def = regs.get<AffixDef>('affixes', a.id);
+          const label = def === undefined ? a.id : `${contentText(c, 'affixes', a.id, 'name', def.name)}: ${def.mods.map((m, j) => modText(c, m.stat, m.op, a.rolls[j] ?? m.range[0])).join(', ')}`;
+          push(`${k === choosing ? '> ' : '  '}${label}`, k === choosing ? ACCENT_FG : TEXT_FG);
+        });
+      }
+    } else {
+      push(t(c, 'vendor.offer.salvage'), ACCENT_FG);
+      for (const y of salvageYield(it, s)) push(t(c, 'vendor.offer.yield', { material: materialName(y.material), n: y.amount }), TEXT_FG);
+    }
   };
 
   const build = (): void => {
@@ -114,8 +185,13 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     dirty = false;
     const h = hero;
     if (h === null) return;
-    title = codes(` ${t(c, 'bag.title', { name })} `, L.titleW);
-    hint = codes(t(c, 'bag.hint'), L.titleW);
+    if (service === null) {
+      title = codes(` ${t(c, 'bag.title', { name })} `, L.titleW);
+      hint = codes(t(c, 'bag.hint'), L.titleW);
+    } else {
+      title = ellipsize(` ${t(c, 'bag.service_title', { vendor: vendorName(), service: t(c, `svc.${service.type}` as CoreKey) })} `, L.titleW);
+      hint = ellipsize(t(c, 'bag.hint_service', { action: t(c, `svc.act.${service.type}` as CoreKey) }), L.titleW);
+    }
     wornLabel = codes(t(c, 'bag.worn'), L.nameX + L.nameW - L.left);
     bagLabel = codes(t(c, 'bag.bag', { n: h.bag.filter((x) => x !== null).length, size: BAG_SIZE }), L.nameX + L.nameW - L.left);
     for (let i = 0; i < WORN; i++) {
@@ -132,31 +208,10 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
       cells[k]!.glyph = it === null ? EMPTY_CELL : glyphOf(regs.get<ItemBase>('items', it.base));
       cells[k]!.fg = it === null ? DIM_FG : rarityFg(it.rarity);
     }
-    right = [];
     const it = itemAt(selected);
     const room = L.rightLast - L.rightY + 1;
-    const push = (text: string, fg: number): void => {
-      for (const line of wrap(text, L.rightW)) if (right.length < room) right.push({ text: codes(line, L.rightW), fg });
-    };
-    if (it === null) push(t(c, 'bag.nothing'), LOOK.ash);
-    else {
-      right.push({ text: ellipsize(itemName(c, it), L.rightW), fg: rarityFg(it.rarity) });
-      for (const line of describeItem(c, it)) push(line.text, line.fg);
-      if (selected >= WORN && itemState(it, regs) === 'ok') {
-        const current = wornFor(h, it, regs);
-        if (right.length < room) right.push({ text: [], fg: LOOK.ash });
-        const against =
-          current.length === 0
-            ? t(c, 'bag.compare_none')
-            : current.length === 1
-              ? t(c, 'bag.compare', { item: itemName(c, current[0]!) })
-              : t(c, 'bag.compare_two', { item: itemName(c, current[0]!), other: itemName(c, current[1]!) });
-        for (const line of wrap(against, L.rightW)) if (right.length < room) right.push({ text: codes(line, L.rightW), fg: LABEL_FG });
-        const deltas = compareItems(it, current, regs);
-        if (deltas.length === 0) push(t(c, 'bag.same'), LOOK.ash);
-        for (const d of deltas) push(deltaText(c, d), d.delta > 0 ? GOOD_FG : BAD_FG);
-      }
-    }
+    right = itemDetail(c, h, it, service === null && selected >= WORN, L.rightW, room);
+    if (it !== null) offer(h, it, room);
     messageText = codes(message, L.messageW);
   };
 
@@ -168,9 +223,74 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     dirty = true;
   };
 
+  const say = (text: string): void => {
+    message = text;
+    dirty = true;
+  };
+
+  const refused = (r: Outcome): boolean => {
+    if (r.ok) return false;
+    say(t(c, `vendor.refused.${r.reason}` as CoreKey));
+    return true;
+  };
+
+  /** The service on the selected item. */
+  const serve = (s: ItemService): void => {
+    const h = hero;
+    const it = itemAt(selected);
+    if (h === null) return;
+    if (it === null) {
+      say(t(c, 'vendor.refused.empty'));
+      return;
+    }
+    const label = itemName(c, it);
+    const place = placeOf(selected);
+    if (s.type === 'reroll') {
+      if (choosing < 0) {
+        if (it.affixes.length === 0) say(t(c, 'vendor.refused.no_affix'));
+        else {
+          choosing = 0;
+          dirty = true;
+        }
+        return;
+      }
+      const r = reroll(h, place, choosing, s, regs, rerolls);
+      choosing = -1;
+      dirty = true;
+      if (refused(r)) return;
+      say(t(c, 'vendor.rerolled', { item: itemName(c, it) }));
+      changed();
+      return;
+    }
+    // A unique is sold or salvaged only on a second confirm.
+    if ((s.type === 'sell' || s.type === 'salvage') && it.rarity === 'unique' && place.kind === 'bag' && dropping !== selected) {
+      dropping = selected;
+      say(t(c, s.type === 'sell' ? 'vendor.confirm_sell' : 'vendor.confirm_salvage', { item: label }));
+      return;
+    }
+    dropping = -1;
+    if (s.type === 'sell') {
+      const price = sellPrice(it, s.share, economy());
+      if (refused(sell(h, place, price))) return;
+      say(t(c, 'vendor.sold', { item: label, price: money(price) }));
+    } else if (s.type === 'upgrade') {
+      if (refused(upgrade(h, place, s, regs))) return;
+      say(t(c, 'vendor.upgraded', { item: itemName(c, it) }));
+    } else {
+      const gives = salvageYield(it, s).map((y) => t(c, 'vendor.offer.yield', { material: materialName(y.material), n: y.amount }));
+      if (refused(salvage(h, place, s))) return;
+      say(t(c, 'vendor.salvaged', { item: label, list: gives.join(', ') }));
+    }
+    changed();
+  };
+
   const act = (): void => {
     const h = hero;
     if (h === null) return;
+    if (service !== null) {
+      serve(service);
+      return;
+    }
     if (selected < WORN) {
       const r = unequip(h, EQUIP_SLOTS[selected]!);
       if (r.ok) changed();
@@ -183,14 +303,9 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     else if (r.reason === 'missing') say(t(c, 'bag.cannot_wear'));
   };
 
-  const say = (text: string): void => {
-    message = text;
-    dirty = true;
-  };
-
   const drop = (): void => {
     const it = itemAt(selected);
-    if (hero === null || it === null) return;
+    if (hero === null || it === null || service !== null) return;
     const label = itemName(c, it);
     if (dropping !== selected) {
       dropping = selected;
@@ -223,6 +338,22 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     dirty = true;
   };
 
+  /** Up/down through the affixes being chosen for a reroll. */
+  const chooseAffix = (d: number): void => {
+    const n = itemAt(selected)?.affixes.length ?? 0;
+    if (n === 0) return;
+    choosing = (choosing + d + n) % n;
+    dirty = true;
+  };
+
+  /** The vendor's item service named by `params`, or null (a bag without one). */
+  const serviceOf = (params: BagParams | undefined): ItemService | null => {
+    vendorId = (params?.vendor ?? '') as Id;
+    vendor = params?.vendor === undefined ? null : (regs.get<VendorDef>('vendors', params.vendor) ?? null);
+    const s = params?.service === undefined ? undefined : vendor?.services[params.service];
+    return s !== undefined && ITEM_SERVICES.includes(s.type) ? (s as ItemService) : null;
+  };
+
   const open = (): boolean => {
     hero = null;
     inDelve = false;
@@ -233,6 +364,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     name = slot.name;
     if (activeDelve(ctx) !== undefined && ctx.heroSave !== null) {
       inDelve = true;
+      service = null;
       hero = ctx.heroSave;
       api.events.emit('core:pause');
     } else {
@@ -243,11 +375,13 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
   };
 
   return {
-    enter(sc) {
+    enter(sc, params) {
       selected = 0;
       dropping = -1;
+      choosing = -1;
       message = '';
       dirty = true;
+      service = serviceOf(params as BagParams | undefined);
       if (!open()) {
         api.log.warn('core:bag: no hero to show');
         sc.stack.pop();
@@ -256,6 +390,17 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     update(sc) {
       const input = sc.input;
       input.consumeText();
+      if (choosing >= 0) {
+        if (input.pressed('back')) {
+          choosing = -1;
+          dirty = true;
+          return;
+        }
+        if (input.pressed('up')) chooseAffix(-1);
+        if (input.pressed('down')) chooseAffix(1);
+        if (input.pressed('confirm')) act();
+        return;
+      }
       if (input.pressed('back') || input.pressed('bag')) {
         sc.stack.pop();
         return;
@@ -270,8 +415,10 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
       if (input.pressed('left')) move(-1, 0);
       if (input.pressed('right')) move(1, 0);
       if (input.pressed('confirm')) {
-        dropping = -1;
-        message = '';
+        if (service === null) {
+          dropping = -1;
+          message = '';
+        }
         dirty = true;
         act();
       }

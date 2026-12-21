@@ -240,10 +240,11 @@ describe('a saved hero made to fit when it is loaded (the hub)', () => {
     };
     // The hub resumed (back from the bag), the Mentor, a delve starting: each reads the hero again.
     go('bag', 'back');
-    go('right', 'right', 'confirm', 'back');
+    go('left', 'confirm', 'back');
     b.stack.pop();
     b.stack.push('core:hub' as Id);
-    go('confirm');
+    // The Portal, then its first dungeon.
+    go('confirm', 'confirm');
     expect(b.stack.top()).toBe('core:delve');
     expect(aside()).toBe(1);
     expect(decode(HeroSaveDef, acc.slots[0]!.hero).tree).toEqual({ 'page:grit': 2 });

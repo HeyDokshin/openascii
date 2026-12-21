@@ -392,14 +392,14 @@ describe('the hero dies', () => {
     untilEnded(f);
     expect(f.sim.tickCount - died).toBeGreaterThan(30);
     expect(f.ofType('core:delve_end')).toEqual([
-      { reason: 'died', depth: 1, startDepth: 1, kept: { gold: 21, materials: {}, items: 0, xp: 7 }, lost: { gold: 20, materials: {}, items: 0, xp: 0 }, kills: 0, levels: 0, bosses: [], ticks: expect.any(Number) },
+      { reason: 'died', dungeon: expect.any(String), depth: 1, startDepth: 1, kept: { gold: 21, materials: {}, items: 0, xp: 7 }, lost: { gold: 20, materials: {}, items: 0, xp: 0 }, kills: 0, levels: 0, bosses: [], ticks: expect.any(Number) },
     ]);
     // The time it took is counted to the fall, not to the end of its animation.
     const ticks = (f.ofType('core:delve_end')[0] as { ticks: number }).ticks;
     expect(ticks).toBeGreaterThan(0);
     expect(ticks).toBeLessThanOrEqual(died - startTick);
     f.frame();
-    expect(f.stack.top()).toBe('core:hub');
+    expect(f.stack.top()).toBe('core:summary'); // The delve's summary, over the town.
   });
 
   it('dies on the tick the last enemy dies: both die, exactly one delve_end (died), the room is not cleared', () => {
@@ -490,7 +490,7 @@ describe('the hero dies', () => {
     f.frame();
     expect(f.ofType('core:delve_end')).toEqual([expect.objectContaining({ reason: 'died', lost: expect.objectContaining({ gold: 5 }) })]);
     f.frame(3);
-    expect(f.stack.top()).toBe('core:hub');
+    expect(f.stack.top()).toBe('core:summary'); // The delve's summary, over the town.
   });
 });
 

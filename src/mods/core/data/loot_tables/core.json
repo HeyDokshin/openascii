@@ -324,5 +324,27 @@
         "ilvlBonus": 2
       }
     ]
+  },
+  {
+    "id": "smith_wares",
+    "entries": [
+      {
+        "type": "item",
+        "weight": 5,
+        "items": "#core:items"
+      },
+      {
+        "type": "item",
+        "weight": 3,
+        "items": "#core:items",
+        "minRarity": "magic"
+      },
+      {
+        "type": "item",
+        "weight": 1,
+        "items": "#core:items",
+        "minRarity": "rare"
+      }
+    ]
   }
 ]

@@ -72,10 +72,12 @@ describe("core's language files", () => {
     b.stack.push('core:hub' as Id);
     const ru = b.screen();
     expect(ru).toContain('Ада, Страж, уровень 1');
-    expect(ru).toContain('Выйти в меню');
+    expect(ru).toContain('Портал');
+    expect(ru).toContain('Esc меню');
     b.host.i18n.setLocale('en');
     const en = b.screen();
     expect(en).toContain('Ада the Warden, level 1');
-    expect(en).toContain('Leave to menu');
+    expect(en).toContain('Portal');
+    expect(en).toContain('Esc menu');
   });
 });

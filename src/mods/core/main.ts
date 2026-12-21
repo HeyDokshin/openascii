@@ -16,6 +16,10 @@ import { registerStatusEffects } from './delve/status';
 import { sceneSystem, walkSystem } from './delve/walk';
 import { hubScreen } from './hub/hub';
 import { mentorScreen } from './hub/mentor';
+import { portalScreen } from './hub/portal';
+import { shopScreen } from './hub/shop';
+import { stashScreen } from './hub/stash';
+import { summaryScreen } from './hub/summary';
 import { bagScreen } from './screens/bag';
 import { delveScreen } from './screens/delve';
 import { forkScreen } from './screens/fork';
@@ -97,4 +101,8 @@ export default function main(api: ModApi): void {
   registerDelve(core);
   api.ui.screen('hub', hubScreen(core));
   api.ui.screen('mentor', mentorScreen(core));
+  api.ui.screen('shop', shopScreen(core));
+  api.ui.screen('stash', stashScreen(core));
+  api.ui.screen('portal', portalScreen(core));
+  api.ui.screen('summary', summaryScreen(core));
 }

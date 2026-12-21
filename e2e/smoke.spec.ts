@@ -1,8 +1,8 @@
 /**
- * Smoke tests of the production build: boot to the menu, a new character in its hub, a delve from the hub down to the
- * stairs and back, mods installed by dropping a
- * zip on the page (data only, with a script imported after the reload, and the example pack as the pack
- * script zips it), and the build opened from `file://`.
+ * Smoke tests of the production build: boot to the menu, a new character in its hub, a delve through the hub's
+ * Portal down to the stairs and back to its summary, mods installed by dropping a zip on the page (data only, with a
+ * script imported after the reload, and the example pack as the pack script zips it), and the build opened from
+ * `file://`.
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -58,9 +58,10 @@ test('a new character lands in its hub, and Play returns to it', async ({ page }
   const hub = await grid(page);
   expect(hub).toContain('Rook the Warden, level 1');
   expect(hub).toContain('Gold 0');
-  expect(hub).toContain('Leave to menu');
-  await moveTo(page, 'Leave to menu', 'ArrowRight');
-  await press(page, 'Enter');
+  // The town's posts, the cursor at the Portal.
+  for (const post of ['Stash', 'Smith', 'Alchemist', 'Campfire', 'Mentor', 'Portal']) expect(hub).toContain(post);
+  expect(hub).toContain('Choose a dungeon and a depth');
+  await press(page, 'Escape');
   await waitForScreen(page, 'core:main_menu');
   await moveTo(page, 'Play');
   await press(page, 'Enter');
@@ -77,7 +78,11 @@ test('from the hub the hero walks a crypt floor, taking doors at forks, to the s
   await boot(page, '&seed=1');
   await openFromMenu(page, 'Play', 'core:characters');
   await createCharacter(page, 'Rook');
-  expect(await grid(page)).toMatch(/> Enter the Ashen Crypt/);
+  // The town starts at the Portal: Enter opens it, Enter again goes down to depth 1 of the Ashen Crypt.
+  expect(await grid(page)).toContain('Choose a dungeon and a depth');
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:portal');
+  expect(await grid(page)).toContain('Ashen Crypt');
   await press(page, 'Enter');
   await waitForScreen(page, 'core:delve');
   const walking = await grid(page);
@@ -102,7 +107,15 @@ test('from the hub the hero walks a crypt floor, taking doors at forks, to the s
   await press(page, 'ArrowRight');
   expect(await grid(page)).toMatch(/> Return to hub/);
   await press(page, 'Enter');
-  await waitForScreen(page, 'core:hub');
+  // The delve's summary over the town; after a moment Enter returns to it.
+  await waitForScreen(page, 'core:summary');
+  expect(await grid(page)).toContain('Back from the Ashen Crypt');
+  await expect
+    .poll(async () => {
+      await press(page, 'Enter');
+      return screen(page);
+    })
+    .toBe('core:hub');
   // The first floor's kills are worth about a level (see PROGRESSION_DEFAULTS).
   expect(await grid(page)).toContain('Rook the Warden, level 2');
 });

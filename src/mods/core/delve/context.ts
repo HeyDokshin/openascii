@@ -70,6 +70,7 @@ export interface FeatureOffer {
 /** How a delve ended (the payload of `core:delve_end`). */
 export interface DelveEnd {
   reason: DelveEndReason;
+  dungeon: Id;
   /** The depth reached, and the one the delve started from. */
   depth: number;
   startDepth: number;
@@ -126,6 +127,8 @@ export interface DelveContext {
   /** While the hero's death plays (`dying`): the ticks left of it, and the outcome already settled. */
   dyingTicks: number;
   deathEnd: DelveEnd | null;
+  /** How the last delve ended, for the town's summary of it (taken, and cleared, by the hub when it is back on top). */
+  lastEnd: DelveEnd | null;
   readonly scene: SpriteScene;
   readonly backdrop: DungeonBackdrop;
   /** Cosmetic randomness (screen shake, particles): forked from the delve's seed, never the simulation's Rng. */
@@ -189,6 +192,7 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     rolls: createRng(0),
     dyingTicks: 0,
     deathEnd: null,
+    lastEnd: null,
     scene: c.api.sprites.scene(SCENE_SIZE),
     backdrop: new DungeonBackdrop(),
     fx: createRng(0),

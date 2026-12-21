@@ -453,7 +453,9 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
 - **`dungeons`**: a dungeon: `name`, `rooms` (the tag of its room templates), `bossEvery` (every Nth floor ends in a
   boss room; 0 = never), `bosses` (ids or tags, in the order the boss floors come), `floorRooms` (`[min, max]` steps of a
   floor, the last step included), `scaling` (per-depth growth of enemy life, damage and xp, and item levels per depth),
-  `backdrop` and an optional `palette`. Core ships `core:crypt` and `core:sunken_mine`.
+  `backdrop`, an optional `palette` and an optional `unlock` (`{ dungeon, depth }`: the Portal offers it once the hero
+  has reached that depth of that dungeon; a hero who has been in it keeps it open). Core ships `core:crypt` and
+  `core:sunken_mine` (unlocked at depth 5 of the crypt).
 - **`rooms`**: a room template: `kind` (`fight`, `elite`, `shrine`, `treasure`, `cursed`, `rest`, `stairs` or `boss`),
   `width` in columns (60..240), `packs` (enemies by id or tag, a count, where in the room, and `elite`: `[min, max]`
   modifiers every enemy of the pack shares; every pack of an `elite` room is elite, `[1, 2]` unless it says), `guardians`
@@ -614,6 +616,24 @@ Core is being rebuilt from a lane runner into a dungeon crawler. What it offers 
   name tables (itself included) only 4 deep, and one roll does at most 256 units of work (each table rolled and each
   entry drawn, `maxDraws`): a tag of tables that draw the tag again is cut short there, with one warning. Core ships `core:gear`, `core:foe`, `core:swarm`, `core:strong_foe`,
   the chests' `core:hoard` and `core:cursed_hoard`, every elite's `core:elite` and `core:plague_hoard`.
+- **`vendors`**: a post in the hub's town: `name`, `desc` (the line under the town while it is chosen), `sprite` and
+  optional `palette` (the model standing at the post), `order` (left to right; ties keep registry order) and optional
+  `x` (its column in the town), `screen` (the screen Confirm opens with `{ vendor: <its id> }`, default `core:shop`),
+  and for the shop: `stock` and `services`. `stock` is what it sells: `table` (a loot table or tag, rolled `size`
+  times, 0..8, the first item of each roll a ware), `markup` (≥ 1: price = the item's worth × markup),
+  `ilvlPerDepth` (item level per depth of the hero's deepest depth reached anywhere) and `ilvlBonus`. `services` are
+  data, each a `type`: `sell` (`share`, 0..1, of an item's worth), `upgrade` (`gold` and `materials` as
+  `{ base, growth }`: base × growth^rank, and the `material` it takes), `reroll` (`material`, `amount`, `gold`),
+  `salvage` (`yields`: rarity → `[{ material, amount }]`), `potion` (`field` `heal` or `charges`, `step` a rank,
+  `max`, `gold` as `{ base, growth }`) and `tonics` (an id or tag of `tonics`). Numbers are bounded by the schema
+  (`VENDOR_LIMITS` in `src/mods/core/game/vendors.ts`): no price can be negative or not a number. A mod's vendor whose
+  screen is missing or throws as it opens is not opened (the player is told, the mod reported as failed); the town
+  stays. Core ships `core:stash`, `core:smith`, `core:alchemist`, `core:campfire` (the bag), `core:mentor` and
+  `core:portal`; at most 12 posts stand.
+- **`tonics`**: a one-delve draught the Alchemist sells: `name`, `icon`, `desc`, `price` and stat `mods`. A hero
+  carries at most `TONIC_SLOTS` (2), each once; they are drunk when the next delve starts (stat source
+  `core:tonic`, gone when it ends). A tonic of a mod that is not loaded waits, untouched. Core ships
+  `core:marrow_draught`, `core:cinder_tincture` and `core:magpie_cordial`.
 
 **Items.** An item is stored as ids plus what was rolled for it: its base, item level, rarity, a unique's id, its
 affixes' ids and rolled values, and its upgrade level — never a copy of the definitions. A drop's item level is the
@@ -636,13 +656,18 @@ nouns and genitive phrases).
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 5): level, experience
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 6): level, experience
 (toward the next level), gold, materials, tree ranks (`tree`, node id → rank), the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
 plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), the potion, the deepest depth reached per dungeon, and `checkpoint`: the delve in
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves), and `bossKills`
-(boss id → times this hero slew it; version 4 added it, empty for older heroes). `hero: null` is a
+(boss id → times this hero slew it; version 4 added it, empty for older heroes); version 6 added `delves` (delves
+settled), `tonics` (tonics bought for the next delve) and `shop` (vendor id → the places of its stock bought since the
+last delve). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
+value that is not a finite number becomes 0, one out of range is clamped (a negative one to 0), and a material at 0
+is dropped. Gains past the top are clamped; a sale that would pass it is refused, so an item is never given up
+unpaid. `hero: null` is a
 character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
 Version 5 dropped stored skill points: a version-4 hero keeps its level (1 if not a whole number ≥ 1) and its
 experience is then levelled up by the default curve.
@@ -696,10 +721,41 @@ made 24 cells long, what does not fit set aside from the bag until there is room
 
 ### Screens and events
 
-`core:hub` is where a loaded character lands (Play in the main menu, or creating a character); it returns to
-the main menu. Its first post goes down into `core:crypt` at depth 1 (until the portal offers a choice); the second
-opens `core:bag`; the third opens `core:mentor` (the skill tree, see Progression above). The hub shows the hero's
-level, its xp toward the next level and its unspent points.
+`core:hub` is where a loaded character lands (Play in the main menu, or creating a character); Esc returns to the
+main menu. It is a town: a row of houses, the `vendors` posts standing before them by `order`, each named under it,
+and the hero, who walks along the street to the post chosen (←/→, wrapping; the cursor starts at the Portal). Confirm
+opens the post's screen; B opens the bag. Above: the hero's level, its xp toward the next level, its gold and
+materials, unspent points and the tonics waiting for the next delve. Core's posts:
+
+- **Stash** (`core:stash`): the account's stash, shared by every character, `STASH_SIZE` (48) places. Confirm moves
+  the selected item between the bag and the stash; the hero and the stash change together and are saved in one write,
+  so an item is in exactly one place whatever happens next. A full stash or bag refuses, saying why. An exported
+  character carries its own slot only (hero, bag, worn and its `parked` items), never the stash: importing an older
+  copy of a character brings that copy's gear, like any backup, but nothing in the stash is copied.
+- **Smith** and **Alchemist** (`core:shop`, any vendor that is only data): the wares, then the potion's ranks, the
+  tonics and the item services, each with its price; the selected ware is described and compared with what is worn.
+  Item services open `core:bag` on the item to sell, upgrade, reroll (the affix is chosen first) or salvage. A worn
+  item can be upgraded or rerolled but not sold or salvaged (take it off at the Campfire first); a unique is sold or
+  salvaged only on a second Confirm. Every purchase is checked before anything changes (gold, materials, a free bag
+  cell), then written and saved at once; a refusal changes nothing and says why. Prices come from the vendor's data
+  and core's `economy` settings (an item's worth: (`valueBase` + `valuePerIlvl` × item level) × its rarity's factor;
+  upgrades add nothing to it). *Stock* is rolled from the hero's settled-delve count and the vendor's id, so reloading
+  shows the same wares; a place bought stays sold (`shop` in the hero) until the next delve is settled (left, died or
+  closed), which rolls new wares. An upgrade (up to +10) makes the item's own numbers (implicits and weapon damage)
+  10% stronger a rank; affixes stay as rolled. A reroll replaces the chosen affix with another of its kind that fits
+  the item (or the same one rolled anew when there is none).
+- **Campfire** (`core:bag`): wear and take off gear.
+- **Mentor** (`core:mentor`): the skill tree (see Progression above).
+- **Portal** (`core:portal`): the `dungeons` loaded, each with the deepest depth reached or what opens it (a dungeon
+  of a mod that is not loaded is not listed); ↑/↓ chooses an open one, ←/→ the starting depth, 1 to the deepest
+  reached (the deepest first; a boss floor names its boss and how often this hero slew it). Confirm starts the
+  delve (`core:start_delve`).
+
+`core:summary` opens over the town when a delve the player played ends: the dungeon and how it ended, the depths,
+the time, the foes slain, levels gained, bosses slain, and what was kept and lost, from `core:delve_end` (the same
+numbers the hero was settled with). For `SUMMARY_GUARD` (0.75 s) keys do nothing, so a key still held from the delve
+does not skip it; then Confirm or Esc returns to the town. A delve ended because the game was closed mid-floor is
+settled when the hero is next loaded, without a summary.
 
 `core:bag` (the `bag` key, B by default, from the hub or the delve; listed in Settings → Controls) shows the worn
 slots, the bag and the selected item: its name in its rarity's colour, its base numbers, its affixes with their
@@ -785,7 +841,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:fork` | `{ doors }` | the hero waits at a fork; `doors` are the kinds behind the doors |
 | `core:door_chosen` | `{ door }` | the player took door `door` (an index into the room's doors) |
 | `core:floor_done` | `{ depth }` | the hero reached the floor's stairs room |
-| `core:delve_end` | `{ reason, depth, kept, lost }` | the delve ended, once: `reason` `left` (by the stairs), `died` or `closed` (abandoned, or the game was closed); `kept` and `lost` are what it found, as `found` |
+| `core:delve_end` | `{ reason, dungeon, depth, startDepth, kept, lost, kills, levels, bosses, ticks }` | the delve ended, once: `reason` `left` (by the stairs), `died` or `closed` (abandoned, or the game was closed); `kept` and `lost` are what it found, as `found`; `startDepth` the depth it began at, `kills` the foes slain (summoned ones too), `levels` gained, `bosses` slain and banked, `ticks` it lasted (0 for one closed while the game was shut) |
 | `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard, skill or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last; `amount` includes what a shield absorbed) |
 | `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
 | `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |

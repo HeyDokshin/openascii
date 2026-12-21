@@ -10,10 +10,10 @@
  * steps); an action the item lacks shows its `idle`. Their frame events (`swing`) are pictures only.
  */
 
-import { TICK_HZ, attach, play, type EffectSpec, type SpriteInstance } from '@openascii/sdk';
+import { TICK_HZ, attach, play, type EffectSpec, type SpriteInstance, type SpriteScene } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { ClassDef } from '../game/defs';
-import { EQUIP_SLOTS, type EquipSlot } from '../game/hero';
+import { EQUIP_SLOTS, type EquipSlot, type HeroSave } from '../game/hero';
 import { applyEquipment, itemState, upgradeScale, type ItemBase, type UniqueDef } from '../game/items';
 import { STATS } from '../game/stats';
 import type { DelveContext } from './context';
@@ -72,12 +72,18 @@ export function applyGear(c: Core, ctx: DelveContext): void {
 
 /** Pins the models of the worn gear to the hero's sprite, replacing those pinned before. */
 function dressSprite(c: Core, ctx: DelveContext): void {
+  dressHero(c, ctx.scene, ctx.units.get(ctx.hero)?.sprite ?? null, ctx.heroSave, ctx.gear);
+}
+
+/**
+ * Pins the models of what `hero` wears to `body` in `scene` (the delve's, or the hub's), replacing those listed in
+ * `gear` (which then lists the new ones). Not per frame: when the hero or its gear changes.
+ */
+export function dressHero(c: Core, scene: SpriteScene, body: SpriteInstance | null, hero: HeroSave | null, gear: SpriteInstance[]): void {
   const api = c.api;
   const regs = api.world.registries;
-  for (const g of ctx.gear) ctx.scene.remove(g);
-  ctx.gear.length = 0;
-  const body = ctx.units.get(ctx.hero)?.sprite ?? null;
-  const hero = ctx.heroSave;
+  for (const g of gear) scene.remove(g);
+  gear.length = 0;
   if (body === null || hero === null) return;
   for (const slot of EQUIP_SLOTS) {
     const point = GEAR_POINTS[slot];
@@ -87,12 +93,12 @@ function dressSprite(c: Core, ctx: DelveContext): void {
     if (base.sprite === undefined || regs.get('sprites', base.sprite) === undefined) continue;
     const model = api.sprites.model(base.sprite);
     const unique = it.unique === undefined ? undefined : regs.get<UniqueDef>('uniques', it.unique);
-    const inst = ctx.scene.add(model, api.sprites.palette(model, unique?.palette ?? base.palette));
+    const inst = scene.add(model, api.sprites.palette(model, unique?.palette ?? base.palette));
     if (!attach(body, point, inst)) {
-      ctx.scene.remove(inst);
+      scene.remove(inst);
       continue;
     }
-    ctx.gear.push(inst);
+    gear.push(inst);
     followHero(inst, body);
   }
 }
@@ -122,7 +128,11 @@ function pointOf(body: SpriteInstance, item: SpriteInstance): string {
 
 /** Keeps the held gear in step with the hero (each tick, before the scene steps). Allocation-free. */
 export function syncGear(ctx: DelveContext): void {
-  const body = ctx.units.get(ctx.hero)?.sprite ?? null;
+  followBody(ctx.gear, ctx.units.get(ctx.hero)?.sprite ?? null);
+}
+
+/** Keeps `gear` (from `dressHero`) in step with `body`. Allocation-free. */
+export function followBody(gear: readonly SpriteInstance[], body: SpriteInstance | null): void {
   if (body === null) return;
-  for (let i = 0; i < ctx.gear.length; i++) followHero(ctx.gear[i]!, body);
+  for (let i = 0; i < gear.length; i++) followHero(gear[i]!, body);
 }

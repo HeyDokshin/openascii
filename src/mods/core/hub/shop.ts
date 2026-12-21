@@ -1,0 +1,324 @@
+/**
+ * `core:shop`: a vendor's post (`{ vendor }`: a `vendors` entry) — the Smith's and the Alchemist's, and any mod's vendor
+ * that is only data. Lists, top down, its wares (its `stock`, rolled by `rollStock`: the same until the hero's next
+ * delve; a place bought stays listed as sold, so a second press never buys the next one), the ranks of the potion it
+ * brews, its tonics and its item services (sell, upgrade, reroll, salvage), each with its price; the purse above;
+ * the selected row described on the right (a ware with how wearing it would change the hero's stats).
+ *
+ * Keys (the frame channel): ↑/↓ choose; `confirm` buys a ware, a potion rank or a tonic (`game/vendors.ts`: refused
+ * with the reason shown and nothing changed when it cannot be had), or opens the bag to do an item service on the
+ * item chosen there (`core:bag` with `{ vendor, service }`); `back` returns to the town. Every purchase is written to
+ * the slot and saved at once.
+ *
+ * Text is built when it opens, after every change and when the language changes; drawing builds no strings.
+ */
+
+import type { Id, Screen } from '@openascii/sdk';
+import type { Core } from '../core';
+import { delveContext } from '../delve/context';
+import { writeHero } from '../delve/flow';
+import type { HeroSave, ItemInstance } from '../game/hero';
+import { UPGRADE_LIMITS, type ItemBase, type MaterialDef } from '../game/items';
+import {
+  VENDOR_LIMITS,
+  buyStock,
+  buyTonic,
+  improvePotion,
+  potionCost,
+  potionNext,
+  rollStock,
+  stockPrice,
+  type Outcome,
+  type ServiceDef,
+  type TonicDef,
+  type VendorDef,
+} from '../game/vendors';
+import { LOOK } from '../look';
+import { BAG_SCREEN } from '../screens/ids';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
+import { itemDetail, pushWrapped, type PaneLine } from '../screens/itemDetail';
+import { itemName, modText, rarityFg } from '../screens/itemText';
+import { codes, ellipsize, highlight, put } from '../screens/text';
+import { contentText, t, type CoreKey } from '../strings';
+import { loadSlotHero } from './heroSlot';
+
+const L = Object.freeze({
+  titleW: 76,
+  left: 2,
+  purseY: 2,
+  listY: 4,
+  iconX: 4,
+  nameX: 6,
+  nameW: 24,
+  priceEnd: 38,
+  rowW: 36,
+  sepX: 39,
+  rightX: 41,
+  rightW: 37,
+  rightY: 2,
+  rightLast: 24,
+  messageY: 25,
+  messageW: 76,
+});
+const SEP = '│'.codePointAt(0)!;
+const PERCENT = 100;
+const ELLIPSIS = '…';
+
+type Row =
+  | { kind: 'ware'; index: number }
+  | { kind: 'potion'; svc: Extract<ServiceDef, { type: 'potion' }> }
+  | { kind: 'tonic'; id: Id; def: TonicDef }
+  | { kind: 'items'; index: number; svc: Extract<ServiceDef, { type: 'sell' | 'upgrade' | 'reroll' | 'salvage' }> };
+
+interface Drawn {
+  /** -1: a section's heading. */
+  row: number;
+  icon: number;
+  iconFg: number;
+  text: number[];
+  fg: number;
+  price: number[];
+  priceFg: number;
+}
+
+export function shopScreen(c: Core): Omit<Screen, 'id'> {
+  const api = c.api;
+  const regs = api.world.registries;
+  const ctx = delveContext(c);
+  let vendorId = '' as Id;
+  let vendor: VendorDef | null = null;
+  let hero: HeroSave | null = null;
+  let slotIndex = -1;
+  let rows: Row[] = [];
+  let stock: (ItemInstance | null)[] = [];
+  /** The wares as rolled before this visit's purchases (a place bought stays listed as sold). */
+  let offered: (ItemInstance | null)[] = [];
+  let selected = 0;
+  let message = '';
+  let dirty = true;
+  let revision = NaN;
+  let title: number[] = [];
+  let hint: number[] = [];
+  let purse: number[] = [];
+  let drawn: Drawn[] = [];
+  let right: PaneLine[] = [];
+  let messageText: number[] = [];
+
+  const money = (n: number): string => t(c, 'money', { n });
+  const named = (kind: string, id: Id, text: string | undefined): string => (text === undefined ? id : contentText(c, kind, id, 'name', text));
+  const percent = (v: number): number => Math.round(v * PERCENT);
+  const economy = () => ctx.config().economy;
+  const stockCtx = () => ({ regs, rarityWeights: ctx.config().loot.rarity });
+
+  /** The rows of the vendor's data. */
+  const listRows = (v: VendorDef): Row[] => {
+    const out: Row[] = [];
+    if (v.stock !== undefined) for (let i = 0; i < v.stock.size; i++) out.push({ kind: 'ware', index: i });
+    v.services.forEach((s) => {
+      if (s.type === 'potion') out.push({ kind: 'potion', svc: s });
+      else if (s.type === 'tonics')
+        for (const id of api.registries.resolve('tonics', s.tonics).slice(0, VENDOR_LIMITS.maxTonics)) {
+          const def = regs.get<TonicDef>('tonics', id);
+          if (def !== undefined) out.push({ kind: 'tonic', id, def });
+        }
+    });
+    v.services.forEach((s, index) => {
+      if (s.type === 'sell' || s.type === 'upgrade' || s.type === 'reroll' || s.type === 'salvage') out.push({ kind: 'items', index, svc: s });
+    });
+    return out;
+  };
+
+  /** A row's look: its icon, text and price. */
+  const look = (h: HeroSave, r: Row, i: number): Drawn => {
+    const d: Drawn = { row: i, icon: 0, iconFg: TEXT_FG, text: [], fg: TEXT_FG, price: [], priceFg: ACCENT_FG };
+    if (r.kind === 'ware') {
+      const it = offered[r.index] ?? null;
+      const sold = it === null || stock[r.index] === null;
+      if (it === null) {
+        d.text = ellipsize(t(c, 'shop.sold'), L.nameW);
+        d.fg = DIM_FG;
+        return d;
+      }
+      d.icon = regs.get<ItemBase>('items', it.base)?.icon.codePointAt(0) ?? 0;
+      d.iconFg = sold ? DIM_FG : rarityFg(it.rarity);
+      d.text = ellipsize(itemName(c, it), L.nameW);
+      d.fg = sold ? DIM_FG : rarityFg(it.rarity);
+      d.price = codes(sold ? t(c, 'shop.sold') : String(stockPrice(it, vendor!.stock!, economy())), L.rowW);
+      d.priceFg = sold ? DIM_FG : ACCENT_FG;
+    } else if (r.kind === 'potion') {
+      const heal = r.svc.field === 'heal';
+      const now = h.potion[r.svc.field];
+      const maxed = now >= r.svc.max;
+      const from = heal ? percent(now) : now;
+      const to = heal ? percent(potionNext(h, r.svc)) : potionNext(h, r.svc);
+      d.text = ellipsize(t(c, `shop.svc.${r.svc.field}${maxed ? '_max' : ''}` as CoreKey, { from, to }), L.rowW - 2);
+      d.price = maxed ? [] : codes(String(potionCost(h, r.svc)), L.rowW);
+    } else if (r.kind === 'tonic') {
+      d.icon = r.def.icon.codePointAt(0)!;
+      d.iconFg = LOOK.moss;
+      d.text = ellipsize(named('tonics', r.id, r.def.name), L.nameW);
+      const held = h.tonics.includes(r.id);
+      d.price = codes(held ? t(c, 'shop.carried') : String(r.def.price), L.rowW);
+      d.priceFg = held ? LOOK.moss : ACCENT_FG;
+    } else d.text = ellipsize(`${t(c, `svc.${r.svc.type}` as CoreKey)}${ELLIPSIS}`, L.rowW - 2);
+    return d;
+  };
+
+  /** The right pane for row `r`. */
+  const describe = (h: HeroSave, r: Row | undefined): PaneLine[] => {
+    const room = L.rightLast - L.rightY + 1;
+    if (r === undefined) {
+      const out: PaneLine[] = [];
+      pushWrapped(out, t(c, 'shop.nothing'), LOOK.ash, L.rightW, room);
+      return out;
+    }
+    if (r.kind === 'ware') return itemDetail(c, h, stock[r.index] ?? offered[r.index] ?? null, true, L.rightW, room);
+    const out: PaneLine[] = [];
+    const push = (text: string, fg: number): void => pushWrapped(out, text, fg, L.rightW, room);
+    if (r.kind === 'potion') push(t(c, `shop.desc.${r.svc.field}` as CoreKey), TEXT_FG);
+    else if (r.kind === 'tonic') {
+      out.push({ text: ellipsize(named('tonics', r.id, r.def.name), L.rightW), fg: LOOK.moss });
+      if (r.def.desc !== '') push(contentText(c, 'tonics', r.id, 'desc', r.def.desc), LOOK.ash);
+      for (const m of r.def.mods) push(modText(c, m.stat, m.op, m.value), LOOK.bone);
+      push(t(c, 'shop.desc.tonic'), TEXT_FG);
+    } else {
+      const s = r.svc;
+      if (s.type === 'sell') push(t(c, 'shop.desc.sell', { share: percent(s.share) }), TEXT_FG);
+      else if (s.type === 'upgrade') push(t(c, 'shop.desc.upgrade', { step: percent(UPGRADE_LIMITS.step), max: UPGRADE_LIMITS.max }), TEXT_FG);
+      else push(t(c, `shop.desc.${s.type}` as CoreKey), TEXT_FG);
+    }
+    return out;
+  };
+
+  const build = (): void => {
+    revision = api.lang.revision();
+    dirty = false;
+    const h = hero;
+    const v = vendor;
+    if (h === null || v === null) return;
+    title = ellipsize(` ${named('vendors', vendorId, v.name)} `, L.titleW);
+    hint = ellipsize(t(c, 'shop.hint'), L.titleW);
+    const parts = [t(c, 'hub.gold', { gold: h.gold })];
+    for (const [id, n] of Object.entries(h.materials) as [Id, number][]) parts.push(t(c, 'hub.material', { name: named('materials', id, regs.get<MaterialDef>('materials', id)?.name), n }));
+    purse = ellipsize(parts.join('   '), L.titleW);
+    drawn = [];
+    let section = '';
+    rows.forEach((r, i) => {
+      const s = r.kind === 'ware' ? 'shop.wares' : 'shop.services';
+      if (s !== section) {
+        section = s;
+        drawn.push({ row: -1, icon: 0, iconFg: 0, text: ellipsize(t(c, s), L.rowW), fg: LABEL_FG, price: [], priceFg: 0 });
+      }
+      drawn.push(look(h, r, i));
+    });
+    right = describe(h, rows[selected]);
+    messageText = codes(message, L.messageW);
+  };
+
+  const say = (text: string): void => {
+    message = text;
+    dirty = true;
+  };
+
+  /** A purchase's outcome: written and said, or refused and said why. */
+  const done = (r: Outcome | { ok: false; reason: string } | { ok: true }, said: () => string): void => {
+    if (!r.ok) {
+      say(t(c, `vendor.refused.${r.reason}` as CoreKey));
+      return;
+    }
+    writeHero(c, slotIndex, hero!);
+    say(said());
+  };
+
+  const act = (ctx2: { stack: { push(id: Id, params?: unknown): void } }): void => {
+    const h = hero;
+    const v = vendor;
+    const r = rows[selected];
+    if (h === null || v === null || r === undefined) return;
+    if (r.kind === 'ware') {
+      const it = stock[r.index] ?? null;
+      const price = it === null ? 0 : stockPrice(it, v.stock!, economy());
+      done(buyStock(h, vendorId, r.index, stock, price), () => t(c, 'vendor.bought', { item: itemName(c, it!), price: money(price) }));
+    } else if (r.kind === 'potion') done(improvePotion(h, r.svc), () => t(c, 'vendor.potion'));
+    else if (r.kind === 'tonic') done(buyTonic(h, r.id, r.def), () => t(c, 'vendor.tonic', { tonic: named('tonics', r.id, r.def.name) }));
+    else ctx2.stack.push(BAG_SCREEN, { vendor: vendorId, service: r.index });
+    if (r.kind === 'ware') stock = rollStock(vendorId, v.stock!, h, stockCtx());
+    dirty = true;
+  };
+
+  /** Reads the hero (again, after the bag closes) and the vendor. */
+  const load = (): boolean => {
+    const slot = api.account.activeSlot();
+    const index = api.account.activeSlotIndex();
+    hero = slot === null ? null : loadSlotHero(c, slot);
+    slotIndex = index ?? -1;
+    dirty = true;
+    // The wares left (the logic needs them whether or not the screen has been drawn).
+    stock = hero === null || vendor?.stock === undefined ? [] : rollStock(vendorId, vendor.stock, hero, stockCtx());
+    return hero !== null && vendor !== null && index !== null;
+  };
+
+  return {
+    enter(sc, params) {
+      vendorId = ((params as { vendor?: Id } | undefined)?.vendor ?? '') as Id;
+      vendor = regs.get<VendorDef>('vendors', vendorId) ?? null;
+      selected = 0;
+      message = '';
+      if (!load()) {
+        api.log.warn(`core:shop: no vendor "${vendorId}" or no hero to trade with`);
+        sc.stack.pop();
+        return;
+      }
+      rows = listRows(vendor!);
+      offered = vendor!.stock === undefined ? [] : rollStock(vendorId, { ...vendor!.stock, size: vendor!.stock.size }, { ...hero!, shop: {} }, stockCtx());
+    },
+    resume() {
+      load();
+    },
+    update(sc) {
+      const input = sc.input;
+      input.consumeText();
+      if (input.pressed('back')) {
+        sc.stack.pop();
+        return;
+      }
+      const n = rows.length;
+      if (n > 0 && input.pressed('up')) selected = (selected + n - 1) % n;
+      if (n > 0 && input.pressed('down')) selected = (selected + 1) % n;
+      if (input.pressed('up') || input.pressed('down')) {
+        message = '';
+        dirty = true;
+      }
+      if (input.pressed('confirm')) act(sc);
+    },
+    draw(_sc, g) {
+      if (hero === null) return;
+      if (dirty || api.lang.revision() !== revision) build();
+      drawFrame(g, title, hint);
+      for (let y = 1; y < L.messageY; y++) g.set(L.sepX, y, SEP, FRAME_FG);
+      put(g, L.left, L.purseY, purse, ACCENT_FG);
+      let y = L.listY;
+      for (let i = 0; i < drawn.length && y < L.messageY - 1; i++, y++) {
+        const d = drawn[i]!;
+        if (d.row < 0) {
+          if (i > 0) y++;
+          put(g, L.left, y, d.text, d.fg);
+          continue;
+        }
+        const sel = d.row === selected;
+        if (d.icon !== 0) g.set(L.iconX, y, d.icon, d.iconFg);
+        put(g, d.icon !== 0 ? L.nameX : L.iconX, y, d.text, d.fg);
+        put(g, L.priceEnd - d.price.length, y, d.price, d.priceFg);
+        if (sel) {
+          g.set(L.left, y, MARKER, ACCENT_FG);
+          highlight(g, L.left + 1, y, L.rowW, CURSOR_BG);
+        }
+      }
+      for (let i = 0; i < right.length; i++) put(g, L.rightX, L.rightY + i, right[i]!.text, right[i]!.fg);
+      put(g, L.left, L.messageY, messageText, ACCENT_FG);
+    },
+    exit() {
+      hero = null;
+    },
+  };
+}

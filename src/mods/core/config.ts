@@ -5,9 +5,12 @@
 
 import { SPEED_LIMITS, z } from '@openascii/sdk';
 import { PROGRESSION_DEFAULTS as PD, XP_LIMITS } from './game/xp';
+import { ECONOMY_DEFAULTS as ED } from './game/vendors';
 
 /** A rarity's relative chance among drops (before `core:find_items`). */
 const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt);
+/** A rarity's factor on an item's worth to vendors. */
+const rarityValue = (dflt: number) => z.number().min(0).max(1000).default(dflt);
 const RARITY_DEFAULTS = Object.freeze({ common: 100, magic: 30, rare: 8, unique: 1.5 });
 const LOOT_DEFAULTS = Object.freeze({ goldPerDepth: 0.15 });
 
@@ -94,5 +97,23 @@ export const CoreConfigSchema = z.object({
       refundGoldPerLevel: z.number().min(0).max(1000).default(PD.refundGoldPerLevel),
     })
     .default({ ...PD }),
+  /**
+   * What an item is worth to the town's vendors (`game/vendors.ts`): `(valueBase + valuePerIlvl × item level) ×` its
+   * rarity's factor. Vendors buy at a share of it and sell at a multiple of it (their own data).
+   */
+  economy: z
+    .object({
+      valueBase: z.number().min(0).max(1e4).default(ED.valueBase),
+      valuePerIlvl: z.number().min(0).max(1e4).default(ED.valuePerIlvl),
+      rarity: z
+        .object({
+          common: rarityValue(ED.rarity.common),
+          magic: rarityValue(ED.rarity.magic),
+          rare: rarityValue(ED.rarity.rare),
+          unique: rarityValue(ED.rarity.unique),
+        })
+        .default({ ...ED.rarity }),
+    })
+    .default({ valueBase: ED.valueBase, valuePerIlvl: ED.valuePerIlvl, rarity: { ...ED.rarity } }),
 });
 export type CoreConfig = z.infer<typeof CoreConfigSchema>;

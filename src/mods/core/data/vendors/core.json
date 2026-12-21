@@ -1,0 +1,70 @@
+[
+  {
+    "id": "stash",
+    "name": "Stash",
+    "desc": "Shared by all your heroes: leave gear here for another.",
+    "sprite": "core:stash_chest",
+    "screen": "core:stash",
+    "order": 10
+  },
+  {
+    "id": "smith",
+    "name": "Smith",
+    "desc": "Buys and sells gear; upgrades, rerolls and salvages it.",
+    "sprite": "core:smith",
+    "screen": "core:shop",
+    "order": 20,
+    "stock": { "table": "core:smith_wares", "size": 6, "markup": 4 },
+    "services": [
+      { "type": "sell", "share": 0.25 },
+      { "type": "upgrade", "gold": { "base": 25, "growth": 1.6 }, "material": "core:iron_scrap", "materials": { "base": 1, "growth": 1.35 } },
+      { "type": "reroll", "material": "core:ember_shard", "amount": 1, "gold": 20 },
+      {
+        "type": "salvage",
+        "yields": {
+          "common": [{ "material": "core:iron_scrap", "amount": 1 }],
+          "magic": [{ "material": "core:iron_scrap", "amount": 2 }],
+          "rare": [{ "material": "core:iron_scrap", "amount": 2 }, { "material": "core:ember_shard", "amount": 1 }],
+          "unique": [{ "material": "core:ember_shard", "amount": 3 }]
+        }
+      }
+    ]
+  },
+  {
+    "id": "alchemist",
+    "name": "Alchemist",
+    "desc": "Strengthens your potion and brews tonics for a single delve.",
+    "sprite": "core:alchemist",
+    "screen": "core:shop",
+    "order": 30,
+    "services": [
+      { "type": "potion", "field": "heal", "step": 0.05, "max": 0.7, "gold": { "base": 40, "growth": 1.55 } },
+      { "type": "potion", "field": "charges", "step": 1, "max": 6, "gold": { "base": 150, "growth": 2.2 } },
+      { "type": "tonics", "tonics": "#core:tonics" }
+    ]
+  },
+  {
+    "id": "campfire",
+    "name": "Campfire",
+    "desc": "Rest a while and sort your gear and bag.",
+    "sprite": "core:campfire",
+    "screen": "core:bag",
+    "order": 40
+  },
+  {
+    "id": "mentor",
+    "name": "Mentor",
+    "desc": "Skills and the skill tree.",
+    "sprite": "core:mentor",
+    "screen": "core:mentor",
+    "order": 50
+  },
+  {
+    "id": "portal",
+    "name": "Portal",
+    "desc": "Choose a dungeon and a depth, then go down.",
+    "sprite": "core:portal",
+    "screen": "core:portal",
+    "order": 60
+  }
+]
