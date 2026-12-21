@@ -2018,6 +2018,10 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
   `MOD_FAILED_EVENT` (`host:mod_failed`) with `{ mod, reason }`. The failed mod is not disabled: it loads
   again after the next reload. This also applies to a mod installed or removed since the game started: it
   runs until the reload.
+- A built-in system that throws is kept (the failure is shown once); a delve system of core that throws ends
+  the delve in progress as `closed`, so the next delve still fights. Code of yours that runs inside the fight
+  (a `core:hit` or `core:killed` listener, an effect, an `ai`) may destroy units: an enemy destroyed so is
+  simply gone (no `core:killed`, no drops); destroying the hero's entity ends the delve as `closed`.
 - **What unloading removes, and what stays until the reload.** Unloading removes the mod's systems, event
   listeners and entity-destroyed listeners; the registry entries it added (and those ids from every tag);
   the tag memberships it gave to other mods' entries (unless another mod gave the same one); its screens

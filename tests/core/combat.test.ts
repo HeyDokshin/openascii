@@ -550,3 +550,94 @@ describe('pictures of a fight stay bounded', () => {
     expect(numberText(7, false)).toBe('7');
   });
 });
+
+describe('third-party code that destroys units mid-fight', () => {
+  /** A mod whose `entry` is `fn`. */
+  const scripted = (fn: (api: ModApi) => void): LoadedMod => ({
+    manifest: { id: 'killer', name: 'Killer', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
+    data: {},
+    builtIn: false,
+    entry: fn,
+  });
+
+  it('a core:hit listener that destroys the struck enemy: combat stays, the room is cleared, the delve walks on', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const killer = scripted((api) => {
+      const units = api.world.entities.component<Unit>(UNIT);
+      api.events.on('core:hit', (p: { dst: number }) => {
+        if (units.get(p.dst)?.team === 1) api.world.entities.destroy(p.dst);
+      });
+    });
+    const f = fight(arena([grunt()], one(0.3, 3)), { extra: [killer] });
+    f.until(() => f.ofType('core:room_cleared').length > 0);
+    expect(f.sim.systemIds()).toContain('core:combat');
+    expect(err).not.toHaveBeenCalled();
+    expect(f.state()!.phase).not.toBe('ended');
+  });
+
+  it('an effect handler that destroys the hero ends the delve once as closed; combat stays for the next delve', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const killer = scripted((api) => {
+      api.effects.register('zap', (w: World, t: number) => w.entities.destroy(t));
+    });
+    const zapper = grunt({ attack: { damage: 1, type: 'core:physical', interval: 1, range: 1, windup: 0.3, cast: [{ effect: 'killer:zap' }] } });
+    const f = fight(arena([zapper], one(0.3)), { extra: [killer] });
+    f.until(() => f.ofType('core:delve_end').length > 0);
+    expect(f.ofType('core:delve_end')).toEqual([expect.objectContaining({ reason: 'closed' })]);
+    expect(f.sim.systemIds()).toContain('core:combat');
+    // Drawing and the next frames neither throw nor leave the delve screen over a delve still running.
+    expect(() => f.screen()).not.toThrow();
+    f.frame(3);
+    expect(f.stack.top()).toBe('core:summary');
+    expect(err).not.toHaveBeenCalled();
+  });
+
+  it('a hero destroyed by a system after combat: the delve screen draws, then the delve ends as closed', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const f = fight(arena([grunt()], one(0.3)));
+    f.until(() => f.enemies().length > 0);
+    let done = false;
+    f.sim.addSystem({ id: 'tests:late' as Id, order: 16, owner: 'tests', tick: (w) => {
+      if (done) return;
+      done = true;
+      w.entities.destroy(delveContext(f.core).hero);
+    } });
+    f.step();
+    expect(() => f.screen()).not.toThrow();
+    f.frame();
+    f.step();
+    expect(f.ofType('core:delve_end')).toEqual([expect.objectContaining({ reason: 'closed' })]);
+    f.frame(3);
+    expect(f.stack.top()).toBe('core:summary');
+    expect(err).not.toHaveBeenCalled();
+  });
+
+  it('a built-in delve system that throws is kept: the delve ends as closed and the next delve fights', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failures: string[] = [];
+    const f = fight(arena([grunt({ life: 3 })], one(0.3)));
+    f.sim.onSystemError = (s) => {
+      failures.push(s.id);
+      return s.owner === 'core';
+    };
+    const ctx = delveContext(f.core);
+    const real = ctx.config;
+    let thrown = false;
+    (ctx as { config: () => ReturnType<typeof real> }).config = () => {
+      if (!thrown && f.sim.tickCount > 5) {
+        thrown = true;
+        throw new Error('broken');
+      }
+      return real();
+    };
+    f.until(() => f.ofType('core:delve_end').length > 0);
+    expect(failures).toEqual(['core:walk']);
+    expect(f.ofType('core:delve_end')).toEqual([expect.objectContaining({ reason: 'closed' })]);
+    expect(f.sim.systemIds()).toEqual(expect.arrayContaining(['core:walk', 'core:combat', 'core:flow']));
+    f.frame(3);
+    f.stack.replace('core:hub' as Id);
+    f.sim.events.emit('core:start_delve', { dungeon: 'arena:hall', depth: 1, seed: 12 });
+    f.until(() => f.ofType('core:killed').length > 0);
+    expect(err).toHaveBeenCalledTimes(0);
+  });
+});

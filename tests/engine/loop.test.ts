@@ -71,6 +71,19 @@ describe('Simulation', () => {
     expect(later).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a throwing system when onSystemError returns true: it runs again on the next tick', () => {
+    const sim = new Simulation({ seed: 1 });
+    let calls = 0;
+    sim.onSystemError = () => true;
+    sim.addSystem(sys('t:flaky', 1, 'm', () => {
+      if (++calls === 1) throw new Error('once');
+    }));
+    sim.tick();
+    sim.tick();
+    expect(calls).toBe(2);
+    expect(sim.systemIds()).toEqual(['t:flaky']);
+  });
+
   it('falls back to console.error when onSystemError is unset', () => {
     const sim = new Simulation({ seed: 1 });
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});

@@ -151,8 +151,9 @@ export function stepHazards(c: Core, ctx: DelveContext, fx: Fx, deal: Deal): voi
     } else {
       const order = ctx.arena.order;
       for (let k = 0; k < order.length; k++) {
-        const p = ctx.pos.get(order[k]!)!;
-        if (overlaps(leftOf(p), p.w, h.x - half, h.width)) deal(h.src, order[k]!, h.hit, 1);
+        // An earlier blow's listeners may have destroyed an enemy of the line.
+        const p = ctx.pos.get(order[k]!);
+        if (p !== undefined && overlaps(leftOf(p), p.w, h.x - half, h.width)) deal(h.src, order[k]!, h.hit, 1);
       }
     }
     fx.burst(EMITTER.strike, h.x, SCENE_ROWS.floor - 1);

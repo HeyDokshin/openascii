@@ -216,7 +216,8 @@ export function createGame(opts: GameOptions): Game {
     reload: opts.reload ?? (() => {}),
   });
   host.manager = mods;
-  // A system that throws is already removed by the simulation; one of a third-party mod unloads that mod.
+  // A system of a third-party mod that throws is removed and unloads its mod; a built-in one is kept (core ends its
+  // delve as closed when one of its delve systems throws).
   sim.onSystemError = (s, err) => mods.systemFailed(s.owner, s.id, err);
   sim.entities.onListenerError = (owner, err) => mods.destroyListenerFailed(owner, err);
   sim.events.on(

@@ -17,8 +17,11 @@ export interface AppModManager extends ModManager {
   booted(result: LoadResult): void;
   /** Reads a dropped zip and opens the install dialog, or shows on the notice line why it cannot be installed. */
   offer(bytes: Uint8Array, file: string): void;
-  /** A system threw (the simulation already removed it): a third-party mod owning it is unloaded for this session. */
-  systemFailed(owner: string, systemId: string, err: unknown): void;
+  /**
+   * A system threw: a third-party mod owning it is unloaded for this session (false: the simulation removes the
+   * system); a built-in mod's system is kept (true), its failure shown once per system and message.
+   */
+  systemFailed(owner: string, systemId: string, err: unknown): boolean;
   /** An entity-destroyed listener threw (the store already removed it): its mod is unloaded likewise. */
   destroyListenerFailed(owner: string | undefined, err: unknown): void;
   /** Another mod reported that code of mod `owner` it called failed (`host:mod_failed`): unloaded likewise. */
@@ -61,6 +64,8 @@ export function createModManager(o: ModManagerOptions): AppModManager {
   const failures = new Map<string, string[]>();
   const dataErrors = new Map<string, string[]>();
   const offers = new WeakMap<ModInstallOffer, Uint8Array>();
+  /** Failures of built-in code already shown (what failed and why): a kept system failing again is not shown again. */
+  const shown = new Set<string>();
   const push = (map: Map<string, string[]>, id: string, text: string): void => {
     const list = map.get(id);
     if (list === undefined) map.set(id, [text]);
@@ -119,6 +124,9 @@ export function createModManager(o: ModManagerOptions): AppModManager {
   const fail = (owner: string, what: string, why: string, reason: string): void => {
     const running = host.mods.find((m) => m.id === owner);
     if (running === undefined || builtInIds.has(owner)) {
+      const key = `${what}\u0000${why}`;
+      if (shown.has(key)) return;
+      shown.add(key);
       o.notice(text('system_error', { system: what, why }));
       return;
     }
@@ -218,8 +226,10 @@ export function createModManager(o: ModManagerOptions): AppModManager {
     },
     systemFailed(owner, systemId, err) {
       const why = message(err);
-      console.error(`[app] system "${systemId}" (mod "${owner}") threw and was removed:`, err);
+      const keep = builtInIds.has(owner);
+      if (!keep || !shown.has(`${systemId}\u0000${why}`)) console.error(`[app] system "${systemId}" (mod "${owner}") threw and was ${keep ? 'kept (built-in)' : 'removed'}:`, err);
       fail(owner, systemId, why, text('mod_unloaded_reason', { system: systemId, why }));
+      return keep;
     },
     destroyListenerFailed(owner, err) {
       const why = message(err);

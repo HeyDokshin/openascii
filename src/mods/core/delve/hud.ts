@@ -340,7 +340,7 @@ export function createHud(c: Core): Hud {
   return {
     draw(g, s) {
       const f = fixed();
-      const stats = ctx.hero !== 0 ? api.world.stats(ctx.hero) : null;
+      const stats = api.world.entities.alive(ctx.hero) ? api.world.stats(ctx.hero) : null;
       const hf = ctx.fighters.get(ctx.hero);
       const maxLife = hf?.maxLife ?? 0;
       const life = Math.max(0, hf?.life ?? 0);

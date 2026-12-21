@@ -1,13 +1,13 @@
 /** Core's entry: registers its content kinds, the sprite engine's defaults and its screens through the SDK. */
 
-import { BUILTIN_EFFECTS, DEFAULT_TWEENS, type ModApi } from '@openascii/sdk';
+import { BUILTIN_EFFECTS, DEFAULT_TWEENS, type ModApi, type World } from '@openascii/sdk';
 import { createCore, type Core } from './core';
 import { coreAis } from './delve/ai';
 import { createCombat } from './delve/attack';
 import { createBosses } from './delve/boss';
 import { applySpeed, delveContext } from './delve/context';
 import { createFeatures } from './delve/features';
-import { flowSystem } from './delve/flow';
+import { endDelve, flowSystem } from './delve/flow';
 import { createLoot } from './delve/loot';
 import { startDelve, type DelveRequest } from './delve/start';
 import { createSkills } from './delve/skills';
@@ -59,6 +59,26 @@ function registerSpriteDefaults(api: ModApi): void {
 const ORDER = Object.freeze({ walk: 10, combat: 15, loot: 17, features: 19, flow: 20, scene: 90 });
 
 /**
+ * A delve system as registered: one that throws ends the delve in progress as `closed` (the hero keeps what was
+ * banked; nothing half-done is written as won) and rethrows, so the error is reported. The app keeps a built-in
+ * system that threw (`Simulation.onSystemError`), so the next delve has it.
+ */
+function guarded(c: Core, tick: (w: World) => void): (w: World) => void {
+  return (w) => {
+    try {
+      tick(w);
+    } catch (err) {
+      try {
+        endDelve(c, 'closed');
+      } catch (e) {
+        c.api.log.warn(`ending the delve after a failure failed too: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      throw err;
+    }
+  };
+}
+
+/**
  * The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`; the fight: core's
  * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters; the drops of the slain; the player's
  * skills, their effects and the potion; room features and their handlers.
@@ -76,13 +96,13 @@ function registerDelve(c: Core): void {
   api.ui.screen('fork', forkScreen(c));
   api.ui.screen('pause', pauseScreen(c));
   api.ui.screen('bag', bagScreen(c));
-  api.systems.add('walk', ORDER.walk, walkSystem(c));
-  api.systems.add('combat', ORDER.combat, combat.system);
+  api.systems.add('walk', ORDER.walk, guarded(c, walkSystem(c)));
+  api.systems.add('combat', ORDER.combat, guarded(c, combat.system));
   api.events.on('core:room_entered', () => combat.roomEntered());
-  api.systems.add('loot', ORDER.loot, createLoot(c));
-  api.systems.add('features', ORDER.features, createFeatures(c, combat));
-  api.systems.add('flow', ORDER.flow, flowSystem(c));
-  api.systems.add('scene', ORDER.scene, sceneSystem(c));
+  api.systems.add('loot', ORDER.loot, guarded(c, createLoot(c)));
+  api.systems.add('features', ORDER.features, guarded(c, createFeatures(c, combat)));
+  api.systems.add('flow', ORDER.flow, guarded(c, flowSystem(c)));
+  api.systems.add('scene', ORDER.scene, guarded(c, sceneSystem(c)));
   api.events.on('core:pause', () => {
     ctx.holds++;
     applySpeed(c, ctx);

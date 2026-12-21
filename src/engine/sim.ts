@@ -12,7 +12,11 @@ export class Simulation {
   readonly rng: Rng;
   readonly grid = new GridBuffer();
   tickCount = 0;
-  onSystemError?: (s: System, err: unknown) => void;
+  /**
+   * Called when a system throws. Returning true keeps the system (it runs again on the next tick, e.g. a built-in one
+   * whose owner recovered); otherwise it is removed. Default: logged and removed.
+   */
+  onSystemError?: (s: System, err: unknown) => boolean | void;
 
   private systems: System[] = [];
   private sorted: System[] = [];
@@ -30,7 +34,7 @@ export class Simulation {
 
   /**
    * Systems added during a tick first run on the next tick; systems removed
-   * during a tick (removeSystem/removeOwner/throwing) do not run later in that tick.
+   * during a tick (removeSystem/removeOwner/throwing and not kept by `onSystemError`) do not run later in that tick.
    */
   addSystem(s: System): void {
     if (this.running) {
@@ -74,9 +78,12 @@ export class Simulation {
         try {
           s.tick(this);
         } catch (err) {
-          this.dropSystem(s);
-          if (this.onSystemError) this.onSystemError(s, err);
-          else console.error(`[sim] system "${s.id}" (owner: ${s.owner}) threw and was removed`, err);
+          if (this.onSystemError) {
+            if (this.onSystemError(s, err) !== true) this.dropSystem(s);
+          } else {
+            this.dropSystem(s);
+            console.error(`[sim] system "${s.id}" (owner: ${s.owner}) threw and was removed`, err);
+          }
         }
       }
     } finally {

@@ -6,7 +6,7 @@ import { SaveError, decode } from '../../src/engine/save/codec';
 import { ACCOUNT_KEY, loadAccount, openKV, type KV } from '../../src/engine/save/idb';
 import { AccountSaveDef, createSlot, newAccount } from '../../src/engine/save/schema';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
-import type { Id } from '../../src/sdk/index';
+import { MOD_FAILED_EVENT, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
 
 const DT = 1 / 60;
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
@@ -186,6 +186,56 @@ describe('a screen that keeps throwing', () => {
     game.host.stack!.replace('tests:boom' as Id);
     for (let i = 0; i < 6; i++) game.frame(DT);
     expect(game.screen()).toBe('core:main_menu');
+  });
+});
+
+describe('mod code failing at tick time', () => {
+  const victim = (entry: (api: ModApi) => void): LoadedMod => ({
+    manifest: { id: 'victim', name: 'Victim', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
+    data: {},
+    builtIn: false,
+    entry,
+  });
+  const withMod = (mod: LoadedMod): Game =>
+    createGame({ input: new InputMap(DEFAULT_BINDINGS), kv: null, account: newAccount(), seed: 1, installed: { mods: [mod], withScript: new Set(['victim']) } });
+
+  it('host:mod_failed naming a running third-party mod unloads it, with a notice', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let heard = 0;
+    const game = withMod(victim((api) => api.events.on('victim:ping', () => heard++)));
+    expect(game.host.mods.map((m) => m.id)).toContain('victim');
+    game.sim.events.emit(MOD_FAILED_EVENT, { mod: 'victim', reason: 'its behaviour threw' });
+    expect(game.host.mods.map((m) => m.id)).not.toContain('victim');
+    game.sim.events.emit('victim:ping');
+    expect(heard).toBe(0);
+    expect(game.noticeLog().at(-1)).toContain('Victim');
+    expect(game.noticeLog().at(-1)).toContain('its behaviour threw');
+  });
+
+  it("a built-in mod's system that throws is kept and runs again; its failure is shown once", () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const game = boot(null).game;
+    let runs = 0;
+    game.sim.addSystem({ id: 'core:flaky' as Id, order: 1, owner: 'core', tick: () => {
+      runs++;
+      throw new Error('again');
+    } });
+    for (let i = 0; i < 3; i++) game.sim.tick();
+    expect(runs).toBe(3);
+    expect(game.sim.systemIds()).toContain('core:flaky');
+    expect(game.noticeLog().filter((n) => n.includes('again'))).toHaveLength(1);
+    expect(errors).toHaveBeenCalledTimes(1);
+  });
+
+  it("a third-party mod's system that throws is removed and its mod unloaded", () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const game = withMod(victim((api) => api.systems.add('boom', 1, () => {
+      throw new Error('kaboom');
+    })));
+    game.sim.tick();
+    game.sim.tick();
+    expect(game.sim.systemIds()).not.toContain('victim:boom');
+    expect(game.host.mods.map((m) => m.id)).not.toContain('victim');
   });
 });
 

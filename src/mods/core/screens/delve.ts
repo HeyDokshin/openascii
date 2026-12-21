@@ -3,14 +3,14 @@
  * systems move everything. `pause` opens the pause screen, `bag` the bag (`core:bag`). A fork, stairs or feature choice whose screen went
  * away without a choice is opened again (no tick runs while it is pending, so nothing else would). When the delve is over (or there is none) it closes,
  * returning to the hub under it; closed while a delve is still in progress (e.g. removed after failing), it ends the
- * delve as `closed`.
+ * delve as `closed`. A hero whose entity another mod destroyed ends the delve as `closed` too (`delveBroken`).
  */
 
 import type { Screen } from '@openascii/sdk';
 import type { Core } from '../core';
 import { SCENE_ROWS } from '../delve/backdrop';
 import { activeDelve, choosing, delveContext } from '../delve/context';
-import { endDelve } from '../delve/flow';
+import { delveBroken, endDelve } from '../delve/flow';
 import { createHud } from '../delve/hud';
 import { BAG_SCREEN, FORK_SCREEN, PAUSE_SCREEN } from './ids';
 
@@ -21,7 +21,8 @@ export function delveScreen(c: Core): Omit<Screen, 'id'> {
   return {
     update(sc) {
       const s = activeDelve(ctx);
-      if (s === undefined) {
+      // Also when another mod destroyed the hero's entity (the delve then ends as closed).
+      if (s === undefined || delveBroken(c, ctx)) {
         sc.stack.pop();
         return;
       }

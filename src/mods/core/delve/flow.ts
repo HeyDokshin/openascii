@@ -377,6 +377,19 @@ export function heroDied(c: Core, by: number): void {
 }
 
 /**
+ * Whether the delve's systems must stop for this tick: no delve is walked any more (it ended during the tick), or its
+ * hero's entity was destroyed by code other than the delve's own (a mod's listener, effect or system). A lost hero
+ * ends the delve at once as `closed` (once: the hero keeps what was banked), with a warning.
+ */
+export function delveBroken(c: Core, ctx: DelveContext): boolean {
+  if (activeDelve(ctx) === undefined) return true;
+  if (c.api.world.entities.alive(ctx.hero)) return false;
+  c.api.log.warn(`the hero's entity ${ctx.hero} was destroyed during the delve (by another mod); the delve ends as closed`);
+  endDelve(c, 'closed');
+  return true;
+}
+
+/**
  * A hero loaded with a checkpoint was closed mid-delve: it ends as `closed` (the hero already holds what was banked;
  * nothing else is lost or applied), with `core:delve_end`. The checkpoint's dungeon need not be loaded. Returns
  * whether the hero changed.

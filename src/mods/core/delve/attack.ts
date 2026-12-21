@@ -37,7 +37,7 @@ import { addPart, clearSnapshot, type HitSnapshot } from './arena';
 import { STALL, gapBetween, moveLine, observeLine, runAis, sortLine } from './ai';
 import type { DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
-import { endDelve, heroDied, warnOnce } from './flow';
+import { delveBroken, endDelve, heroDied, warnOnce } from './flow';
 import { eliteDied, eliteLoot } from './elites';
 import type { BossPart } from './boss';
 import { createFx, playWindup, type Fx } from './fx';
@@ -158,7 +158,7 @@ export function createCombat(c: Core): Combat {
     f.aggro = true;
     if (src === ctx.hero && !r.blocked) {
       const h = ctx.fighters.get(ctx.hero);
-      const heal = world.stats(ctx.hero).get(STATS.lifeOnHit);
+      const heal = h !== undefined ? world.stats(ctx.hero).get(STATS.lifeOnHit) : 0;
       if (h !== undefined && heal > 0 && h.life > 0) h.life = Math.min(h.maxLife, h.life + heal);
     }
     // An elite's leech: a share of the life its blow took comes back to it.
@@ -261,6 +261,8 @@ export function createCombat(c: Core): Combat {
     if (combat.bosses?.beforeDeaths() === true) rebuildOrder();
     const order = arena.order;
     for (let k = 0; k < order.length; k++) {
+      // A listener of an earlier death may have destroyed the hero: the delve then ends as closed (`delveBroken`).
+      if (!world.entities.alive(ctx.hero)) return;
       const e = order[k]!;
       const f = ctx.fighters.get(e);
       if (f === undefined || f.life > 0) continue;
@@ -370,6 +372,10 @@ export function createCombat(c: Core): Combat {
         return;
       }
       if (s.phase !== 'walk' && s.phase !== 'fight' && s.phase !== 'use') return;
+      // Other mods' code runs inside the fight (ais, listeners of core:hit and core:killed, effects, skills, bosses'
+      // moves) and may destroy any unit: the hero (the delve then ends as closed, see `delveBroken`) or an enemy (the
+      // line is rebuilt after those points, and every fighter read after one is checked).
+      if (delveBroken(c, ctx)) return;
       const hero = ctx.pos.get(ctx.hero);
       const hf = ctx.fighters.get(ctx.hero);
       if (hero === undefined || hf === undefined) return;
@@ -379,6 +385,7 @@ export function createCombat(c: Core): Combat {
       const order = arena.order;
       observeLine(ctx, order, hero, cfg.queueGap, cfg.aggroRange, true);
       runAis(c, ctx, w, order);
+      if (delveBroken(c, ctx)) return;
       rebuildOrder(); // an ai may have destroyed something
       combat.bosses?.observe();
       // The farthest column the hero can strike from where it may stand in this room (see the walk).
@@ -398,36 +405,47 @@ export function createCombat(c: Core): Combat {
         if (allowed) startAttack(e, f, ctx.hero, f.interval, f.role === 'caster' ? 'cast' : 'attack');
       }
       combat.player?.begin(w);
+      if (delveBroken(c, ctx)) return;
       const nearest = order[0];
+      const near = nearest === undefined ? undefined : ctx.pos.get(nearest);
       const free = hf.stunTicks === 0 && combat.player?.busy() !== true;
-      if (nearest !== undefined && free && hf.windup < 0 && hf.cooldown <= 0 && gapBetween(hero, ctx.pos.get(nearest)!) <= hf.range) startAttack(ctx.hero, hf, nearest, hf.interval, 'attack');
+      if (near !== undefined && free && hf.windup < 0 && hf.cooldown <= 0 && gapBetween(hero, near) <= hf.range) startAttack(ctx.hero, hf, nearest!, hf.interval, 'attack');
 
       // In flight, then the blows due.
       stepProjectiles(c, ctx, fx, deal);
       stepHazards(c, ctx, fx, deal);
       combat.bosses?.begin(w);
+      if (delveBroken(c, ctx)) return;
       if (due(hf)) land(ctx.hero, hf);
+      if (delveBroken(c, ctx)) return;
       combat.player?.land(w);
+      if (delveBroken(c, ctx)) return;
       for (let k = 0; k < order.length; k++) {
         const e = order[k]!;
         const f = ctx.fighters.get(e);
         if (f !== undefined && due(f)) land(e, f);
       }
+      if (delveBroken(c, ctx)) return;
       combat.bosses?.land(w);
+      if (delveBroken(c, ctx)) return;
+      rebuildOrder(); // a blow's listeners and effects may have destroyed something
 
       // Poison.
       const pulse = stepStatus(hf);
       if (pulse > 0 && hf.life > 0) poison(ctx.hero, hf, pulse);
+      if (delveBroken(c, ctx)) return;
       for (let k = 0; k < order.length; k++) {
         const e = order[k]!;
-        const f = ctx.fighters.get(e)!;
+        const f = ctx.fighters.get(e);
+        if (f === undefined) continue;
         const dose = stepStatus(f);
         if (dose > 0 && f.life > 0) poison(e, f, dose);
       }
 
+      if (delveBroken(c, ctx)) return;
       combat.bosses?.phases();
       deaths(s);
-      if (ctx.deathEnd !== null) return;
+      if (ctx.deathEnd !== null || delveBroken(c, ctx)) return;
       admit(c, ctx, s, true);
       rebuildOrder();
       syncSprites();

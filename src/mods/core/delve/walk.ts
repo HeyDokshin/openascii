@@ -12,6 +12,7 @@ import { TICK_HZ, play, type SpriteInstance, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { gapBetween, leftOf } from './ai';
 import { activeDelve, currentDelve, delveContext } from './context';
+import { delveBroken } from './flow';
 import { syncGear } from './gear';
 
 const FORCE = Object.freeze({ force: true });
@@ -20,7 +21,7 @@ export function walkSystem(c: Core): (w: World) => void {
   const ctx = delveContext(c);
   return () => {
     const s = activeDelve(ctx);
-    if (s === undefined) return;
+    if (s === undefined || delveBroken(c, ctx)) return;
     const pos = ctx.pos.get(ctx.hero);
     const unit = ctx.units.get(ctx.hero);
     if (pos === undefined || unit === undefined) return;
