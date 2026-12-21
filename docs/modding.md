@@ -724,17 +724,25 @@ game's own build, not something a Blob-URL module can resolve), so `api` carries
 The example pack's script (`examples/mods/example-pack/main.js`) shows each part. Its setting and saved section:
 
 ```js file=examples/mods/example-pack/main.js
-const settings = api.config.define(z.object({ glare: z.number().min(0.5).max(3).default(1) }));
-const saved = api.save.define({ version: 1, schema: z.object({ moths: z.number().int().min(0) }), migrate: {} }, () => ({ moths: 0 }));
+  // A setting: Settings shows it under the pack's name, labelled by the string `config.glare` from `lang/`.
+  const settings = api.config.define(z.object({ glare: z.number().min(0.5).max(3).default(1) }));
+
+  // Saved with the account. Any change of this shape bumps `version` and adds a `migrate` step from the old one.
+  const saved = api.save.define({ version: 1, schema: z.object({ moths: z.number().int().min(0) }), migrate: {} }, () => ({ moths: 0 }));
 ```
 
-Core's components, reached by name, and a query made once in the entry:
+Core's components, reached by name, a query made once in the entry, and how core measures a range:
 
 ```js file=examples/mods/example-pack/main.js
-const entities = api.world.entities;
-const pos = entities.component('core:pos');
-const units = entities.component('core:unit');
-const fighters = entities.defineQuery('core:unit', 'core:pos', 'core:fighter');
+  // Core's components, reached by name (core loads first: the pack depends on it). The query is made once.
+  const entities = api.world.entities;
+  const pos = entities.component('core:pos');
+  const units = entities.component('core:unit');
+  const fighters = entities.defineQuery('core:unit', 'core:pos', 'core:fighter');
+  // Columns between two units' edges, as core measures every range: `core:pos` is `{ x, w }`, `x` the column of the
+  // unit's anchor (its middle) and `w` its width.
+  const left = (p) => p.x - (p.w >> 1);
+  const gap = (a, b) => (b.x >= a.x ? left(b) - (left(a) + a.w) : left(a) - (left(b) + b.w));
 ```
 
 A skill effect (the pack's `data/skills/flare.json` casts `example_pack:flare`). A skill's effects run with the hero
@@ -743,34 +751,59 @@ object), so treat every `params` object as frozen: never change one after handin
 new object for new values instead (the pack keeps one list per stun length):
 
 ```js file=examples/mods/example-pack/main.js
-const stuns = new Map();
-const stunFor = (seconds) => {
-let list = stuns.get(seconds);
-if (list === undefined) stuns.set(seconds, (list = [{ effect: 'core:stun', params: { seconds } }]));
-return list;
-};
-api.effects.register('flare', (_world, target, params) => {
-const from = pos.get(target);
-if (from === undefined) return;
-for (const e of fighters.ids) {
-if (unit !== undefined && at !== undefined && unit.team === 1 && gap(from, at) <= range) api.effects.apply(e, stun);
-});
+  // The stun to cast, one list per length. Core reads an effect's params once per params object, so a params object
+  // is never changed after it is handed over: a new length gets a new object (there are only a few: ranks × setting).
+  const stuns = new Map();
+  const stunFor = (seconds) => {
+    let list = stuns.get(seconds);
+    if (list === undefined) stuns.set(seconds, (list = [{ effect: 'core:stun', params: { seconds } }]));
+    return list;
+  };
+
+  // The skill effect: every monster within `range` columns of the caster is stunned with core's own `core:stun`.
+  // A skill's effects run with the hero as `target`; `params` already carry the skill's rank (`ranks.perRank`).
+  api.effects.register('flare', (_world, target, params) => {
+    const from = pos.get(target);
+    if (from === undefined) return;
+    const range = typeof params.range === 'number' ? params.range : 0;
+    const stun = stunFor((typeof params.seconds === 'number' ? params.seconds : 0) * settings().glare);
+    for (const e of fighters.ids) {
+      const unit = units.get(e);
+      const at = pos.get(e);
+      if (unit !== undefined && at !== undefined && unit.team === 1 && gap(from, at) <= range) api.effects.apply(e, stun);
+    }
+  });
 ```
 
 An event listener (the payload is reused from one event to the next: read it at once) and a screen, drawn over the
 town (`opaque: false`), that opens core's shop on the pack's vendor:
 
 ```js file=examples/mods/example-pack/main.js
-api.events.on('core:killed', (p) => {
-moths ??= new Set(api.registries.resolve('enemies', '#example_pack:moths'));
-if (!p.summoned && moths.has(p.def)) saved.set({ moths: saved.get().moths + 1 });
-});
-api.ui.screen('lamplighter', {
-opaque: false,
-update(ctx, dt) {
-if (ctx.input.pressed('back')) ctx.stack.pop();
-else if (ctx.input.pressed('confirm')) ctx.stack.push(SHOP, { vendor: VENDOR });
-},
+  // Moths slain, counted from core's event. Its payload is reused from one kill to the next: read it at once.
+  let moths = null;
+  api.events.on('core:killed', (p) => {
+    moths ??= new Set(api.registries.resolve('enemies', '#example_pack:moths'));
+    if (!p.summoned && moths.has(p.def)) saved.set({ moths: saved.get().moths + 1 });
+  });
+  // …
+  api.ui.screen('lamplighter', {
+    opaque: false,
+    enter() {
+      time = 0;
+    },
+    update(ctx, dt) {
+      time += dt;
+      if (ctx.input.pressed('back')) ctx.stack.pop();
+      else if (ctx.input.pressed('confirm')) ctx.stack.push(SHOP, { vendor: VENDOR });
+    },
+    draw(_ctx, g) {
+      for (let y = BOX.y; y < BOX.y + BOX.h; y++) for (let x = BOX.x; x < BOX.x + BOX.w; x++) g.set(x, y, ' ', TEXT_FG, BG);
+      const all = text();
+      box(g, BOX.x, BOX.y, BOX.w, BOX.h);
+      g.text(BOX.x + 2, BOX.y, titles[Math.floor(time / FLICKER) % 2], COUNT_FG);
+      for (let i = 0; i < all.length; i++) g.text(BOX.x + 3, BOX.y + 2 + i * 3, all[i][0], all[i][1]);
+    },
+  });
 ```
 
 The types of everything below are in `src/sdk/index.ts` (`ModApi`, `World`, `Screen`, …) for authors who
@@ -857,7 +890,7 @@ entry and reuse them (the Lamplighter's screen rebuilds its text only when `api.
 **Screens and menu entries.** A screen's `update` and `draw` get `ctx = { input, stack, services }`;
 `ctx.stack.pop()` closes it. `opaque: false` draws the screens beneath it first (an overlay). A menu entry's
 `label` is a string or a function giving one; a function, like `enabled`, is asked each
-time the main menu is shown, so `() => api.t('menu.about')` follows the player's language. Code that reads
+time the main menu is shown, so a label function that returns `api.t(…)` follows the player's language. Code that reads
 `api.ui.menuEntries()` must handle both forms (built-in mods use the SDK's `menuLabel(entry)`). Core's entries use orders 10–60.
 
 **Settings.** `api.config.define(schema)` takes a zod object schema whose fields all have defaults. The

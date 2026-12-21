@@ -140,6 +140,8 @@ function snippets(doc: string): Snippet[] {
   return out;
 }
 
+/** In a script excerpt, the line marking lines of the file left out. */
+const GAP = '// …';
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 /** The registry kind of a data file path (`…/data/<kind>/…`), if it is one. */
 const kindOf = (path: string): string | undefined => /\/data\/([a-z_]+)\//.exec(path)?.[1];
@@ -150,7 +152,7 @@ describe('docs/modding.md: worked examples that cannot drift', () => {
   const all = snippets(guide());
   const checked = all.filter((s) => s.info.file !== undefined || s.info.kind !== undefined);
 
-  it('quotes example files exactly: a JSON snippet is its file (or the entry `id=`), a .sprite snippet its file, a JS snippet lines of its file in order', () => {
+  it('quotes example files exactly: a JSON snippet is its file (or the entry `id=`), a .sprite snippet its file, a JS snippet runs of its lines, exact and contiguous (`// …` between runs)', () => {
     expect(checked.length).toBeGreaterThan(20);
     for (const s of checked.filter((x) => x.info.file !== undefined)) {
       const where = `docs/modding.md:${s.line} (${s.info.file})`;
@@ -163,12 +165,25 @@ describe('docs/modding.md: worked examples that cannot drift', () => {
       } else if (s.lang === 'sprite') {
         expect(s.text, where).toBe(file);
       } else {
-        const lines = file.split('\n').map((l) => l.trim());
+        // An excerpt: runs of whole lines of the file, indentation and all, each run contiguous; a line `// …` between
+        // two runs marks the lines left out.
+        const lines = file.split('\n');
+        const runs: string[][] = [[]];
+        for (const l of s.text.replace(/\n$/, '').split('\n')) {
+          if (l.trim() === GAP) runs.push([]);
+          else runs.at(-1)!.push(l);
+        }
         let at = 0;
-        for (const l of s.text.split('\n').map((x) => x.trim()).filter((x) => x !== '')) {
-          const next = lines.indexOf(l, at);
-          expect(next, `${where}: "${l}" is not in the file (in order)`).toBeGreaterThanOrEqual(0);
-          at = next + 1;
+        for (const run of runs) {
+          expect(run.length, `${where}: an empty run around a gap marker`).toBeGreaterThan(0);
+          let start = -1;
+          for (let k = lines.indexOf(run[0]!, at); k >= 0; k = lines.indexOf(run[0]!, k + 1))
+            if (run.every((l, j) => lines[k + j] === l)) {
+              start = k;
+              break;
+            }
+          expect(start, `${where}: the lines from "${run[0]!.trim()}" are not a contiguous part of the file (after the previous part)`).toBeGreaterThanOrEqual(0);
+          at = start + run.length;
         }
       }
     }
