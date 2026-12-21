@@ -13,7 +13,7 @@ describe('EventBus', () => {
     expect(fn).toHaveBeenCalledWith(1);
   });
 
-  it('a throwing listener does not stop later ones and calls onError with its owner', () => {
+  it('a throwing listener does not stop later ones and calls onError with its owner and the event', () => {
     const bus = new EventBus();
     const onError = vi.fn();
     bus.onError = onError;
@@ -23,7 +23,7 @@ describe('EventBus', () => {
     bus.on('a', later, 'good');
     bus.emit('a');
     expect(later).toHaveBeenCalledTimes(1);
-    expect(onError).toHaveBeenCalledWith('badmod', boom);
+    expect(onError).toHaveBeenCalledWith('badmod', boom, 'a');
   });
 
   it('a throwing onError does not escape emit; the later listeners still run and both errors are logged', () => {

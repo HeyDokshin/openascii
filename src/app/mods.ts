@@ -22,6 +22,11 @@ export interface AppModManager extends ModManager {
    * system); a built-in mod's system is kept (true), its failure shown once per system and message.
    */
   systemFailed(owner: string, systemId: string, err: unknown): boolean;
+  /**
+   * An event listener threw (on event `type`): a third-party mod owning it is unloaded likewise, so it is neither
+   * called nor reported again; a built-in mod's failure is shown once per listener and message.
+   */
+  listenerFailed(owner: string | undefined, err: unknown, type: string): void;
   /** An entity-destroyed listener threw (the store already removed it): its mod is unloaded likewise. */
   destroyListenerFailed(owner: string | undefined, err: unknown): void;
   /** Another mod reported that code of mod `owner` it called failed (`host:mod_failed`): unloaded likewise. */
@@ -230,6 +235,13 @@ export function createModManager(o: ModManagerOptions): AppModManager {
       if (!keep || !shown.has(`${systemId}\u0000${why}`)) console.error(`[app] system "${systemId}" (mod "${owner}") threw and was ${keep ? 'kept (built-in)' : 'removed'}:`, err);
       fail(owner, systemId, why, text('mod_unloaded_reason', { system: systemId, why }));
       return keep;
+    },
+    listenerFailed(owner, err, type) {
+      const why = message(err);
+      const what = text('event_listener', { event: type });
+      const third = owner !== undefined && !builtInIds.has(owner) && host.mods.some((m) => m.id === owner);
+      if (third || !shown.has(`${what}\u0000${why}`)) console.error(`[app] a listener for "${type}" (mod "${owner ?? 'none'}") threw:`, err);
+      if (owner !== undefined) fail(owner, what, why, text('mod_unloaded_listener', { event: type, why }));
     },
     destroyListenerFailed(owner, err) {
       const why = message(err);

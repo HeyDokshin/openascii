@@ -2040,7 +2040,8 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
   throws makes the cast fail (nothing more of it lands and no mana is spent, but what landed before stays, so the cooldown
   starts: a failing cast is never a free partial cast to repeat) and reports its mod with
   `host:mod_failed`, once.
-- An event listener that throws is logged; the other listeners still get the event.
+- An event listener that throws is logged and its mod is unloaded like a throwing system (so it is not called, or
+  logged, again on every emit); the other listeners still get the event.
 - A screen that throws shows a notice; after three failed frames in a row it is closed.
 - Data problems skip the entry concerned (see [Content](#content-ids-tags-data-files-and-patches)).
 

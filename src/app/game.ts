@@ -250,6 +250,8 @@ export function createGame(opts: GameOptions): Game {
   // delve as closed when one of its delve systems throws).
   sim.onSystemError = (s, err) => mods.systemFailed(s.owner, s.id, err);
   sim.entities.onListenerError = (owner, err) => mods.destroyListenerFailed(owner, err);
+  // An event listener that throws: its third-party mod is unloaded (once); a built-in one is shown once.
+  sim.events.onError = (owner, err, type) => mods.listenerFailed(owner, err, type);
   sim.events.on(
     MOD_FAILED_EVENT,
     (p) => {

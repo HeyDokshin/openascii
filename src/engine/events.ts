@@ -7,7 +7,8 @@ interface Entry { fn: Listener; owner: string | undefined }
  * and never allocates, so (un)subscribing during an emit is safe.
  */
 export class EventBus {
-  onError?: (owner: string | undefined, err: unknown) => void;
+  /** Called when a listener throws (its owner, the error and the event's type); the other listeners still get the event. */
+  onError?: (owner: string | undefined, err: unknown, type: string) => void;
   private readonly listeners = new Map<string, readonly Entry[]>();
 
   on(type: string, fn: Listener, owner?: string): () => void {
@@ -40,7 +41,7 @@ export class EventBus {
       return;
     }
     try {
-      this.onError(owner, err);
+      this.onError(owner, err, type);
     } catch (handlerErr) {
       console.error(`[events] onError threw while reporting a listener for "${type}" (owner: ${owner ?? 'none'})`, handlerErr, err);
     }

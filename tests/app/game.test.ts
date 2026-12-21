@@ -229,6 +229,33 @@ describe('mod code failing at tick time', () => {
     expect(errors).toHaveBeenCalledTimes(1);
   });
 
+  it("a third-party mod's event listener that throws unloads its mod once: it is not called again, nor logged on every emit", () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let calls = 0;
+    const game = withMod(victim((api) => api.events.on('victim:pulse', () => {
+      calls++;
+      throw new Error('bad pulse');
+    })));
+    for (let i = 0; i < 5; i++) game.sim.events.emit('victim:pulse');
+    expect(calls).toBe(1);
+    expect(game.host.mods.map((m) => m.id)).not.toContain('victim');
+    expect(game.noticeLog().filter((n) => n.includes('bad pulse'))).toHaveLength(1);
+    expect(errors.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it("a built-in listener that throws is kept and shown once, however often it throws", () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const game = boot(null).game;
+    let calls = 0;
+    game.sim.events.on('core:pulse', () => {
+      calls++;
+      throw new Error('core pulse');
+    }, 'core');
+    for (let i = 0; i < 5; i++) game.sim.events.emit('core:pulse');
+    expect(calls).toBe(5);
+    expect(game.noticeLog().filter((n) => n.includes('core pulse'))).toHaveLength(1);
+  });
+
   it("a third-party mod's system that throws is removed and its mod unloaded", () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const game = withMod(victim((api) => api.systems.add('boom', 1, () => {
