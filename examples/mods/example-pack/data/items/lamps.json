@@ -1,0 +1,14 @@
+[
+  {
+    "id": "hooded_lamp",
+    "tags": ["#core:items", "#example_pack:lamps"],
+    "name": "Hooded Lamp",
+    "slot": "offhand",
+    "icon": "*",
+    "implicit": [
+      { "stat": "core:life", "op": "flat", "value": 8 },
+      { "stat": "core:resist_fire", "op": "flat", "value": 0.1 }
+    ],
+    "weight": 1
+  }
+]

@@ -1,97 +1,119 @@
 /**
- * Entry script of the example pack. The game imports this file as an ES module and calls its default
- * export with the mod's `api` (the SDK, scoped to the `example_pack` namespace) BEFORE the mod's data
- * files are applied, so registrations made here can be used by its data. Its sprite files are read
- * before this runs, so its models can be used here.
+ * Entry script of the example pack. The game imports this file as an ES module and calls its default export with the
+ * mod's `api` (the SDK, scoped to the `example_pack` namespace) BEFORE the mod's data files are applied, so what it
+ * registers here can be named by its data. Its sprite files and language strings are read before this runs.
  *
- * It defines a setting and a saved section and adds one main-menu page that shows the pack's moth.
- * Everything else the pack does is data. A script cannot `import` the game's SDK module: `api.z` is the
- * game's zod, for the schemas below, and `api.sdk` holds the SDK's other exports.
+ * Everything else the pack adds is data (`data/`). The script adds what data cannot:
+ * - the skill effect `example_pack:flare`, which `data/skills/flare.json` casts (a Warden skill);
+ * - a setting (`glare`, how long the flare dazzles, as a multiple), shown in Settings under the pack's name;
+ * - a saved section counting the moths slain, kept with the account;
+ * - the Lamplighter's screen, which `data/vendors/lamplighter.json` opens from the town: it shows the count and, on
+ *   Enter, opens core's shop on the Lamplighter's wares.
+ *
+ * A script cannot `import` the game's SDK module: `api.z` is the game's zod, for the schemas below, and `api.sdk` holds
+ * the SDK's other exports (`box`, `TICK_HZ`, ...).
  */
 
-/** Grid row of the page's first line, and its left margin. */
-const TOP = 3;
-const LEFT = 4;
-/** Where the moth stands (the cell of its anchor). */
-const MOTH_X = 40;
-const MOTH_Y = 16;
-const TITLE_FG = 0xd8c890;
-const TEXT_FG = 0xc8c8c8;
-const HINT_FG = 0x808080;
-/** Setting value → the palette the moth is drawn with: two of its own (`moth.sprite`), one data entry. */
-const PALETTES = { pale: 'default', ember: 'ember', frost: 'example_pack:frost' };
+/** The box the Lamplighter's screen draws over the town, and its colours. */
+const BOX = { x: 14, y: 6, w: 52, h: 11 };
+const TEXT_FG = 0xc8c0a8;
+const COUNT_FG = 0xd8a048;
+const HINT_FG = 0x807868;
+const BG = 0x000000;
+/** How often the lamps in the title flicker, in seconds. */
+const FLICKER = 0.5;
+const SHOP = 'core:shop';
+const VENDOR = 'example_pack:lamplighter';
 
 export default function main(api) {
   const z = api.z;
-  const { TICK_HZ, play } = api.sdk;
-  const tick = 1 / TICK_HZ;
+  const { box } = api.sdk;
 
-  // A setting, shown in Settings under the pack's name with the label `config.wings` from `lang`.
-  const settings = api.config.define(z.object({ wings: z.enum(['pale', 'ember', 'frost']).default('pale') }));
+  // A setting: Settings shows it under the pack's name, labelled by the string `config.glare` from `lang/`.
+  const settings = api.config.define(z.object({ glare: z.number().min(0.5).max(3).default(1) }));
 
   // Saved with the account. Any change of this shape bumps `version` and adds a `migrate` step from the old one.
-  const saved = api.save.define({ version: 1, schema: z.object({ visits: z.number().int().min(0) }), migrate: {} }, () => ({
-    visits: 0,
-  }));
+  const saved = api.save.define({ version: 1, schema: z.object({ moths: z.number().int().min(0) }), migrate: {} }, () => ({ moths: 0 }));
 
-  // A scene with room for one model. It is stepped at the simulation's tick rate while the page is open.
-  const scene = api.sprites.scene({ instances: 1 });
-  const rng = api.rng('moth');
-  const noEvents = () => {};
-  let moth = null;
-  let acc = 0;
+  // Core's components, reached by name (core loads first: the pack depends on it). The query is made once.
+  const entities = api.world.entities;
+  const pos = entities.component('core:pos');
+  const units = entities.component('core:unit');
+  const fighters = entities.defineQuery('core:unit', 'core:pos', 'core:fighter');
+  // Columns between two units' edges, as core measures every range: `core:pos` is `{ x, w }`, `x` the column of the
+  // unit's anchor (its middle) and `w` its width.
+  const left = (p) => p.x - (p.w >> 1);
+  const gap = (a, b) => (b.x >= a.x ? left(b) - (left(a) + a.w) : left(a) - (left(b) + b.w));
 
-  // The page's text, rebuilt only when the language or the count changes (screens draw every frame).
+  // The stun to cast, one list per length. Core reads an effect's params once per params object, so a params object
+  // is never changed after it is handed over: a new length gets a new object (there are only a few: ranks × setting).
+  const stuns = new Map();
+  const stunFor = (seconds) => {
+    let list = stuns.get(seconds);
+    if (list === undefined) stuns.set(seconds, (list = [{ effect: 'core:stun', params: { seconds } }]));
+    return list;
+  };
+
+  // The skill effect: every monster within `range` columns of the caster is stunned with core's own `core:stun`.
+  // A skill's effects run with the hero as `target`; `params` already carry the skill's rank (`ranks.perRank`).
+  api.effects.register('flare', (_world, target, params) => {
+    const from = pos.get(target);
+    if (from === undefined) return;
+    const range = typeof params.range === 'number' ? params.range : 0;
+    const stun = stunFor((typeof params.seconds === 'number' ? params.seconds : 0) * settings().glare);
+    for (const e of fighters.ids) {
+      const unit = units.get(e);
+      const at = pos.get(e);
+      if (unit !== undefined && at !== undefined && unit.team === 1 && gap(from, at) <= range) api.effects.apply(e, stun);
+    }
+  });
+
+  // Moths slain, counted from core's event. Its payload is reused from one kill to the next: read it at once.
+  let moths = null;
+  api.events.on('core:killed', (p) => {
+    moths ??= new Set(api.registries.resolve('enemies', '#example_pack:moths'));
+    if (!p.summoned && moths.has(p.def)) saved.set({ moths: saved.get().moths + 1 });
+  });
+
+  // The Lamplighter's screen, drawn over the town (`opaque: false`). Its text is rebuilt only when the language or
+  // the count changes: screens draw every frame.
   let revision = -1;
-  let visits = -1;
+  let count = -1;
   let lines = [];
+  /** The title with its lamps lit and dimmed (the flicker), built with the lines. */
+  let titles = ['', ''];
   const text = () => {
-    if (api.lang.revision() !== revision || saved.get().visits !== visits) {
+    if (api.lang.revision() !== revision || saved.get().moths !== count) {
       revision = api.lang.revision();
-      visits = saved.get().visits;
+      count = saved.get().moths;
+      const title = api.t('lamplighter.title');
+      titles = [` * ${title} * `, ` + ${title} + `];
       lines = [
-        [api.t('about.title'), TITLE_FG],
-        ['', TEXT_FG],
-        [api.t('about.line1'), TEXT_FG],
-        [api.t('about.line2'), TEXT_FG],
-        ['', TEXT_FG],
-        [api.t('about.visits', { n: visits }), TEXT_FG],
-        ['', TEXT_FG],
-        [api.t('about.hint'), HINT_FG],
+        [api.t('lamplighter.greeting'), TEXT_FG],
+        [api.t('lamplighter.tally', { n: count }), COUNT_FG],
+        [api.t('lamplighter.hint'), HINT_FG],
       ];
     }
     return lines;
   };
+  let time = 0;
 
-  // Screens read presses with `input.pressed` (once per frame); systems use `pressedTick`.
-  api.ui.screen('about', {
+  api.ui.screen('lamplighter', {
+    opaque: false,
     enter() {
-      saved.set({ visits: saved.get().visits + 1 });
-      const model = api.sprites.model('example_pack:moth');
-      moth = scene.add(model, api.sprites.palette(model, PALETTES[settings().wings]));
-      moth.x = MOTH_X;
-      moth.y = MOTH_Y;
-      play(moth.anim, model, 'idle');
-      acc = 0;
+      time = 0;
     },
     update(ctx, dt) {
-      if (ctx.input.pressed('back') || ctx.input.pressed('confirm')) {
-        ctx.stack.pop();
-        return;
-      }
-      for (acc += dt; acc >= tick; acc -= tick) scene.step(rng, noEvents);
+      time += dt;
+      if (ctx.input.pressed('back')) ctx.stack.pop();
+      else if (ctx.input.pressed('confirm')) ctx.stack.push(SHOP, { vendor: VENDOR });
     },
     draw(_ctx, g) {
+      for (let y = BOX.y; y < BOX.y + BOX.h; y++) for (let x = BOX.x; x < BOX.x + BOX.w; x++) g.set(x, y, ' ', TEXT_FG, BG);
       const all = text();
-      for (let i = 0; i < all.length; i++) g.text(LEFT, TOP + i, all[i][0], all[i][1]);
-      scene.draw(g);
-    },
-    exit() {
-      if (moth !== null) scene.remove(moth);
-      moth = null;
+      box(g, BOX.x, BOX.y, BOX.w, BOX.h);
+      g.text(BOX.x + 2, BOX.y, titles[Math.floor(time / FLICKER) % 2], COUNT_FG);
+      for (let i = 0; i < all.length; i++) g.text(BOX.x + 3, BOX.y + 2 + i * 3, all[i][0], all[i][1]);
     },
   });
-
-  // A function label follows the player's language. Core's own entries use orders 10–60.
-  api.ui.menuEntry({ label: () => api.t('menu.about'), screen: 'example_pack:about', order: 70 });
 }

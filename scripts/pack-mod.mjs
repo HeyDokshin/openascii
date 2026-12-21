@@ -6,7 +6,7 @@
  *
  * Every regular file under the folder goes into the zip at its relative path, except hidden files and
  * folders (names starting with "."), `__MACOSX/`, `Thumbs.db` and symbolic links. `mod.json` must be at the
- * top of the folder and have a string `id`; every `.json` file must parse and every `.json`, `.js` and `.mjs`
+ * top of the folder and have a string `id`; every `.json` file must parse and every `.json`, `.js`, `.mjs` and `.sprite`
  * file must be UTF-8, so mistakes show here rather than in the install dialog. The game still checks everything else
  * (the manifest's fields, data against registry schemas) when the zip is installed and loaded.
  * The output defaults to `<id>-<version>.zip` in the current folder. Entries are sorted and stamped with a
@@ -21,7 +21,7 @@ import { pathToFileURL } from 'node:url';
 /** Fixed modification time of every entry (zip dates start in 1980). */
 const MTIME = new Date('1980-01-01T00:00:00Z');
 const SKIPPED_NAMES = new Set(['__MACOSX', 'Thumbs.db']);
-const TEXT = /\.(json|js|mjs)$/;
+const TEXT = /\.(json|js|mjs|sprite)$/;
 
 /** Relative paths (`/`-separated) of the files to pack under `root`, sorted. */
 function listFiles(root, rel = '') {

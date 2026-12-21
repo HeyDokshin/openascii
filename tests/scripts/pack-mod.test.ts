@@ -85,6 +85,13 @@ describe('packMod', () => {
     writeFileSync(join(dir, 'main.js'), Uint8Array.of(0xff, 0xfe, 0x00));
     expect(() => packMod(dir)).toThrow(/main\.js.*UTF-8/);
   });
+
+  it('refuses a .sprite file that is not UTF-8 (the game would refuse the zip), and packs a good one', () => {
+    put({ 'mod.json': MANIFEST, 'sprites/imp.sprite': 'sprite imp\naction idle\n--- art\no\n' });
+    expect(packMod(dir).files).toEqual(['mod.json', 'sprites/imp.sprite']);
+    writeFileSync(join(dir, 'sprites/bad.sprite'), Uint8Array.of(0xff, 0xfe, 0x00));
+    expect(() => packMod(dir)).toThrow(/sprites\/bad\.sprite.*UTF-8/);
+  });
 });
 
 describe('node scripts/pack-mod.mjs', () => {

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "last_ember",
+    "name": "The Last Ember",
+    "base": "example_pack:hooded_lamp",
+    "minIlvl": 2,
+    "mods": [
+      { "stat": "core:life", "op": "flat", "value": 20 },
+      { "stat": "core:damage_fire", "op": "add_pct", "value": 0.25 }
+    ],
+    "onHit": [{ "effect": "core:chill", "params": { "slow": 0.2, "seconds": 1 } }],
+    "flavour": "The Hollow's moths have circled it for a hundred winters."
+  }
+]

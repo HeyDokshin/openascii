@@ -5,11 +5,29 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { mirrorModel, parseSprite, type SpriteAction, type SpriteFrame, type SpriteModel } from '../../src/engine/sprites/index';
+import { mirrorModel, parseSprite, type SpriteModel } from '../../src/engine/sprites/index';
 import { spriteFiles } from '../../src/mods/core/sprites';
 import { BACKDROP, LOOK, LOOK_STRONG, NEON_LIMIT, chroma, type LookColor } from '../../src/mods/core/look';
 import corePalettes from '../../src/mods/core/data/palettes/core.json';
 import type { Id } from '../../src/sdk/index';
+import {
+  CREATURE_ACTIONS,
+  CREATURE_POINTS,
+  DIE_FRAMES,
+  HERO_ACTIONS,
+  HERO_POINTS,
+  STRIKES,
+  STRIKE_FRAMES,
+  WALK_FRAMES,
+  creatureProblems,
+  emoticonRows,
+  eventFrames,
+  frames,
+  hitFrames,
+  oddGlyphs,
+  pointOf,
+  sameFrame,
+} from './artRules';
 import { bootCore } from './boot';
 
 const HEROES = ['warden', 'hexwright'];
@@ -44,23 +62,6 @@ const FIXTURES = ['fallback', 'test_dummy'];
 const SWING = 'swing';
 const HELD: Record<string, string[]> = { sword: ['warden'], shield: ['warden'], bow: ['warden', 'hexwright'], staff: ['hexwright'], helm: ['warden', 'hexwright'] };
 
-const HERO_ACTIONS = ['idle', 'walk', 'attack', 'cast', 'hurt', 'die'];
-const CREATURE_ACTIONS = ['idle', 'walk', 'hurt', 'die'];
-const HERO_POINTS = ['hand', 'offhand', 'head', 'back'];
-const CREATURE_POINTS = ['head', 'feet'];
-const STRIKES = ['attack', 'cast'];
-/** Frame counts that read: a walk cycle, an attack with wind-up and recovery, a collapse. */
-const WALK_FRAMES = [2, 4];
-const STRIKE_FRAMES = [3, 5];
-const DIE_FRAMES = [3, 5];
-/**
- * Glyphs a mirrored model may keep as they are. Everything else in a model that mirrors must be in its pairs.
- * `SYMMETRIC` are their own mirror image in the bundled font (DejaVu Sans Mono; its `'` is a straight tick).
- * `NEAR_SYMMETRIC` lean by a pixel or two at cell size and carry no facing: the low tick `,`, the wave `~`, the cup
- * `u`, and the fill textures `%` and `@`. The backtick leans and has no ASCII partner, so the art does not use it.
- */
-const SYMMETRIC = new Set([...' !"#\'*+-.:=^_|08AHIMOTUVWXYovwx']);
-const NEAR_SYMMETRIC = new Set([...',~%@u']);
 /** Body roles must stay muted; `eye`, `glow`, `accent` and `blood` may be strong. */
 const MUTED_ROLES = new Set(['body', 'shade', 'cloth', 'metal', 'wood', 'weapon']);
 
@@ -76,14 +77,6 @@ const model = (name: string): SpriteModel => {
 const creatures = [...HEROES, ...ENEMIES, ...SUMMONS, ...Object.keys(BOSSES)];
 const artSet = [...creatures, ...Object.keys(HUB), ...GEAR, ...Object.keys(PROPS)];
 
-/** A frame's point: its own, else the model's. */
-const pointOf = (m: SpriteModel, f: SpriteFrame, name: string) => f.attach.get(name) ?? m.attach.get(name);
-const frames = (m: SpriteModel): [string, number, SpriteFrame][] =>
-  [...m.actions].flatMap(([name, a]) => a.frames.map((f, i): [string, number, SpriteFrame] => [name, i, f]));
-const eventFrames = (a: SpriteAction, event: string): number[] => a.frames.flatMap((f, i) => (f.events.includes(event) ? [i] : []));
-const hitFrames = (a: SpriteAction): number[] => eventFrames(a, 'hit');
-const sameFrame = (a: SpriteFrame, b: SpriteFrame): boolean =>
-  a.codes.every((c, i) => c === b.codes[i]) && a.roles.every((r, i) => r === b.roles[i]);
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
 describe('core sprite files', () => {
@@ -156,7 +149,7 @@ describe('the actions each kind of model needs', () => {
   });
 
   it('creatures breathe, walk, strike and fall in frame counts that read', () => {
-    const within = (n: number, [lo, hi]: number[], what: string) => {
+    const within = (n: number, [lo, hi]: readonly number[], what: string) => {
       expect(n, what).toBeGreaterThanOrEqual(lo!);
       expect(n, what).toBeLessThanOrEqual(hi!);
     };
@@ -170,6 +163,10 @@ describe('the actions each kind of model needs', () => {
       within(m.actions.get('die')!.frames.length, DIE_FRAMES, `${name} die`);
       expect(m.actions.get('hurt')!.frames.length, `${name} hurt`).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("the shared creature rules (artRules.ts, which the example mods' models are checked with) find nothing in core's", () => {
+    for (const name of [...ENEMIES, ...SUMMONS, ...Object.keys(BOSSES)]) expect(creatureProblems(model(name)), name).toEqual([]);
   });
 
   it('a death ends in a remnant on the floor: nothing left in the top half of the last frame', () => {
@@ -264,32 +261,11 @@ describe('mirroring', () => {
   });
 
   it('every glyph of a model that mirrors is mirror-neutral or one of its pairs, so the left-facing copy reads', () => {
-    for (const name of artSet) {
-      const m = model(name);
-      if (!m.mirror) continue;
-      const odd = new Set<string>();
-      for (const [, , f] of frames(m)) {
-        for (const c of f.codes) {
-          const ch = String.fromCodePoint(c);
-          if (c !== 0 && !m.pairs.has(c) && !SYMMETRIC.has(ch) && !NEAR_SYMMETRIC.has(ch)) odd.add(ch);
-        }
-      }
-      expect([...odd].sort(), name).toEqual([]);
-    }
+    for (const name of artSet) expect(oddGlyphs(model(name)), name).toEqual([]);
   });
 
   it('no row of any model, in either facing, spells an emoticon', () => {
-    const EMOTICONS = [':)', '(:', ':>', '<:', ':D'];
-    for (const [name, m] of models) {
-      for (const facing of [m, mirrorModel(m)]) {
-        for (const [a, i, f] of frames(facing)) {
-          for (let r = 0; r < facing.h; r++) {
-            const row = String.fromCodePoint(...Array.from(f.codes.subarray(r * facing.w, (r + 1) * facing.w)).map((c) => c || 32));
-            for (const e of EMOTICONS) expect(row.includes(e), `${name} ${a} ${i + 1} row ${r}: ${row}`).toBe(false);
-          }
-        }
-      }
-    }
+    for (const [name, m] of models) expect(emoticonRows(m), name).toEqual([]);
   });
 
   it('a mirrored model swaps the paired characters', () => {

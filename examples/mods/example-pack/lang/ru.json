@@ -1,9 +1,26 @@
 {
-  "menu.about": "Пример мода",
-  "about.title": "Пример мода: фонарная моль",
-  "about.line1": "Моль нарисована в sprites/moth.sprite, в цветах, выбранных в Настройках.",
-  "about.line2": "Её морозные цвета — файл данных: data/palettes/frost.json.",
-  "about.visits": "Эту страницу открывали раз: {n}.",
-  "about.hint": "Esc / Enter — назад",
-  "config.wings": "Цвета крыльев"
+  "config.glare": "Ослепление вспышкой (× секунды)",
+  "lamplighter.title": "Фонарщик",
+  "lamplighter.greeting": "«Моль летит на любой свет. Даже на ваш».",
+  "lamplighter.tally": "Ваши герои сразили {n} {n|one:моль|few:моли|many:молей|other:моли}.",
+  "lamplighter.hint": "Enter: товары    Esc: назад в город",
+
+  "dungeons.moth_hollow.name": "Мотыльковая лощина",
+  "enemies.lantern_moth.name": "Фонарная моль",
+  "enemies.dusk_moth.name": "Сумеречная моль",
+  "enemy_modifiers.kindled.name": "Зажжённость",
+  "enemy_modifiers.kindled.nameAffix": "Фитиленосец",
+  "room_features.moth_lamp.name": "Мотыльковая лампа",
+  "room_features.moth_lamp.desc": "Подрежьте фитиль: +20% урона огнём на 60 с и одно зелье обратно.",
+  "room_features.moth_lamp.verb": "Подрезать фитиль",
+  "items.hooded_lamp.name": "Лампа с колпаком",
+  "affixes.of_the_wick.name": "фитиля",
+  "uniques.last_ember.name": "Последний уголёк",
+  "uniques.last_ember.flavour": "Сто зим вокруг неё кружит моль лощины.",
+  "skills.lantern_flare.name": "Вспышка фонаря",
+  "skills.lantern_flare.desc": "Откройте заслонку лампы: всех врагов рядом ослепляет, и они замирают.",
+  "skill_nodes.flare_rite.name": "Обряд лампы",
+  "skill_nodes.flare_rite.desc": "Изучить Вспышку фонаря; каждый следующий ранг ослепляет на четверть секунды дольше.",
+  "vendors.lamplighter.name": "Фонарщик",
+  "vendors.lamplighter.desc": "Следит за лампами Мотыльковой лощины и продаёт несколько."
 }

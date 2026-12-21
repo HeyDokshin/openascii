@@ -1,0 +1,160 @@
+# A cinder hound: a lean grave-dog with ash in its coat and coals for eyes. Drawn facing right.
+sprite cinder_hound
+size 6 4
+anchor 2 3
+attach head 4 1
+attach feet 2 3
+
+palette default
+  b body  #8a8276
+  s shade #4e4a44
+  e eye   #d0703a
+
+palette embers
+  b body  #8c6a52
+  s shade #4e3a2e
+  e eye   #e0a040
+
+action idle fps 3
+--- art
+   ^
+~__(o>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+--- art
+   ^
+~__(o=
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+
+action walk fps 6
+--- art
+   ^
+~__(o>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+event step
+--- art
+   ^
+~__(o>
+ \  /
+  db
+--- colour
+   b
+sbbbeb
+ s  s
+  ss
+event step
+
+action attack fps 10 hit 3
+--- art
+
+   ^
+~__(o>
+ d  b
+--- colour
+
+   b
+sbbbeb
+ s  s
+attach head 4 2
+--- art
+    ^
+ ~__(o
+  / \
+--- colour
+    b
+ sbbbe
+  s s
+attach head 5 1
+--- art
+    ^
+ ~__(=
+ /  \
+--- colour
+    b
+ sbbbe
+ s  s
+attach head 5 1
+--- art
+   ^
+~__(o>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+
+action hurt fps 8
+--- art
+   ^
+~__(x>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+
+action die fps 6
+--- art
+   ^
+~__(x>
+ /  \
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+--- art
+
+   ^
+~__(x>
+ d  b
+--- colour
+
+   b
+sbbbeb
+ s  s
+attach head 4 2
+--- art
+
+
+   ^
+~__(x>
+--- colour
+
+
+   b
+sbbbeb
+attach head 4 3
+--- art
+
+
+
+~_._x_
+--- colour
+
+
+
+sbsbes
+attach head 4 3

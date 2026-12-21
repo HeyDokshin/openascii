@@ -1,0 +1,12 @@
+[
+  {
+    "id": "lamplighter",
+    "name": "Lamplighter",
+    "desc": "Keeps the lamps of Moth Hollow, and sells a few.",
+    "sprite": "example_pack:lamplighter",
+    "screen": "example_pack:lamplighter",
+    "order": 55,
+    "stock": { "table": "example_pack:lamp_wares", "size": 3, "markup": 3 },
+    "services": [{ "type": "sell", "share": 0.2 }]
+  }
+]

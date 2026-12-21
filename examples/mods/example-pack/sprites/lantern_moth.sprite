@@ -1,0 +1,154 @@
+# A lantern moth of the Hollow: dusty wings round a glowing belly, drawn to the hero's torch. It hovers, so its
+# bottom row stays empty until it falls. Drawn facing right; a space is see-through. Every glyph mirrors cleanly
+# (`\` and `/` swap, `<` and `>` swap, the rest look the same flipped), so it can face left too.
+sprite lantern_moth
+size 6 4
+anchor 3 3
+attach head 3 1
+attach feet 3 3
+
+# Roles use core's names (body, shade, eye, glow), so any `palettes` entry recolours it by name.
+palette default
+  b body  #9a9078
+  s shade #5c5648
+  e eye   #c86a3a
+  g glow  #d8a048
+
+palette dusk
+  b body  #7c7488
+  s shade #4a4656
+  e eye   #b0a0d8
+  g glow  #9c8cc8
+
+action idle fps 4
+# Wings up, then level: the idle flutter.
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+--- art
+
+-=oo=-
+ /**\
+--- colour
+
+sbeebs
+ bggb
+
+action walk fps 8
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+--- art
+
+-=oo=-
+ /**\
+--- colour
+
+sbeebs
+ bggb
+
+action attack fps 8 hit 3
+# Two frames of rearing up, the dart forward on the third (`hit 3`: the sting lands there), then back.
+# (A comment sits here, between `action` and `--- art`: inside an art or colour block, `#` is drawn.)
+--- art
+\\  //
+\\oo//
+  **
+--- colour
+bs  sb
+bbeebb
+  gg
+--- art
+ \  /
+ =oo=
+ /**\
+--- colour
+ s  s
+ beeb
+ bggb
+--- art
+  \\//
+  =oo>
+  *+*
+--- colour
+  bssb
+  beeg
+  ggg
+attach head 4 1
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+
+action hurt fps 8
+--- art
+ \  /
+ -oo-
+  **
+--- colour
+ s  s
+ beeb
+  gg
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+
+action die fps 6
+# It falls: the wings crumple, the light goes out, and the husk lies on the floor.
+--- art
+ \  /
+ -xx-
+  **
+--- colour
+ s  s
+ bssb
+  gg
+--- art
+
+ \xx/
+  *.
+--- colour
+
+ bssb
+  gs
+--- art
+
+
+ \xx/
+  ..
+--- colour
+
+
+ bssb
+  ss
+attach head 3 2
+--- art
+
+
+
+ _.*._
+--- colour
+
+
+
+ sbgbs
+attach head 3 3

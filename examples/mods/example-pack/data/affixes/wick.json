@@ -1,0 +1,10 @@
+[
+  {
+    "id": "of_the_wick",
+    "name": "of the Wick",
+    "kind": "suffix",
+    "slots": ["offhand", "amulet"],
+    "weight": 2,
+    "mods": [{ "stat": "core:mana_regen", "op": "flat", "range": [0.2, 0.6] }]
+  }
+]

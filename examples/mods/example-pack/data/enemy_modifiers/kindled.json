@@ -1,0 +1,12 @@
+[
+  {
+    "id": "kindled",
+    "name": "Kindled",
+    "nameAffix": "Wickbearer",
+    "life": 1.2,
+    "mods": [{ "stat": "core:damage_fire", "op": "add_pct", "value": 0.4 }],
+    "onHit": [{ "effect": "core:poison", "params": { "dps": 2, "seconds": 3 } }],
+    "aura": "core:aura_elite",
+    "palette": "example_pack:ashen_wings"
+  }
+]

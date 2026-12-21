@@ -1,0 +1,15 @@
+[
+  {
+    "id": "cinder_hound",
+    "tags": ["#core:undead", "#core:enemies"],
+    "name": "Cinder Hound",
+    "sprite": "first_mod:cinder_hound",
+    "palette": "embers",
+    "life": 16,
+    "attack": { "damage": 3, "type": "core:fire", "interval": 1.4, "range": 1, "windup": 0.3 },
+    "speed": 10,
+    "xp": 5,
+    "hitEmitter": "core:embers",
+    "loot": "core:foe"
+  }
+]

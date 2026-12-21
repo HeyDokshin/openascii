@@ -1,0 +1,14 @@
+[
+  {
+    "id": "hollow_walls",
+    "ceiling": "▀",
+    "wallMarks": ".,'",
+    "wallDensity": 0.04,
+    "floor": "_",
+    "floorMarks": ".,",
+    "groundMarks": ".'",
+    "groundDensity": 0.05,
+    "colors": { "ceiling": "#3a342c", "wall": "#4a4236", "floor": "#5a5040", "floorMark": "#4a4234", "ground": "#40382e" },
+    "torchEvery": 48
+  }
+]

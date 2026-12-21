@@ -1,9 +1,26 @@
 {
-  "menu.about": "Example pack",
-  "about.title": "Example Pack: Lantern Moth",
-  "about.line1": "A moth drawn in sprites/moth.sprite, in the colours chosen in Settings.",
-  "about.line2": "Its frost colours are a data file: data/palettes/frost.json.",
-  "about.visits": "This page has been opened {n} time(s).",
-  "about.hint": "Esc / Enter back",
-  "config.wings": "Wing colours"
+  "config.glare": "Flare dazzle (× seconds)",
+  "lamplighter.title": "The Lamplighter",
+  "lamplighter.greeting": "\"The moths come to any light. Even yours.\"",
+  "lamplighter.tally": "Your heroes have slain {n} {n|one:moth|other:moths}.",
+  "lamplighter.hint": "Enter: the wares    Esc: back to the town",
+
+  "dungeons.moth_hollow.name": "Moth Hollow",
+  "enemies.lantern_moth.name": "Lantern Moth",
+  "enemies.dusk_moth.name": "Dusk Moth",
+  "enemy_modifiers.kindled.name": "Kindled",
+  "enemy_modifiers.kindled.nameAffix": "Wickbearer",
+  "room_features.moth_lamp.name": "Moth Lamp",
+  "room_features.moth_lamp.desc": "Trim its wick: +20% fire damage for 60 s, and one potion back.",
+  "room_features.moth_lamp.verb": "Trim the wick",
+  "items.hooded_lamp.name": "Hooded Lamp",
+  "affixes.of_the_wick.name": "of the Wick",
+  "uniques.last_ember.name": "The Last Ember",
+  "uniques.last_ember.flavour": "The Hollow's moths have circled it for a hundred winters.",
+  "skills.lantern_flare.name": "Lantern Flare",
+  "skills.lantern_flare.desc": "Unshutter the lamp: every foe close by is dazzled and stands still.",
+  "skill_nodes.flare_rite.name": "Rite of the Lamp",
+  "skill_nodes.flare_rite.desc": "Learn Lantern Flare; each further rank dazzles a quarter second longer.",
+  "vendors.lamplighter.name": "Lamplighter",
+  "vendors.lamplighter.desc": "Keeps the lamps of Moth Hollow, and sells a few."
 }

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "warden_lamp",
+    "class": "core:warden",
+    "nodes": [
+      {
+        "id": "example_pack:flare_rite",
+        "name": "Rite of the Lamp",
+        "desc": "Learn Lantern Flare; each further rank dazzles a quarter second longer.",
+        "pos": [3, 2],
+        "max": 3,
+        "grants": { "skill": "example_pack:lantern_flare" }
+      }
+    ]
+  }
+]
