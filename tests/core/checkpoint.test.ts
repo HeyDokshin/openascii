@@ -95,6 +95,17 @@ describe('settleDelve (the one place a delve ends)', () => {
     expect(hero.materials).toEqual({ [DUST]: 3 });
   });
 
+  it('Oath Marks are lost and kept as any material: dying with 7 found keeps 7 − floor(7 × 0.5), leaving by the stairs keeps all', () => {
+    const MARK = 'core:oath_mark' as Id;
+    const died = newHero();
+    const r = settleDelve(died, found(0, 0, { [MARK]: 7 }), 'died', 0.5);
+    expect(r.lost.materials).toEqual({ [MARK]: Math.floor(7 * 0.5) });
+    expect(died.materials[MARK]).toBe(7 - Math.floor(7 * 0.5));
+    const left = newHero();
+    settleDelve(left, found(0, 0, { [MARK]: 7 }), 'left', 0.5);
+    expect(left.materials[MARK]).toBe(7);
+  });
+
   it('died after banking more than is kept: the hero gives back what was banked, never below zero', () => {
     const hero = newHero();
     bankCheckpoint(hero, CRYPT, 1, found(40, 0, { [DUST]: 4 }));

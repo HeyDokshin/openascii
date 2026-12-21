@@ -122,6 +122,8 @@ export interface DelveContext {
   /** What lies on the floor of the room, and the Rng of drops (forked from the delve's seed, used by nothing else). */
   readonly loot: FloorLoot;
   lootRng: Rng;
+  /** The Rng of Oath Mark rolls (`MARK_LOOT`): its own fork of the delve's seed, so marks never move another drop. */
+  marksRng: Rng;
   /** The fight's rolls (block, crit): forked from the delve's seed, used by nothing else. */
   rolls: Rng;
   /** While the hero's death plays (`dying`): the ticks left of it, and the outcome already settled. */
@@ -189,6 +191,7 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     gear: [],
     loot: new FloorLoot(),
     lootRng: createRng(0),
+    marksRng: createRng(0),
     rolls: createRng(0),
     dyingTicks: 0,
     deathEnd: null,

@@ -346,5 +346,64 @@
         "minRarity": "rare"
       }
     ]
+  },
+  {
+    "id": "marks_foe",
+    "chance": 0.015,
+    "chancePerDepth": 0.05,
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:oath_mark",
+        "amount": [
+          1,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "id": "marks_elite",
+    "chance": 0.4,
+    "chancePerDepth": 0.03,
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:oath_mark",
+        "amount": [
+          1,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "id": "marks_boss",
+    "chance": 1,
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:oath_mark",
+        "amount": [
+          3,
+          5
+        ]
+      }
+    ]
   }
 ]

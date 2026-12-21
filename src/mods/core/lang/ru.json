@@ -419,6 +419,7 @@
   "materials.bone_dust.name": "Костяная пыль",
   "materials.iron_scrap.name": "Железный лом",
   "materials.ember_shard.name": "Угольный осколок",
+  "materials.oath_mark.name": "Знак клятвы",
   "loot.lost": "На полу нет места, пропало: «{item}»",
   "config.featureLead": "Остановка перед святилищем или сундуком (клетки)",
   "config.elite": "Элита",

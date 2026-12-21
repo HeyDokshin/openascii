@@ -154,6 +154,32 @@ describe('rollLoot', () => {
   });
 });
 
+describe('chancePerDepth', () => {
+  const MARK = { chance: 0.2, chancePerDepth: 0.05, entries: [{ type: 'material', weight: 1, material: 't:dust', amount: [1, 1] }] };
+  const rate = (regs: ItemRegs, table: string, depth: number): number => {
+    const rng = new Rng(7);
+    let hits = 0;
+    for (let i = 0; i < 10000; i++) {
+      const out: Drop[] = [];
+      rollLoot(table as Id, ctxOf(regs, { depth }), rng, out);
+      if (out.length > 0) hits++;
+    }
+    return hits / 10000;
+  };
+  it('drops at `chance` at depth 1 and at chance × (1 + chancePerDepth × (d − 1)) deeper', () => {
+    const regs = regsWith({ 't:mark': MARK });
+    expect(Math.abs(rate(regs, 't:mark', 1) - 0.2)).toBeLessThan(0.02);
+    expect(Math.abs(rate(regs, 't:mark', 21) - 0.4)).toBeLessThan(0.02);
+  });
+  it('caps the chance at 1', () => {
+    const regs = regsWith({ 't:cap': { ...MARK, chance: 0.9, chancePerDepth: 1 } });
+    expect(rate(regs, 't:cap', 5)).toBe(1);
+  });
+  it('is 0 by default: the depth changes nothing', () => {
+    expect(LootTableDefSchema.parse({ entries: [{ type: 'nothing', weight: 1 }] }).chancePerDepth).toBe(0);
+  });
+});
+
 describe('LootTableDefSchema (mod data is untrusted)', () => {
   const bad = [
     { entries: [] },
@@ -162,6 +188,8 @@ describe('LootTableDefSchema (mod data is untrusted)', () => {
     { entries: [{ type: 'gold', weight: 1, amount: [1, LOOT_LIMITS.maxGold + 1] }] },
     { rolls: [0, LOOT_LIMITS.maxRolls + 1], entries: [{ type: 'nothing', weight: 1 }] },
     { chance: 1.5, entries: [{ type: 'nothing', weight: 1 }] },
+    { chancePerDepth: -0.1, entries: [{ type: 'nothing', weight: 1 }] },
+    { chancePerDepth: 1.5, entries: [{ type: 'nothing', weight: 1 }] },
     { entries: Array.from({ length: LOOT_LIMITS.maxEntries + 1 }, () => ({ type: 'nothing', weight: 1 })) },
     { entries: [{ type: 'item', weight: 1, ilvlBonus: LOOT_LIMITS.maxIlvlBonus + 1 }] },
     { entries: [{ type: 'material', weight: 1, material: 't:dust', amount: [0, LOOT_LIMITS.maxStack + 1] }] },
@@ -173,14 +201,15 @@ describe('LootTableDefSchema (mod data is untrusted)', () => {
 });
 
 describe("core's item content", () => {
-  it('has 18 bases, 30 affixes, 8 uniques and three materials, all well-formed against the loaded content', async () => {
+  it('has 18 bases, 30 affixes, 8 uniques and four materials, all well-formed against the loaded content', async () => {
     const { bootCore } = await import('./boot');
     const b = bootCore(1);
     const r = b.world.registries;
     expect(r.ids('items')).toHaveLength(18);
     expect(r.ids('affixes')).toHaveLength(30);
     expect(r.ids('uniques')).toHaveLength(8);
-    expect(r.ids('materials')).toHaveLength(3);
+    expect(r.ids('materials')).toHaveLength(4);
+    expect(r.get('materials', 'core:oath_mark' as Id)).toMatchObject({ name: 'Oath Mark', icon: '¤', color: 0xd8b45a });
     expect(r.resolve('items', '#core:items' as Tag)).toHaveLength(18);
     const stats = new Set(r.ids('stats'));
     const mods = [

@@ -24,9 +24,9 @@ import { eliteNumbers, newEliteNumbers, type EnemyModifierDef } from '../game/el
 import { STATS } from '../game/stats';
 import { t } from '../strings';
 import type { Fighter } from './components';
-import type { DelveContext } from './context';
+import { delveContext, type DelveContext } from './context';
 import { warnOnce } from './flow';
-import { dropTable } from './loot';
+import { dropTable, MARK_LOOT } from './loot';
 
 /** The loot table every elite drops besides its own: its guaranteed drop. */
 export const ELITE_LOOT = 'core:elite' as Id;
@@ -141,4 +141,5 @@ export function eliteLoot(c: Core, mods: readonly Id[], count: number, x: number
     const loot = c.api.registries.get<EnemyModifierDef>('enemy_modifiers', mods[i]!)?.loot;
     if (loot !== undefined) dropTable(c, loot, x);
   }
+  dropTable(c, MARK_LOOT.elite, x, delveContext(c).marksRng);
 }

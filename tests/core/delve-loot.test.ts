@@ -5,7 +5,9 @@ import { DELVE, FIGHTER, UNIT, type DelveState, type Fighter, type Unit } from '
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { applyGear } from '../../src/mods/core/delve/gear';
-import { dropLoot } from '../../src/mods/core/delve/loot';
+import { eliteLoot } from '../../src/mods/core/delve/elites';
+import { dropLoot, MARK_LOOT } from '../../src/mods/core/delve/loot';
+import { createRng } from '../../src/sdk/index';
 import { BAG_SIZE, HeroSaveDef, newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
 import type { Id, LoadedMod } from '../../src/sdk/index';
 import { bootCore, keysOnly, type CoreBoot } from './boot';
@@ -462,5 +464,64 @@ describe('gear in a delve', () => {
     expect(ctx.heroOnHit).toBeNull();
     expect(ctx.heroWeapon).toBeNull();
     expect(ctx.gear).toEqual([]);
+  });
+});
+
+describe('Oath Marks', () => {
+  const MARK = 'core:oath_mark';
+  const marks = (d: Delve) => d.ofType('core:loot_dropped').filter((p) => p.id === MARK);
+
+  it('the three tables are named by MARK_LOOT and loaded', () => {
+    const d = delve(vault());
+    for (const id of Object.values(MARK_LOOT)) expect(d.world.registries.get('loot_tables', id)).toBeDefined();
+  });
+
+  it('an elite drops a mark in roughly 0.4 of 400 seeded kills (marks_elite 0.4, marks_foe on top of 0.015 at depth 1)', () => {
+    const d = delve(vault());
+    const ctx = delveContext(d.core);
+    let hits = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      ctx.loot.clear();
+      ctx.marksRng = createRng(seed).fork('marks');
+      const before = marks(d).length;
+      eliteLoot(d.core, [], 0, 10);
+      if (marks(d).length > before) hits++;
+    }
+    expect(Math.abs(hits / 400 - 0.4)).toBeLessThan(0.07);
+  });
+
+  it('marks_foe is a rare, depth-grown roll', () => {
+    const d = delve(vault());
+    const def = d.world.registries.get<{ chance: number; chancePerDepth: number }>('loot_tables', MARK_LOOT.foe)!;
+    expect(def).toMatchObject({ chance: 0.015, chancePerDepth: 0.05 });
+  });
+
+  it('for a fixed seed, the non-mark drops of a scripted room are the same whatever the mark tables do', () => {
+    const rich = vault('vault:rich');
+    (rich.data['data/loot_tables/vault.json'] as unknown[]).push({
+      id: 'rich',
+      rolls: [1, 2],
+      entries: [
+        { type: 'gold', weight: 3, amount: [1, 9] },
+        { type: 'material', weight: 2, material: 'core:bone_dust', amount: [1, 3] },
+        { type: 'item', weight: 3, items: 'core:barrow_blade' },
+        { type: 'nothing', weight: 1 },
+      ],
+    });
+    (rich.data['data/rooms/hall.json'] as Record<string, unknown>[])[0]!.packs = [{ enemies: '#vault:foes', count: [6, 6], at: [0.2, 0.6] }];
+    const run = (chance: number) => {
+      const d = delve(rich);
+      for (const id of [MARK_LOOT.foe, MARK_LOOT.elite, MARK_LOOT.boss]) d.world.registries.get<{ chance: number }>('loot_tables', id)!.chance = chance;
+      d.until(() => d.ofType('core:killed').length === 6);
+      d.step(2);
+      return d;
+    };
+    const quiet = run(0);
+    const loud = run(1);
+    expect(marks(quiet)).toEqual([]);
+    expect(marks(loud).length).toBeGreaterThanOrEqual(6);
+    const plain = (d: Delve) => d.ofType('core:loot_dropped').filter((p) => p.id !== MARK).map((p) => ({ kind: p.kind, id: p.id, amount: p.amount }));
+    expect(plain(loud)).toEqual(plain(quiet));
+    expect(plain(quiet).length).toBeGreaterThan(0);
   });
 });

@@ -1103,9 +1103,10 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `mods` (`{ stat, op, value }`), optional `onHit` (effect specs put on whoever the wearer's blow damages, like a
   skill's), `flavour` and `palette` (recolours the base's model). Core ships 8.
 - **`materials`**: crafting materials that drop: `name`, `icon` and `color`. Core ships `core:bone_dust`,
-  `core:iron_scrap` and `core:ember_shard`.
+  `core:iron_scrap`, `core:ember_shard` and `core:oath_mark` (rare: foes, elites and bosses drop it from their own
+  tables `core:marks_*`, rolled with their own Rng so no other drop moves).
 - **`loot_tables`**: what a slain enemy drops (its `loot` names a table or a tag of tables; every table in a tag
-  rolls). `chance` (0..1) that it drops anything, `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
+  rolls). `chance` (0..1) that it drops anything (grown per depth by `chancePerDepth`, default 0: `min(1, chance × (1 + chancePerDepth × (depth − 1)))`), `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
   (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
   optional `minRarity`; `ilvlBonus`), `table` (another table's rolls) or `nothing`. Tables are bounded
   (`LOOT_LIMITS` in `src/mods/core/game/loot.ts`): at most 32 entries, 6 draws, 12 drops per roll, a table may
@@ -2627,6 +2628,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 ```
 {
   chance?: number (>= 0, <= 1) = 1
+  chancePerDepth?: number (>= 0, <= 1) = 0
   rolls?: [integer (>= 0, <= 6), integer (>= 0, <= 6)] = [1,1]
   entries: ({
     type: "gold"

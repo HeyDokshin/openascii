@@ -352,8 +352,8 @@ describe('a boss room', () => {
     expect(fell.sort()).toEqual([e, ...adds].sort());
     expect(f.enemies()).toEqual([]);
     expect(f.state()!.found.xp).toBeCloseTo(xp + 50);
-    // The boss's own drops only (core's guaranteed one, its table, its first-kill table): none from the bones.
-    expect(f.ofType('core:loot_dropped').length - dropped).toBeLessThanOrEqual(3);
+    // The boss's own drops only (core's guaranteed one, its table, its first-kill table, its Oath Marks): none from the bones.
+    expect(f.ofType('core:loot_dropped').length - dropped).toBeLessThanOrEqual(4);
     // The first room and the boss room, each cleared once: nothing is counted twice, however long it goes on.
     f.until(() => f.ofType('core:room_cleared').length === 2);
     f.step(400);
@@ -617,6 +617,38 @@ describe("a boss's drops and a full bag", () => {
     expect(floorItems(g)).toEqual([]);
     expect(told(g)).toHaveLength(1);
     expect(g.heroBag().every((i) => i !== null && i.base === 'core:pot_helm')).toBe(true);
+  });
+});
+
+describe('a boss and Oath Marks', () => {
+  const marks = (f: BossFight) => (f.ofType('core:loot_dropped') as { id: string; amount: number }[]).filter((d) => d.id === 'core:oath_mark');
+
+  it('a won boss always drops 3–5 Oath Marks, after its other drops (seeds 1..20)', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const f = bossFight(lair(), { seed });
+      f.toEntrance();
+      f.fighter(f.boss()).life = 0;
+      f.step();
+      expect(f.ofType('core:boss_killed')).toMatchObject([{ won: true }]);
+      const all = f.ofType('core:loot_dropped') as { id: string }[];
+      const m = marks(f);
+      expect(m, `seed ${seed}`).toHaveLength(1);
+      expect(m[0]!.amount).toBeGreaterThanOrEqual(3);
+      expect(m[0]!.amount).toBeLessThanOrEqual(5);
+      expect(all[all.length - 1]!.id).toBe('core:oath_mark');
+    }
+  });
+
+  it('a hero who falls with the boss gets none', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const f = bossFight(lair(), { immortal: false, seed });
+      f.toEntrance();
+      f.fighter(f.boss()).life = 0;
+      f.heroFighter().life = 0;
+      f.step();
+      expect(f.ofType('core:boss_killed')).toMatchObject([{ won: false }]);
+      expect(marks(f)).toEqual([]);
+    }
   });
 });
 

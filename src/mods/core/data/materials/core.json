@@ -16,5 +16,11 @@
     "name": "Ember Shard",
     "icon": "♦",
     "color": "#c86a3a"
+  },
+  {
+    "id": "oath_mark",
+    "name": "Oath Mark",
+    "icon": "¤",
+    "color": "#d8b45a"
   }
 ]

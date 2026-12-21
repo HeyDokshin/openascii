@@ -635,6 +635,23 @@ describe('the summary of a delve', () => {
     expect(t.stack.top()).toBe('core:hub');
   });
 
+  it('Oath Marks found show in the summary by name with their amounts, and in the town afterwards', () => {
+    const t = delve();
+    const s = delveContext(t.core);
+    for (let i = 0; i < 60 && t.stack.top() === 'core:delve'; i++) t.step();
+    s.delves.get(s.delveQuery.ids[0]!)!.found.materials['core:oath_mark' as Id] = 4;
+    endDelve(t.core, 'left');
+    t.frame();
+    expect(t.stack.top()).toBe('core:summary');
+    expect(t.text()).toMatch(/Oath Mark: 4 kept\s/);
+    fits(t);
+    t.frame(Math.ceil(SUMMARY_GUARD * 60));
+    t.go('confirm');
+    expect(t.stack.top()).toBe('core:hub');
+    t.frame();
+    expect(t.text()).toMatch(/Oath Mark[^\n]*4/);
+  });
+
   it('a death keeps the items and experience and loses the share of gold the rules say, as settled', () => {
     const t = delve();
     const s = delveContext(t.core);
