@@ -4,18 +4,8 @@
  * reached open as starting depths, and the hero's levels are kept over a reload. Run on GitHub (`npm run e2e:ci`).
  */
 
-import { expect, test } from "@playwright/test";
-import {
-  boot,
-  createCharacter,
-  frames,
-  grid,
-  leaveSummary,
-  openFromMenu,
-  press,
-  screen,
-  waitForScreen,
-} from "../game";
+import { expect, test } from '@playwright/test';
+import { boot, createCharacter, frames, grid, leaveSummary, openFromMenu, press, screen, waitForScreen } from '../game';
 
 /**
  * A fresh Warden no longer reliably lives through three floors (docs/balance.md: most fall on depth 3; depth 1 is
@@ -34,63 +24,58 @@ function isHurt(text: string): boolean {
   return m !== null && Number(m[1]) < 0.4 * Number(m[2]);
 }
 
-test("two floors with skills pressed, then home: deeper starting depths open and the levels are kept", async ({
-  page,
-}) => {
+test('two floors with skills pressed, then home: deeper starting depths open and the levels are kept', async ({ page }) => {
   test.setTimeout(240_000);
   await boot(page, `&seed=${SEED}&turbo=8`);
-  await openFromMenu(page, "Play", "core:characters");
-  await createCharacter(page, "Rook");
-  await press(page, "Enter");
-  await waitForScreen(page, "core:portal");
-  await press(page, "Enter");
-  await waitForScreen(page, "core:delve");
+  await openFromMenu(page, 'Play', 'core:characters');
+  await createCharacter(page, 'Rook');
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:portal');
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:delve');
   let floor = 1;
   for (let forks = 0; ; forks++) {
-    expect(forks, "the second stairs were never reached").toBeLessThan(
-      MAX_FORKS,
-    );
+    expect(forks, 'the second stairs were never reached').toBeLessThan(MAX_FORKS);
     await expect
       .poll(
         async () => {
           const s = await screen(page);
           // The player's part: skills on cooldown or short of mana are refused, never queued; the potion goes down
           // below 40% life, as the balance bot's does (a charge drunk at 90% is gone when it is needed).
-          if (s === "core:delve") {
-            for (const key of ["Digit1", "Digit2", "Digit3"])
-              await page.keyboard.press(key);
-            if (isHurt(await grid(page))) await page.keyboard.press("KeyQ");
+          if (s === 'core:delve') {
+            for (const key of ['Digit1', 'Digit2', 'Digit3']) await page.keyboard.press(key);
+            if (isHurt(await grid(page))) await page.keyboard.press('KeyQ');
           }
           return s;
         },
         { timeout: 60_000, intervals: [50] },
       )
-      .toBe("core:fork");
+      .toBe('core:fork');
     await frames(page);
     const choice = await grid(page);
-    if (choice.includes("Descend")) {
+    if (choice.includes('Descend')) {
       if (floor === FLOORS) break;
       floor++;
     }
     // A player shuns the elite pack and the cursed door when there is another way through.
-    if (/> *(Elite pack|Cursed)/.test(choice)) await press(page, "ArrowRight");
-    await press(page, "Enter");
+    if (/> *(Elite pack|Cursed)/.test(choice)) await press(page, 'ArrowRight');
+    await press(page, 'Enter');
   }
-  await press(page, "ArrowRight", "Enter");
-  await waitForScreen(page, "core:summary");
+  await press(page, 'ArrowRight', 'Enter');
+  await waitForScreen(page, 'core:summary');
   const summary = await grid(page);
-  expect(summary).toContain("Back from the Ashen Crypt");
-  expect(summary).toContain("Depth 1 → 2");
+  expect(summary).toContain('Back from the Ashen Crypt');
+  expect(summary).toContain('Depth 1 → 2');
   expect(summary).toMatch(/Levels gained [1-9]/);
   await leaveSummary(page);
   const level = /Rook the Warden, level (\d+)/.exec(await grid(page))?.[1];
   expect(Number(level)).toBeGreaterThan(1);
-  await press(page, "Enter");
-  await waitForScreen(page, "core:portal");
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:portal');
   expect(await grid(page)).toMatch(/Ashen Crypt +Deepest reached: 2/);
   await page.reload();
-  await page.waitForFunction(() => (window.__openascii?.screen() ?? "") !== "");
-  await press(page, "Enter");
-  await openFromMenu(page, "Play", "core:hub");
+  await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
+  await press(page, 'Enter');
+  await openFromMenu(page, 'Play', 'core:hub');
   expect(await grid(page)).toContain(`Rook the Warden, level ${level}`);
 });

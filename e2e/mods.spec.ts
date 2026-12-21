@@ -70,7 +70,18 @@ test('the example pack: trusted, its dungeon, moths and lamp in play, kept over 
   // The dev delve (`?debug&delve=`) loads the installed mods too: straight into the Hollow, where its moths come.
   await boot(page, '&delve=example_pack:moth_hollow&seed=1&turbo=8');
   await waitForScreen(page, 'core:delve');
-  await expect.poll(() => grid(page), { timeout: 20_000 }).toMatch(MOTH);
+  // Looked at often, and walking on through the forks: at this speed a room's moths can come and fall between two
+  // looks, and the next room has more.
+  await expect
+    .poll(
+      async () => {
+        const g = await grid(page);
+        if (!MOTH.test(g) && (await screen(page)) === 'core:fork') await press(page, 'Enter');
+        return g;
+      },
+      { timeout: 60_000, intervals: [50] },
+    )
+    .toMatch(MOTH);
   await boot(page, `&seed=${SEED}&turbo=8`);
 
   // Its post stands in the town; its dungeon is in the Portal, open from the start.
