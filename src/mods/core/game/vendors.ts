@@ -28,7 +28,7 @@
 
 import { IdSchema, RefSchema, createRng, z, type Id, type Rng } from '@openascii/sdk';
 import { PURSE_MAX, POTION_START, RARITIES, type EquipSlot, type HeroSave, type ItemInstance, type Rarity } from './hero';
-import { ITEM_LIMITS, ModifierSpecSchema, UPGRADE_LIMITS, affixFits, rollAffix, type AffixDef, type ItemBase, type ItemRegs } from './items';
+import { ITEM_LIMITS, ModifierSpecSchema, UPGRADE_LIMITS, affixFits, markedCells, rollAffix, type AffixDef, type ItemBase, type ItemRegs } from './items';
 import { rollLoot, type Drop } from './loot';
 
 /** The screen a vendor opens when its data names none: the shop, which trades what the data describes. */
@@ -158,7 +158,8 @@ export type Refusal =
   | 'maxed'
   | 'no_affix'
   | 'tonic_held'
-  | 'tonics_full';
+  | 'tonics_full'
+  | 'none_marked';
 export type Outcome = { ok: true } | { ok: false; reason: Refusal };
 const OK: Outcome = Object.freeze({ ok: true });
 const no = (reason: Refusal): Outcome => ({ ok: false, reason });
@@ -318,6 +319,36 @@ export function salvage(h: HeroSave, p: Place, svc: Extract<ServiceDef, { type: 
   h.bag[p.cell] = null;
   for (const y of yields) gain(h, y.material, y.amount);
   return OK;
+}
+
+/**
+ * Sells every bag item marked as junk, each for `priceOf` it: all of them or none — refused (`purse_full`, nothing
+ * changed) when the purse cannot hold the whole sum, and `none_marked` when nothing is marked.
+ */
+export function sellMarked(h: HeroSave, priceOf: (it: ItemInstance) => number): { ok: true; count: number; gold: number } | { ok: false; reason: Refusal } {
+  const cells = markedCells(h);
+  if (cells.length === 0) return { ok: false, reason: 'none_marked' };
+  let gold = 0;
+  for (const k of cells) gold += priceOf(h.bag[k]!);
+  if (h.gold + gold > PURSE_MAX) return { ok: false, reason: 'purse_full' };
+  for (const k of cells) h.bag[k] = null;
+  h.gold += gold;
+  return { ok: true, count: cells.length, gold };
+}
+
+/**
+ * Salvages every bag item marked as junk: all of them or none — refused (`purse_full`, nothing changed) when the
+ * purse cannot hold all of a material they give, and `none_marked` when nothing is marked. `materials`: what they gave.
+ */
+export function salvageMarked(h: HeroSave, svc: Extract<ServiceDef, { type: 'salvage' }>): { ok: true; count: number; materials: Record<Id, number> } | { ok: false; reason: Refusal } {
+  const cells = markedCells(h);
+  if (cells.length === 0) return { ok: false, reason: 'none_marked' };
+  const materials: Record<Id, number> = {};
+  for (const k of cells) for (const y of salvageYield(h.bag[k]!, svc)) materials[y.material] = (materials[y.material] ?? 0) + y.amount;
+  for (const [m, n] of Object.entries(materials) as [Id, number][]) if ((h.materials[m] ?? 0) + n > PURSE_MAX) return { ok: false, reason: 'purse_full' };
+  for (const k of cells) h.bag[k] = null;
+  for (const [m, n] of Object.entries(materials) as [Id, number][]) gain(h, m, n);
+  return { ok: true, count: cells.length, materials };
 }
 
 /** Ranks of `svc` the hero's potion has (from where a new hero's starts). */

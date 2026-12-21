@@ -5,11 +5,14 @@
  * which holds both — so no save can see an item in both places or in neither. Entries core cannot read (their mod is
  * not loaded) are kept aside in `parkedStash` by `reconcileStash` and are never listed or taken. Pure: no world access.
  *
+ * A junk mark is the bag's own (`ItemInstance.junk`): an item put in the stash loses it, and comes back unmarked.
+ *
  * An exported character (`exportSlot`) is its slot only: its hero's own gear and what it set aside, never the stash.
  */
 
 import { SaveError, decode, encode } from '@openascii/sdk';
 import type { HeroSave, ItemInstance } from './hero';
+import { unmark } from './items';
 import { STASH_SIZE, StoredItemDef } from './parking';
 
 export { STASH_SIZE };
@@ -41,7 +44,7 @@ export function toStash(h: HeroSave, cell: number, a: StashHolder): StashOutcome
   const it = h.bag[cell];
   if (it === null || it === undefined) return { ok: false, reason: 'empty' };
   if (a.stash.length >= STASH_SIZE) return { ok: false, reason: 'stash_full' };
-  a.stash.push(encode(StoredItemDef, structuredClone(it)));
+  a.stash.push(encode(StoredItemDef, unmark(structuredClone(it))));
   h.bag[cell] = null;
   return { ok: true };
 }

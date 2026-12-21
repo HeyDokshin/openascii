@@ -139,8 +139,8 @@ describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes
 });
 
 describe("HeroSaveDef (core's hero in a slot)", () => {
-  it('is at version 6 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
-    expect(HeroSaveDef.version).toBe(6);
+  it('is at version 7 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
+    expect(HeroSaveDef.version).toBe(7);
     const h = newHero();
     expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
     h.checkpoint = { dungeon: 'core:crypt' as Id, depth: 3, banked: { gold: 40, materials: { ['core:bone_dust' as Id]: 2 }, items: 1, xp: 90 } };
@@ -188,7 +188,7 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
   });
 
   it('a hero from a newer version is refused', () => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 7, data: newHero() })).code).toBe('future');
+    expect(saveError(() => decode(HeroSaveDef, { v: 8, data: newHero() })).code).toBe('future');
   });
 });
 
@@ -284,6 +284,52 @@ describe('HeroSaveDef v5 → v6 (the hub: delves counted, tonics, what was bough
     expect(saveError(() => decode(HeroSaveDef, { v: 6, data: { ...v6, delves: -1 } })).code).toBe('schema');
     expect(saveError(() => decode(HeroSaveDef, { v: 6, data: { ...v6, tonics: ['ember'] } })).code).toBe('schema');
     expect(saveError(() => decode(HeroSaveDef, { v: 6, data: { ...v6, shop: { 'core:smith': [-1] } } })).code).toBe('schema');
+  });
+});
+
+describe('HeroSaveDef v6 → v7 (bag items can be marked as junk)', () => {
+  // A stored version 6 hero, frozen as written by the game before items could be marked.
+  const stored = (): { v: number; data: Record<string, unknown> } =>
+    JSON.parse(`{
+      "v": 6,
+      "data": {
+        "level": 3, "xp": 12, "gold": 90, "materials": { "core:iron_scrap": 2 },
+        "tree": {}, "skillSlots": ["core:gate_sweep", null, null], "skillsSlotted": true,
+        "equipped": { "helm": { "base": "core:pot_helm", "ilvl": 2, "rarity": "common", "affixes": [], "upgrade": 1 } },
+        "bag": [{ "base": "core:barrow_blade", "ilvl": 3, "rarity": "magic", "affixes": [{ "id": "core:keen", "rolls": [4] }], "upgrade": 0 },
+          null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "potion": { "heal": 0.35, "charges": 2 },
+        "unlocked": { "core:crypt": 2 },
+        "checkpoint": null,
+        "bossKills": {},
+        "delves": 4, "tonics": [], "shop": { "core:smith": [1] }
+      }
+    }`);
+
+  it('keeps everything; no item is marked', () => {
+    const h = decode(HeroSaveDef, stored());
+    expect(h).toEqual(stored().data);
+    expect(h.bag[0]!.junk).toBeUndefined();
+  });
+
+  it('a version 7 bag item keeps its mark through JSON; a mark on a worn item, or one that is not `true`, is not kept / refused', () => {
+    const v7 = { ...stored(), v: 7 };
+    (v7.data.bag as Record<string, unknown>[])[0]!.junk = true;
+    const h = decode(HeroSaveDef, JSON.parse(JSON.stringify(v7)));
+    expect(h.bag[0]!.junk).toBe(true);
+    expect(decode(HeroSaveDef, JSON.parse(JSON.stringify(encode(HeroSaveDef, h))))).toEqual(h);
+    const worn = structuredClone(v7);
+    (worn.data.equipped as Record<string, Record<string, unknown>>).helm!.junk = true;
+    expect(decode(HeroSaveDef, worn).equipped.helm!.junk).toBeUndefined();
+    const bad = structuredClone(v7);
+    (bad.data.bag as Record<string, unknown>[])[0]!.junk = 'yes';
+    expect(saveError(() => decode(HeroSaveDef, bad)).code).toBe('schema');
+  });
+
+  it('a stored stash or parked item never carries the mark (it is dropped when read)', () => {
+    const marked = { base: 'core:pot_helm', ilvl: 2, rarity: 'common', affixes: [], upgrade: 0, junk: true };
+    expect(decode(StoredItemDef, { v: 1, data: marked })).not.toHaveProperty('junk');
+    expect(decode(ParkedItemDef, { v: 1, data: { kind: 'core:item', from: 'bag', item: marked } }).item).not.toHaveProperty('junk');
   });
 });
 

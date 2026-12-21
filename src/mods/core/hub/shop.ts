@@ -2,7 +2,9 @@
  * `core:shop`: a vendor's post (`{ vendor }`: a `vendors` entry) — the Smith's and the Alchemist's, and any mod's vendor
  * that is only data. Lists, top down, its wares (its `stock`, rolled by `rollStock`: the same until the hero's next
  * delve; a place bought stays listed as sold, so a second press never buys the next one), the ranks of the potion it
- * brews, its tonics and its item services (sell, upgrade, reroll, salvage), each with its price; the purse above;
+ * brews, its tonics and its item services (sell, upgrade, reroll, salvage), each with its price — after selling and
+ * salvaging, the same for every bag item marked as junk at once (with the count; asked once, done on a second
+ * `confirm`, all or none: `sellMarked`, `salvageMarked`); the purse above;
  * the selected row described on the right (a ware with how wearing it would change the hero's stats).
  *
  * Keys (the frame channel): ↑/↓ choose; `confirm` buys a ware, a potion rank or a tonic (`game/vendors.ts`: refused
@@ -18,7 +20,7 @@ import type { Core } from '../core';
 import { delveContext } from '../delve/context';
 import { writeHero } from '../delve/flow';
 import type { HeroSave, ItemInstance } from '../game/hero';
-import { UPGRADE_LIMITS, type ItemBase, type MaterialDef } from '../game/items';
+import { UPGRADE_LIMITS, markedCells, type ItemBase, type MaterialDef } from '../game/items';
 import {
   VENDOR_LIMITS,
   buyStock,
@@ -27,6 +29,9 @@ import {
   potionCost,
   potionNext,
   rollStock,
+  salvageMarked,
+  sellMarked,
+  sellPrice,
   stockPrice,
   type Outcome,
   type ServiceDef,
@@ -38,6 +43,7 @@ import { BAG_SCREEN } from '../screens/ids';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
 import { itemDetail, pushWrapped, type PaneLine } from '../screens/itemDetail';
 import { itemName, modText, rarityFg } from '../screens/itemText';
+import { keyVars, keysRevision } from '../screens/keys';
 import { codes, ellipsize, highlight, put } from '../screens/text';
 import { contentText, t, type CoreKey } from '../strings';
 import { loadSlotHero } from './heroSlot';
@@ -72,7 +78,9 @@ type Row =
   | { kind: 'ware'; index: number }
   | { kind: 'potion'; svc: Extract<ServiceDef, { type: 'potion' }> }
   | { kind: 'tonic'; id: Id; def: TonicDef }
-  | { kind: 'items'; index: number; svc: Extract<ServiceDef, { type: 'sell' | 'upgrade' | 'reroll' | 'salvage' }> };
+  | { kind: 'items'; index: number; svc: Extract<ServiceDef, { type: 'sell' | 'upgrade' | 'reroll' | 'salvage' }> }
+  /** Selling or salvaging every bag item marked as junk at once (after the service it does). */
+  | { kind: 'marked'; svc: Extract<ServiceDef, { type: 'sell' | 'salvage' }> };
 
 interface Drawn {
   /** -1: a section's heading. */
@@ -99,8 +107,11 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
   let offered: (ItemInstance | null)[] = [];
   let selected = 0;
   let message = '';
+  /** The marked row whose `confirm` was pressed once (the second one does it), or -1. */
+  let pending = -1;
   let dirty = true;
   let revision = NaN;
+  let keys = NaN;
   let title: number[] = [];
   let hint: number[] = [];
   let purse: number[] = [];
@@ -133,6 +144,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     });
     v.services.forEach((s, index) => {
       if (s.type === 'sell' || s.type === 'upgrade' || s.type === 'reroll' || s.type === 'salvage') out.push({ kind: 'items', index, svc: s });
+      if (s.type === 'sell' || s.type === 'salvage') out.push({ kind: 'marked', svc: s });
     });
     return out;
   };
@@ -169,9 +181,17 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
       const held = h.tonics.includes(r.id);
       d.price = codes(held ? t(c, 'shop.carried') : String(r.def.price), L.rowW);
       d.priceFg = held ? LOOK.moss : ACCENT_FG;
+    } else if (r.kind === 'marked') {
+      const cells = markedCells(h);
+      d.text = ellipsize(t(c, `shop.svc.${r.svc.type}_marked` as CoreKey, { n: cells.length }), L.rowW - 2);
+      if (r.svc.type === 'sell' && cells.length > 0) d.price = codes(String(markedValue(h, r.svc.share)), L.rowW);
+      if (cells.length === 0) d.fg = DIM_FG;
     } else d.text = ellipsize(`${t(c, `svc.${r.svc.type}` as CoreKey)}${ELLIPSIS}`, L.rowW - 2);
     return d;
   };
+
+  /** What the Smith pays for every marked item. */
+  const markedValue = (h: HeroSave, share: number): number => markedCells(h).reduce((n, k) => n + sellPrice(h.bag[k]!, share, economy()), 0);
 
   /** The right pane for row `r`. */
   const describe = (h: HeroSave, r: Row | undefined): PaneLine[] => {
@@ -185,6 +205,8 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     const out: PaneLine[] = [];
     const push = (text: string, fg: number): void => pushWrapped(out, text, fg, L.rightW, room);
     if (r.kind === 'potion') push(t(c, `shop.desc.${r.svc.field}` as CoreKey), TEXT_FG);
+    else if (r.kind === 'marked')
+      push(t(c, `shop.desc.${r.svc.type}_marked` as CoreKey, { ...keyVars(c), share: r.svc.type === 'sell' ? percent(r.svc.share) : 0 }), TEXT_FG);
     else if (r.kind === 'tonic') {
       out.push({ text: ellipsize(named('tonics', r.id, r.def.name), L.rightW), fg: LOOK.moss });
       if (r.def.desc !== '') push(contentText(c, 'tonics', r.id, 'desc', r.def.desc), LOOK.ash);
@@ -201,6 +223,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
 
   const build = (): void => {
     revision = api.lang.revision();
+    keys = keysRevision();
     dirty = false;
     const h = hero;
     const v = vendor;
@@ -259,6 +282,12 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     const v = vendor;
     const r = rows[selected];
     if (h === null || v === null || r === undefined) return;
+    if (r.kind !== 'marked') pending = -1;
+    if (r.kind === 'marked') {
+      marked(h, r.svc);
+      dirty = true;
+      return;
+    }
     if (r.kind === 'ware') {
       const it = stock[r.index] ?? null;
       const price = it === null ? 0 : stockPrice(it, v.stock!, economy());
@@ -268,6 +297,32 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     else ctx2.stack.push(BAG_SCREEN, { vendor: vendorId, service: r.index });
     if (r.kind === 'ware') stock = rollStock(vendorId, v.stock!, h, stockCtx());
     dirty = true;
+  };
+
+  /** Sells or salvages every marked item: the first `confirm` asks (saying how many, and for how much), the second does it. */
+  const marked = (h: HeroSave, svc: Extract<ServiceDef, { type: 'sell' | 'salvage' }>): void => {
+    const n = markedCells(h).length;
+    if (n === 0) {
+      pending = -1;
+      say(t(c, 'vendor.refused.none_marked'));
+      return;
+    }
+    if (pending !== selected) {
+      pending = selected;
+      const price = svc.type === 'sell' ? money(markedValue(h, svc.share)) : '';
+      say(t(c, svc.type === 'sell' ? 'vendor.confirm_sell_marked' : 'vendor.confirm_salvage_marked', { ...keyVars(c), n, price }));
+      return;
+    }
+    pending = -1;
+    if (svc.type === 'sell') {
+      const r = sellMarked(h, (it) => sellPrice(it, svc.share, economy()));
+      done(r, () => (r.ok ? t(c, 'vendor.sold_marked', { n: r.count, price: money(r.gold) }) : ''));
+    } else {
+      const r = salvageMarked(h, svc);
+      const list = (gave: Record<Id, number>): string =>
+        (Object.entries(gave) as [Id, number][]).map(([m, k]) => t(c, 'vendor.offer.yield', { material: named('materials', m, regs.get<MaterialDef>('materials', m)?.name), n: k })).join(', ');
+      done(r, () => (r.ok ? t(c, 'vendor.salvaged_marked', { n: r.count, list: list(r.materials) }) : ''));
+    }
   };
 
   /** Reads the hero (again, after the bag closes) and the vendor. */
@@ -289,6 +344,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
       selected = 0;
       top = 0;
       message = '';
+      pending = -1;
       if (!load()) {
         api.log.warn(`core:shop: no vendor "${vendorId}" or no hero to trade with`);
         sc.stack.pop();
@@ -312,13 +368,14 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
       if (n > 0 && input.pressed('down')) selected = (selected + 1) % n;
       if (input.pressed('up') || input.pressed('down')) {
         message = '';
+        pending = -1;
         dirty = true;
       }
       if (input.pressed('confirm')) act(sc);
     },
     draw(_sc, g) {
       if (hero === null) return;
-      if (dirty || api.lang.revision() !== revision) build();
+      if (dirty || api.lang.revision() !== revision || keysRevision() !== keys) build();
       drawFrame(g, title, hint);
       for (let y = 1; y < L.messageY; y++) g.set(L.sepX, y, SEP, FRAME_FG);
       put(g, L.left, L.purseY, purse, ACCENT_FG);

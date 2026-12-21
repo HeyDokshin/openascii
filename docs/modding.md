@@ -845,7 +845,7 @@ Systems read key presses with `world.input.pressedTick(action)` (each press is s
 many a frame runs; a press made while the simulation is stopped is seen by none); screens read them with
 `ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks, so neither can stand in for
 the other. `held(action)` tells whether a key of the action is down. The actions are `up`, `down`, `left`,
-`right`, `confirm`, `back`, `pause`, `speed`, `skill1`, `skill2`, `skill3`, `potion`, `bag`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
+`right`, `confirm`, `back`, `pause`, `speed`, `skill1`, `skill2`, `skill3`, `potion`, `bag`, `junk`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
 `sprite_mirror`, `sprite_effect`, `sprite_step`, `sprite_points`; the player can rebind them.
 
 Code that runs every tick or frame should not allocate: keep queries, arrays and translated text from the
@@ -1094,7 +1094,9 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `core:marrow_draught`, `core:cinder_tincture` and `core:magpie_cordial`.
 
 **Items.** An item is stored as ids plus what was rolled for it: its base, item level, rarity, a unique's id, its
-affixes' ids and rolled values, and its upgrade level — never a copy of the definitions. A drop's item level is the
+affixes' ids and rolled values, its upgrade level and, in the bag only, `junk: true` when the player marked it as junk
+(the bag's `junk` key; wearing it, putting it in the stash or setting it aside drops the mark) — never a copy of the
+definitions. A drop's item level is the
 depth times the dungeon's `scaling.ilvlPerDepth` (plus the entry's `ilvlBonus`, 1..100); the base, the affixes and
 the unique must have `minIlvl` at most that. Rarity is weighted by core's settings (`loot.rarity`), the non-common
 weights growing with the finder's `core:find_items`; gold grows by `loot.goldPerDepth` per depth below the first and
@@ -1114,7 +1116,7 @@ nouns and genitive phrases).
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 6): level, experience
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 7): level, experience
 (toward the next level), gold, materials, tree ranks (`tree`, node id → rank), the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
@@ -1122,7 +1124,7 @@ plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), 
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves), and `bossKills`
 (boss id → times this hero slew it; version 4 added it, empty for older heroes); version 6 added `delves` (delves
 settled), `tonics` (tonics bought for the next delve) and `shop` (vendor id → the places of its stock bought since the
-last delve). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
+last delve); version 7 lets a bag item carry a junk mark (none marked in older heroes). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
 value that is not a finite number becomes 0, one out of range is clamped (a negative one to 0), and a material at 0
 is dropped. Gains past the top are clamped, and the summary and `delve_end` report what the purse took as `kept` and the rest
 as `lost`; a sale or a salvage that would pass it is refused (`purse_full`), so an item is never given up unpaid. `hero: null` is a
@@ -1197,7 +1199,9 @@ materials, unspent points and the tonics waiting for the next delve. Core's post
   tonics and the item services, each with its price; the selected ware is described and compared with what is worn.
   Item services open `core:bag` on the item to sell, upgrade, reroll (the affix is chosen first) or salvage. A worn
   item can be upgraded or rerolled but not sold or salvaged (take it off at the Campfire first); a unique is sold or
-  salvaged only on a second Confirm. Every purchase is checked before anything changes (gold, materials, a free bag
+  salvaged only on a second Confirm. Beside the sell and salvage services, *Sell marked* and *Salvage marked* (with
+  the count) do it for every bag item marked as junk at once, after a second Confirm: all of them or none (a purse
+  that cannot hold the whole sum or yield refuses the lot). Every purchase is checked before anything changes (gold, materials, a free bag
   cell), then written and saved at once; a refusal changes nothing and says why. Prices come from the vendor's data
   and core's `economy` settings (an item's worth: (`valueBase` + `valuePerIlvl` × item level) × its rarity's factor;
   upgrades add nothing to it). *Stock* is rolled from the hero's settled-delve count, its slot and the vendor's id (two characters are offered different wares), so reloading
@@ -1205,7 +1209,7 @@ materials, unspent points and the tonics waiting for the next delve. Core's post
   closed), which rolls new wares. An upgrade (up to +10) makes the item's own numbers (implicits and weapon damage)
   10% stronger a rank; affixes stay as rolled. A reroll replaces the chosen affix with another of its kind that fits
   the item (or the same one rolled anew when there is none).
-- **Campfire** (`core:bag`): wear and take off gear.
+- **Campfire** (`core:bag`): wear and take off gear; mark bag items as junk (`J` by default) for the Smith.
 - **Mentor** (`core:mentor`): the skill tree (see Progression above).
 - **Portal** (`core:portal`): the `dungeons` loaded, each with the deepest depth reached or what opens it (a dungeon
   of a mod that is not loaded is not listed); ↑/↓ chooses an open one, ←/→ the starting depth, 1 to the deepest

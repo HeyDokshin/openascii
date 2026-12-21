@@ -11,8 +11,9 @@
  * the affixes to choose from for a reroll. Names too long for their place end in a visible "…".
  *
  * Keys (the frame channel): arrows move (from the last worn slot down into the bag grid, from its top row up again);
- * `confirm` wears the selected bag item (what it replaces goes to the bag) or takes the worn one off; `delete` (X)
- * asks, and a second X throws the item away for good; `back` or `bag` closes. A refusal (the bag is full, the item's
+ * `confirm` wears the selected bag item (what it replaces goes to the bag) or takes the worn one off; `junk` (J) marks
+ * or unmarks a bag item as junk (a red × beside its glyph; the Smith sells or salvages every marked item at once);
+ * `delete` (X) asks, and a second X throws the item away for good; `back` or `bag` closes. A refusal (the bag is full, the item's
  * mod is not loaded) is said on the message line. With a service, `confirm` does the service on the selected item
  * instead (`game/vendors.ts`): selling or salvaging a unique asks for a second `confirm`; a reroll first asks which
  * affix (↑/↓, `confirm`; `back` cancels the choice); X does nothing; a refusal says why and changes nothing.
@@ -33,7 +34,7 @@ import { writeHero } from '../delve/flow';
 import { applyGear } from '../delve/gear';
 import { collectLoot } from '../delve/loot';
 import { BAG_SIZE, EQUIP_SLOTS, type EquipSlot, type HeroSave, type ItemInstance } from '../game/hero';
-import { UPGRADE_LIMITS, equip, removeItem, unequip, type AffixDef, type ItemBase, type MaterialDef } from '../game/items';
+import { UPGRADE_LIMITS, equip, removeItem, toggleJunk, unequip, type AffixDef, type ItemBase, type MaterialDef } from '../game/items';
 import {
   reroll,
   rerollCost,
@@ -54,6 +55,7 @@ import { contentText, t, type CoreKey } from '../strings';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
 import { itemDetail, pushWrapped, type PaneLine } from './itemDetail';
 import { itemName, modText, rarityFg } from './itemText';
+import { keyVars, keysRevision } from './keys';
 import { codes, ellipsize, highlight, put } from './text';
 
 /** Layout on the 80×30 grid (the frame takes rows 0..28, its hint row 27). */
@@ -83,6 +85,8 @@ const WORN = EQUIP_SLOTS.length;
 const SEP = '│'.codePointAt(0)!;
 const EMPTY_CELL = '·'.codePointAt(0)!;
 const UNKNOWN = '?'.codePointAt(0)!;
+/** Drawn beside the glyph of a bag item marked as junk. */
+const JUNK_MARK = '×'.codePointAt(0)!;
 /** The item services the bag screen does. */
 type ItemService = Extract<ServiceDef, { type: 'sell' | 'upgrade' | 'reroll' | 'salvage' }>;
 const ITEM_SERVICES: readonly string[] = ['sell', 'upgrade', 'reroll', 'salvage'];
@@ -117,6 +121,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
   let dropping = -1;
   let message = '';
   let revision = NaN;
+  let keys = NaN;
   let dirty = true;
   /** The vendor's service this bag does, if any; and, choosing a reroll, the affix chosen (-1: not choosing). */
   let vendorId = '' as Id;
@@ -130,7 +135,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
   let wornLabel: number[] = [];
   let bagLabel: number[] = [];
   const rows: Row[] = EQUIP_SLOTS.map(() => ({ label: [], glyph: 0, fg: 0, name: [] }));
-  const cells = Array.from({ length: BAG_SIZE }, () => ({ glyph: EMPTY_CELL, fg: DIM_FG }));
+  const cells = Array.from({ length: BAG_SIZE }, () => ({ glyph: EMPTY_CELL, fg: DIM_FG, junk: false }));
   let right: PaneLine[] = [];
   let messageText: number[] = [];
 
@@ -182,12 +187,13 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
 
   const build = (): void => {
     revision = api.lang.revision();
+    keys = keysRevision();
     dirty = false;
     const h = hero;
     if (h === null) return;
     if (service === null) {
       title = codes(` ${t(c, 'bag.title', { name })} `, L.titleW);
-      hint = codes(t(c, 'bag.hint'), L.titleW);
+      hint = ellipsize(t(c, 'bag.hint', keyVars(c)), L.titleW);
     } else {
       title = ellipsize(` ${t(c, 'bag.service_title', { vendor: vendorName(), service: t(c, `svc.${service.type}` as CoreKey) })} `, L.titleW);
       hint = ellipsize(t(c, 'bag.hint_service', { action: t(c, `svc.act.${service.type}` as CoreKey) }), L.titleW);
@@ -207,10 +213,12 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
       const it = h.bag[k] ?? null;
       cells[k]!.glyph = it === null ? EMPTY_CELL : glyphOf(regs.get<ItemBase>('items', it.base));
       cells[k]!.fg = it === null ? DIM_FG : rarityFg(it.rarity);
+      cells[k]!.junk = it?.junk === true;
     }
     const it = itemAt(selected);
     const room = L.rightLast - L.rightY + 1;
     right = itemDetail(c, h, it, service === null && selected >= WORN, L.rightW, room);
+    if (it?.junk === true) pushWrapped(right, t(c, 'bag.junk_detail'), LOOK.blood, L.rightW, room);
     if (it !== null) offer(h, it, room);
     messageText = codes(message, L.messageW);
   };
@@ -303,13 +311,29 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     else if (r.reason === 'missing') say(t(c, 'bag.cannot_wear'));
   };
 
+  /** The junk key: marks or unmarks the selected bag item (worn ones cannot be). */
+  const markJunk = (): void => {
+    const h = hero;
+    if (h === null || service !== null) return;
+    dropping = -1;
+    if (selected < WORN) {
+      say(t(c, 'bag.junk_worn'));
+      return;
+    }
+    const it = itemAt(selected);
+    const on = toggleJunk(h, selected - WORN);
+    if (it === null || on === null) return;
+    say(t(c, on ? 'bag.junk_on' : 'bag.junk_off', { item: itemName(c, it) }));
+    changed();
+  };
+
   const drop = (): void => {
     const it = itemAt(selected);
     if (hero === null || it === null || service !== null) return;
     const label = itemName(c, it);
     if (dropping !== selected) {
       dropping = selected;
-      say(t(c, 'bag.confirm_drop', { item: label }));
+      say(t(c, 'bag.confirm_drop', { ...keyVars(c), item: label }));
       return;
     }
     dropping = -1;
@@ -423,10 +447,11 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
         act();
       }
       if (input.pressed('delete')) drop();
+      if (input.pressed('junk')) markJunk();
     },
     draw(_sc, g) {
       if (hero === null) return;
-      if (dirty || api.lang.revision() !== revision) build();
+      if (dirty || api.lang.revision() !== revision || keysRevision() !== keys) build();
       drawFrame(g, title, hint);
       for (let y = 1; y < L.messageY; y++) g.set(L.sepX, y, SEP, FRAME_FG);
       put(g, L.left, L.wornY, wornLabel, LABEL_FG);
@@ -443,6 +468,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
         const x = L.slotX + (k % L.cols) * L.cellW;
         const y = L.gridY + Math.floor(k / L.cols) * L.gridRowGap;
         g.set(x + 1, y, cells[k]!.glyph, cells[k]!.fg);
+        if (cells[k]!.junk) g.set(x + 2, y, JUNK_MARK, LOOK.blood);
         if (k + WORN === selected) mark(g, y, x, L.cellW - 1);
       }
       for (let i = 0; i < right.length; i++) put(g, L.rightX, L.rightY + i, right[i]!.text, right[i]!.fg);

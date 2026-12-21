@@ -12,6 +12,7 @@ import type { Core } from '../core';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
 import { localized, t, type CoreKey } from '../strings';
 import { formFields, formatValue, getAt, humanize, setAt, stepNumber, type Field, type Path } from './schemaForm';
+import { bindingsChanged, keyName } from './keys';
 import { codes, highlight, put } from './text';
 
 const SIDE_X = 1;
@@ -30,28 +31,6 @@ const DISPLAY_LABELS: Readonly<Record<string, CoreKey>> = {
   language: 'settings.language',
 };
 const LANGUAGE = 'language';
-/** Key codes shown as short names. */
-const KEY_NAMES: Readonly<Record<string, string>> = {
-  ArrowUp: '↑',
-  ArrowDown: '↓',
-  ArrowLeft: '←',
-  ArrowRight: '→',
-  Escape: 'Esc',
-  ShiftLeft: 'LShift',
-  ShiftRight: 'RShift',
-  ControlLeft: 'LCtrl',
-  ControlRight: 'RCtrl',
-  AltLeft: 'LAlt',
-  AltRight: 'RAlt',
-  Delete: 'Del',
-  Backspace: 'Bksp',
-};
-
-/** `KeyW` → "W", `Digit1` → "1", `ArrowUp` → "↑". */
-export function keyName(code: string): string {
-  return KEY_NAMES[code] ?? code.replace(/^Key|^Digit/, '');
-}
-
 interface Section {
   title: number[];
   /** `$controls`, `$display` or a mod id. */
@@ -213,6 +192,7 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
     }
     for (const [other, next] of changes) settings.rebind(other, next);
     settings.rebind(action, [key, ...mine.slice(1).filter((k) => k !== key)]);
+    bindingsChanged();
     c.api.account.requestSave();
   };
 
@@ -220,6 +200,7 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
     const id = current().id;
     if (id === CONTROLS) {
       for (const [action, codesOf] of Object.entries(settings.defaultBindings())) settings.rebind(action, codesOf);
+      bindingsChanged();
       c.api.account.requestSave();
       buildRows();
     } else apply(id, {});

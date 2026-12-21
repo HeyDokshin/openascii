@@ -42,6 +42,11 @@ export interface ItemInstance {
   affixes: { id: Id; rolls: number[] }[];
   /** Upgrade level from the smith. */
   upgrade: number;
+  /**
+   * Marked as junk by the player (the bag's `junk` key), for the Smith to sell or salvage with the other marked items.
+   * Only an item in the bag carries it: wearing it, putting it in the stash or setting it aside drops the mark.
+   */
+  junk?: true;
 }
 
 /** What a delve has found: gold, materials (id → amount), the number of items, experience. */
@@ -127,15 +132,20 @@ function pursedMaterials(v: unknown): unknown {
 const idRecord = <T extends z.ZodType>(value: T) =>
   z.record(z.string(), value).refine((r) => Object.keys(r).every((k) => IdSchema.safeParse(k).success), 'keys must be qualified ids');
 
-/** An item as stored (also inside parked and stash entries). */
-export const ItemInstanceSchema: z.ZodType<ItemInstance> = z.object({
+const itemFields = {
   base: IdSchema,
   ilvl: z.number().int().min(1),
   rarity: z.enum(RARITIES),
   unique: IdSchema.optional(),
   affixes: z.array(z.object({ id: IdSchema, rolls: z.array(z.number().finite()) })),
   upgrade: count,
-});
+};
+
+/** An item as stored worn, in the stash or set aside: without a junk mark (one found there is dropped when read). */
+export const ItemInstanceSchema: z.ZodType<ItemInstance> = z.object(itemFields);
+
+/** An item as stored in a bag cell: it may be marked as junk. */
+const BagItemSchema: z.ZodType<ItemInstance> = z.object({ ...itemFields, junk: z.literal(true).optional() });
 
 const FoundSchema: z.ZodType<Found> = z.object({
   gold: count,
@@ -159,7 +169,7 @@ const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   skillSlots: z.array(IdSchema.nullable()).length(SKILL_SLOTS),
   skillsSlotted: z.boolean(),
   equipped: z.partialRecord(z.enum(EQUIP_SLOTS), ItemInstanceSchema),
-  bag: z.array(ItemInstanceSchema.nullable()),
+  bag: z.array(BagItemSchema.nullable()),
   potion: z.object({ heal: z.number().gt(0).max(1), charges: count }),
   unlocked: idRecord(z.number().int().min(1)),
   checkpoint: CheckpointSchema.nullable(),
@@ -198,7 +208,7 @@ const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 6,
+  version: 7,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -226,6 +236,8 @@ export const HeroSaveDef: Versioned<HeroSave> = {
     // v6: the hub's vendors. A v5 hero has ended no delve (its stock is the first round's), carries no tonic and has
     // bought nothing.
     5: (old: unknown) => (isRecord(old) ? { ...old, delves: 0, tonics: [], shop: {} } : old),
+    // v7: a bag item may be marked as junk (`ItemInstance.junk`). A v6 hero has none marked: nothing to change.
+    6: (old: unknown) => old,
   },
 };
 

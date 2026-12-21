@@ -2,7 +2,8 @@
  * Items set aside: an item whose base, unique or any affix is not loaded (its mod is missing), or that cannot be as
  * stored (more affixes than its rarity has, …), is moved whole — every roll kept — out of the hero into its slot's
  * `parked` list (`SlotSave.parked`), and out of the account's `stash` into `parkedStash`. It is never deleted and
- * never shown as a broken row. When it can be read again (its mod is back), it returns exactly as it was: to the
+ * never shown as a broken row. When it can be read again (its mod is back), it returns exactly as it was (but for a
+ * junk mark, which belongs to the bag and is dropped when the item is set aside): to the
  * slot it was worn in when that slot is free (and the two-handed rule allows it), else to the first free bag cell,
  * else it stays aside until there is room. Pure: no world access.
  *
@@ -14,7 +15,7 @@
 
 import { SaveError, decode, encode, z, type Versioned } from '@openascii/sdk';
 import { BAG_SIZE, EQUIP_SLOTS, ItemInstanceSchema, type EquipSlot, type HeroSave, type ItemInstance } from './hero';
-import { itemState, sanitizeItem, type ItemBase, type ItemRegs, type ItemState } from './items';
+import { itemState, sanitizeItem, unmark, type ItemBase, type ItemRegs, type ItemState } from './items';
 
 /** Cells of the account's stash, shared by every character (see `stash.ts`). */
 export const STASH_SIZE = 48;
@@ -94,7 +95,7 @@ export function reconcileHeroItems(h: HeroSave, parked: unknown[], regs: ItemReg
   const r: ItemsReconciled = { parked: 0, invalid: 0, noRoom: 0, restored: 0, changed: false };
   /** Sets `item` aside; `why` is its state (`missing`, `invalid`) or `room` when it only has no cell. */
   const park = (item: ItemInstance, from: ParkedFrom, why: ItemState | 'room'): void => {
-    parked.push(encode(ParkedItemDef, { kind: PARKED_ITEM_KIND, from, item }));
+    parked.push(encode(ParkedItemDef, { kind: PARKED_ITEM_KIND, from, item: unmark(item) }));
     if (why === 'invalid') r.invalid++;
     else if (why === 'room') r.noRoom++;
     else r.parked++;

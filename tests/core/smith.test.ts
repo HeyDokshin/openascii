@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { settleDelve, newFound } from '../../src/mods/core/game/checkpoint';
 import { PURSE_MAX, POTION_START, newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
-import { UPGRADE_LIMITS, itemModifiers, type ItemRegs } from '../../src/mods/core/game/items';
+import { UPGRADE_LIMITS, equip, itemModifiers, markedCells, toggleJunk, type ItemRegs } from '../../src/mods/core/game/items';
+import { fromStash, toStash } from '../../src/mods/core/game/stash';
 import {
   ECONOMY_DEFAULTS,
   TONIC_SLOTS,
@@ -21,8 +22,10 @@ import {
   rerollCost,
   rollStock,
   salvage,
+  salvageMarked,
   salvageYield,
   sell,
+  sellMarked,
   sellPrice,
   stockPrice,
   upgrade,
@@ -386,4 +389,74 @@ it('materials are spent per material id (DUST is not IRON)', () => {
   const h = hero(100, blade());
   h.materials[DUST] = 9;
   expect(upgrade(h, { kind: 'bag', cell: 0 }, up, regs())).toEqual({ ok: false, reason: 'materials' });
+});
+
+describe('items marked as junk', () => {
+  it('a bag item is marked and unmarked; an empty cell is not; the marked cells are listed in bag order', () => {
+    const h = hero(0, blade(), magicHelm(), blade());
+    expect(toggleJunk(h, 2)).toBe(true);
+    expect(toggleJunk(h, 0)).toBe(true);
+    expect(toggleJunk(h, 5)).toBeNull();
+    expect(markedCells(h)).toEqual([0, 2]);
+    expect(toggleJunk(h, 0)).toBe(false);
+    expect(h.bag[0]).not.toHaveProperty('junk');
+    expect(markedCells(h)).toEqual([2]);
+  });
+
+  it('wearing a marked item, or putting it in the stash, drops the mark (only bag items are marked)', () => {
+    const r = regs();
+    const h = hero(0, blade(), magicHelm());
+    toggleJunk(h, 0);
+    toggleJunk(h, 1);
+    expect(equip(h, 0, r).ok).toBe(true);
+    expect(h.equipped.weapon).not.toHaveProperty('junk');
+    const a = { stash: [] as unknown[], parkedStash: [] as unknown[] };
+    expect(toStash(h, 1, a).ok).toBe(true);
+    expect(JSON.stringify(a.stash)).not.toContain('junk');
+    expect(fromStash(h, 0, a)).toEqual({ ok: true, cell: 0 });
+    expect(h.bag[0]).toEqual(magicHelm());
+  });
+
+  it('selling the marked items pays the sum of their prices and empties their cells; unmarked ones stay', () => {
+    const def = smith();
+    const share = service(def, 'sell').share;
+    const h = hero(10, blade(), magicHelm(), unique());
+    toggleJunk(h, 0);
+    toggleJunk(h, 2);
+    const total = sellPrice(blade(), share, ECONOMY_DEFAULTS) + sellPrice(unique(), share, ECONOMY_DEFAULTS);
+    expect(sellMarked(h, (it) => sellPrice(it, share, ECONOMY_DEFAULTS))).toEqual({ ok: true, count: 2, gold: total });
+    expect(h.gold).toBe(10 + total);
+    expect(h.bag.slice(0, 3)).toEqual([null, magicHelm(), null]);
+  });
+
+  it('selling marked items the purse cannot hold all of is refused whole, changing nothing; with none marked it is refused', () => {
+    const def = smith();
+    const share = service(def, 'sell').share;
+    const price = (it: ItemInstance): number => sellPrice(it, share, ECONOMY_DEFAULTS);
+    const h = hero(PURSE_MAX - price(blade()), blade(), blade());
+    expect(sellMarked(h, price)).toEqual({ ok: false, reason: 'none_marked' });
+    toggleJunk(h, 0);
+    toggleJunk(h, 1);
+    const before = structuredClone(h);
+    expect(sellMarked(h, price)).toEqual({ ok: false, reason: 'purse_full' });
+    expect(h).toEqual(before);
+  });
+
+  it('salvaging the marked items gives every yield; refused whole when the purse cannot hold all of a material', () => {
+    const def = smith();
+    const svc = service(def, 'salvage');
+    const h = hero(0, blade(), magicHelm(), blade());
+    toggleJunk(h, 0);
+    toggleJunk(h, 1);
+    expect(salvageMarked(h, svc)).toEqual({ ok: true, count: 2, materials: { [IRON]: 3 } });
+    expect(h.materials[IRON]).toBe(3);
+    expect(h.bag.slice(0, 3)).toEqual([null, null, blade()]);
+    const full = hero(0, blade(), blade());
+    full.materials[IRON] = PURSE_MAX - 1;
+    toggleJunk(full, 0);
+    toggleJunk(full, 1);
+    const before = structuredClone(full);
+    expect(salvageMarked(full, svc)).toEqual({ ok: false, reason: 'purse_full' });
+    expect(full).toEqual(before);
+  });
 });

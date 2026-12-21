@@ -95,6 +95,7 @@ describe('InputMap', () => {
       skill3: ['Digit3'],
       potion: ['KeyQ'],
       bag: ['KeyB'],
+      junk: ['KeyJ'],
       delete: ['Delete', 'KeyX'],
       export: ['KeyE'],
       import: ['KeyI'],

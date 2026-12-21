@@ -22,6 +22,7 @@ export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   skill3: ['Digit3'],
   potion: ['KeyQ'],
   bag: ['KeyB'],
+  junk: ['KeyJ'],
   delete: ['Delete', 'KeyX'],
   export: ['KeyE'],
   import: ['KeyI'],

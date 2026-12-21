@@ -381,7 +381,7 @@ describe('the Smith (the shop)', () => {
       expect(t.stack.top()).toBe('core:bag');
       for (let i = 0; i < 7; i++) t.go('down');
     };
-    toBag(7);
+    toBag(8); // the wares, Sell items…, Sell marked, then Upgrade
     t.go('confirm');
     expect(t.saved().bag[0]!.upgrade).toBe(1);
     expect(t.saved().gold).toBeLessThan(1000);
@@ -441,12 +441,13 @@ describe('a long shop', () => {
     expect(t.text()).toContain('Wares');
     expect(t.text()).toContain('▼');
     expect(t.text()).not.toContain('▲');
-    // The last row is the last service: up from the first row wraps to it, and it is visible, with rows above out of sight.
+    // The last row is the last service (salvaging the marked items): up from the first row wraps to it, and it is
+    // visible, with rows above out of sight.
     t.go('up');
-    expect(t.text()).toContain('Salvage items');
+    expect(t.text()).toContain('Salvage marked');
     expect(t.text()).toContain('▲');
     expect(t.text()).not.toContain('▼');
-    expect(t.rows().some((r) => r.includes('> ') && r.includes('Salvage items'))).toBe(true);
+    expect(t.rows().some((r) => r.includes('> ') && r.includes('Salvage marked'))).toBe(true);
     // Every row can be reached and is drawn when chosen: walk down the list to the wrap.
     t.go('down');
     expect(t.text()).toContain('Wares');
@@ -725,5 +726,74 @@ describe('the summary of a delve', () => {
     expect(t.stack.top()).toBe('core:summary');
     fits(t);
     expect(t.text()).toContain('Спуск прерван');
+  });
+});
+
+describe('the Smith: items marked as junk', () => {
+  const smith = (hero: Partial<HeroSave>, lang?: 'ru'): Town => {
+    const t = town(hero, lang === undefined ? {} : { lang });
+    openPost(t, 'Smith');
+    expect(t.stack.top()).toBe('core:shop');
+    return t;
+  };
+  /** Moves the shop's cursor down to the row whose text contains `label`. */
+  const toRow = (t: Town, label: string): void => {
+    for (let i = 0; i < 20 && !t.rows().some((r) => r.includes('>') && r.includes(label)); i++) t.go('down');
+    expect(t.rows().some((r) => r.includes('>') && r.includes(label))).toBe(true);
+  };
+  const marked = (it: ItemInstance): ItemInstance => ({ ...it, junk: true });
+
+  it('lists "sell marked" and "salvage marked" with the count, the sale with its total; 80×30 in both languages', () => {
+    for (const lang of [undefined, 'ru'] as const) {
+      const t = smith({ gold: 10, bag: bagOf(marked(blade()), helm(), marked(blade())) }, lang);
+      fits(t);
+      expect(t.text()).toContain(lang === 'ru' ? 'Продать помеченное (2)' : 'Sell marked (2)');
+      expect(t.text()).toContain(lang === 'ru' ? 'Разобрать помеченное (2)' : 'Salvage marked (2)');
+    }
+  });
+
+  it('selling marked items asks once, then sells them all: the gold is paid, their cells emptied, written at once', () => {
+    const t = smith({ gold: 10, bag: bagOf(marked(blade()), helm(), marked(blade())) });
+    toRow(t, 'Sell marked');
+    t.go('confirm');
+    expect(t.saved().bag.filter((x) => x !== null)).toHaveLength(3);
+    expect(t.text()).toMatch(/Sell 2 marked items for \d+ gold\? Enter again/);
+    t.go('confirm');
+    const h = t.saved();
+    expect(h.bag.filter((x) => x !== null)).toEqual([helm()]);
+    expect(h.gold).toBeGreaterThan(10);
+    expect(t.text()).toMatch(/Sold 2 marked items for \d+ gold\./);
+    expect(t.text()).toContain('Sell marked (0)');
+    // Nothing left marked: refused, with the reason.
+    t.go('confirm');
+    expect(t.text()).toContain('No item in the bag is marked as junk.');
+  });
+
+  it('salvaging marked items asks once, then breaks them all down into materials', () => {
+    const t = smith({ bag: bagOf(marked(blade()), marked(helm()), blade()) });
+    toRow(t, 'Salvage marked');
+    t.go('confirm', 'confirm');
+    const h = t.saved();
+    expect(h.bag.filter((x) => x !== null)).toEqual([blade()]);
+    expect(h.materials['core:iron_scrap' as Id]).toBe(3);
+    expect(t.text()).toMatch(/Salvaged 2 marked items: /);
+  });
+});
+
+describe('the bag: marking junk', () => {
+  it('the junk key marks and unmarks a bag item (shown in its cell and its description), written at once; the hint names the key', () => {
+    const t = town({ bag: bagOf(blade(), helm()) });
+    t.go('bag');
+    expect(t.stack.top()).toBe('core:bag');
+    expect(t.text()).toContain('J junk');
+    for (let i = 0; i < 7; i++) t.go('down');
+    t.go('right', 'junk');
+    expect(t.saved().bag[1]).toEqual({ ...helm(), junk: true });
+    expect(t.text()).toContain('Marked as junk');
+    t.go('junk');
+    expect(t.saved().bag[1]).toEqual(helm());
+    // A worn slot cannot be marked.
+    t.go('up', 'up', 'junk');
+    expect(t.text()).toContain('Only items in the bag can be marked as junk.');
   });
 });

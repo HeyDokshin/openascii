@@ -388,6 +388,24 @@ export function applyEquipment(stats: StatBlock, h: HeroSave, regs: ItemRegs): v
 
 export type EquipResult = { ok: true; slot: EquipSlot } | { ok: false; reason: 'empty' | 'missing' | 'bag_full' };
 
+/** `it` without a junk mark (the mark lives only in the bag: see `ItemInstance.junk`). */
+export function unmark(it: ItemInstance): ItemInstance {
+  delete it.junk;
+  return it;
+}
+
+/** Marks or unmarks the item in bag cell `cell` as junk: its new state, or null for an empty cell. */
+export function toggleJunk(h: HeroSave, cell: number): boolean | null {
+  const it = h.bag[cell];
+  if (it === null || it === undefined) return null;
+  if (it.junk === true) delete it.junk;
+  else it.junk = true;
+  return it.junk === true;
+}
+
+/** The bag cells holding an item marked as junk, in bag order. */
+export const markedCells = (h: HeroSave): number[] => h.bag.flatMap((it, i) => (it?.junk === true ? [i] : []));
+
 /** Index of the first empty bag cell, or -1. */
 export const freeCell = (h: HeroSave): number => h.bag.indexOf(null);
 
@@ -433,7 +451,7 @@ export function equip(h: HeroSave, bagIndex: number, regs: ItemRegs): EquipResul
   const old = h.equipped[slot];
   if (extra !== undefined && old !== undefined && h.bag.indexOf(null) < 0) return { ok: false, reason: 'bag_full' };
   h.bag[bagIndex] = old ?? null;
-  h.equipped[slot] = it;
+  h.equipped[slot] = unmark(it);
   if (other !== null && extra !== undefined) {
     delete h.equipped[other];
     h.bag[h.bag[bagIndex] === null ? bagIndex : h.bag.indexOf(null)] = extra;
