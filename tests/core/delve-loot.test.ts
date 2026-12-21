@@ -8,7 +8,7 @@ import { applyGear } from '../../src/mods/core/delve/gear';
 import { dropLoot } from '../../src/mods/core/delve/loot';
 import { BAG_SIZE, HeroSaveDef, newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
 import type { Id, LoadedMod } from '../../src/sdk/index';
-import { bootCore, type CoreBoot } from './boot';
+import { bootCore, keysOnly, type CoreBoot } from './boot';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -65,7 +65,7 @@ interface Delve extends CoreBoot {
 function delve(mod: LoadedMod, hero: HeroSave = newHero()): Delve {
   const acc = newAccount();
   createSlot(acc, 0, 'Ada', 'core:warden' as Id);
-  acc.slots[0]!.hero = encode(HeroSaveDef, hero);
+  acc.slots[0]!.hero = encode(HeroSaveDef, keysOnly(hero));
   const b = bootCore(1, [mod], 'core:title' as Id, {}, {}, acc);
   const events: [string, any, number][] = [];
   for (const type of ['core:loot_dropped', 'core:loot_picked', 'core:killed', 'core:delve_end', 'core:hero_died', 'host:notice', 'core:room_entered'])

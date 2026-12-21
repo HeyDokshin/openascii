@@ -33,6 +33,7 @@ import { equip, type ItemBase } from '../../src/mods/core/game/items';
 import { canRank, classTree, rankUp } from '../../src/mods/core/game/progression';
 import { improvePotion, potionCost, rollStock, sell, sellPrice, stockPrice, buyStock, type VendorDef } from '../../src/mods/core/game/vendors';
 import type { ClassDef, RoomKind } from '../../src/mods/core/game/defs';
+import { keysOnly } from './boot';
 
 export const CLASSES = ['core:warden', 'core:hexwright'] as const satisfies readonly Id[];
 export const CRYPT = 'core:crypt' as Id;
@@ -156,7 +157,8 @@ interface Booted {
 export function bootHero(cls: Id, hero: HeroSave, simSeed = 1): Booted {
   const account = newAccount();
   createSlot(account, 0, 'Bot', cls);
-  account.slots[0]!.hero = encode(HeroSaveDef, hero);
+  // The bot's players press keys, as measured so far: nothing uses itself.
+  account.slots[0]!.hero = encode(HeroSaveDef, keysOnly(hero));
   const input = new InputMap(DEFAULT_BINDINGS);
   const host = createModHost(account, input);
   const sim = new Simulation({ seed: simSeed });

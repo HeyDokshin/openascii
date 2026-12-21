@@ -7,7 +7,7 @@ import type { BossMoveCall } from '../../src/mods/core/delve/boss';
 import { BOSS, DELVE, FIGHTER, POS, UNIT, type Boss, type DelveState, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { delveContext, type DelveContext } from '../../src/mods/core/delve/context';
 import { HeroSaveDef, type HeroSave } from '../../src/mods/core/game/hero';
-import { bootCore, type CoreBoot } from './boot';
+import { bootCore, keysOnly, type CoreBoot } from './boot';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -201,7 +201,7 @@ const EVENTS = ['core:room_entered', 'core:room_cleared', 'core:hit', 'core:kill
 function bossFight(mod: LoadedMod, opts: { hero?: HeroSave; immortal?: boolean; extra?: LoadedMod[]; settings?: Record<string, unknown>; language?: string; seed?: number } = {}): BossFight {
   const acc: AccountSave = newAccount();
   createSlot(acc, 0, 'Ada', 'core:warden' as Id);
-  acc.slots[0]!.hero = encode(HeroSaveDef, opts.hero ?? newHero());
+  acc.slots[0]!.hero = encode(HeroSaveDef, keysOnly(opts.hero ?? newHero()));
   const b = bootCore(1, [mod, ...(opts.extra ?? [])], 'core:title' as Id, opts.language === undefined ? {} : { $display: { v: 1, data: { language: opts.language } } }, {}, acc);
   if (opts.settings !== undefined) b.core.api.settings.set('core', { ...(b.core.api.settings.get('core') as object), ...opts.settings });
   const events: [string, unknown, number][] = [];

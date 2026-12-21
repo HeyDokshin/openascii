@@ -12,7 +12,7 @@ import { ELITE_LIMITS, EnemyModifierDefSchema, eliteNumbers, newEliteNumbers, pi
 import { FEATURE_LIMITS, RoomFeatureDefSchema } from '../../src/mods/core/game/features';
 import { RoomDefSchema, fallbackRoom, type RoomDef } from '../../src/mods/core/game/defs';
 import type { RoomFeatureDef } from '../../src/mods/core/game/features';
-import { bootCore, type CoreBoot } from './boot';
+import { bootCore, keysOnly, type CoreBoot } from './boot';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -186,7 +186,7 @@ interface Delve extends CoreBoot {
 function delve(mod: LoadedMod, o: { hero?: HeroSave; life?: number; extra?: LoadedMod[]; language?: string } = {}): Delve {
   const acc = newAccount();
   createSlot(acc, 0, 'Ada', 'core:warden' as Id);
-  acc.slots[0]!.hero = encode(HeroSaveDef, o.hero ?? newHero());
+  acc.slots[0]!.hero = encode(HeroSaveDef, keysOnly(o.hero ?? newHero()));
   const settings = o.language === undefined ? {} : { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: o.language } } };
   const b = bootCore(1, [mod, ...(o.extra ?? [])], 'core:title' as Id, settings, {}, acc);
   const events: [string, any, number][] = [];
