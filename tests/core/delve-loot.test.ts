@@ -476,7 +476,7 @@ describe('Oath Marks', () => {
     for (const id of Object.values(MARK_LOOT)) expect(d.world.registries.get('loot_tables', id)).toBeDefined();
   });
 
-  it('an elite drops a mark in roughly 0.4 of 400 seeded kills (marks_elite 0.4, marks_foe on top of 0.015 at depth 1)', () => {
+  it('eliteLoot rolls marks_elite at roughly 0.4 over 400 seeded rolls (marks_foe is the kill handler\'s, not eliteLoot\'s)', () => {
     const d = delve(vault());
     const ctx = delveContext(d.core);
     let hits = 0;
@@ -498,7 +498,7 @@ describe('Oath Marks', () => {
 
   it('for a fixed seed, the non-mark drops of a scripted room are the same whatever the mark tables do', () => {
     const rich = vault('vault:rich');
-    (rich.data['data/loot_tables/vault.json'] as unknown[]).push({
+    rich.data['data/loot_tables/vault.json'] = [...TABLES, {
       id: 'rich',
       rolls: [1, 2],
       entries: [
@@ -507,7 +507,7 @@ describe('Oath Marks', () => {
         { type: 'item', weight: 3, items: 'core:barrow_blade' },
         { type: 'nothing', weight: 1 },
       ],
-    });
+    }];
     (rich.data['data/rooms/hall.json'] as Record<string, unknown>[])[0]!.packs = [{ enemies: '#vault:foes', count: [6, 6], at: [0.2, 0.6] }];
     const run = (chance: number) => {
       const d = delve(rich);
@@ -523,5 +523,51 @@ describe('Oath Marks', () => {
     const plain = (d: Delve) => d.ofType('core:loot_dropped').filter((p) => p.id !== MARK).map((p) => ({ kind: p.kind, id: p.id, amount: p.amount }));
     expect(plain(loud)).toEqual(plain(quiet));
     expect(plain(quiet).length).toBeGreaterThan(0);
+  });
+
+  describe('an elite killed in a delve', () => {
+    const eliteVault = (): LoadedMod => {
+      const m = vault('vault:rich');
+      m.data['data/loot_tables/vault.json'] = [...TABLES, {
+        id: 'rich',
+        rolls: [1, 2],
+        entries: [
+          { type: 'gold', weight: 3, amount: [1, 9] },
+          { type: 'material', weight: 2, material: 'core:bone_dust', amount: [1, 3] },
+          { type: 'item', weight: 3, items: 'core:barrow_blade' },
+          { type: 'nothing', weight: 1 },
+        ],
+      }];
+      (m.data['data/rooms/hall.json'] as Record<string, unknown>[])[0]!.packs = [{ enemies: '#vault:foes', count: [5, 5], at: [0.2, 0.6], elite: [1, 1] }];
+      return m;
+    };
+    /** Kills the room's five elites with the three mark tables at `chance` (marks_foe at `foe`); counts the loot Rng's draws. */
+    const run = (chance: number, foe = chance) => {
+      const d = delve(eliteVault());
+      const reg = (id: Id) => d.world.registries.get<{ chance: number }>('loot_tables', id)!;
+      reg(MARK_LOOT.foe).chance = foe;
+      reg(MARK_LOOT.elite).chance = chance;
+      reg(MARK_LOOT.boss).chance = chance;
+      const draws = vi.spyOn(delveContext(d.core).lootRng, 'next');
+      d.until(() => d.ofType('core:killed').length === 5);
+      d.step(2);
+      return { d, draws: draws.mock.calls.length };
+    };
+    const plain = (d: Delve) => d.ofType('core:loot_dropped').filter((p) => p.id !== MARK).map((p) => ({ kind: p.kind, id: p.id, amount: p.amount }));
+
+    it('rolls marks_elite (once per elite, with marks_foe at 0) with marksRng: the loot Rng is drawn the same and the other drops are the same', () => {
+      const quiet = run(0);
+      const loud = run(1, 0);
+      expect(marks(quiet.d)).toEqual([]);
+      expect(marks(loud.d)).toHaveLength(5);
+      expect(loud.draws).toBe(quiet.draws);
+      expect(quiet.draws).toBeGreaterThan(0);
+      expect(plain(loud.d)).toEqual(plain(quiet.d));
+    });
+
+    it('rolls marks_foe on top of marks_elite at the same column', () => {
+      const { d } = run(1);
+      expect(marks(d).length).toBeGreaterThanOrEqual(10);
+    });
   });
 });

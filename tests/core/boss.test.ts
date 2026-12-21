@@ -639,6 +639,23 @@ describe('a boss and Oath Marks', () => {
     }
   });
 
+  it('rolls marks_boss with marksRng: the loot Rng is drawn the same whatever the marks table does', () => {
+    const draws = (chance: number) => {
+      const f = bossFight(lair(), { seed: 5 });
+      f.world.registries.get<{ chance: number }>('loot_tables', 'core:marks_boss')!.chance = chance;
+      const spy = vi.spyOn(f.ctx.lootRng, 'next');
+      f.toEntrance();
+      f.fighter(f.boss()).life = 0;
+      f.step();
+      expect(f.ofType('core:boss_killed')).toMatchObject([{ won: true }]);
+      expect(marks(f).length).toBe(chance === 0 ? 0 : 1);
+      return spy.mock.calls.length;
+    };
+    const quiet = draws(0);
+    expect(quiet).toBeGreaterThan(0);
+    expect(draws(1)).toBe(quiet);
+  });
+
   it('a hero who falls with the boss gets none', () => {
     for (let seed = 1; seed <= 5; seed++) {
       const f = bossFight(lair(), { immortal: false, seed });
