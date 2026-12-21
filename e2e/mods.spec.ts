@@ -10,22 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { packMod } from '../scripts/pack-mod.mjs';
-import {
-  boot,
-  createCharacter,
-  dropFile,
-  grid,
-  installAndReload,
-  leaveSummary,
-  moveTo,
-  notices,
-  openFromMenu,
-  press,
-  reloadBy,
-  screen,
-  waitForScreen,
-  walkFloorAndReturn,
-} from './game';
+import { boot, createCharacter, dropFile, grid, installAndReload, leaveSummary, moveTo, notices, openFromMenu, press, reloadBy, screen, waitForScreen, walkFloorAndReturn, watchFrames } from './game';
 
 const zipOf = (name: string): Uint8Array => packMod(fileURLToPath(new URL(`../examples/mods/${name}`, import.meta.url))).bytes;
 /** The game's seed: Moth Hollow's first floor then drops the pack's lamp (see `tests/examples.test.ts` for the rule). */
@@ -97,11 +82,9 @@ test('the example pack: trusted, its dungeon, moths and lamp in play, kept over 
   await press(page, 'Tab', 'Tab');
 
   // Its moths come at the hero; a floor later the hero is back with what dropped, the lamp among it.
-  let moth = false;
-  await walkFloorAndReturn(page, (g) => {
-    moth ||= MOTH.test(g);
-  });
-  expect(moth, 'no moth was seen').toBe(true);
+  const mothSeen = await watchFrames(page, MOTH);
+  await walkFloorAndReturn(page);
+  expect(await mothSeen(), 'no moth was seen').toBe(true);
   expect(await grid(page)).toMatch(/Items: [1-9]\d* kept/);
   await leaveSummary(page);
 

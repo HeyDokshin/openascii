@@ -103,6 +103,28 @@ export async function reloadBy(page: Page, key: string): Promise<void> {
 /** The room the HUD names: `Room 2 of 5` → 2. */
 const roomOf = (g: string): number => Number(/Room (\d+) of/.exec(g)?.[1] ?? 0);
 
+/**
+ * Watches every frame the page draws for `pattern`, inside the page: what is on screen for a single frame is still
+ * caught, which a look from outside (a round trip per look) cannot promise at `turbo` speeds. Returns a function
+ * that says whether it has been seen since. The watch ends with the page (a reload, a navigation).
+ */
+export async function watchFrames(page: Page, pattern: RegExp): Promise<() => Promise<boolean>> {
+  await page.evaluate(
+    ({ source, flags }) => {
+      const re = new RegExp(source, flags);
+      const w = window as unknown as { __seen?: boolean };
+      w.__seen = false;
+      const look = (): void => {
+        if (re.test(window.__openascii!.text())) w.__seen = true;
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    },
+    { source: pattern.source, flags: pattern.flags },
+  );
+  return () => page.evaluate(() => (window as unknown as { __seen?: boolean }).__seen === true);
+}
+
 /** How often a walked floor is looked at, ms. */
 const LOOK_MS = 50;
 
