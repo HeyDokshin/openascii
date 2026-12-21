@@ -19,7 +19,6 @@ const BOSS_DEPTH = 5;
 /** Heroes per class played through the whole chain, and how many delves each gets in one dungeon to kill its first boss. */
 const CHAIN_SEEDS = 12;
 const MAX_DELVES_EACH = 15;
-const CHAIN_SHARE_SLACK = 1 / CHAIN_SEEDS;
 /** The dungeons after the crypt that the chain measures (the mine opened before this plan and keeps its own numbers). */
 const NEW_DUNGEONS = DUNGEON_CHAIN.slice(2);
 /**
@@ -48,7 +47,7 @@ function chained(cls: (typeof CLASSES)[number]): ChainSummary {
 describe.each(CLASSES)('the dungeon chain of %s over 12 seeds (the bot)', (cls) => {
   it.each(NEW_DUNGEONS)('%s lets in a hero who killed the boss before it, and its first boss falls by delve 2–12 (median)', { timeout: 20 * 60_000 }, (dungeon) => {
     const row = chained(cls).rows.find((r) => r.dungeon === dungeon)!;
-    expect(row.entryCleared / CHAIN_SEEDS, `${dungeon} entry`).toBeGreaterThanOrEqual(ENTRY_CLEARS - CHAIN_SHARE_SLACK);
+    expect(row.entryCleared / CHAIN_SEEDS, `${dungeon} entry`).toBeGreaterThanOrEqual(ENTRY_CLEARS);
     expect(row.medianBossDelve, `${dungeon} boss`).toBeGreaterThanOrEqual(NEW_BOSS_DELVE.min);
     expect(row.medianBossDelve, `${dungeon} boss`).toBeLessThanOrEqual(NEW_BOSS_DELVE.max);
   });
@@ -56,6 +55,9 @@ describe.each(CLASSES)('the dungeon chain of %s over 12 seeds (the bot)', (cls) 
   it('every companion rank together costs many delves of Oath Marks', { timeout: 20 * 60_000 }, () => {
     const def = classCompanion(cls);
     expect(def, `${cls} has a companion`).toBeDefined();
-    expect(allRanksCost(def!) / chained(cls).marksPerDelve).toBeGreaterThanOrEqual(ALL_RANKS_DELVES);
+    // Marks must come at all: a median of none would make any cost "many delves".
+    const perDelve = chained(cls).marksPerDelve;
+    expect(perDelve, `${cls} Oath Marks per delve`).toBeGreaterThan(0);
+    expect(allRanksCost(def!) / perDelve).toBeGreaterThanOrEqual(ALL_RANKS_DELVES);
   });
 });
