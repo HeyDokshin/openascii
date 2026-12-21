@@ -575,6 +575,28 @@ describe('touch in a delve', () => {
     expect(d.events.at(-1)).toEqual(['core:delve_end', expect.objectContaining({ reason: 'closed' })]);
   });
 
+  it("a tap off the Portal's dungeons and depth line starts nothing; a tap on its hint line starts the delve", () => {
+    const d = boot({ enter: false });
+    d.press('confirm');
+    d.frame();
+    expect(d.stack.top()).toBe('core:portal');
+    const lines = d.screen().split('\n');
+    const empty = lines.findIndex((l, i) => i > 2 && i < lines.length - 4 && l.slice(1, -1).trim() === '');
+    expect(empty).toBeGreaterThan(0);
+    for (const [col, row] of [[40, empty], [2, 1]] as const) {
+      d.input.tap(col, row);
+      d.frame(2);
+    }
+    expect(d.stack.top()).toBe('core:portal');
+    expect(d.events.some(([t]) => t === 'core:delve_start')).toBe(false);
+    const hint = lines.findIndex((l) => l.includes('Esc'));
+    expect(hint).toBe(lines.length - 3);
+    d.input.tap(4, hint);
+    d.frame();
+    expect(d.stack.top()).toBe('core:delve');
+    expect(d.state()).toMatchObject({ dungeon: CRYPT, depth: 1 });
+  });
+
   it('with the strip placed beside the grid, the hint row shows the keys and a tap there is no press', () => {
     const d = boot({ enter: false });
     d.host.touch = fakeTouch(true);
