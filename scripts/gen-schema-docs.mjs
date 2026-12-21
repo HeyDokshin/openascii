@@ -48,7 +48,9 @@ function stringNotes(js) {
 /** A JSON schema (from zod) as a short type expression; objects span several lines at `depth`. */
 function typeOf(js, depth) {
   if (js[NAME] !== undefined) return js[NAME];
-  if (Array.isArray(js.anyOf)) return js.anyOf.map((s) => typeOf(s, depth)).join(' | ');
+  // A union; a discriminated union (loot entries, vendor services) is a `oneOf` of its variants.
+  const variants = js.anyOf ?? js.oneOf;
+  if (Array.isArray(variants)) return variants.map((s) => typeOf(s, depth)).join(' | ');
   if ('const' in js) return JSON.stringify(js.const);
   if (Array.isArray(js.enum)) return js.enum.map((v) => JSON.stringify(v)).join(' | ');
   switch (js.type) {

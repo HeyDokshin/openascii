@@ -22,5 +22,8 @@
   "skill_nodes.flare_rite.name": "Обряд лампы",
   "skill_nodes.flare_rite.desc": "Изучить Вспышку фонаря; каждый следующий ранг ослепляет на четверть секунды дольше.",
   "vendors.lamplighter.name": "Фонарщик",
-  "vendors.lamplighter.desc": "Следит за лампами Мотыльковой лощины и продаёт несколько."
+  "vendors.lamplighter.desc": "Следит за лампами Мотыльковой лощины и продаёт несколько.",
+  "materials.moth_dust.name": "Мотыльковая пыльца",
+  "tonics.wick_oil.name": "Фитильное масло",
+  "tonics.wick_oil.desc": "+15% урона огнём на следующую вылазку."
 }

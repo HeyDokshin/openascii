@@ -4,7 +4,7 @@
  * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths:
  * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern; with `?debug`, `?delve=<dungeon>&depth=N&seed=S`
  * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0) starts a delve at once for a
- * throwaway character that is never saved (a deep depth with `level` reaches a boss:
+ * throwaway character that is never saved, with the installed mods the player has enabled (a deep depth with `level` reaches a boss:
  * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given; `seed=S` alone fixes the game's
  * seed, and `turbo=N` (1..16) runs N times the simulation time each frame (the same ticks, sooner). Outside production
  * builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen, ticks, grid text) for the
@@ -75,9 +75,13 @@ const DEV_DELVE = Object.freeze({ classId: 'core:warden', name: 'Tester', depth:
 /** `?debug&turbo=N`: the most simulation time a frame may run over (see `GameOptions.turbo`). */
 const MAX_TURBO = 16;
 
-/** `?debug&delve=…`: an account that is never stored, with one character of `?class=` (default a Warden), active. */
-function devDelveAccount(): AccountSave {
+/**
+ * `?debug&delve=…`: an account that is never stored, with one character of `?class=` (default a Warden), active, and
+ * the mod choices (order, disabled) of the stored account when it can be read.
+ */
+function devDelveAccount(stored: AccountSave | SaveError): AccountSave {
   const account = newAccount();
+  if (!(stored instanceof SaveError)) account.mods = structuredClone(stored.mods);
   createSlot(account, 0, DEV_DELVE.name, (params.get('class') ?? DEV_DELVE.classId) as Id);
   const level = Math.min(DEV_DELVE.maxLevel, Math.max(1, intParam('level', 1)));
   const gold = intParam('gold', 0);
@@ -205,7 +209,10 @@ async function boot(): Promise<void> {
 
   const standalone = params.has('pattern') || params.has('uidemo');
   const devDelve = debug ? params.get('delve') : null;
-  const storage = standalone ? null : devDelve !== null ? { kv: null, account: devDelveAccount() } : await openStorage();
+  const stored = standalone ? null : await openStorage();
+  // `?delve`: a throwaway account, never stored, but with the installed mods the stored account has enabled (so a
+  // modder can go straight into their mod's dungeon); the mods' store is read, never written from there.
+  const storage = stored === null || devDelve === null ? stored : { kv: null, account: devDelveAccount(stored.account) };
   const pref = backendPref(storage === null || storage.account instanceof SaveError ? null : storage.account);
   const choice = pickBackend(pref, await probeBackendCaps());
   if (choice.backend === null) {
@@ -225,7 +232,7 @@ async function boot(): Promise<void> {
 
   const input = new InputMap(DEFAULT_BINDINGS);
   setupInput(input);
-  const store = storage?.kv ? openModStore(storage.kv) : null;
+  const store = stored?.kv ? openModStore(stored.kv) : null;
   // An unreadable account imports no script: which mods the player disabled is unknown (fail closed). `?nomods`
   // takes the same path on purpose, so a mod whose script hangs or breaks the page can still be removed.
   const noMods = params.has('nomods');
@@ -241,7 +248,7 @@ async function boot(): Promise<void> {
           kv: storage.kv,
           account: storage.account,
           seed: debug ? intParam('seed', Date.now() >>> 0) : Date.now() >>> 0,
-          store,
+          store: devDelve === null ? store : null,
           ...(installed !== undefined ? { installed } : {}),
           reload: () => location.reload(),
           files: browserFiles(document),

@@ -1,6 +1,7 @@
 /**
  * The example mods installed the way a player installs them: zipped by the pack script and dropped on the page.
- * The example pack (it has a script) gets the trust warning; once installed its dungeon is in the Portal, its moths
+ * The example pack (it has a script) gets the trust warning; once installed a dev delve (`?delve=`) of its dungeon
+ * meets a moth, its Lamplighter stands in the town, its dungeon is in the Portal, its moths
  * fight in it and its lamp drops (the game's seed is fixed), the hero wears the lamp, and all of it is kept over a
  * reload. Removing the pack sets the lamp aside (the hero still loads, and the player is told once); installing it
  * again brings the lamp back where it was worn. The first mod (data only) gets the data-only verdict.
@@ -65,6 +66,12 @@ test('the example pack: trusted, its dungeon, moths and lamp in play, kept over 
   expect(dialog).toContain('This mod contains code that runs with full access to this page.');
   expect(dialog).toMatch(/> *Cancel/);
   await installAndReload(page);
+
+  // The dev delve (`?debug&delve=`) loads the installed mods too: straight into the Hollow, where its moths come.
+  await boot(page, '&delve=example_pack:moth_hollow&seed=1&turbo=8');
+  await waitForScreen(page, 'core:delve');
+  await expect.poll(() => grid(page), { timeout: 20_000 }).toMatch(MOTH);
+  await boot(page, `&seed=${SEED}&turbo=8`);
 
   // Its post stands in the town; its dungeon is in the Portal, open from the start.
   await toHub(page);

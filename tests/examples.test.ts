@@ -155,6 +155,9 @@ describe('examples/mods/example-pack: what it adds', () => {
       skill_trees: ['warden_lamp'],
       vendors: ['lamplighter'],
       effects: ['flare'],
+      materials: ['moth_dust'],
+      tonics: ['wick_oil'],
+      emitters: ['moth_dust'],
     };
     for (const [kind, names] of Object.entries(ids)) for (const n of names) expect(reg.get(kind, P(n)), `${kind} ${n}`).toBeDefined();
     expect(b.host.i18n.t('example_pack.enemies.lantern_moth.name')).toBe('Фонарная моль');

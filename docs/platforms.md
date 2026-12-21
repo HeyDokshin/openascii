@@ -49,36 +49,50 @@ tested).
 
 ## Continuous integration
 
-`.github/workflows/ci.yml`, on pushes to `main` and on pull requests:
+`.github/workflows/ci.yml`, on pushes to `main`, on pull requests and by hand:
 
-- **ubuntu-latest**: `tsc --noEmit`, `vitest run`, `npm run build`, then the Playwright suite
-  (`npm run e2e`) on Chromium and WebKit. A failing run uploads the Playwright report and traces.
+- **ubuntu-latest**: `tsc --noEmit`, `vitest run`, `npm run build`, then `npm run test:ci` (the slow checks of the
+  build, `tests/ci/`), the Playwright suite (`npm run e2e`) and the slow end-to-end checks (`npm run e2e:ci`,
+  `e2e/ci/`), both on Chromium and WebKit. A failing run uploads the Playwright report and traces.
 - **macos-latest**: `npm run tauri:build` and uploads the unsigned `OpenASCII.app` (zipped with `ditto`)
   as the `OpenASCII-macos-universal` artifact. This job only builds the app; launching the app is out of
   scope for this job.
 
+**What runs only in CI.** The slow checks are kept out of the everyday runs (`vitest.config.ts` excludes `tests/ci/`,
+`playwright.config.ts` ignores `e2e/ci/`) and have their own configs (`vitest.ci.config.ts`,
+`playwright.ci.config.ts`):
+
+| Check | What it checks |
+| --- | --- |
+| `tests/ci/build.test.ts` | the build is one file, under 2560 KB and 840 KB gzipped, with no script or stylesheet loaded from outside it |
+| `e2e/ci/file.spec.ts` | the build opened from `file://` boots, a character can be created, nothing is read from disk but the page; from `file://` a dropped script mod is stored and its script imported after the reload (Chromium only) |
+| `e2e/ci/delve.spec.ts` | three floors of a delve with skills pressed, then home: deeper starting depths open in the Portal and the levels are kept |
+| `e2e/ci/saves.spec.ts` | an account written by the lane-runner release loads: its characters are level-1 Wardens with their coins as gold, its missing mod listed, in Russian |
+
 ## End-to-end tests
 
-`npm run e2e` (Playwright; config `playwright.config.ts`, specs in `e2e/`) builds the game, serves it
-with `vite preview`, and opens it with `?debug`, which exposes read-only state as `window.__openascii`
-(`backend`, `screen()`, `tick()`, `noticeLine()`, `text()` — the grid as text). The game draws
+`npm run e2e` (Playwright; config `playwright.config.ts`, specs in `e2e/`) builds the game, serves it with `vite
+preview`, and opens it with `?debug`, which exposes read-only state as `window.__openascii` (`backend`, `screen()`,
+`tick()`, `noticeLine()`, `notices()` (the latest notices, newest last), `text()`: the grid as text). The game draws
 to a canvas, so tests read that grid text instead of matching pixels. `window.__openascii` is present in
-non-production builds and, in production builds, only with `?debug`.
+non-production builds and, in production builds, only with `?debug`. Delves are made quick and repeatable with
+`?debug&seed=N&turbo=8` (a fixed seed, eight simulation steps a frame); `e2e/game.ts` holds the shared steps.
 
 | Spec | Checks |
 | --- | --- |
-| `smoke.spec.ts` | boot → title → main menu (the backend is `webgpu` or `webgl2`); a new character is created and lands in its hub, and Play from the main menu returns to it; `valid-data.zip` dropped on the page → install dialog → Install → Reload now → listed enabled and loaded on the Mods screen; a script mod → trust warning (focus on Cancel) → install → reload → its menu entry and screen exist (the stored script was imported); the example pack (`examples/mods/example-pack`, zipped by `scripts/pack-mod.mjs`) → trust warning → install → reload → its menu page opens and the Mods screen lists it loaded; the build opened from `file://` boots, a character can be created there, and nothing is read from disk but the page itself; from `file://` a script mod installs and runs after the reload (Chromium only) |
-| `flows.spec.ts` | a character exported to a file (download) imports into another slot (file chooser); Russian chosen in Settings is kept over a reload, and on the main menu, Characters and Settings → Display every checked Russian string is shown whole and no box frame is overwritten |
+| `smoke.spec.ts` | boot → title → main menu (the backend is `webgpu` or `webgl2`); a new character lands in its hub, and Play from the main menu returns to it; from the hub's Portal the hero walks a crypt floor (hurt, foes slain, doors taken at forks) to the stairs, goes home, and the gold kept survives a reload; a data mod dropped on the page installs and is listed enabled after the reload; a script mod asks for trust (focus on Cancel) and its script runs after the reload |
+| `flows.spec.ts` | a character exported to a file (download) imports into another slot (file chooser); Russian chosen in Settings is kept over a reload, and on the main menu, Characters and Settings → Display every checked Russian string is shown whole and no box frame is overwritten; a `.sprite` file dropped on the game opens in the Bestiary as a preview and installs nothing |
+| `mods.spec.ts` | the example pack (`examples/mods/example-pack`, zipped by `scripts/pack-mod.mjs`): trust warning, install, reload; a dev delve of Moth Hollow (`?delve=`) meets a moth; the Lamplighter stands in the town; Moth Hollow is in the Portal; a floor of it is walked, its moths met and items kept; the Hooded Lamp is worn and stays worn over a reload; the pack is removed on the Mods screen: the lamp is set aside (one notice), Moth Hollow leaves the Portal; the pack is reinstalled: the lamp comes back worn (a notice). The data-only first mod (`examples/mods/first-mod`) gets the "no code" verdict and is listed loaded as data |
 
 Unit tests (`npx vitest run`, `tests/**/*.test.ts`) and e2e specs (`e2e/*.spec.ts`) are kept apart.
 
 ## What has been verified
 
-As of 2026-12-20, on a Linux container (no GPU, no WebGPU adapter):
+As of 2026-12-21, on a Linux container (no GPU, no WebGPU adapter):
 
-- **WebGL2 path, headless Chromium (Playwright 1.63, Chromium build 1243)**: the whole e2e suite above
-  passes, served and from `file://`. The renderer reports `webgl2` there (no WebGPU adapter).
-- The production build is one `dist/index.html` (about 1.3 MB, 458 KB gzipped).
+- **WebGL2 path, headless Chromium**: the e2e suite above passes, and each slow check in `e2e/ci/` and `tests/ci/`
+  has passed (the `file://` checks included). The renderer reports `webgl2` there (no WebGPU adapter).
+- The production build is one `dist/index.html` (about 1.9 MB, 624 KB gzipped).
 - `src-tauri/tauri.conf.json` is accepted by the Tauri CLI 2.13.1 (it rejects an invalid value for
   `dragDropEnabled`, so it does validate the file), and its `beforeBuildCommand` runs. The Rust crate's
   dependencies resolve (`Cargo.lock`, tauri 2.13.1).
@@ -93,6 +107,8 @@ As of 2026-12-20, on a Linux container (no GPU, no WebGPU adapter):
   could not even be compiled there (Tauri's Linux webview libraries are missing, and the macOS target
   needs Apple's toolchain). The first `macos-latest` CI run is the first build; nobody has launched the app.
 - Firefox: not configured.
+- The glyph atlas reusing its slots once more than 512 distinct characters have been drawn is unit tested only;
+  no browser session has drawn that many.
 
 ## Manual checks on a Mac
 
@@ -100,15 +116,15 @@ To be done by someone with a Mac (Apple Silicon, and Intel if possible). Record 
 and browser versions in the table below.
 
 1. **Safari** (served build: `npm run build && npx vite preview`, open `http://localhost:4173/?debug`):
-   in the Web Inspector console `window.__openascii.backend` is `'webgpu'`. Play a run for a minute:
+   in the Web Inspector console `window.__openascii.backend` is `'webgpu'`. Play a delve for a minute:
    glyphs are crisp, colours right, no flicker.
 2. **Chrome**: the same; `backend` is `'webgpu'`.
 3. **Forcing WebGL2**: Settings → Display → Renderer → `webgl2`, reload: `backend` is `'webgl2'` and the
    game looks the same. Set it back to `auto`.
 4. **One file**: open `dist/index.html` by double-click in Safari and in Chrome; the title appears and a
-   run starts.
+   delve starts.
 5. **The app**: download the `OpenASCII-macos-universal` artifact from a CI run (or `npm run tauri:build`),
-   unzip, right-click → Open. It launches, shows the title in a 1280×720 window, and plays a run.
+   unzip, right-click → Open. It launches, shows the title in a 1280×720 window, and plays a delve.
 6. **Drop in the app**: drag `valid-data.zip` (build it with the fixtures in `tests/fixtures/mods`, or any
    mod zip) onto the window: the install dialog opens (not a file navigation), Install → Reload now, and
    the mod is listed as enabled on the Mods screen. Quit and relaunch: the mod and characters are still

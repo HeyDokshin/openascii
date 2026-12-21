@@ -1,0 +1,11 @@
+[
+  {
+    "id": "moth_dust",
+    "glyphs": ".:'",
+    "colors": ["#a89c80", "#d8a048"],
+    "count": [3, 6],
+    "speed": [0.1, 0.3],
+    "gravity": 0.02,
+    "life": [10, 20]
+  }
+]

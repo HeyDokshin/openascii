@@ -1,60 +1,307 @@
 # Modding OpenASCII
 
-A mod is a `.zip` the player drops on the game window. It can add content (classes, stats, damage types,
-palettes, …) as JSON data, draw creatures as `.sprite` text files, change content of other mods with patches,
-ship translations, and — with an
-optional script — add new mechanics: systems that run every tick, effect handlers, screens, menu entries,
-settings and saved data.
+OpenASCII is an automatic dungeon crawler drawn in characters: a hero goes down into dungeons from a town, walks
+and fights by themself, and comes back with loot to spend. A mod is a `.zip` the player drops on the game window. It
+can add content of every kind the game has (dungeons and their rooms, monsters and elites, bosses, items, affixes and
+uniques, loot tables, skills and skill trees, hero classes, town vendors, ...) as JSON data, draw creatures as
+`.sprite` text files, change content of other mods with patches, ship translations, and — with an optional script —
+add new mechanics: skill effects, monster behaviours, room features, screens, settings and saved data.
 
-The base game itself is a mod: `core` (`src/mods/core/`) is built in, but it is written only against the
-same SDK (`src/sdk/index.ts`) a third-party mod gets, and its data files have the same layout as a zip.
-When this guide says "core's schema" or "core's events", the source of truth is that folder.
+The base game itself is a mod: `core` (`src/mods/core/`) is built in, but it is written only against the same SDK
+(`src/sdk/index.ts`) a third-party mod gets, and its data files have the same layout as a zip. When this guide says
+"core's schema" or "core's events", the source of truth is that folder.
 
-- [Quick start: the example pack](#quick-start-the-example-pack)
+- [Your first mod in ten minutes](#your-first-mod-in-ten-minutes)
+- [The example pack](#the-example-pack)
 - [Package layout](#package-layout)
 - [Manifest (`mod.json`)](#manifest-modjson)
 - [Content: ids, tags, data files and patches](#content-ids-tags-data-files-and-patches)
-- [Sprites](#sprites)
+- [Sprites: the `.sprite` format and the Bestiary](#sprites)
 - [Load order and conflicts](#load-order-and-conflicts)
 - [Script API](#script-api)
-- [Core's public contract: components and events](#cores-public-contract-components-and-events)
+- [Core's public contract: content, saves and events](#cores-public-contract-content-saves-and-events)
+- [Worked examples: every kind](#worked-examples-every-kind)
 - [Languages](#languages)
 - [Saved data](#saved-data)
+- [When a mod is removed](#when-a-mod-is-removed)
 - [Trust, limits and failures](#trust-limits-and-failures)
+- [Debug URL parameters](#debug-url-parameters)
 - [SDK versioning](#sdk-versioning)
 - [Registry kinds](#registry-kinds)
 
-## Quick start: the example pack
+## Your first mod in ten minutes
 
-`examples/mods/example-pack/` is a complete mod:
+This walk-through makes `examples/mods/first-mod/`: a new monster, the Cinder Hound, with its own model, prowling the
+Ashen Crypt. It needs no code, only a text editor and a way to make a zip.
 
-| File | What it shows |
-| --- | --- |
-| `mod.json` | a manifest that depends on `core` |
-| `sprites/moth.sprite` | a creature model, `example_pack:moth`: one action, two palettes (`default`, `ember`) |
-| `data/palettes/frost.json` | a palette entry, `example_pack:frost`, that recolours the moth's roles by name |
-| `main.js` | the entry script: a setting and a saved section (schemas built with `api.z`) and one main-menu entry opening a page that draws the moth in a sprite scene |
-| `lang/en.json`, `lang/ru.json` | its strings, the setting's label among them |
+**1. A folder and a manifest.** Make a folder `first-mod/` with `mod.json`. The `id` is your namespace: every id
+your mod adds is `first_mod:<name>`. The hound uses core's damage types and the crypt's room pool, so the mod depends
+on core (`^0.2.0`: core's version since the dungeon crawler).
 
-The game around it is being rebuilt (a dungeon crawler replaces the lane runner), so for now the pack only
-uses what exists: sprites, palettes, settings, saved data, screens and menu entries. It grows with the game.
-
-Pack it and install it:
-
-```sh
-npm run pack-mod -- examples/mods/example-pack          # writes example_pack-1.0.0.zip
-# or: node scripts/pack-mod.mjs <mod folder> [out.zip]
+```json file=examples/mods/first-mod/mod.json
+{
+  "id": "first_mod",
+  "name": "My First Mod: Cinder Hound",
+  "version": "1.0.0",
+  "sdk": "^0.1.0",
+  "dependencies": { "core": "^0.2.0" },
+  "description": "The ten-minute mod of the modding guide: a new creature with its own model, prowling the Ashen Crypt. Data only.",
+  "author": "OpenASCII"
+}
 ```
 
-Run the game (`npm run dev`, or open a built `dist/index.html`), drop the zip on the window, read the
-install dialog (it warns that the mod contains code), choose **Install**, then **Reload now**. The pack is
-listed as loaded on the Mods screen, "Example pack" is in the main menu and its page shows the moth, and
-Settings has a section for it ("Wing colours") that changes the moth's colours. `tests/examples.test.ts` packs the folder with the same script and loads it through the
-real loader; the e2e suite installs it by drop.
+**2. Draw the creature.** A model is a text file, `sprites/<name>.sprite`: a block of characters 6 wide and 4 tall,
+with actions made of frames and a colour layer naming a role per cell (the full format is under
+[Sprites](#sprites)). A monster needs `idle`, `walk`, `attack` (with the `hit`
+frame where its bite lands), `hurt` and `die`, and the attachment points `head` and `feet`. Name its roles with
+core's role names (`body`, `shade`, `eye`, ...) so core's palettes can recolour it; the second palette here is the
+recolour the hound uses.
+
+```sprite file=examples/mods/first-mod/sprites/cinder_hound.sprite
+# A cinder hound: a lean grave-dog with ash in its coat and coals for eyes. Drawn facing right.
+sprite cinder_hound
+size 6 4
+anchor 2 3
+attach head 4 1
+attach feet 2 3
+
+palette default
+  b body  #8a8276
+  s shade #4e4a44
+  e eye   #d0703a
+
+palette embers
+  b body  #8c6a52
+  s shade #4e3a2e
+  e eye   #e0a040
+
+action idle fps 3
+--- art
+   ^
+~__(o>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+--- art
+   ^
+~__(o=
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+
+action walk fps 6
+--- art
+   ^
+~__(o>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+event step
+--- art
+   ^
+~__(o>
+ \  /
+  db
+--- colour
+   b
+sbbbeb
+ s  s
+  ss
+event step
+
+action attack fps 10 hit 3
+--- art
+
+   ^
+~__(o>
+ d  b
+--- colour
+
+   b
+sbbbeb
+ s  s
+attach head 4 2
+--- art
+    ^
+ ~__(o
+  / \
+--- colour
+    b
+ sbbbe
+  s s
+attach head 5 1
+--- art
+    ^
+ ~__(=
+ /  \
+--- colour
+    b
+ sbbbe
+ s  s
+attach head 5 1
+--- art
+   ^
+~__(o>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+
+action hurt fps 8
+--- art
+   ^
+~__(x>
+ |  |
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+
+action die fps 6
+--- art
+   ^
+~__(x>
+ /  \
+ d  b
+--- colour
+   b
+sbbbeb
+ s  s
+ s  s
+--- art
+
+   ^
+~__(x>
+ d  b
+--- colour
+
+   b
+sbbbeb
+ s  s
+attach head 4 2
+--- art
+
+
+   ^
+~__(x>
+--- colour
+
+
+   b
+sbbbeb
+attach head 4 3
+--- art
+
+
+
+~_._x_
+--- colour
+
+
+
+sbsbes
+attach head 4 3
+```
+
+**3. Look at it before you install anything.** Start the game (`npm run dev`, or open a built `dist/index.html`)
+and drop the `.sprite` file itself on the window: the Bestiary opens it as a preview, nothing installed or kept. ↑/↓
+picks the model, ←/→ the action, P the palette, M mirrors it (facing left), `.` steps a frame, Enter pauses; problems
+in the file are listed with their line. Edit, save, drop again until it looks right.
+
+**4. Make it a monster.** `data/enemies/cinder_hound.json` is an `enemies` entry. Its `tags` put it in core's tag
+`#core:undead`, the tag the Ashen Crypt's rooms draw their monsters from, so the crypt's fights now include it; its
+`palette` picks the model's second palette.
+
+```json file=examples/mods/first-mod/data/enemies/cinder_hound.json
+[
+  {
+    "id": "cinder_hound",
+    "tags": ["#core:undead", "#core:enemies"],
+    "name": "Cinder Hound",
+    "sprite": "first_mod:cinder_hound",
+    "palette": "embers",
+    "life": 16,
+    "attack": { "damage": 3, "type": "core:fire", "interval": 1.4, "range": 1, "windup": 0.3 },
+    "speed": 10,
+    "xp": 5,
+    "hitEmitter": "core:embers",
+    "loot": "core:foe"
+  }
+]
+```
+
+**5. Name it in every language.** The data's `name` is the English text; a language file gives a translation by the
+key `<kind>.<name>.<field>`:
+
+```json file=examples/mods/first-mod/lang/ru.json
+{ "enemies.cinder_hound.name": "Пепельный пёс" }
+```
+
+**6. Zip it and drop it on the game.** `npm run pack-mod -- examples/mods/first-mod` writes `first_mod-1.0.0.zip`
+(any zip of the folder's contents, or of the folder itself, works too). Drop the zip on the game window. The install
+dialog lists what the mod adds and says **Data only: this mod contains no code**; choose **Install**, then **Reload
+now**. The Mods screen lists the mod as loaded. If something in the data is wrong, the Mods screen lists the problem
+under the mod, with its file.
+
+**7. Meet it.** Play, take the Portal to the Ashen Crypt, and the hound turns up among the crypt's undead. To go
+straight there, open the game with `?debug&delve=core:crypt&depth=1` (a throwaway hero, never saved, with your
+installed mods; see [Debug URL parameters](#debug-url-parameters)).
+
+From here, the example pack shows every other kind of content.
+
+## The example pack
+
+`examples/mods/example-pack/` (id `example_pack`) is a small but complete content mod: **Moth Hollow**, a dungeon of
+lantern moths. Copy from it. `tests/examples.test.ts` packs it with the pack script and loads it through the real
+loader, and `e2e/mods.spec.ts` installs it by dropping the zip on the game; every JSON, `.sprite` and script snippet
+of this guide marked with its file is checked against these files by `tests/docs.test.ts`.
+
+| File | What it adds |
+| --- | --- |
+| `mod.json` | the manifest, depending on core |
+| `sprites/lantern_moth.sprite` | the moth's model (two palettes); `sprites/lamplighter.sprite` the Lamplighter's |
+| `data/palettes/ashen_wings.json` | a recolour by role name (the elite's) |
+| `data/enemies/moths.json` | two monsters on one model (the second in its `dusk` palette, ranged) |
+| `data/enemies/patches.json`, `data/tags/enemies.json` | a patch to core's bat swarm, and the bats added to the pack's own tag |
+| `data/enemy_modifiers/kindled.json` | an elite modifier |
+| `data/emitters/moth_dust.json` | the particles a moth sheds when hit |
+| `data/backdrops/hollow.json`, `data/dungeons/hollow.json`, `data/rooms/hollow.json` | the dungeon (in the Portal from the start), its walls and its four room templates |
+| `data/room_features/lamp.json` | a lamp the hero may trim for a blessing (core's `core:bless` handler) |
+| `data/items/lamps.json`, `data/affixes/wick.json`, `data/uniques/last_ember.json` | an off-hand base, a suffix and a unique |
+| `data/materials/moth_dust.json`, `data/loot_tables/moths.json` | a material; the moths' drops, the Lamplighter's wares and an entry appended to core's chest table |
+| `data/tonics/wick_oil.json` | a tonic the Alchemist sells (it joins `#core:tonics`) |
+| `data/skills/flare.json`, `data/skill_trees/warden.json` | a Warden skill and the tree node that teaches it |
+| `data/vendors/lamplighter.json` | a post in the town, selling the lamp |
+| `main.js` | the script: the skill's effect, a setting, a saved tally of moths slain, and the Lamplighter's screen |
+| `lang/en.json`, `lang/ru.json` | every name and line, in English and Russian |
+
+`examples/mods/first-mod/` is the data-only mod of the walk-through above.
+
+Pack and install it as in the walk-through: `npm run pack-mod -- examples/mods/example-pack`, drop the zip, read the
+dialog (it warns that the mod contains code), **Install**, **Reload now**. The Lamplighter stands in the town, Moth
+Hollow is in the Portal, Settings has a section for the pack ("Flare dazzle"), and a Warden can learn Lantern Flare at
+the Mentor.
 
 `scripts/pack-mod.mjs` zips every file of the folder except hidden files and folders (names starting with
 `.`), `__MACOSX/`, `Thumbs.db` and symbolic links. It refuses a folder without `mod.json` at its top, a
-`mod.json` without a string `id`, `.json` files that do not parse and `.json`, `.js` and `.mjs` files that
+`mod.json` without a string `id`, `.json` files that do not parse and `.json`, `.js`, `.mjs` and `.sprite` files that
 are not UTF-8.
 The game checks everything else when the zip is installed and loaded.
 
@@ -98,7 +345,8 @@ assets/**             accepted, but this release gives mods no way to read them
 | `entry` | no | the script's path in the zip; default `main.js` if that file exists |
 | `description`, `author` | no | shown in the install dialog, after a label and cut to a fixed length |
 
-A mod cannot depend on itself. A mod that changes core's content should list `"dependencies": { "core": "^0.1.0" }`.
+A mod cannot depend on itself. A mod that uses or changes core's content should list `"dependencies": { "core": "^0.2.0" }`
+(core is `0.2.0` since it became the dungeon crawler; a mod written for the lane runner's `^0.1.0` is not loaded).
 
 ## Content: ids, tags, data files and patches
 
@@ -205,6 +453,175 @@ event swing
   ticks, gravity ±1, 16 glyphs and 16 colours), and particle glyphs must be visible characters, so a mistaken
   value cannot stall the game.
 
+**A complete model.** The example pack's lantern moth, exactly as shipped: a creature that hovers (its bottom row
+stays empty), two palettes (the dusk moth is the same model in `dusk`), the points `head` and `feet`, a `hit` frame
+with a wind-up before it and a recovery after it, and a death that ends in a remnant on the floor. Its comments sit
+after `action` lines and between blocks, never inside one.
+
+```sprite file=examples/mods/example-pack/sprites/lantern_moth.sprite
+# A lantern moth of the Hollow: dusty wings round a glowing belly, drawn to the hero's torch. It hovers, so its
+# bottom row stays empty until it falls. Drawn facing right; a space is see-through. Every glyph mirrors cleanly
+# (`\` and `/` swap, `<` and `>` swap, the rest look the same flipped), so it can face left too.
+sprite lantern_moth
+size 6 4
+anchor 3 3
+attach head 3 1
+attach feet 3 3
+
+# Roles use core's names (body, shade, eye, glow), so any `palettes` entry recolours it by name.
+palette default
+  b body  #9a9078
+  s shade #5c5648
+  e eye   #c86a3a
+  g glow  #d8a048
+
+palette dusk
+  b body  #7c7488
+  s shade #4a4656
+  e eye   #b0a0d8
+  g glow  #9c8cc8
+
+action idle fps 4
+# Wings up, then level: the idle flutter.
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+--- art
+
+-=oo=-
+ /**\
+--- colour
+
+sbeebs
+ bggb
+
+action walk fps 8
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+--- art
+
+-=oo=-
+ /**\
+--- colour
+
+sbeebs
+ bggb
+
+action attack fps 8 hit 3
+# Two frames of rearing up, the dart forward on the third (`hit 3`: the sting lands there), then back.
+# (A comment sits here, between `action` and `--- art`: inside an art or colour block, `#` is drawn.)
+--- art
+\\  //
+\\oo//
+  **
+--- colour
+bs  sb
+bbeebb
+  gg
+--- art
+ \  /
+ =oo=
+ /**\
+--- colour
+ s  s
+ beeb
+ bggb
+--- art
+  \\//
+  =oo>
+  *+*
+--- colour
+  bssb
+  beeg
+  ggg
+attach head 4 1
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+
+action hurt fps 8
+--- art
+ \  /
+ -oo-
+  **
+--- colour
+ s  s
+ beeb
+  gg
+--- art
+\\  //
+ \oo/
+  **
+--- colour
+bs  sb
+ beeb
+  gg
+
+action die fps 6
+# It falls: the wings crumple, the light goes out, and the husk lies on the floor.
+--- art
+ \  /
+ -xx-
+  **
+--- colour
+ s  s
+ bssb
+  gg
+--- art
+
+ \xx/
+  *.
+--- colour
+
+ bssb
+  gs
+--- art
+
+
+ \xx/
+  ..
+--- colour
+
+
+ bssb
+  ss
+attach head 3 2
+--- art
+
+
+
+ _.*._
+--- colour
+
+
+
+ sbgbs
+attach head 3 3
+```
+
+**The Bestiary is the artist's tool.** Draw with the game open: drop the `.sprite` file on the window and the
+Bestiary previews it (nothing installed), with its problems and their lines. Step through every action (←/→) a frame
+at a time (`.`), mirror it (M) to see it face left, try each palette (P) and core's draw effects on it (F: tint,
+flash, fade, dissolve, ...), and show the attachment points (O) to check where a weapon or the elite aura will sit.
+The core art rules the tests hold core's models to (`tests/core/artRules.ts`: frame counts, `hit` placement, glyphs
+that mirror, emoticon-free faces) are a good checklist; the example pack's tests apply them to its models too.
+
 **Core's models and their conventions.** Core ships the starter art in `src/mods/core/sprites/`: the heroes
 `warden` and `hexwright`; the enemies `corpse`, `skeleton`, `skeleton_archer`, `bat_swarm`, `cultist`, `rat_pack`,
 `slime`, `ghost`, `brute` and `mimic`; the bosses `gravelord` (12 × 8) and `deep_maw` (14 × 8); the hub's `smith`,
@@ -279,11 +696,10 @@ but the mods running now never change: the Mods screen's "Apply changes and relo
 The script is an ES module. The game imports it from a Blob URL and calls its default export with the
 mod's `api`:
 
-```js
+```js file=examples/mods/example-pack/main.js
 export default function main(api) {
-  api.ui.screen('about', { update(ctx) { if (ctx.input.pressed('back')) ctx.stack.pop(); }, draw(ctx, grid) { /* … */ } });
-  api.ui.menuEntry({ label: () => api.t('menu.about'), screen: 'example_pack:about', order: 70 });
-}
+  const z = api.z;
+  const { box } = api.sdk;
 ```
 
 The script receives only `api`. It cannot `import` the game's modules (`@openascii/sdk` is a module of the
@@ -305,21 +721,63 @@ game's own build, not something a Blob-URL module can resolve), so `api` carries
   and `applySavedBindings`; and the host functions the app itself uses (`createModHost`,
   `ensureSdkRegistries`, `createModApi`), which a mod has no use for. `api.sdk.z` is `api.z`.
 
-The example pack defines its setting and its saved section this way:
+The example pack's script (`examples/mods/example-pack/main.js`) shows each part. Its setting and saved section:
 
-```js
-const z = api.z;
-const settings = api.config.define(z.object({ wings: z.enum(['pale', 'ember', 'frost']).default('pale') }));
-const saved = api.save.define({ version: 1, schema: z.object({ visits: z.number().int().min(0) }), migrate: {} }, () => ({
-  visits: 0,
-}));
+```js file=examples/mods/example-pack/main.js
+const settings = api.config.define(z.object({ glare: z.number().min(0.5).max(3).default(1) }));
+const saved = api.save.define({ version: 1, schema: z.object({ moths: z.number().int().min(0) }), migrate: {} }, () => ({ moths: 0 }));
+```
+
+Core's components, reached by name, and a query made once in the entry:
+
+```js file=examples/mods/example-pack/main.js
+const entities = api.world.entities;
+const pos = entities.component('core:pos');
+const units = entities.component('core:unit');
+const fighters = entities.defineQuery('core:unit', 'core:pos', 'core:fighter');
+```
+
+A skill effect (the pack's `data/skills/flare.json` casts `example_pack:flare`). A skill's effects run with the hero
+as `target`, and `params` already carry the skill's rank. **Params objects are read once and cached by core** (per
+object), so treat every `params` object as frozen: never change one after handing it to `api.effects.apply`, make a
+new object for new values instead (the pack keeps one list per stun length):
+
+```js file=examples/mods/example-pack/main.js
+const stuns = new Map();
+const stunFor = (seconds) => {
+let list = stuns.get(seconds);
+if (list === undefined) stuns.set(seconds, (list = [{ effect: 'core:stun', params: { seconds } }]));
+return list;
+};
+api.effects.register('flare', (_world, target, params) => {
+const from = pos.get(target);
+if (from === undefined) return;
+for (const e of fighters.ids) {
+if (unit !== undefined && at !== undefined && unit.team === 1 && gap(from, at) <= range) api.effects.apply(e, stun);
+});
+```
+
+An event listener (the payload is reused from one event to the next: read it at once) and a screen, drawn over the
+town (`opaque: false`), that opens core's shop on the pack's vendor:
+
+```js file=examples/mods/example-pack/main.js
+api.events.on('core:killed', (p) => {
+moths ??= new Set(api.registries.resolve('enemies', '#example_pack:moths'));
+if (!p.summoned && moths.has(p.def)) saved.set({ moths: saved.get().moths + 1 });
+});
+api.ui.screen('lamplighter', {
+opaque: false,
+update(ctx, dt) {
+if (ctx.input.pressed('back')) ctx.stack.pop();
+else if (ctx.input.pressed('confirm')) ctx.stack.push(SHOP, { vendor: VENDOR });
+},
 ```
 
 The types of everything below are in `src/sdk/index.ts` (`ModApi`, `World`, `Screen`, …) for authors who
 write their script in TypeScript and compile it to one ES module file.
 
 Names a mod registers (`api.registries.add`, `effects.register`, `systems.add`, `ui.screen`) are qualified
-with its id: `api.ui.screen('about', …)` registers `example_pack:about`. A name in another namespace is
+with its id: `api.ui.screen('lamplighter', …)` registers `example_pack:lamplighter`. A name in another namespace is
 refused. Everything a mod registers is owned by it, so it can be removed when the mod fails.
 
 | Member | What it does |
@@ -387,11 +845,11 @@ Systems read key presses with `world.input.pressedTick(action)` (each press is s
 many a frame runs; a press made while the simulation is stopped is seen by none); screens read them with
 `ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks, so neither can stand in for
 the other. `held(action)` tells whether a key of the action is down. The actions are `up`, `down`, `left`,
-`right`, `confirm`, `back`, `pause`, `speed`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
+`right`, `confirm`, `back`, `pause`, `speed`, `skill1`, `skill2`, `skill3`, `potion`, `bag`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
 `sprite_mirror`, `sprite_effect`, `sprite_step`, `sprite_points`; the player can rebind them.
 
 Code that runs every tick or frame should not allocate: keep queries, arrays and translated text from the
-entry and reuse them (the example's page rebuilds its text only when `api.lang.revision()` changes).
+entry and reuse them (the Lamplighter's screen rebuilds its text only when `api.lang.revision()` or its count changes).
 
 **Screens and menu entries.** A screen's `update` and `draw` get `ctx = { input, stack, services }`;
 `ctx.stack.pop()` closes it. `opaque: false` draws the screens beneath it first (an overlay). A menu entry's
@@ -404,12 +862,12 @@ values live in the account (`account.settings[<modId>]`); stored values that do 
 read as the defaults, with a warning. The schema appears in Settings automatically, as a section named
 after the mod: numbers (stepped within their bounds), booleans and enums are editable there, nested objects
 show as groups, and strings and anything else are shown read-only. A field's label is the mod's string
-`config.<field path>` (e.g. `config.wings`) when it has one, else the field name made readable
+`config.<field path>` (e.g. `config.glare`) when it has one, else the field name made readable
 (`moveSpeed` → "Move speed").
 
 ## Core's public contract: content, saves and events
 
-Core is being rebuilt from a lane runner into a dungeon crawler. What it offers mods now:
+What core offers mods (each kind has a worked example under [Worked examples](#worked-examples-every-kind)):
 
 ### Content kinds
 
@@ -859,13 +1317,606 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
 `core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast`, `core:potion` and the three `core:boss_*` events are
 reused from one event to the next: copy what you keep.
+
+The host sends a few events of its own:
+
+| Event | Payload | |
+| --- | --- | --- |
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
+| `host:mod_failed` | `{ mod, reason }` | a mod failed and is unloaded for the session (`MOD_FAILED_EVENT`) |
+
+## Worked examples: every kind
+
+Every kind of content data files can add, with a working entry. Most come from the example pack (Moth Hollow) and
+load as they are; the rest are core's own entries. Each kind's full field list is under
+[Registry kinds](#registry-kinds), and what core does with it under [Content kinds](#content-kinds). Unqualified ids
+(`"lantern_moth"`) are the mod's own; text fields (`name`, `desc`, ...) are the English text, translated by the mod's
+`<kind>.<name>.<field>` strings.
+
+### A dungeon and its rooms
+
+A dungeon names a tag of room templates; each floor is drawn from them. `bossEvery: 0` means no boss floors (core's
+dungeons end every fifth floor in a boss), and `backdrop` names the walls.
+
+```json file=examples/mods/example-pack/data/dungeons/hollow.json
+[
+  {
+    "id": "moth_hollow",
+    "name": "Moth Hollow",
+    "rooms": "#example_pack:hollow_rooms",
+    "bossEvery": 0,
+    "floorRooms": [3, 4],
+    "scaling": { "life": 0.12, "damage": 0.08, "ilvlPerDepth": 1.5, "xp": 0.1 },
+    "backdrop": "example_pack:hollow_walls"
+  }
+]
+```
+
+```json file=examples/mods/example-pack/data/backdrops/hollow.json
+[
+  {
+    "id": "hollow_walls",
+    "ceiling": "▀",
+    "wallMarks": ".,'",
+    "wallDensity": 0.04,
+    "floor": "_",
+    "floorMarks": ".,",
+    "groundMarks": ".'",
+    "groundDensity": 0.05,
+    "colors": { "ceiling": "#3a342c", "wall": "#4a4236", "floor": "#5a5040", "floorMark": "#4a4234", "ground": "#40382e" },
+    "torchEvery": 48
+  }
+]
+```
+
+Rooms join the dungeon's tag. A `fight` or `elite` room places packs of monsters (an id or a tag) at fractions of its
+width; a `shrine` room stands a feature in it; a floor ends in a `stairs` room (core's `core:stairs_down` feature).
+
+```json file=examples/mods/example-pack/data/rooms/hollow.json
+[
+  {
+    "id": "hollow_glade",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "fight",
+    "width": 120,
+    "packs": [{ "enemies": "#example_pack:moths", "count": [2, 3], "at": [0.4, 1] }],
+    "weight": 2
+  },
+  {
+    "id": "hollow_swarm",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "elite",
+    "width": 140,
+    "packs": [{ "enemies": "example_pack:lantern_moth", "count": [1, 2], "at": [0.5, 1], "elite": [1, 1] }]
+  },
+  {
+    "id": "hollow_lamp",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "shrine",
+    "width": 100,
+    "feature": "example_pack:moth_lamp"
+  },
+  {
+    "id": "hollow_stairs",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "stairs",
+    "width": 100,
+    "feature": "core:stairs_down"
+  }
+]
+```
+
+### Room features
+
+A feature the hero walks up to. `ask: true` offers the player a choice (the `verb`), and `use` runs a
+`feature_handlers` entry with its params: here core's `core:bless`, which grants stat mods for some seconds and potions.
+A script can add its own handler (see [Extension points](#extension-points)).
+
+```json file=examples/mods/example-pack/data/room_features/lamp.json
+[
+  {
+    "id": "moth_lamp",
+    "name": "Moth Lamp",
+    "desc": "Trim its wick: +20% fire damage for 60 s, and one potion back.",
+    "verb": "Trim the wick",
+    "sprite": "core:shrine",
+    "palette": "core:ember",
+    "at": 0.55,
+    "actions": { "use": "use", "after": "spent" },
+    "emitter": "core:embers",
+    "seconds": 1,
+    "ask": true,
+    "use": {
+      "handler": "core:bless",
+      "params": { "mods": [{ "stat": "core:damage_fire", "op": "add_pct", "value": 0.2 }], "seconds": 60, "potions": 1 }
+    }
+  }
+]
+```
+
+### Monsters, elites and bosses
+
+Two monsters on one model: the second in the model's `dusk` palette, ranged, with a projectile. `ai` names an `ai`
+entry (core's `core:melee`, `core:ranged`, `core:caster`, or a script's), `loot` a loot table, `hitEmitter` the
+particles shed when hit, and `tags` put both in the pack's tag of moths.
+
+```json file=examples/mods/example-pack/data/enemies/moths.json
+[
+  {
+    "id": "lantern_moth",
+    "tags": ["#example_pack:moths"],
+    "name": "Lantern Moth",
+    "sprite": "example_pack:lantern_moth",
+    "life": 14,
+    "ai": "core:melee",
+    "attack": { "damage": 2, "type": "core:fire", "interval": 1.5, "range": 1, "windup": 0.35 },
+    "speed": 9,
+    "xp": 4,
+    "resist": { "core:fire": 0.5 },
+    "hitEmitter": "example_pack:moth_dust",
+    "loot": "example_pack:moth_cache"
+  },
+  {
+    "id": "dusk_moth",
+    "tags": ["#example_pack:moths"],
+    "name": "Dusk Moth",
+    "sprite": "example_pack:lantern_moth",
+    "palette": "dusk",
+    "life": 18,
+    "ai": "core:ranged",
+    "attack": {
+      "damage": 2,
+      "type": "core:shadow",
+      "interval": 2.2,
+      "range": 14,
+      "windup": 0.5,
+      "projectile": { "sprite": "core:bolt", "speed": 30 }
+    },
+    "speed": 7,
+    "xp": 6,
+    "resist": { "core:shadow": 0.5 },
+    "hitEmitter": "core:magic",
+    "loot": "example_pack:moth_cache"
+  }
+]
+```
+
+A patch changes another mod's entry (here core's bat swarm is a little quicker), and a tag file adds ids to a tag
+(the bats join the pack's moths, so the Hollow's glades draw them too):
+
+```json file=examples/mods/example-pack/data/enemies/patches.json
+[{ "patch": "core:bat_swarm", "set": { "speed": 10 } }]
+```
+
+```json file=examples/mods/example-pack/data/tags/enemies.json
+{ "#example_pack:moths": ["core:bat_swarm"] }
+```
+
+An elite modifier: what an elite of any monster may roll. `life` multiplies, `mods` change its stats, `onHit` effects
+ride on its blows, and `palette` recolours it by role names.
+
+```json file=examples/mods/example-pack/data/enemy_modifiers/kindled.json
+[
+  {
+    "id": "kindled",
+    "name": "Kindled",
+    "nameAffix": "Wickbearer",
+    "life": 1.2,
+    "mods": [{ "stat": "core:damage_fire", "op": "add_pct", "value": 0.4 }],
+    "onHit": [{ "effect": "core:poison", "params": { "dps": 2, "seconds": 3 } }],
+    "aura": "core:aura_elite",
+    "palette": "example_pack:ashen_wings"
+  }
+]
+```
+
+```json file=examples/mods/example-pack/data/palettes/ashen_wings.json
+{
+  "id": "ashen_wings",
+  "roles": { "body": "#8a847a", "shade": "#4c4844", "eye": "#c04a36", "glow": "#b8642e" }
+}
+```
+
+A boss, from core: phases by share of life left, each with its moves (`boss_moves` entries started on timers), summons
+and enrage.
+
+```json file=src/mods/core/data/bosses/core.json id=gravelord
+{
+  "id": "gravelord",
+  "name": "Gravelord",
+  "sprite": "core:gravelord",
+  "life": 560,
+  "speed": 4,
+  "xp": 120,
+  "armour": 30,
+  "hitEmitter": "core:dust",
+  "attack": {
+    "damage": 8,
+    "type": "core:physical",
+    "interval": 2.2,
+    "range": 1,
+    "windup": 0.7
+  },
+  "loot": "core:boss_crypt",
+  "firstKill": "core:boss_first",
+  "phases": [
+    {
+      "below": 1,
+      "moves": [
+        {
+          "move": "core:sweep",
+          "every": 6,
+          "first": 3,
+          "windup": 1.2,
+          "params": {
+            "damage": 1.8,
+            "width": 10
+          }
+        }
+      ]
+    },
+    {
+      "below": 0.66,
+      "moves": [
+        {
+          "move": "core:sweep",
+          "every": 6,
+          "first": 4,
+          "windup": 1.2,
+          "params": {
+            "damage": 1.8,
+            "width": 10
+          }
+        }
+      ],
+      "summon": {
+        "enemies": "#core:undead",
+        "count": 2,
+        "every": 12,
+        "first": 1
+      }
+    },
+    {
+      "below": 0.33,
+      "damage": 1.25,
+      "palette": "bloodmoon",
+      "enrage": [
+        {
+          "stat": "core:attack_speed",
+          "op": "mul",
+          "value": 1.4
+        }
+      ],
+      "moves": [
+        {
+          "move": "core:sweep",
+          "every": 5,
+          "first": 2,
+          "windup": 1.1,
+          "params": {
+            "damage": 1.8,
+            "width": 10
+          }
+        },
+        {
+          "move": "core:slam",
+          "every": 7,
+          "first": 4.5,
+          "windup": 1.3,
+          "params": {
+            "damage": 2.2,
+            "width": 6
+          }
+        }
+      ],
+      "summon": {
+        "enemies": "#core:undead",
+        "count": 2,
+        "every": 14,
+        "first": 8
+      }
+    }
+  ]
+}
+```
+
+### Particles and tweens
+
+An emitter (the moth's `hitEmitter`): glyphs, colours and ranges, bounded by `EMITTER_LIMITS`.
+
+```json file=examples/mods/example-pack/data/emitters/moth_dust.json
+[
+  {
+    "id": "moth_dust",
+    "glyphs": ".:'",
+    "colors": ["#a89c80", "#d8a048"],
+    "count": [3, 6],
+    "speed": [0.1, 0.3],
+    "gravity": 0.02,
+    "life": [10, 20]
+  }
+]
+```
+
+A tween preset moves a model for some ticks (`data/tweens/`); core's are built in. A small hop:
+
+```json kind=tweens
+{ "id": "hop", "dx": 0, "dy": -1, "ticks": 6, "ease": "out", "returnTicks": 6 }
+```
+
+### Items, affixes, uniques and materials
+
+An item base: its slot, the glyph it is drawn with in the bag, its implicit stat mods. Tags make it drop: core's
+tables draw bases from `#core:items`, the pack's from `#example_pack:lamps`.
+
+```json file=examples/mods/example-pack/data/items/lamps.json
+[
+  {
+    "id": "hooded_lamp",
+    "tags": ["#core:items", "#example_pack:lamps"],
+    "name": "Hooded Lamp",
+    "slot": "offhand",
+    "icon": "*",
+    "implicit": [
+      { "stat": "core:life", "op": "flat", "value": 8 },
+      { "stat": "core:resist_fire", "op": "flat", "value": 0.1 }
+    ],
+    "weight": 1
+  }
+]
+```
+
+```json file=examples/mods/example-pack/data/affixes/wick.json
+[
+  {
+    "id": "of_the_wick",
+    "name": "of the Wick",
+    "kind": "suffix",
+    "slots": ["offhand", "amulet"],
+    "weight": 2,
+    "mods": [{ "stat": "core:mana_regen", "op": "flat", "range": [0.2, 0.6] }]
+  }
+]
+```
+
+```json file=examples/mods/example-pack/data/uniques/last_ember.json
+[
+  {
+    "id": "last_ember",
+    "name": "The Last Ember",
+    "base": "example_pack:hooded_lamp",
+    "minIlvl": 2,
+    "mods": [
+      { "stat": "core:life", "op": "flat", "value": 20 },
+      { "stat": "core:damage_fire", "op": "add_pct", "value": 0.25 }
+    ],
+    "onHit": [{ "effect": "core:chill", "params": { "slow": 0.2, "seconds": 1 } }],
+    "flavour": "The Hollow's moths have circled it for a hundred winters."
+  }
+]
+```
+
+```json file=examples/mods/example-pack/data/materials/moth_dust.json
+[{ "id": "moth_dust", "name": "Moth Dust", "icon": ":", "color": "#a89c80" }]
+```
+
+### Loot tables
+
+The moths' drops, the Lamplighter's wares (magic or better), and an entry appended to core's chest table by a patch:
+
+```json file=examples/mods/example-pack/data/loot_tables/moths.json
+[
+  {
+    "id": "moth_cache",
+    "chance": 0.6,
+    "entries": [
+      { "type": "gold", "weight": 4, "amount": [1, 4] },
+      { "type": "item", "weight": 3, "items": "#example_pack:lamps" },
+      { "type": "material", "weight": 2, "material": "example_pack:moth_dust", "amount": [1, 2] },
+      { "type": "nothing", "weight": 2 }
+    ]
+  },
+  {
+    "id": "lamp_wares",
+    "entries": [{ "type": "item", "weight": 1, "items": "#example_pack:lamps", "minRarity": "magic" }]
+  },
+  { "patch": "core:hoard", "append": { "entries": [{ "type": "item", "weight": 1, "items": "example_pack:hooded_lamp" }] } }
+]
+```
+
+### Skills and skill trees
+
+A Warden skill. Its effect is the script's `example_pack:flare` (see [Script API](#script-api)); `ranks.perRank` adds
+to its params for each rank above the first.
+
+```json file=examples/mods/example-pack/data/skills/flare.json
+[
+  {
+    "id": "lantern_flare",
+    "name": "Lantern Flare",
+    "desc": "Unshutter the lamp: every foe close by is dazzled and stands still.",
+    "class": "core:warden",
+    "icon": "*",
+    "color": "#d8a048",
+    "cost": 10,
+    "cooldown": 12,
+    "windup": 0.3,
+    "anim": "cast",
+    "emitter": "core:embers",
+    "effects": [{ "effect": "example_pack:flare", "params": { "range": 6, "seconds": 1.5 } }],
+    "ranks": { "perRank": { "seconds": 0.25 } }
+  }
+]
+```
+
+A tree for a class: the pack adds one node to the Warden's tree at the Mentor, which teaches the skill.
+
+```json file=examples/mods/example-pack/data/skill_trees/warden.json
+[
+  {
+    "id": "warden_lamp",
+    "class": "core:warden",
+    "nodes": [
+      {
+        "id": "example_pack:flare_rite",
+        "name": "Rite of the Lamp",
+        "desc": "Learn Lantern Flare; each further rank dazzles a quarter second longer.",
+        "pos": [3, 2],
+        "max": 3,
+        "grants": { "skill": "example_pack:lantern_flare" }
+      }
+    ]
+  }
+]
+```
+
+A class, from core: its stats at level 1 and per level, its own attack and the skills it starts with.
+
+```json file=src/mods/core/data/classes/starter.json id=warden
+{
+  "id": "warden",
+  "name": "Warden",
+  "description": "A sworn keeper of the barrow gates. Meets the restless dead with iron and a raised shield, and does not step back.",
+  "base": {
+    "core:life": 120,
+    "core:mana": 30,
+    "core:mana_regen": 1.5,
+    "core:damage_physical": 10,
+    "core:attack_speed": 1,
+    "core:armour": 20,
+    "core:block": 0.1
+  },
+  "growth": {
+    "core:life": 12,
+    "core:mana": 2,
+    "core:damage_physical": 1.5,
+    "core:armour": 3
+  },
+  "attack": {
+    "range": 2,
+    "interval": 0.8,
+    "windup": 0.25
+  },
+  "skills": [
+    "core:gate_sweep",
+    "core:bulwark_oath",
+    "core:barrow_slam"
+  ]
+}
+```
+
+### Stats and damage types
+
+A stat (the SDK's kind): its base and bounds. A damage type: its name and colour. Both are core's; a mod adds its own
+the same way (a new damage type also wants `damage_<type>` and `resist_<type>` stats for heroes to scale it).
+
+```json file=src/mods/core/data/stats/core.json id=crit_chance
+{
+  "id": "crit_chance",
+  "base": 0.05,
+  "min": 0,
+  "max": 1
+}
+```
+
+```json file=src/mods/core/data/damage_types/core.json id=fire
+{
+  "id": "fire",
+  "name": "Fire",
+  "color": "#d9822f"
+}
+```
+
+### Town posts and tonics
+
+A vendor: a post in the town with its model. Without `screen` it opens core's shop on its `stock`; with one, that
+screen opens (the pack's script draws the Lamplighter's, which opens core's shop with `{ vendor }`). `services` are
+what else it does (`sell`: buys the hero's items for a share of their price).
+
+```json file=examples/mods/example-pack/data/vendors/lamplighter.json
+[
+  {
+    "id": "lamplighter",
+    "name": "Lamplighter",
+    "desc": "Keeps the lamps of Moth Hollow, and sells a few.",
+    "sprite": "example_pack:lamplighter",
+    "screen": "example_pack:lamplighter",
+    "order": 55,
+    "stock": { "table": "example_pack:lamp_wares", "size": 3, "markup": 3 },
+    "services": [{ "type": "sell", "share": 0.2 }]
+  }
+]
+```
+
+A tonic: joining `#core:tonics` puts it on the Alchemist's shelf; it lasts one delve.
+
+```json file=examples/mods/example-pack/data/tonics/wick_oil.json
+[
+  {
+    "id": "wick_oil",
+    "tags": ["#core:tonics"],
+    "name": "Wick Oil",
+    "icon": "!",
+    "desc": "+15% fire damage for the next delve.",
+    "price": 60,
+    "mods": [{ "stat": "core:damage_fire", "op": "add_pct", "value": 0.15 }]
+  }
+]
+```
+
+### Extension points
+
+Four places take a mod's own code, each a registry kind a script fills with `api.registries.add` (or
+`api.effects.register`), named from data like any id:
+
+- **`effects`**: `(world, target, params, stacks) => void`. Named in skills (`effects`), uniques and elites (`onHit`),
+  tonics and features. The example pack's `flare` above.
+- **`ai`**: `(world, entity) => void`, run each tick for each enemy whose `ai` names it. It reads the enemy's
+  `core:fighter` line fields and sets `advance` and `strike`:
+
+  ```js
+  const fighter = api.world.entities.component('core:fighter');
+  api.registries.add('ai', 'skittish', (_world, e) => {
+    const f = fighter.get(e);
+    if (f === undefined) return;
+    f.advance = f.aggro && f.heroGap > 3; // close in, but never nearer than three columns
+    f.strike = f.aggro && f.heroGap <= f.range;
+  });
+  ```
+
+- **`feature_handlers`**: `(world, use) => void`, run when the hero uses a room feature whose `use.handler` names it
+  (`use` is `{ feature, params, hero, x, depth, room, rng }`, reused: copy what you keep).
+- **`vendors`** with a `screen`: any screen of the mod (`api.ui.screen`), opened from the town; it may push core's
+  `core:shop` with `{ vendor: '<mod>:<name>' }` to sell the vendor's stock, as the Lamplighter does.
+
+`boss_moves` (`(world, call) => void`) and `sprite_effects` work the same way. A handler that throws unloads its mod
+for the session (`host:mod_failed`) and the game goes on with core's fallback.
+
+## When a mod is removed
+
+Removing or disabling a mod never deletes the player's progress. At the next start (after "Apply changes and
+reload"), whatever came from it is **set aside**, untouched, and **comes back** when the mod is installed and
+enabled again:
+
+- **Items** (worn or in the bag) whose base, unique or any affix is from the mod move whole into the character's
+  `parked` list; **stash** entries into the account's `parkedStash` ([Items set aside](#the-hero-in-a-character-slot)).
+  Returning, an item goes back to the slot it was worn in when free, else to the bag.
+- **Skill tree ranks** of the mod's nodes are kept in the tree, set aside (they still count their points), and work
+  again with the mod ([Progression](#the-hero-in-a-character-slot)).
+- **Slotted skills** of the mod stay on their keys (unusable) until it is back.
+- **Tonics** bought from the mod wait, untouched, for a delve with the mod loaded.
+- **Characters** of a class from the mod are kept but cannot play; **the mod's saved section** and its **settings**
+  are kept as stored.
+- Its dungeons leave the Portal, its posts leave the town, its monsters stop appearing.
+
+The player gets one notice each time: how many items were set aside, and later how many came back.
+`e2e/mods.spec.ts` plays this through in the browser with the example pack's lamp.
 
 ## Languages
 
-A mod's strings are `lang/<locale>.json` files: `{ "menu.about": "Example pack" }`. In the mod,
-`api.t('menu.about')` finds its own key in the player's language, else English, else returns the key itself.
+A mod's strings are `lang/<locale>.json` files: `{ "lamplighter.title": "The Lamplighter" }`. In the mod,
+`api.t('lamplighter.title')` finds its own key in the player's language, else English, else returns the key itself.
 `{name}` placeholders are filled from `api.t(key, { name })`. A word that follows a number takes the
 plural form of the string's language: `{n} {n|one:point|other:points}` (forms `zero`, `one`, `two`, `few`, `many`,
 `other` as `Intl.PluralRules` names them; a missing form falls back to `other`), e.g. Russian
@@ -930,6 +1981,14 @@ cannot change the dialog's text, nor the app's own messages or the Mods screen's
 sprite file is untrusted text: the parser never throws, caps the problems it lists, and refuses sizes over
 16 × 8, more than 64 frames an action or 32 actions; a file it cannot read is drawn as the `?` block.
 
+**What each can reach.** A data-only mod (data, strings and sprites) can only add entries of the registered kinds,
+patch entries, add ids to tags, add strings (never protected ones) and add or replace models; it runs nothing, and
+cannot read or change storage, the network, other mods' saved data or the player's characters except through what
+core does with its content. A script can reach everything the page can: through `api` every mod's settings, the
+characters, the stash and the saved sections; outside it the page itself, its IndexedDB and the network. The
+namespacing of what a script registers (names qualified with its id) guards against mistakes, not against a mod
+that means harm: the trust dialog is the boundary.
+
 **Limits.** A zip is refused when it is over 50 MB, has more than 2000 files, or would be more than
 200 MB unpacked; when an entry's path is absolute, has a drive letter, a `..` segment or a NUL; when it
 has no `mod.json` (at its top or in its only folder) or the manifest is invalid; when the manifest's
@@ -972,6 +2031,20 @@ shows the reason and nothing is stored. A zip with a built-in mod's id is refuse
 - A screen that throws shows a notice; after three failed frames in a row it is closed.
 - Data problems skip the entry concerned (see [Content](#content-ids-tags-data-files-and-patches)).
 
+## Debug URL parameters
+
+Options in the page's URL, for authors and testers. The development server (`npm run dev`) has the debug options on;
+a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=example_pack:moth_hollow&seed=3`.
+
+| Parameter | What it does |
+| --- | --- |
+| `debug` | turns on the options below in a built game, and exposes `window.__openascii` (screen, ticks, notices, the grid as text) for automated checks |
+| `seed=N` | fixes the simulation's seed, so delves repeat exactly |
+| `turbo=N` | runs N simulation steps per frame (1–16): the same delve, N times faster; for tests and for watching long runs |
+| `delve=<dungeon>` | starts straight in a delve of that dungeon with a throwaway character that is never saved, with the installed mods the stored account has enabled. With it: `depth=N` (default 1), `class=<id>` (default `core:warden`), `level=N`, `gold=N` and `lang=<locale>` |
+| `nomods` | (always) loads no installed mod and imports no script (see [Failures](#trust-limits-and-failures)) |
+| `backend=webgpu` / `backend=webgl2` | (always) the renderer to use instead of the Display setting |
+
 ## SDK versioning
 
 `SDK_VERSION` is `0.1.0`. The SDK is still in its first, unreleased version: it has grown during
@@ -991,7 +2064,7 @@ Declare the range you have tested, e.g. `"sdk": "^0.1.0"`; a mod that needs an a
 version that brought it (`"sdk": "^0.1.1"`).
 
 Core has its own version (`src/mods/core/mod.json`), separate from the SDK's; a change to its public
-components or events bumps it. Depend on it with `"dependencies": { "core": "^0.1.0" }`.
+components or events bumps it. It is `0.2.0`; depend on it with `"dependencies": { "core": "^0.2.0" }`.
 
 ## Registry kinds
 
@@ -1483,7 +2556,29 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 {
   chance?: number (>= 0, <= 1) = 1
   rolls?: [integer (>= 0, <= 6), integer (>= 0, <= 6)] = [1,1]
-  entries: any[] (at least 1)
+  entries: ({
+    type: "gold"
+    weight: number (>= 0, <= 1000000)
+    amount: [integer (>= 0, <= 1000000), integer (>= 0, <= 1000000)]
+  } | {
+    type: "material"
+    weight: number (>= 0, <= 1000000)
+    material: id
+    amount: [integer (>= 1, <= 999), integer (>= 1, <= 999)]
+  } | {
+    type: "item"
+    weight: number (>= 0, <= 1000000)
+    items?: id or tag = "#core:items"
+    minRarity?: "common" | "magic" | "rare" | "unique"
+    ilvlBonus?: integer (>= -20, <= 20) = 0
+  } | {
+    type: "table"
+    weight: number (>= 0, <= 1000000)
+    table: id or tag
+  } | {
+    type: "nothing"
+    weight: number (>= 0, <= 1000000)
+  })[] (at least 1)
 }
 ```
 
@@ -1505,7 +2600,44 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
     ilvlPerDepth?: number (>= 0, <= 100) = 1.5
     ilvlBonus?: integer (>= -100, <= 100) = 0
   }
-  services?: any[] = []
+  services?: ({
+    type: "sell"
+    share?: number (>= 0, <= 1) = 0.25
+  } | {
+    type: "upgrade"
+    gold: {
+      base: number (>= 0, <= 1000000)
+      growth?: number (>= 1, <= 10) = 1
+    }
+    material?: id
+    materials?: {
+      base: number (>= 0, <= 1000000)
+      growth?: number (>= 1, <= 10) = 1
+    } = {"base":1,"growth":1}
+  } | {
+    type: "reroll"
+    material: id
+    amount: integer (>= 1, <= 999)
+    gold?: integer (>= 0, <= 1000000) = 0
+  } | {
+    type: "salvage"
+    yields: { [key: string]: ({
+      material: id
+      amount: integer (>= 1, <= 999)
+    })[] }
+  } | {
+    type: "potion"
+    field: "heal" | "charges"
+    step: number (> 0, <= 1)
+    max: number (> 0, <= 10)
+    gold: {
+      base: number (>= 0, <= 1000000)
+      growth?: number (>= 1, <= 10) = 1
+    }
+  } | {
+    type: "tonics"
+    tonics: id or tag
+  })[] = []
 }
 ```
 

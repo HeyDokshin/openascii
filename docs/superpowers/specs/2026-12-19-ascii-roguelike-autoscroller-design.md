@@ -1,5 +1,11 @@
 # OpenASCII — ASCII roguelike autoscroller: design
 
+> **Superseded for the game.** The game sections of this spec (the lane runner: runs, lanes, upgrades, its content)
+> describe the first version and no longer match the game. The game is now an automatic dungeon crawler, designed
+> in [2026-12-20-auto-dungeon-crawler-design.md](2026-12-20-auto-dungeon-crawler-design.md). The engine, mod
+> loading, SDK, trust model and platform sections still apply where that spec does not replace them; the modding
+> guide ([docs/modding.md](../../modding.md)) is the reference for what is built.
+
 Date: 2026-12-19. Status: approved in conversation (approach + design); items marked
 **[call]** are the designer's choices, not explicit user decisions.
 

@@ -22,5 +22,8 @@
   "skill_nodes.flare_rite.name": "Rite of the Lamp",
   "skill_nodes.flare_rite.desc": "Learn Lantern Flare; each further rank dazzles a quarter second longer.",
   "vendors.lamplighter.name": "Lamplighter",
-  "vendors.lamplighter.desc": "Keeps the lamps of Moth Hollow, and sells a few."
+  "vendors.lamplighter.desc": "Keeps the lamps of Moth Hollow, and sells a few.",
+  "materials.moth_dust.name": "Moth Dust",
+  "tonics.wick_oil.name": "Wick Oil",
+  "tonics.wick_oil.desc": "+15% fire damage for the next delve."
 }

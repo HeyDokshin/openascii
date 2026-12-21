@@ -10,7 +10,7 @@
     "speed": 9,
     "xp": 4,
     "resist": { "core:fire": 0.5 },
-    "hitEmitter": "core:embers",
+    "hitEmitter": "example_pack:moth_dust",
     "loot": "example_pack:moth_cache"
   },
   {
