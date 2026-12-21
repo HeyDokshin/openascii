@@ -5,6 +5,7 @@ import { createCore, type Core } from './core';
 import { coreAis } from './delve/ai';
 import { createCombat } from './delve/attack';
 import { createBosses } from './delve/boss';
+import { createCompanion } from './delve/companion';
 import { applySpeed, delveContext } from './delve/context';
 import { createFeatures } from './delve/features';
 import { endDelve, flowSystem } from './delve/flow';
@@ -81,7 +82,7 @@ function guarded(c: Core, tick: (w: World) => void): (w: World) => void {
 /**
  * The delve: its screens, systems, the holds (`core:pause` / `core:resume`) and `core:start_delve`; the fight: core's
  * enemy behaviours (`ai`), on-hit effects, the combat system and the spawning of each room's monsters; the drops of the slain; the player's
- * skills, their effects and the potion; room features and their handlers.
+ * skills, their effects and the potion; the hero's companion; room features and their handlers.
  */
 function registerDelve(c: Core): void {
   const api = c.api;
@@ -91,6 +92,7 @@ function registerDelve(c: Core): void {
   registerProgressEffects(api);
   const combat = createCombat(c);
   createSkills(c, combat);
+  createCompanion(c, combat);
   combat.bosses = createBosses(c, combat);
   api.ui.screen('delve', delveScreen(c));
   api.ui.screen('fork', forkScreen(c));

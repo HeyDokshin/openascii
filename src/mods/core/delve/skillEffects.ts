@@ -13,7 +13,7 @@
  *
  * Params are read once per params object, pulled into their bounds (rank scaling may push them out); params that cannot
  * be read make the effect do nothing (warned once). Allies and buffs live in fixed pools (`POOLS`); a summon or buff
- * past a full pool is dropped. Allies stand behind the hero, are never targeted, strike the nearest monster within
+ * past a full pool is dropped. Allies stand behind the hero (behind its companion when it has one), are never targeted, strike the nearest monster within
  * their attack's range of the hero's front with their `enemies` entry's attack (grown with depth like a monster's) and
  * leave when their time is up. Nothing here reads the clock or `Math.random`; pictures are cosmetic.
  */
@@ -39,7 +39,7 @@ import { addPart, clearSnapshot, newSnapshot, type HitSnapshot } from './arena';
 import type { Combat } from './attack';
 import { SCENE_ROWS } from './backdrop';
 import { SKILLS, type Fighter, type HeroSkills } from './components';
-import { activeDelve, delveContext } from './context';
+import { activeDelve, delveContext, rearEdge } from './context';
 import { LAYER, warnOnce } from './flow';
 import { playWindup } from './fx';
 import { fireProjectile, placeHazard } from './projectiles';
@@ -333,11 +333,11 @@ export function createSkillEffects(c: Core, combat: Combat): SkillEffects {
     placeAllies(true);
   };
 
-  /** Keeps the allies in a row at the hero's back; `appear`: they have just come (a burst where each stands). */
+  /** Keeps the allies in a row at the hero's back (behind its companion); `appear`: they have just come (a burst where each stands). */
   const placeAllies = (appear: boolean): void => {
     const hp = ctx.pos.get(ctx.hero);
     if (hp === undefined) return;
-    let edge = leftOf(hp);
+    let edge = rearEdge(ctx, hp);
     for (let i = 0; i < allies.length; i++) {
       const a = allies[i]!;
       if (!a.active) continue;
@@ -398,18 +398,20 @@ export function createSkillEffects(c: Core, combat: Combat): SkillEffects {
     }
   };
 
-  /** Stun pictures follow the stun: the daze tint goes when it ends. */
+  /** Stun pictures follow the stun: the daze tint goes when it ends (the enemies' and the companion's). */
   const dazed = (): void => {
     const tint = effect(TINT);
     if (tint === undefined) return;
     const order = ctx.arena.order;
-    for (let k = 0; k < order.length; k++) {
-      const f = ctx.fighters.get(order[k]!);
-      const s = ctx.units.get(order[k]!)?.sprite;
-      if (f === undefined || s === null || s === undefined) continue;
-      if (f.stunTicks === 0) removeEffectShowing(s, tint, LOOK_FX.dazed);
-      else if (f.stunTicks % DAZE_PUFF_TICKS === 0) fx.burst(EMITTER.daze, s.x, s.y - s.model.h);
-    }
+    for (let k = 0; k < order.length; k++) daze(tint, order[k]!);
+    if (ctx.companion !== 0) daze(tint, ctx.companion);
+  };
+  const daze = (tint: SpriteEffectDef, e: number): void => {
+    const f = ctx.fighters.get(e);
+    const s = ctx.units.get(e)?.sprite;
+    if (f === undefined || s === null || s === undefined) return;
+    if (f.stunTicks === 0) removeEffectShowing(s, tint, LOOK_FX.dazed);
+    else if (f.stunTicks % DAZE_PUFF_TICKS === 0) fx.burst(EMITTER.daze, s.x, s.y - s.model.h);
   };
 
   api.effects.register('damage_area', damageArea);

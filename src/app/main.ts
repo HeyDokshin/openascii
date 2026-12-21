@@ -16,6 +16,7 @@ import { GridBuffer } from '../engine/grid';
 import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
 import { prepareInstalled, type InstalledMods } from '../engine/mods/loader';
 import { importScript, openModStore } from '../engine/mods/store';
+import { parseId } from '../engine/ids';
 import { Registry } from '../engine/registry';
 import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
@@ -90,7 +91,9 @@ function devDelveAccount(stored: AccountSave | SaveError): AccountSave {
   createSlot(account, 0, DEV_DELVE.name, (params.get('class') ?? DEV_DELVE.classId) as Id);
   const level = Math.min(DEV_DELVE.maxLevel, Math.max(1, intParam('level', 1)));
   const gold = intParam('gold', 0);
-  if (level > 1 || gold !== 0) account.slots[0]!.hero = devHero(level, gold);
+  // `?companion=<id>`: the hero is sworn to it (an id that is not `namespace:name` is ignored).
+  const companion = parseId(params.get('companion') ?? '') ? (params.get('companion') as Id) : null;
+  if (level > 1 || gold !== 0 || companion !== null) account.slots[0]!.hero = devHero(level, gold, companion);
   // A `?lang=` that is not a locale is ignored (the default language), never a failed boot.
   const settings = DisplaySettingsSchema.safeParse({ language: params.get('lang') ?? undefined });
   if (params.has('lang') && settings.success) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, settings.data);

@@ -625,7 +625,8 @@ that mirror, emoticon-free faces) are a good checklist; the example pack's tests
 
 **Core's models and their conventions.** Core ships the starter art in `src/mods/core/sprites/`: the heroes
 `warden` and `hexwright`; the enemies `corpse`, `skeleton`, `skeleton_archer`, `bat_swarm`, `cultist`, `rat_pack`,
-`slime`, `ghost`, `brute` and `mimic`; the bosses `gravelord` (12 × 8) and `deep_maw` (14 × 8); the hub's `smith`,
+`slime`, `ghost`, `brute` and `mimic`; the summoned allies `shade` and `wisp`; the companions `shieldbearer` and
+`lantern_archer` (creatures with both `attack` and `cast`: the cast is their ability); the bosses `gravelord` (12 × 8) and `deep_maw` (14 × 8); the hub's `smith`,
 `alchemist`, `mentor`, `stash_chest` and `portal`; the attachments `sword`, `staff`, `shield`, `bow`, `helm` and
 `aura_elite`; and `arrow`, `bolt`, `hazard_mark` (one column of a hazard's mark on the ground, laid across its
 width), `door`, `stairs`, `torch`, `shrine` and `chest`. A model meant to work with them
@@ -1080,7 +1081,9 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `core:grave_wisp`, in no room's tag). On the target itself: `core:shield` `{ amount, seconds }` (absorbs `amount`
   times its max life of damage before life), `core:heal` `{ share }` (never past the maximum), `core:buff` `{ stat,
   op, value, seconds }` (a stat modifier, `op` `flat`, `add_pct` or `mul`; the same stat and op renewed, not
-  stacked) and `core:stun` `{ seconds }` (no step, no attack, no skill; the wind-up in progress is lost). Their params
+  stacked) and `core:stun` `{ seconds }` (no step, no attack, no skill; the wind-up in progress is lost); and
+  `core:taunt` `{ seconds }`: cast by the hero's companion (its ability), blows aimed at the hero land on the companion
+  for `seconds` while it has life; cast by anyone else it does nothing. Their params
   are bounded (`SKILL_LIMITS` in `src/mods/core/game/defs.ts`): a skill whose core effect params are out of bounds is
   refused when it loads, and after rank scaling they are pulled back into bounds.
 - **`items`**: an item base: `name`, `slot` (`weapon`, `offhand`, `helm`, `armour`, `amulet` or `ring`), `twoHanded`
@@ -1144,6 +1147,15 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   node is permanent (the Mentor will not refund it) and a hero keeps its companion's ranks even when the entry is not
   loaded or its caps were lowered (they are clamped in use, never rewritten). Core ships `core:shieldbearer` (the
   hexwright's) and `core:lantern_archer` (the warden's).
+  In a delve the companion is a unit of team 0 (`core:pos`, `core:unit`, `core:fighter`, whose `def` is its
+  `companions` id; never in the enemies' line), standing `companion.gap` columns behind the hero (the hero's allies
+  line up behind it). It attacks the nearest enemy within its attack's range of the hero's front by the combat rules,
+  casts its ability (rank 1 or more) when a foe is within `ability.reach` of the hero's front and its cooldown is over
+  (a wind-up as long as its attack's, its `cast` played; its effects run with the companion as caster), can be hit by
+  monsters' hazards and by blows a taunt turns onto it, and is stunned, poisoned and chilled like any fighter. At 0
+  life it falls (no xp, no loot, never `core:killed`, never the end of the delve) and returns on entering the
+  `companion.downRooms`-th room after, with `companion.returnLife` of its life. A level reached raises its life,
+  keeping its share. Its kills give the hero their xp; the hero's on-kill effects run only for the hero's own blows.
 
 **Items.** An item is stored as ids plus what was rolled for it: its base, item level, rarity, a unique's id, its
 affixes' ids and rolled values, its upgrade level and, in the bag only, `junk: true` when the player marked it as junk
@@ -1333,8 +1345,8 @@ rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 | Component | Fields | |
 | --- | --- | --- |
 | `core:pos` | `{ x, w }` | a unit's world column (its anchor) and width along the corridor |
-| `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side, 1 the monsters'; its scene instance (or null); whether it stands and fights |
-| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, and the line fields an `ai` reads and writes |
+| `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side (the hero, its companion, its allies), 1 the monsters'; its scene instance (or null); whether it stands and fights |
+| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero, its companion and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, and the line fields an `ai` reads and writes |
 | `core:skills` | `HeroSkills` (`src/mods/core/delve/components.ts`) | on the hero during a delve: `mana`, the `slots` (each its skill, `cooldown` in ticks, and the last refusal), `casting` (the slot winding up, -1: none) and `windup`, `potions` left and `potionCooldown` |
 | `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `offer` (the player chooses at a room's feature), `use` (the hero stands at it while it acts), `dying`, `ended`), the room's `feature`, `featureX` and `featureStep` (`none`, `ahead`, `done`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
 | `core:elite` | `Elite` (`src/mods/core/delve/components.ts`) | on an elite enemy: its modifiers (`mods[0..count)`), `leech`, the effects its blows `cast`, its `aura` sprite |
@@ -1377,11 +1389,14 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:loot_picked` | `{ kind, id, amount }` | the hero picked it up |
 | `core:hero_died` | `{ by }` | the hero fell; the delve is lost |
 | `core:level_up` | `{ level, levels }` | the hero reached `level` (`levels` gained at once) |
+| `core:companion_joined` | `{ e, def }` | the hero's companion (`companions` entry `def`) came into the delve as entity `e` |
+| `core:companion_fell` | `{ e, by }` | the companion fell, last hurt by `by`; it is already destroyed when this is sent |
+| `core:companion_returned` | `{ e }` | the companion came back (a new entity `e`) on entering a room after it fell |
 | `core:feature_used` | `{ feature, x }` | a room's feature was used at column `x`: `feature` is the one whose use ran (the room's own, or the option the player chose); its handler runs right after |
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
 The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
-`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast`, `core:potion`, `core:auto_toggled` and the three `core:boss_*` events are
+`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast`, `core:potion`, `core:auto_toggled`, the three `core:companion_*` events and the three `core:boss_*` events are
 reused from one event to the next: copy what you keep.
 
 The host sends a few events of its own:

@@ -5,19 +5,22 @@
  *     moves (never so that a room cannot end: see `moveLine` and `STALL`).
  *  2. Cooldowns count down; enemies start attacks (only the first `meleeSlots` of the line up close; ranged ones with
  *     the hero in range); the player's part runs (`skills.ts`: mana, the potion is drunk, a skill key starts a skill's
- *     wind-up, allies start attacks); then the hero, unless it casts, starts one at the nearest enemy within its reach.
- *     A stunned fighter starts nothing.
+ *     wind-up, allies start attacks); then the companion's part (`companion.ts`: it keeps behind the hero, its taunt
+ *     counts down, it starts an attack or its ability); then the hero, unless it casts, starts one at the nearest enemy
+ *     within its reach. A stunned fighter starts nothing.
  *  3. What is already in flight moves: projectiles, then hazards (a projectile or hazard loosed this tick first moves
  *     on the next one). Then a boss free to act starts its next move (`boss.ts`): marks it lays strike after its
  *     wind-up.
  *  4. Blows whose wind-up runs out this tick land: the hero's first, then its skill's effects and its allies' blows,
- *     then the enemies' from the nearest out, then bosses' moves. A ranged blow looses its projectile, a caster's
+ *     then the companion's blow or ability, then the enemies' from the nearest out, then bosses' moves. While a taunt
+ *     holds (`ctx.guard`) a blow aimed at the hero lands on the companion instead, as long as it has life. A ranged blow looses its projectile, a caster's
  *     places its hazard.
- *  5. Poison pulses; chill, stun and shields count down. A boss still alive enters the phases its life fell to.
+ *  5. Poison pulses; chill, stun and shields count down (the hero's, the enemies', then the companion's). A boss still alive enters the phases its life fell to.
  *  6. Deaths, checked once: a fallen boss's summoned enemies fall with it; every enemy at 0 life dies (`core:killed`; its xp is found and goes into the hero at once, a level
  *     reached shows, see `progress.ts`; one the hero slew runs the tree's on-kill effects on it; an elite's `onDeath` effects
  *     run from it first, and its elite loot drops after its own, see `elites.ts`), then the hero, if at 0 life,
- *     falls (`heroDied`). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
+ *     falls (`heroDied`); between the two the companion, if at 0 life, falls (`core:companion_fell`: no xp, no loot, never
+ *     `core:killed`, never the end of the delve). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
  *     and a hero and an enemy can kill each other. A dead hero wins nothing: the delve is lost (`died`) even if the
  *     last enemy fell on the same tick, and no room is cleared, entered or left after it (the flow runs only while
  *     the delve is walked). A boss that fell is won only if the hero did not (`boss.ts`).
@@ -40,6 +43,7 @@ import { activeDelve, delveContext } from './context';
 import { delveBroken, endDelve, heroDied, warnOnce } from './flow';
 import { eliteDied, eliteLoot } from './elites';
 import type { BossPart } from './boss';
+import type { CompanionPart } from './companion';
 import { createFx, playWindup, type Fx } from './fx';
 import { gainXp } from './progress';
 import { fireProjectile, placeHazard, stepHazards, stepProjectiles, type Deal } from './projectiles';
@@ -73,13 +77,19 @@ export interface Combat {
   roomEntered(): void;
   /** Deals a blow (defences, shield, life, `core:hit`, its effects, its pictures); deaths are checked later in the tick. */
   readonly deal: Deal;
-  /** Fills `out` with fighter `e`'s blow now: the hero's from its damage stats, an enemy's from its attack. */
+  /** Fills `out` with fighter `e`'s blow now: the hero's from its damage stats, an enemy's (or the companion's) from its attack. */
   blowOf(e: number, out: HitSnapshot): void;
+  /** Poison damage `amount` (before resistance) to `dst`, whose fighter is `f`: no block, no crit, no armour. */
+  readonly poison: (dst: number, f: Fighter, amount: number) => void;
+  /** Starts `f`'s (entity `e`) attack at `target`: its wind-up and cooldown (`interval` ticks), its `action` played to land with it. */
+  readonly startAttack: (e: number, f: Fighter, target: number, interval: number, action: string) => void;
   readonly fx: Fx;
   /** Set by the skills (`skills.ts`). */
   player: PlayerPart | null;
   /** Set by the bosses (`boss.ts`). */
   bosses: BossPart | null;
+  /** Set by the companion (`companion.ts`). */
+  companion: CompanionPart | null;
 }
 
 export function createCombat(c: Core): Combat {
@@ -142,7 +152,8 @@ export function createCombat(c: Core): Combat {
   };
 
   /** Deals `hit` from `src` to `dst` (pushed toward `dir`): defences, life, `core:hit`, effects, pictures. */
-  const deal = (src: number, dst: number, hit: HitSnapshot, dir: 1 | -1): void => {
+  const deal = (src: number, to: number, hit: HitSnapshot, dir: 1 | -1): void => {
+    const dst = to === ctx.hero ? guarded() : to;
     const f = ctx.fighters.get(dst);
     if (f === undefined) return;
     const stats = world.stats(dst);
@@ -184,6 +195,14 @@ export function createCombat(c: Core): Combat {
     const sprite = ctx.units.get(dst)?.sprite ?? null;
     if (taken < r.amount) fx.warded(sprite, r.amount - taken);
     if (taken > 0 || r.blocked) fx.hit(sprite, dir, taken, r.crit, r.blocked, r.type, hero ? HERO_EMITTER : f.hitEmitter, hero, f.windup >= 0, taken / Math.max(1, f.maxLife), ctx.bosses.get(dst) !== undefined);
+  };
+
+  /** Who a blow aimed at the hero lands on: the taunting companion while its taunt holds and it has life, else the hero. */
+  const guarded = (): number => {
+    const g = ctx.guard;
+    if (g.ticks <= 0) return ctx.hero;
+    const gf = ctx.fighters.get(g.e);
+    return gf !== undefined && gf.life > 0 ? g.e : ctx.hero;
   };
 
   /** Poison damage `amount` (before resistance) to `dst`: no block, no crit, no armour. */
@@ -285,6 +304,7 @@ export function createCombat(c: Core): Combat {
       api.events.emit('core:killed', p);
       if (elite > 0) eliteLoot(c, deadMods, elite, p.x);
     }
+    combat.companion?.deaths();
     const h = ctx.fighters.get(ctx.hero);
     const falls = h !== undefined && h.life <= 0;
     if (falls) {
@@ -353,9 +373,12 @@ export function createCombat(c: Core): Combat {
   const combat: Combat = {
     deal,
     blowOf,
+    poison,
+    startAttack,
     fx,
     player: null,
     bosses: null,
+    companion: null,
     roomEntered() {
       const s = activeDelve(ctx);
       if (s === undefined) return;
@@ -406,6 +429,8 @@ export function createCombat(c: Core): Combat {
       }
       combat.player?.begin(w);
       if (delveBroken(c, ctx)) return;
+      combat.companion?.begin(w);
+      if (delveBroken(c, ctx)) return;
       const nearest = order[0];
       const near = nearest === undefined ? undefined : ctx.pos.get(nearest);
       const free = hf.stunTicks === 0 && combat.player?.busy() !== true;
@@ -419,6 +444,8 @@ export function createCombat(c: Core): Combat {
       if (due(hf)) land(ctx.hero, hf);
       if (delveBroken(c, ctx)) return;
       combat.player?.land(w);
+      if (delveBroken(c, ctx)) return;
+      combat.companion?.land(w);
       if (delveBroken(c, ctx)) return;
       for (let k = 0; k < order.length; k++) {
         const e = order[k]!;
@@ -441,6 +468,8 @@ export function createCombat(c: Core): Combat {
         const dose = stepStatus(f);
         if (dose > 0 && f.life > 0) poison(e, f, dose);
       }
+      if (delveBroken(c, ctx)) return;
+      combat.companion?.status();
 
       if (delveBroken(c, ctx)) return;
       combat.bosses?.phases();

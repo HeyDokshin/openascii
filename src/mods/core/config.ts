@@ -17,6 +17,7 @@ const LOOT_DEFAULTS = Object.freeze({ goldPerDepth: 0.15 });
 
 const ELITE_DEFAULTS = Object.freeze({ life: 2.5, damage: 1.3, xp: 3 });
 const BOSS_DEFAULTS = Object.freeze({ entrance: 26, intro: 1.2, at: 0.5 });
+const COMPANION_DEFAULTS = Object.freeze({ gap: 1, downRooms: 1, returnLife: 1 });
 
 /** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
 export const MAX_ENEMIES_ON_SCREEN = 16;
@@ -69,6 +70,17 @@ export const CoreConfigSchema = z.object({
       at: z.number().min(0.2).max(0.8).default(BOSS_DEFAULTS.at),
     })
     .default({ ...BOSS_DEFAULTS }),
+  /**
+   * The sworn companion (`delve/companion.ts`): columns between it and the hero's back, rooms it stays down after it
+   * falls (it returns on entering the `downRooms`-th room after), and the share of its life it returns with.
+   */
+  companion: z
+    .object({
+      gap: z.number().int().min(0).max(10).default(COMPANION_DEFAULTS.gap),
+      downRooms: z.number().int().min(1).max(10).default(COMPANION_DEFAULTS.downRooms),
+      returnLife: z.number().min(0.05).max(1).default(COMPANION_DEFAULTS.returnLife),
+    })
+    .default({ ...COMPANION_DEFAULTS }),
   /** Seconds after a potion before the next can be drunk (two presses never drink two by accident). */
   potionCooldown: z.number().min(0).max(30).default(1.5),
   /**

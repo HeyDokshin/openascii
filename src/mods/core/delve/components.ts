@@ -2,7 +2,7 @@
  * The delve's components: core's public contract with other mods (documented in `docs/modding.md`).
  *
  * - `core:pos` — where a unit stands along the corridor: `x` the world column of its anchor, `w` its width in columns.
- * - `core:unit` — a creature in the delve: `team` 0 the hero's side, 1 the monsters'; `sprite` its scene instance
+ * - `core:unit` — a creature in the delve: `team` 0 the hero's side (the hero, its companion, its allies), 1 the monsters'; `sprite` its scene instance
  *   (null when it has none); `engaged` set while it stands and fights instead of walking.
  * - `core:fighter` — a unit that fights (see `Fighter`): life, its attack and where it is in it, and what an `ai`
  *   entry reads (`gapAhead`, `heroGap`, `queue`, `inLine`) and decides (`advance`, `strike`) each tick.
@@ -59,9 +59,9 @@ export type FighterRole = 'melee' | 'ranged' | 'caster';
  * `meleeSlots` of the line strike up close, ranged attacks need the hero within `range`.
  */
 export interface Fighter {
-  /** The `enemies` entry; '' for the hero. */
+  /** The `enemies` entry (the `companions` entry for the hero's companion); '' for the hero. */
   def: Id;
-  /** The `ai` entry it runs; '' for the hero. */
+  /** The `ai` entry it runs; '' for the hero and its companion. */
   ai: Id;
   role: FighterRole;
   life: number;

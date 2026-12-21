@@ -395,7 +395,7 @@ function skillEffectParams(strict: boolean) {
     'core:summon': z.object({ enemy: IdSchema, count: whole(1, S.maxSummons).default(1), seconds }),
     /** The target stands helpless for `seconds`. */
     'core:stun': z.object({ seconds }),
-    /** The foes within the caster's reach turn on the caster for `seconds`. */
+    /** Cast by the hero's companion: blows aimed at the hero land on it for `seconds` (`delve/companion.ts`); by anyone else, nothing. */
     'core:taunt': z.object({ seconds }),
   } as const;
 }
