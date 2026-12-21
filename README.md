@@ -88,7 +88,8 @@ real Mac.
 npx tsc --noEmit                              # types (strict)
 npx vitest run                                # unit tests (tests/)
 npm run e2e -- --project=chromium             # Playwright: builds, serves and drives the game (e2e/)
-npm run test:ci                               # slow checks of the build (tests/ci/), run by CI
+npm run test:ci                               # slow checks (tests/ci/: the build, the balance targets), run by CI
+node scripts/playtest.mjs                     # the balance bot's tables (docs/balance.md: what was measured and tuned)
 npm run e2e:ci -- --project=chromium          # slow end-to-end checks (e2e/ci/), run by CI
 ```
 
