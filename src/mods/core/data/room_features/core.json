@@ -107,7 +107,7 @@
       "params": {
         "loot": "core:cursed_hoard",
         "rolls": 2,
-        "modifiers": [1, 2],
+        "modifiers": [1, 1],
         "curse": {
           "mods": [
             { "stat": "core:armour", "op": "add_pct", "value": -0.3 },

@@ -30,10 +30,10 @@
     "name": "Hexwright",
     "description": "A maker of hexes who writes shadow and cinder into the air. Strikes from afar and breaks when struck.",
     "base": {
-      "core:life": 80,
+      "core:life": 64,
       "core:mana": 80,
-      "core:mana_regen": 4,
-      "core:damage_shadow": 9,
+      "core:mana_regen": 1.5,
+      "core:damage_shadow": 8,
       "core:attack_speed": 0.9,
       "core:crit_chance": 0.08,
       "core:resist_shadow": 0.1

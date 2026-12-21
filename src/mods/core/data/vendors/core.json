@@ -14,9 +14,9 @@
     "sprite": "core:smith",
     "screen": "core:shop",
     "order": 20,
-    "stock": { "table": "core:smith_wares", "size": 6, "markup": 4 },
+    "stock": { "table": "core:smith_wares", "size": 6, "markup": 3 },
     "services": [
-      { "type": "sell", "share": 0.25 },
+      { "type": "sell", "share": 0.35 },
       { "type": "upgrade", "gold": { "base": 25, "growth": 1.6 }, "material": "core:iron_scrap", "materials": { "base": 1, "growth": 1.35 } },
       { "type": "reroll", "material": "core:ember_shard", "amount": 1, "gold": 20 },
       {

@@ -11,7 +11,7 @@
     "windup": 0.35,
     "anim": "cast",
     "emitter": "core:embers",
-    "effects": [{ "effect": "core:projectile", "params": { "sprite": "core:bolt", "palette": "ember", "speed": 45, "count": 3, "damage": 0.7, "type": "core:fire" } }],
+    "effects": [{ "effect": "core:projectile", "params": { "sprite": "core:bolt", "palette": "ember", "speed": 45, "count": 3, "damage": 0.6, "type": "core:fire" } }],
     "ranks": { "perRank": { "damage": 0.1 } }
   },
   {
@@ -80,7 +80,7 @@
     "windup": 0.5,
     "anim": "cast",
     "emitter": "core:mend",
-    "effects": [{ "effect": "core:heal", "params": { "share": 0.3 } }],
+    "effects": [{ "effect": "core:heal", "params": { "share": 0.2 } }],
     "ranks": { "perRank": { "share": 0.03 } }
   },
   {

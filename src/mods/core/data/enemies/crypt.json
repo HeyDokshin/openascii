@@ -7,16 +7,16 @@
     ],
     "name": "Barrow Skeleton",
     "sprite": "core:skeleton",
-    "life": 20,
+    "life": 30,
     "ai": "core:melee",
     "attack": {
-      "damage": 3,
+      "damage": 5.5,
       "type": "core:physical",
       "interval": 1.8,
       "range": 1,
       "windup": 0.4
     },
-    "speed": 6,
+    "speed": 8.4,
     "xp": 5,
     "resist": {
       "core:poison": 0.5
@@ -32,10 +32,10 @@
     ],
     "name": "Rimebound Skeleton",
     "sprite": "core:skeleton",
-    "life": 24,
+    "life": 36,
     "ai": "core:melee",
     "attack": {
-      "damage": 3,
+      "damage": 5.5,
       "type": "core:cold",
       "interval": 1.9,
       "range": 1,
@@ -50,7 +50,7 @@
         }
       ]
     },
-    "speed": 5,
+    "speed": 7,
     "xp": 7,
     "palette": "core:frost",
     "resist": {
@@ -68,10 +68,10 @@
     ],
     "name": "Barrow Archer",
     "sprite": "core:skeleton_archer",
-    "life": 16,
+    "life": 24,
     "ai": "core:ranged",
     "attack": {
-      "damage": 3,
+      "damage": 5.5,
       "type": "core:physical",
       "interval": 2.8,
       "range": 28,
@@ -81,7 +81,7 @@
         "speed": 32
       }
     },
-    "speed": 6,
+    "speed": 8.4,
     "xp": 6,
     "resist": {
       "core:poison": 0.5
@@ -97,10 +97,10 @@
     ],
     "name": "Shambling Corpse",
     "sprite": "core:corpse",
-    "life": 30,
+    "life": 45,
     "ai": "core:melee",
     "attack": {
-      "damage": 4,
+      "damage": 7,
       "type": "core:physical",
       "interval": 2.4,
       "range": 1,
@@ -115,7 +115,7 @@
         }
       ]
     },
-    "speed": 3,
+    "speed": 4.2,
     "xp": 6,
     "resist": {
       "core:poison": 0.75
@@ -130,10 +130,10 @@
     ],
     "name": "Hollow Shade",
     "sprite": "core:ghost",
-    "life": 18,
+    "life": 27,
     "ai": "core:melee",
     "attack": {
-      "damage": 3,
+      "damage": 5.5,
       "type": "core:cold",
       "interval": 1.9,
       "range": 1,
@@ -148,7 +148,7 @@
         }
       ]
     },
-    "speed": 7,
+    "speed": 9.8,
     "xp": 7,
     "resist": {
       "core:physical": 0.5,
@@ -165,16 +165,16 @@
     ],
     "name": "Gnawing Rats",
     "sprite": "core:rat_pack",
-    "life": 9,
+    "life": 14,
     "ai": "core:melee",
     "attack": {
-      "damage": 1.5,
+      "damage": 2.5,
       "type": "core:physical",
       "interval": 1.1,
       "range": 1,
       "windup": 0.25
     },
-    "speed": 10,
+    "speed": 14,
     "xp": 2,
     "loot": "core:swarm"
   },
@@ -186,10 +186,10 @@
     ],
     "name": "Blighted Rats",
     "sprite": "core:rat_pack",
-    "life": 10,
+    "life": 15,
     "ai": "core:melee",
     "attack": {
-      "damage": 1.5,
+      "damage": 2.5,
       "type": "core:physical",
       "interval": 1.2,
       "range": 1,
@@ -204,7 +204,7 @@
         }
       ]
     },
-    "speed": 9,
+    "speed": 12.6,
     "xp": 3,
     "palette": "core:plague",
     "resist": {
@@ -220,16 +220,16 @@
     ],
     "name": "Coffer Mimic",
     "sprite": "core:mimic",
-    "life": 40,
+    "life": 60,
     "ai": "core:melee",
     "attack": {
-      "damage": 5,
+      "damage": 9,
       "type": "core:physical",
       "interval": 2.2,
       "range": 1,
       "windup": 0.5
     },
-    "speed": 5,
+    "speed": 7,
     "xp": 12,
     "armour": 20,
     "hitEmitter": "core:hit_spark",
