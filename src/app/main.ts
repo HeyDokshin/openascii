@@ -23,7 +23,8 @@ import { createSlot, newAccount, type AccountSave } from '../engine/save/schema'
 import { DISPLAY_SETTINGS, DisplaySettingsDef, DisplaySettingsSchema, encode, storedDisplaySettings, type Id } from '../sdk/index';
 import { devHero } from '../mods/core/index';
 import { pickBackend, type BackendPref } from '../render/backend';
-import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
+import { isPortrait } from '../render/fit';
+import { GridRenderer, probeBackendCaps, type GridLayout } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
 import { setupDropInstall } from './dropInstall';
@@ -45,6 +46,8 @@ export interface DebugHook {
   notices(): string[];
   /** The grid's glyphs as text, one line per row, as last drawn. */
   text(): string;
+  /** Where the grid is drawn in the canvas (device pixels); absent when nothing is drawn. */
+  layout?(): GridLayout;
 }
 
 declare global {
@@ -202,6 +205,34 @@ function showNotice(text: string): void {
   setTimeout(() => div.remove(), 6000);
 }
 
+/** The notice over the canvas while the window is portrait (`#portrait-notice`, styled in `index.html`); hidden at first. */
+function createPortraitNotice(): HTMLDivElement {
+  const div = document.createElement('div');
+  div.id = 'portrait-notice';
+  div.setAttribute('role', 'status');
+  document.body.append(div);
+  return div;
+}
+
+/**
+ * Calls `onChange` whenever the device pixel ratio changes (a window moved to another screen, browser zoom): a
+ * `(resolution: <dpr>dppx)` query stops matching then, and is re-armed with the new ratio.
+ */
+function watchPixelRatio(onChange: () => void): void {
+  const arm = (): void => {
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    query.addEventListener(
+      'change',
+      () => {
+        onChange();
+        arm();
+      },
+      { once: true },
+    );
+  };
+  arm();
+}
+
 async function boot(): Promise<void> {
   const debug = import.meta.env.MODE !== 'production' || params.has('debug');
   const canvas = document.getElementById('game');
@@ -291,6 +322,7 @@ async function boot(): Promise<void> {
       noticeLine: () => game?.noticeText() ?? '',
       notices: () => [...(game?.noticeLog() ?? [])],
       text: () => gridText(grid),
+      layout: () => renderer.layout(),
     };
   }
 
@@ -301,7 +333,21 @@ async function boot(): Promise<void> {
     stack.push('demo:ui');
   }
 
-  window.addEventListener('resize', () => renderer.resize());
+  // The grid is re-fitted whenever the window, the visible viewport (mobile toolbars, pinch) or the pixel ratio
+  // changes; a portrait window shows the notice over the canvas (the game keeps running; core pauses a delve).
+  const portraitNotice = game === null ? null : createPortraitNotice();
+  const refit = (): void => {
+    renderer.resize();
+    if (game === null || portraitNotice === null) return;
+    const portrait = isPortrait(window.innerWidth, window.innerHeight);
+    if (portrait) portraitNotice.textContent = game.text('portrait');
+    portraitNotice.classList.toggle('shown', portrait);
+    game.setPortrait(portrait);
+  };
+  window.addEventListener('resize', refit);
+  window.visualViewport?.addEventListener('resize', refit);
+  watchPixelRatio(refit);
+  refit();
   let last: number | null = null;
   let lastNotice = renderer.notice;
   /** The last frame error logged, so a failure repeated every frame is logged once. */

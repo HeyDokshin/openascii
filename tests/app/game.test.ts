@@ -121,6 +121,28 @@ describe('createGame', () => {
   });
 });
 
+describe('the window\'s orientation', () => {
+  it('setPortrait sends host:orientation only when the orientation changes', () => {
+    const { game } = boot(null);
+    const seen: unknown[] = [];
+    game.sim.events.on('host:orientation', (p) => seen.push(p), 'tests');
+    game.setPortrait(false);
+    expect(seen).toEqual([]);
+    game.setPortrait(true);
+    game.setPortrait(true);
+    expect(seen).toEqual([{ portrait: true }]);
+    game.setPortrait(false);
+    expect(seen).toEqual([{ portrait: true }, { portrait: false }]);
+  });
+
+  it('the portrait notice is in the player\'s language', () => {
+    expect(boot(null).game.text('portrait')).toBe('Turn your device to play');
+    const account = newAccount();
+    account.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language: 'ru' } };
+    expect(boot(null, account).game.text('portrait')).toBe('Поверните устройство, чтобы играть');
+  });
+});
+
 describe('the app\'s text', () => {
   it('is English by default and follows the stored language (notices and core\'s screens)', () => {
     const en = boot(null);

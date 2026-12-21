@@ -31,5 +31,6 @@
   "mod_unloaded_listener": "its listener of \"{event}\" threw: {why} (unloaded until the game reloads)",
   "renderer_failed": "Graphics device lost; reload the page to try again ({why}).",
   "install.sprite_too_large": "{file} is larger than {kb} KB, the limit for a sprite file.",
-  "install.one_sprite_at_a_time": "Drop one file at a time; previewing {file} only."
+  "install.one_sprite_at_a_time": "Drop one file at a time; previewing {file} only.",
+  "portrait": "Turn your device to play"
 }

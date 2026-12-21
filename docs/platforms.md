@@ -91,7 +91,8 @@ public even when the repository is private.
 
 `npm run e2e` (Playwright; config `playwright.config.ts`, specs in `e2e/`) builds the game, serves it with `vite
 preview`, and opens it with `?debug`, which exposes read-only state as `window.__openascii` (`backend`, `screen()`,
-`tick()`, `noticeLine()`, `notices()` (the latest notices, newest last), `text()`: the grid as text). The game draws
+`tick()`, `noticeLine()`, `notices()` (the latest notices, newest last), `text()`: the grid as text, `layout()`: where
+the grid is drawn in the canvas, in device pixels). The game draws
 to a canvas, so tests read that grid text instead of matching pixels. `window.__openascii` is present in
 non-production builds and, in production builds, only with `?debug`. Delves are made quick and repeatable with
 `?debug&seed=N&turbo=8` (a fixed seed, eight simulation steps a frame); `e2e/game.ts` holds the shared steps.
