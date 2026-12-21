@@ -2021,12 +2021,18 @@ The account (characters, settings, installed-mod order) is stored in the browser
 ## Trust, limits and failures
 
 **Scripts are trusted code.** A mod script runs in the page, unsandboxed, with full access to it (the
-game's state, storage, the network as the page can reach it). When a dropped zip contains a script, the
+game's state and storage). When a dropped zip contains a script, the
 install dialog says so — "This mod contains code that runs with full access to this page. Install only mods
 you trust." — and its focus starts on Cancel. A data-only mod contains no code; its dialog says so and needs
 no such confirmation. That verdict is drawn below a rule, in rows of its own that nothing from the zip can
 take; the zip's name, author and description are cut to a fixed length and always follow a label. Mods
 cannot change the dialog's text, nor the app's own messages or the Mods screen's status and kind labels.
+
+**The build refuses connections out.** The built game carries a content security policy: the only scripts that run
+are its own and installed mods' (imported as `blob:` modules), nothing is loaded from another address, and `fetch`,
+`XMLHttpRequest`, `WebSocket` and beacons are refused for the game and for every mod's script alike. A mod that needs
+data ships it in its zip. The policy narrows what a script can do; it is not a sandbox (a script can still send the
+page to another address), and the dev server (`npm run dev`) does not carry it.
 
 **Sprite files never run anything.** A zip with data and `.sprite` files only gets the data-only verdict. A
 sprite file is untrusted text: the parser never throws, caps the problems it lists, and refuses sizes over
@@ -2036,7 +2042,7 @@ sprite file is untrusted text: the parser never throws, caps the problems it lis
 patch entries, add ids to tags, add strings (never protected ones) and add or replace models; it runs nothing, and
 cannot read or change storage, the network, other mods' saved data or the player's characters except through what
 core does with its content. A script can reach everything the page can: through `api` every mod's settings, the
-characters, the stash and the saved sections; outside it the page itself, its IndexedDB and the network. The
+characters, the stash and the saved sections; outside it the page itself and its IndexedDB. The
 namespacing of what a script registers (names qualified with its id) guards against mistakes, not against a mod
 that means harm: the trust dialog is the boundary.
 

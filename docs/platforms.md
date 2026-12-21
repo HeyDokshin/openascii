@@ -41,9 +41,10 @@ tested).
   (`src-tauri/` has no `capabilities/`) and `withGlobalTauri` is off, so the page has no native API. Mod
   scripts run in the page, so adding a capability or `withGlobalTauri` would give every installed mod
   native access: the CSP and the capabilities must be revisited before either is added;
-- `csp: null` (no content security policy is injected). Installed mods are trusted scripts imported from
-  Blob URLs after the player accepts the trust dialog, and the page is one inline script; a policy that
-  allows exactly that has not been written or tested in WKWebView yet;
+- `csp: null` in the Tauri config: Tauri injects no policy of its own. The page carries one itself, written into
+  `index.html` by the build (see `contentSecurityPolicy` in `vite.config.ts`): the game's one inline script by its
+  hash, mod scripts as `blob:` modules, no connections out. It is checked in Chromium and WebKit by the end-to-end
+  tests; it has not been seen running inside the macOS app's WKWebView;
 - unsigned and not notarised: signing is left to release time. To open an unsigned build, right-click the
   app → Open (or `xattr -dr com.apple.quarantine OpenASCII.app`).
 
