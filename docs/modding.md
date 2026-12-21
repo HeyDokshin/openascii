@@ -2247,14 +2247,15 @@ a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=exa
 
 ## SDK versioning
 
-`SDK_VERSION` is `0.1.0`. The SDK is still in its first, unreleased version: it has grown during
-development — the files (`api.files`), character export/import (`account.exportSlot`/`importSlot`), the
-`lang` members and `api.t`, `api.settings`, `api.z` and `api.sdk`, `api.sprites` with the sprite registries,
-`encode`/`decode`/`SaveError`, the slot shape of the dungeon crawler (`hero`, `parked`, `counters`, `createdAt`)
-and menu entry labels that may be a function (`MenuLabel`, `menuLabel()`) were all added under `0.1.0` — and it stays `0.1.0` until the first release.
+`SDK_VERSION` is `0.1.1`. The first release shipped `0.1.0`: before it, the SDK grew during development — the
+files (`api.files`), character export/import (`account.exportSlot`/`importSlot`), the `lang` members and `api.t`,
+`api.settings`, `api.z` and `api.sdk`, `api.sprites` with the sprite registries, `encode`/`decode`/`SaveError`, the
+slot shape of the dungeon crawler (`hero`, `parked`, `counters`, `createdAt`) and menu entry labels that may be a
+function (`MenuLabel`, `menuLabel()`) were all added under `0.1.0`. `0.1.1` adds the top screen's id (`ui.top`), the
+touch strip and the touch host (`ui.touchStrip`, `ui.touch`) and the window's orientation (`host:orientation`).
 
-After that, the version follows the same range rules as the manifest (`^0.1.0` means `>=0.1.0 <0.2.0`;
-`^1.2.0` means `>=1.2.0 <2.0.0`), so that existing mods keep loading after a compatible change:
+The version follows the same range rules as the manifest (`^0.1.0` means `>=0.1.0 <0.2.0`; `^1.2.0` means
+`>=1.2.0 <2.0.0`), so that existing mods keep loading after a compatible change:
 
 - while the SDK is `0.x`, an addition bumps the patch number (`0.1.1`) and a change that can break a mod
   bumps the minor number (`0.2.0`);
@@ -2264,7 +2265,10 @@ Declare the range you have tested, e.g. `"sdk": "^0.1.0"`; a mod that needs an a
 version that brought it (`"sdk": "^0.1.1"`).
 
 Core has its own version (`src/mods/core/mod.json`), separate from the SDK's; a change to its public
-components or events bumps it. It is `0.2.0`; depend on it with `"dependencies": { "core": "^0.2.0" }`.
+components or events bumps it, an addition the patch number while it is `0.x`. It is `0.2.1`; depend on it with
+`"dependencies": { "core": "^0.2.0" }`, or `^0.2.1` for what `0.2.1` added: the `companions` kind, the `core:taunt`
+effect, a room feature's `chancePerDepth`, a skill node's `grants.companion` and the events `core:companion_joined`,
+`core:companion_fell`, `core:companion_returned` and `core:auto_toggled`.
 
 ## Registry kinds
 
