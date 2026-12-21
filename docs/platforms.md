@@ -49,7 +49,8 @@ tested).
 
 ## Continuous integration
 
-`.github/workflows/ci.yml`, on pushes to `main`, on pull requests and by hand:
+`.github/workflows/ci.yml`, on pushes to `main`, on pull requests and by hand (configured; it has not run on this
+work yet):
 
 - **ubuntu-latest**: `tsc --noEmit`, `vitest run`, `npm run build`, then `npm run test:ci` (the slow checks of the
   build, `tests/ci/`), the Playwright suite (`npm run e2e`) and the slow end-to-end checks (`npm run e2e:ci`,
@@ -99,8 +100,8 @@ As of 2026-12-21, on a Linux container (no GPU, no WebGPU adapter):
 
 ## What has NOT been verified
 
-- **WebKit / Safari**: the WebKit project is configured and runs in CI, but no WebKit run has been seen
-  yet (the browser was not available where this was written).
+- **WebKit / Safari**: the WebKit project is configured to run in CI, but CI has not run on this work yet and
+  no WebKit run has been seen (the browser was not available where this was written).
 - **The WebGPU / Metal path**: not run anywhere — no WebGPU adapter was available. Only the fallback
   selection logic is unit tested.
 - **The macOS app**: never built or launched. A macOS bundle cannot be built on Linux, and the Rust crate

@@ -841,6 +841,9 @@ speed key), 0 again while a screen holds it (a fork, the pause screen). The spee
 system that stops the simulation stops the rest of that frame, and one rendered frame runs at most 15 ticks (a
 longer stall is dropped). Speed never changes what happens, only how fast: the same seed and the same presses at
 the same ticks give the same delve at any speed, so systems must count in ticks, never in frames or real time.
+A seed reproduces a floor and a fight only with the same mods installed, enabled and in the same order: another set
+adds rooms, enemies or loot to what the seed draws from (or registers them in another order), so the same seed gives
+another delve.
 Systems read key presses with `world.input.pressedTick(action)` (each press is seen by exactly one tick, however
 many a frame runs; a press made while the simulation is stopped is seen by none); screens read them with
 `ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks, so neither can stand in for
@@ -2055,7 +2058,7 @@ a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=exa
 | Parameter | What it does |
 | --- | --- |
 | `debug` | turns on the options below in a built game, and exposes `window.__openascii` (screen, ticks, notices, the grid as text) for automated checks |
-| `seed=N` | fixes the simulation's seed, so delves repeat exactly |
+| `seed=N` | fixes the simulation's seed, so delves repeat exactly (with the same mods, enabled and in the same order) |
 | `turbo=N` | runs N simulation steps per frame (1–16): the same delve, N times faster; for tests and for watching long runs |
 | `delve=<dungeon>` | starts straight in a delve of that dungeon with a throwaway character that is never saved, with the installed mods the stored account has enabled. With it: `depth=N` (default 1), `class=<id>` (default `core:warden`), `level=N`, `gold=N` and `lang=<locale>` |
 | `nomods` | (always) loads no installed mod and imports no script (see [Failures](#trust-limits-and-failures)) |

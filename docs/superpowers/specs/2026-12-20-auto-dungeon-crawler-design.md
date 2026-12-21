@@ -404,7 +404,9 @@ be overturned:
 - **Stats.** The stat list and damage types are registries; core defines the
   starter set and mods can add to it. A two-handed weapon blocks the off-hand slot.
 - **Migration.** A runner-era slot keeps only its name; coins convert one to one
-  into gold up to a cap set in config; old counters and unlocks are dropped.
+  into gold up to a fixed cap (`MIGRATED_GOLD_CAP` = 500 in `game/hero.ts`, a constant of the
+  migration, not a setting: a save must migrate the same way whatever the settings); old counters and
+  unlocks are dropped.
 - **Sprite loading.** The core mod's `.sprite` files are bundled as text at build
   time; live update on edit exists only under the dev server.
 - **Minimum content for "done".** Two classes, each with six active skills and

@@ -14,8 +14,9 @@ posts, with creatures drawn as plain-text `.sprite` files.
 
 **Content** (core): 2 classes (the Warden and the Hexwright) with 12 skills and 40 skill-tree nodes; 2 dungeons
 (the Ashen Crypt and the Sunken Mine) of 24 room templates and 8 room features; 14 monsters, 6 elite modifiers and
-4 bosses; 18 item bases, 30 affixes, 8 uniques, 3 materials and 3 tonics; 6 town posts; 39 hand-typed sprite models;
-English and Russian. Up to six characters, settings with key rebinding, and a Bestiary that plays every model.
+4 bosses; 18 item bases, 30 affixes, 8 uniques, 3 materials and 3 tonics; 6 town posts; 37 hand-typed sprite
+models (plus a test model and the fallback block); English and Russian. Up to six characters, settings with key
+rebinding, and a Bestiary that plays every model.
 
 ## Run it
 
