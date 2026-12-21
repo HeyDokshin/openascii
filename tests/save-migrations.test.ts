@@ -9,6 +9,8 @@ import { bootCore } from './core/boot';
 import { runnerAccountV1, runnerAccountV2, runnerSlot } from './fixtures/saves';
 import { HeroSaveDef, MIGRATED_GOLD_CAP, PURSE_MAX, newHero, type ItemInstance } from '../src/mods/core/game/hero';
 import { ParkedItemDef, StoredItemDef, type ParkedItem } from '../src/mods/core/game/parking';
+import { newCompanion } from '../src/mods/core/game/companion';
+import { allAuto } from '../src/mods/core/game/autoUse';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
 import { Simulation } from '../src/engine/sim';
 import { StoredModDef } from '../src/engine/mods/store';
@@ -139,8 +141,8 @@ describe('AccountSaveDef v2 → v3 (the runner is gone: characters become heroes
 });
 
 describe("HeroSaveDef (core's hero in a slot)", () => {
-  it('is at version 7 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
-    expect(HeroSaveDef.version).toBe(7);
+  it('is at version 9 and round-trips a new hero, and one with a delve checkpoint and slain bosses', () => {
+    expect(HeroSaveDef.version).toBe(9);
     const h = newHero();
     expect(decode(HeroSaveDef, encode(HeroSaveDef, h))).toEqual(h);
     h.checkpoint = { dungeon: 'core:crypt' as Id, depth: 3, banked: { gold: 40, materials: { ['core:bone_dust' as Id]: 2 }, items: 1, xp: 90 } };
@@ -188,7 +190,7 @@ describe("HeroSaveDef (core's hero in a slot)", () => {
   });
 
   it('a hero from a newer version is refused', () => {
-    expect(saveError(() => decode(HeroSaveDef, { v: 8, data: newHero() })).code).toBe('future');
+    expect(saveError(() => decode(HeroSaveDef, { v: 10, data: newHero() })).code).toBe('future');
   });
 });
 
@@ -253,7 +255,7 @@ describe('HeroSaveDef v5 → v6 (the hub: delves counted, tonics, what was bough
 
   it('keeps everything; the hero has made no delve yet, carries no tonic and has bought nothing', () => {
     const h = decode(HeroSaveDef, stored());
-    expect(h).toEqual({ ...stored().data, delves: 0, tonics: [], shop: {} });
+    expect(h).toEqual({ ...stored().data, delves: 0, tonics: [], shop: {}, auto: allAuto(), companion: newCompanion() });
   });
 
   it.each([
@@ -308,7 +310,7 @@ describe('HeroSaveDef v6 → v7 (bag items can be marked as junk)', () => {
 
   it('keeps everything; no item is marked', () => {
     const h = decode(HeroSaveDef, stored());
-    expect(h).toEqual(stored().data);
+    expect(h).toEqual({ ...stored().data, auto: allAuto(), companion: newCompanion() });
     expect(h.bag[0]!.junk).toBeUndefined();
   });
 
@@ -330,6 +332,86 @@ describe('HeroSaveDef v6 → v7 (bag items can be marked as junk)', () => {
     const marked = { base: 'core:pot_helm', ilvl: 2, rarity: 'common', affixes: [], upgrade: 0, junk: true };
     expect(decode(StoredItemDef, { v: 1, data: marked })).not.toHaveProperty('junk');
     expect(decode(ParkedItemDef, { v: 1, data: { kind: 'core:item', from: 'bag', item: marked } }).item).not.toHaveProperty('junk');
+  });
+});
+
+describe('HeroSaveDef v7 → v8 (auto-use flags)', () => {
+  // A stored version 7 hero, frozen as written by the game before skills and the potion could use themselves.
+  const stored = (): { v: number; data: Record<string, unknown> } =>
+    JSON.parse(`{
+      "v": 7,
+      "data": {
+        "level": 3, "xp": 12, "gold": 90, "materials": { "core:iron_scrap": 2 },
+        "tree": {}, "skillSlots": ["core:gate_sweep", null, null], "skillsSlotted": true,
+        "equipped": { "helm": { "base": "core:pot_helm", "ilvl": 2, "rarity": "common", "affixes": [], "upgrade": 1 } },
+        "bag": [{ "base": "core:barrow_blade", "ilvl": 3, "rarity": "magic", "affixes": [{ "id": "core:keen", "rolls": [4] }], "upgrade": 0, "junk": true },
+          null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "potion": { "heal": 0.35, "charges": 2 },
+        "unlocked": { "core:crypt": 2 },
+        "checkpoint": null,
+        "bossKills": {},
+        "delves": 4, "tonics": [], "shop": { "core:smith": [1] }
+      }
+    }`);
+
+  it('keeps everything and turns every auto flag on', () => {
+    const h = decode(HeroSaveDef, stored());
+    expect(h).toEqual({ ...stored().data, auto: { skills: [true, true, true], potion: true }, companion: newCompanion() });
+    expect(h.bag[0]!.junk).toBe(true);
+  });
+
+  it('a version 8 hero keeps its flags through JSON', () => {
+    const h = decode(HeroSaveDef, stored());
+    h.auto = { skills: [true, false, true], potion: false };
+    expect(decode(HeroSaveDef, JSON.parse(JSON.stringify(encode(HeroSaveDef, h))))).toEqual(h);
+  });
+
+  it('flags of the wrong length or kind are a SaveError(schema)', () => {
+    const v8 = { ...stored(), v: 8 };
+    expect(saveError(() => decode(HeroSaveDef, { ...v8, data: { ...v8.data, auto: { skills: [true, true], potion: true } } })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { ...v8, data: { ...v8.data, auto: { skills: [true, 1, true], potion: true } } })).code).toBe('schema');
+    expect(saveError(() => decode(HeroSaveDef, { ...v8, data: { ...v8.data, auto: { skills: [true, true, true], potion: 'on' } } })).code).toBe('schema');
+  });
+});
+
+describe('HeroSaveDef v8 → v9 (companion)', () => {
+  // A stored version 8 hero, frozen as written by the game before a companion could be sworn.
+  const stored = (): { v: number; data: Record<string, unknown> } =>
+    JSON.parse(`{
+      "v": 8,
+      "data": {
+        "level": 5, "xp": 20, "gold": 140, "materials": { "core:iron_scrap": 2, "core:oath_mark": 4 },
+        "tree": { "core:warden_whetstone": 2 }, "skillSlots": ["core:gate_sweep", null, null], "skillsSlotted": true,
+        "equipped": {},
+        "bag": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+        "potion": { "heal": 0.35, "charges": 2 },
+        "unlocked": { "core:crypt": 3 },
+        "checkpoint": null,
+        "bossKills": {},
+        "delves": 6, "tonics": [], "shop": {},
+        "auto": { "skills": [true, false, true], "potion": false }
+      }
+    }`);
+
+  it('keeps everything and gives the hero an empty companion', () => {
+    const h = decode(HeroSaveDef, stored());
+    expect(h).toEqual({ ...stored().data, companion: { id: null, vigour: 0, arms: 0, ability: 0 } });
+    expect(h.auto).toEqual({ skills: [true, false, true], potion: false });
+  });
+
+  it('a version 9 hero round-trips through JSON with its companion', () => {
+    const h = decode(HeroSaveDef, stored());
+    h.companion = { id: 'core:shieldbearer' as Id, vigour: 3, arms: 1, ability: 2 };
+    expect(decode(HeroSaveDef, JSON.parse(JSON.stringify(encode(HeroSaveDef, h))))).toEqual(h);
+  });
+
+  it('a negative or fractional rank, or an id that is not qualified, is a SaveError(schema)', () => {
+    const v9 = { ...stored(), v: 9 };
+    const withCompanion = (companion: unknown) => ({ ...v9, data: { ...v9.data, companion } });
+    const ok = { id: null, vigour: 0, arms: 0, ability: 0 };
+    expect(decode(HeroSaveDef, withCompanion(ok)).companion).toEqual(ok);
+    for (const bad of [{ ...ok, vigour: -1 }, { ...ok, arms: 1.5 }, { ...ok, ability: -0.5 }, { ...ok, id: 'shieldbearer' }, { ...ok, id: 7 }])
+      expect(saveError(() => decode(HeroSaveDef, withCompanion(bad))).code).toBe('schema');
   });
 });
 
@@ -365,7 +447,7 @@ describe("core's items set aside and stored (ParkedItemDef, StoredItemDef)", () 
     // Version 4 added the bosses slain (a version 3 hero has slain none); version 5 dropped the stored skill points
     // (37 xp at level 4 stays level 4); version 6 the hub's delve count, tonics and purchases.
     const { skillPoints: _, ...rest } = stored.data;
-    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual({ ...rest, bossKills: {}, delves: 0, tonics: [], shop: {} });
+    expect(decode(HeroSaveDef, structuredClone(stored))).toEqual({ ...rest, bossKills: {}, delves: 0, tonics: [], shop: {}, auto: allAuto(), companion: newCompanion() });
   });
 
   it('a version 3 hero (before bosses) has slain none; a count that is not a whole number from 0 or a key that is not an id is a SaveError(schema)', () => {
@@ -398,7 +480,7 @@ describe('SlotExportDef (exported character files)', () => {
   });
 
   it("an export written before core's 0.2.0 (the lane runner's and the crawler's first builds were 0.1.x) imports with no warning, hero and all", () => {
-    expect(coreManifest.version).toBe('0.2.0');
+    expect(coreManifest.version).toBe('0.2.1');
     const old = newAccount();
     createSlot(old, 0, 'Ada', 'core:warden' as Id);
     old.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), gold: 50, level: 3 });
@@ -407,7 +489,7 @@ describe('SlotExportDef (exported character files)', () => {
     expect(JSON.parse(file)).toMatchObject({ v: 2, data: { writtenWith: { core: '0.1.3' } } });
 
     const b = bootCore(1);
-    expect(b.host.mods.find((m) => m.id === 'core')?.version).toBe('0.2.0');
+    expect(b.host.mods.find((m) => m.id === 'core')?.version).toBe('0.2.1');
     const api = createModApi(b.sim, b.host, 'tests');
     expect(api.account.importSlot(1, file)).toEqual([]);
     expect(decode(HeroSaveDef, b.account.slots[1]!.hero)).toEqual({ ...newHero(), gold: 50, level: 3 });

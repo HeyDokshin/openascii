@@ -1,0 +1,220 @@
+# A thorn witch: a bent crone in a cowl of moss, a crown of thorns through the hood, two pin-point eyes,
+# leaning on a forked briar staff. The caster of the woods: cast's hit (frame 4) looses a blight that
+# rises from the ground under her foe.
+sprite thorn_witch
+size 6 4
+anchor 2 3
+attach head 2 0
+attach feet 2 3
+attach hand 4 2
+
+palette default
+  c cloth  #6c6a46
+  b body   #a89c78
+  s shade  #46422e
+  d wood   #7c6242
+  w weapon #aaa282
+  e eye    #d4de72
+  g glow   #a0cc5c
+
+palette ashen
+  c cloth  #6e6a64
+  b body   #b4aca0
+  s shade  #46443e
+  d wood   #6a5e50
+  w weapon #b8b2a6
+  e eye    #d8a0c0
+  g glow   #c08ab8
+
+action idle fps 2
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%%\|
+--- colour
+ cwc d
+ ceecd
+ccccbd
+cccccd
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%%%|
+--- colour
+ cwc g
+ ceecd
+ccccbd
+cccccd
+
+action walk fps 5
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%%\|
+--- colour
+ cwc d
+ ceecd
+ccccbd
+cccccd
+event step
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+ /%%\|
+--- colour
+ cwc d
+ ceecd
+ccccbd
+ ccccd
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%%\|
+--- colour
+ cwc d
+ ceecd
+ccccbd
+cccccd
+event step
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%\ |
+--- colour
+ cwc d
+ ceecd
+ccccbd
+cccc d
+
+action cast fps 7 hit 4
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%%\|
+--- colour
+ cwc d
+ ceecd
+ccccbd
+cccccd
+--- art
+ /^\ *
+ (oo)|
+/%%%=|
+/%%%\|
+--- colour
+ cwc g
+ ceecd
+ccccbd
+cccccd
+--- art
+ /^\**
+ (oo)|
+/%%%=|
+/%%%\|
+--- colour
+ cwcgg
+ ceecd
+ccccbd
+cccccd
+--- art
+ /^\'Y
+ (oo)|
+/%%%=|
+/%%%\|
+--- colour
+ cwcgg
+ ceecd
+ccccbd
+cccccd
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%%\|
+--- colour
+ cwc d
+ ceecd
+ccccbd
+cccccd
+
+action hurt fps 8
+--- art
+/^\ Y
+(xx)|
+%%%=|
+%%%\|
+--- colour
+cwc c
+ceecc
+cccbd
+ccccd
+attach head 1 0
+attach feet 1 3
+attach hand 3 2
+--- art
+ /^\ Y
+ (..)|
+/%%%=|
+/%%%\|
+--- colour
+ cwc d
+ ceecd
+ccccbd
+cccccd
+
+action die fps 5
+--- art
+/^\ Y
+(xx)|
+%%%=|
+%%%\|
+--- colour
+cwc c
+ceecc
+cccbd
+ccccd
+attach head 1 0
+attach feet 1 3
+attach hand 3 2
+--- art
+
+ /^\ Y
+ (xx)|
+/%%%\|
+--- colour
+
+ cwc d
+ ceecd
+cccccd
+attach head 2 1
+--- art
+
+
+ /^\ Y
+_%xx%|
+--- colour
+
+
+ cwc d
+sceecd
+attach head 2 2
+attach hand 4 3
+--- art
+
+
+
+_%%^-Y
+--- colour
+
+
+
+sccwdd
+attach head 3 3
+attach hand 4 3

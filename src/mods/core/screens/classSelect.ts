@@ -1,6 +1,6 @@
 /**
  * `core:class_select` `{ slot, name }`: the classes of the `classes` registry with the highlighted one's
- * description and level-1 stats. Confirm creates the character in that slot (it becomes active), requests a
+ * description and level-1 stats. Confirm (or a tap on a class) creates the character in that slot (it becomes active), requests a
  * save and enters its hub in place of Characters; `back` returns to Characters without creating.
  */
 
@@ -11,6 +11,7 @@ import { isShareStat } from '../game/stats';
 import { ACCENT_FG, CURSOR_BG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
 import { contentText, localized, statName as statLabel, t } from '../strings';
 import { HUB_SCREEN } from './ids';
+import { tappedRow } from './taps';
 import { codes, highlight, put, wrap } from './text';
 
 const ParamsSchema = z.object({ slot: z.number().int().min(0).max(SLOT_COUNT - 1), name: z.string().min(1) });
@@ -18,6 +19,8 @@ const ParamsSchema = z.object({ slot: z.number().int().min(0).max(SLOT_COUNT - 1
 const LIST_X = 4;
 const LIST_Y = 4;
 const LIST_W = 26;
+/** Classes stand every other row. */
+const ROW_STEP = 2;
 const DETAIL_X = 32;
 const DETAIL_Y = 3;
 const DETAIL_W = 46;
@@ -70,7 +73,9 @@ export function classSelectScreen(c: Core): Omit<Screen, 'id'> {
       if (n === 0) return;
       if (input.pressed('up')) selected = (selected + n - 1) % n;
       if (input.pressed('down')) selected = (selected + 1) % n;
-      if (!input.pressed('confirm')) return;
+      const tapped = tappedRow(input, LIST_X - 1, LIST_Y, LIST_W, n, ROW_STEP);
+      if (tapped >= 0) selected = tapped;
+      else if (!input.pressed('confirm')) return;
       try {
         c.api.account.createSlot(slot, charName, ids[selected]!);
         c.api.account.requestSave();
@@ -86,7 +91,7 @@ export function classSelectScreen(c: Core): Omit<Screen, 'id'> {
     draw(_ctx, g) {
       drawFrame(g, title, strings().hint);
       for (let i = 0; i < names.length; i++) {
-        const y = LIST_Y + i * 2;
+        const y = LIST_Y + i * ROW_STEP;
         const sel = i === selected;
         if (sel) g.set(LIST_X, y, MARKER, ACCENT_FG);
         put(g, LIST_X + 2, y, names[i]!, sel ? ACCENT_FG : TEXT_FG);

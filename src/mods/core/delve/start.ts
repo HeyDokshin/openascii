@@ -101,6 +101,7 @@ export function startDelve(c: Core, request: DelveRequest): boolean {
   ctx.fx = createRng(seed).fork('fx');
   ctx.rolls = createRng(seed).fork('rolls');
   ctx.lootRng = createRng(seed).fork('loot');
+  ctx.marksRng = createRng(seed).fork('marks');
   ctx.classAttack = cls.attack;
   ctx.heroAttack = cls.attack;
   ctx.heroWeapon = null;

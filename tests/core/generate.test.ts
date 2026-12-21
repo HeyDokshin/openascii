@@ -278,10 +278,10 @@ describe('generateFloor: untrusted data', () => {
 describe("core's dungeons and room templates", () => {
   const b = bootCore(1);
   const reg = b.world.registries;
-  const DUNGEONS = ['core:crypt', 'core:sunken_mine'] as Id[];
+  const DUNGEONS = ['core:crypt', 'core:sunken_mine', 'core:thornwood_barrow', 'core:cinder_vault'] as Id[];
   const templatesOf = (d: DungeonDef): Pool => reg.resolve('rooms', d.rooms).map((id) => [id, reg.get<RoomDef>('rooms', id)!] as [Id, RoomDef]);
 
-  it('ships two dungeons, each with 12 room templates covering every kind and bosses for depths 5 and 10', () => {
+  it('ships four dungeons, each with 12 room templates covering every kind and bosses for depths 5 and 10', () => {
     expect([...reg.ids('dungeons')].sort()).toEqual([...DUNGEONS].sort());
     for (const id of DUNGEONS) {
       const d = reg.get<DungeonDef>('dungeons', id)!;

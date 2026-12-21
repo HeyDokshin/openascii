@@ -1,0 +1,215 @@
+# A slag hurler: a stooped furnace-hand in a scorched leather smock and an iron hood with one eye-slit,
+# a long-handled ladle of molten slag over its shoulder. It swings the ladle back and flings the slag
+# (the attack's hit on frame 3 of 4: the shot leaves the ladle).
+sprite slag_hurler
+size 6 4
+anchor 2 3
+attach head 3 0
+attach feet 2 3
+attach hand 4 1
+
+palette default
+  c cloth  #6a5444
+  b body   #9a8474
+  m metal  #7e7670
+  d wood   #6a5038
+  s shade  #4e4038
+  g glow   #e88a3a
+  e eye    #f0c060
+
+palette quenched
+  c cloth  #5c5852
+  b body   #8e8a84
+  m metal  #6e7276
+  d wood   #5e5448
+  s shade  #45423e
+  g glow   #c08a5a
+  e eye    #d0c090
+
+action idle fps 3
+--- art
+  {o}u
+ (%%/
+ (%%)
+ d  b
+--- colour
+  memg
+ bccd
+ bccb
+ s  s
+--- art
+  {o}u
+ (%%/.
+ (%%)
+ d  b
+--- colour
+  memg
+ bccdg
+ bccb
+ s  s
+
+action walk fps 5
+--- art
+  {o}u
+ (%%/
+ (%%)
+ d  b
+--- colour
+  memg
+ bccd
+ bccb
+ s  s
+event step
+--- art
+  {o}u
+ (%%/
+ (%%)
+  db
+--- colour
+  memg
+ bccd
+ bccb
+  ss
+--- art
+  {o}u
+ (%%/
+ (%%)
+ d  b
+--- colour
+  memg
+ bccd
+ bccb
+ s  s
+event step
+--- art
+  {o}u
+ (%%/
+ (%%)
+ d b
+--- colour
+  memg
+ bccd
+ bccb
+ s s
+
+action attack fps 7 hit 3
+--- art
+u {o}
+ \%%)
+ (%%)
+ d  b
+--- colour
+g mem
+ dccb
+ bccb
+ s  s
+attach hand 1 1
+--- art
+u {*}
+ \%%)
+ (%%)
+ d  b
+--- colour
+g mgm
+ dccb
+ bccb
+ s  s
+attach hand 1 1
+--- art
+  {o}-
+ (%%/*
+ (%%)
+ d  b
+--- colour
+  memd
+ bccdg
+ bccb
+ s  s
+attach hand 4 1
+--- art
+  {o}
+ (%%\
+ (%%)u
+ d  b
+--- colour
+  mem
+ bccd
+ bccbm
+ s  s
+attach hand 4 1
+
+action hurt fps 8
+--- art
+ {x}u
+(%%/
+(%%)
+d  b
+--- colour
+ memg
+bccb
+bccb
+s  s
+attach head 2 0
+attach feet 1 3
+attach hand 3 1
+--- art
+  {o}u
+ (%%/
+ (%%)
+ d  b
+--- colour
+  memg
+ bccd
+ bccb
+ s  s
+
+action die fps 5
+--- art
+ {x}u
+(%%/
+(%%)
+d  b
+--- colour
+ memg
+bccb
+bccb
+s  s
+attach head 2 0
+attach feet 1 3
+attach hand 3 1
+--- art
+
+  {x}u
+ (%%/
+ d  b
+--- colour
+
+  memg
+ bccd
+ s  s
+attach head 3 1
+attach hand 4 2
+--- art
+
+
+  {x}_
+_(%%)u
+--- colour
+
+
+  memd
+sbccbg
+attach head 3 2
+attach hand 4 3
+--- art
+
+
+
+_%{x}.
+--- colour
+
+
+
+scmemg
+attach head 3 3
+attach hand 4 3

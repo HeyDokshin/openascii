@@ -6,7 +6,7 @@ import { SCENE_ROWS } from '../../src/mods/core/delve/backdrop';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import { MOD_FAILED_EVENT, type Id, type LoadedMod, type ModApi, type World } from '../../src/sdk/index';
-import { bootCore, type CoreBoot } from './boot';
+import { bootCore, keysOnly, type CoreBoot } from './boot';
 
 const WARDEN = 'core:warden' as Id;
 const HEXWRIGHT = 'core:hexwright' as Id;
@@ -100,7 +100,7 @@ function fight(
 ): Fight {
   const acc: AccountSave = newAccount();
   createSlot(acc, 0, 'Ada', opts.cls ?? WARDEN);
-  acc.slots[0]!.hero = encode(HeroSaveDef, opts.hero ?? newHero());
+  acc.slots[0]!.hero = encode(HeroSaveDef, keysOnly(opts.hero ?? newHero()));
   const b = bootCore(1, [mod, ...(opts.extra ?? [])], 'core:title' as Id, {}, {}, acc);
   if (opts.settings !== undefined) b.core.api.settings.set('core', { ...(b.core.api.settings.get('core') as object), ...opts.settings });
   const events: [string, unknown, number][] = [];

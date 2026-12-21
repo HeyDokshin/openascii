@@ -50,6 +50,8 @@ describe('newHero', () => {
       delves: 0,
       tonics: [],
       shop: {},
+      auto: { skills: [true, true, true], potion: true },
+      companion: { id: null, vigour: 0, arms: 0, ability: 0 },
     });
     expect(SKILL_SLOTS).toBe(3);
     expect(EQUIP_SLOTS).toEqual(['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2']);
@@ -269,5 +271,11 @@ describe('the dev delve hero (`?debug&delve=…&level=N`)', () => {
     expect(decode(HeroSaveDef, devHero(1, 500))).toEqual({ ...newHero(), gold: 500 });
     expect(decode(HeroSaveDef, devHero(1, -3)).gold).toBe(0);
     expect(decode(HeroSaveDef, devHero(1, 1e12)).gold).toBe(PURSE_MAX);
+  });
+
+  it('with `companion=<id>`, is sworn to it with no ranks', async () => {
+    const { devHero } = await import('../../src/mods/core/index');
+    expect(decode(HeroSaveDef, devHero(3, 0, 'core:shieldbearer' as Id)).companion).toEqual({ id: 'core:shieldbearer', vigour: 0, arms: 0, ability: 0 });
+    expect(decode(HeroSaveDef, devHero(3)).companion.id).toBeNull();
   });
 });

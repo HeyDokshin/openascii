@@ -2,8 +2,13 @@
  * The balance targets of the pace decision (`docs/balance.md`), measured by the balance bot (`tests/core/bot.ts`) over
  * 40 seeds per class (seeds 1–40, the set the data was tuned on; `docs/balance.md` also shows a held-out set). The
  * targets are measured with the bot's reference player (`casual`: half a second to a second before each key), and a
- * player who presses nothing (`hands_off`) must still get through depth 1. Slow (a few minutes: hundreds of whole delves), so it runs on GitHub with `npm run test:ci`.
- * `node scripts/playtest.mjs` prints the same numbers as tables.
+ * player who presses nothing and leaves skills and the potion to auto-use (`hands_off`) must still get through depth 1.
+ * The replayed hero takes the Sworn Companion node and buys its ranks with Oath Marks as it goes.
+ * Oath Marks must buy the first companion rank by the first boss. The dungeons after the crypt are measured in
+ * `chain.test.ts`.
+ *
+ * Slow (a few minutes: hundreds of whole delves), so it runs on GitHub with `npm run test:ci`.
+ * `node scripts/playtest.mjs` (and `--chain`) prints the same numbers as tables.
  *
  * The targets are statistical: each is asserted with a named tolerance, so a change that moves a number a little
  * passes and one that breaks the pace does not. A miss is a balance question first — retune the data, then update
@@ -37,6 +42,9 @@ const SHARE_SLACK = 1 / SEEDS;
 const BOSS_DELVE = Object.freeze({ min: 3, max: 10 });
 /** No room leaves the bot with nothing to press for more than 10 s on average. */
 const IDLE_SECONDS = 10;
+
+/** Spec 2026-12-21 (Balance): "the first companion rank is affordable after the first boss kill" — in at least 90% of the crypt runs. */
+const FIRST_RANK_AT_BOSS = 0.9;
 
 interface Measured extends Summary {
   /** The median of every floor played, in seconds. */
@@ -95,5 +103,11 @@ describe.each(CLASSES)('balance of %s over 40 seeds (the bot)', (cls) => {
 
   it('no room leaves the bot with nothing to press for more than 10 s on average', { timeout: 20 * 60_000 }, () => {
     expect(measured(cls).idleMean).toBeLessThanOrEqual(IDLE_SECONDS);
+  });
+});
+
+describe.each(CLASSES)('the companion of %s over 40 seeds (the bot)', (cls) => {
+  it('its first rank is bought at the hub after the first crypt boss', { timeout: 20 * 60_000 }, () => {
+    expect(measured(cls).campaign.firstRankAffordableAtFirstBoss).toBeGreaterThanOrEqual(FIRST_RANK_AT_BOSS - SHARE_SLACK);
   });
 });

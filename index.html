@@ -2,9 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>OpenASCII</title>
-    <style>html,body{margin:0;background:#000;height:100%;overflow:hidden}#game{display:block;width:100vw;height:100vh}</style>
+    <style>html,body,#game{touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}html,body{margin:0;background:#000;width:100%;height:100%;overflow:hidden}#game{display:block;width:100%;height:100%}#portrait-notice{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:2em;box-sizing:border-box;background:#141210;color:#d8cfb8;font:20px 'OpenASCII Mono',monospace;text-align:center}#portrait-notice.shown{display:flex}</style>
   </head>
   <body>
     <canvas id="game"></canvas>

@@ -15,10 +15,13 @@ export const BAD_FG = 0xd06060;
 export const CURSOR_BG = 0x2a2a3a;
 export const MARKER = '>'.codePointAt(0)!;
 
+/** The frame's hint row on a grid of `rows` rows (its last inner row; the grid's last row is the notice line). */
+export const hintRow = (rows: number): number => rows - 3;
+
 /** Outer frame with `title` inset in its top edge and `hint` on its last inner row. */
 export function drawFrame(g: GridBuffer, title: readonly number[], hint: readonly number[]): void {
   const h = g.rows - 1;
   box(g, 0, 0, g.cols, h, undefined, FRAME_FG);
   put(g, 2, 0, title, TITLE_FG);
-  put(g, 2, h - 2, hint, HINT_FG);
+  put(g, 2, hintRow(g.rows), hint, HINT_FG);
 }

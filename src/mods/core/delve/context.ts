@@ -122,6 +122,8 @@ export interface DelveContext {
   /** What lies on the floor of the room, and the Rng of drops (forked from the delve's seed, used by nothing else). */
   readonly loot: FloorLoot;
   lootRng: Rng;
+  /** The Rng of Oath Mark rolls (`MARK_LOOT`): its own fork of the delve's seed, so marks never move another drop. */
+  marksRng: Rng;
   /** The fight's rolls (block, crit): forked from the delve's seed, used by nothing else. */
   rolls: Rng;
   /** While the hero's death plays (`dying`): the ticks left of it, and the outcome already settled. */
@@ -135,6 +137,13 @@ export interface DelveContext {
   fx: Rng;
   /** The hero's entity, 0 when there is none. */
   hero: number;
+  /** The hero's sworn companion's entity while it is in play (`companion.ts`), else 0. */
+  companion: number;
+  /**
+   * A taunt (`core:taunt`, cast by the companion): while `ticks` runs and fighter `e` lives, a blow aimed at the hero
+   * lands on `e` instead (`deal` in `attack.ts`). `e` 0 and `ticks` 0: none.
+   */
+  readonly guard: { e: number; ticks: number };
   /** The hero being played, as decoded from its slot at the start (written back at checkpoints and at the end). */
   heroSave: HeroSave | null;
   /** Open `core:pause` requests. */
@@ -189,6 +198,7 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     gear: [],
     loot: new FloorLoot(),
     lootRng: createRng(0),
+    marksRng: createRng(0),
     rolls: createRng(0),
     dyingTicks: 0,
     deathEnd: null,
@@ -197,6 +207,8 @@ export function createDelveContext(c: Core, config: () => CoreConfig): DelveCont
     backdrop: new DungeonBackdrop(),
     fx: createRng(0),
     hero: 0,
+    companion: 0,
+    guard: { e: 0, ticks: 0 },
     heroSave: null,
     holds: 0,
     speedIndex: 0,
@@ -273,6 +285,16 @@ export function applySpeed(c: Core, ctx: DelveContext): void {
   const s = activeDelve(ctx);
   const running = s !== undefined && ctx.holds === 0 && !choosing(s);
   c.api.time.setSpeed(running ? chosenSpeed(ctx) : 0);
+}
+
+/**
+ * The column the hero's side lines up behind: the left edge of the companion where it stands behind the hero (`gap`
+ * columns from the hero's left edge), or the hero's own left edge when it has none in play. Allies line up behind it.
+ */
+export function rearEdge(ctx: DelveContext, hero: Pos): number {
+  const cp = ctx.companion === 0 ? undefined : ctx.pos.get(ctx.companion);
+  const left = hero.x - (hero.w >> 1);
+  return cp === undefined ? left : left - ctx.config().companion.gap - cp.w;
 }
 
 /** Warns once per key for this simulation. */

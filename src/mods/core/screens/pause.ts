@@ -1,5 +1,5 @@
 /**
- * `core:pause`: an overlay over the delve with Resume and Abandon delve. ↑/↓ choose, confirm acts, `back` resumes.
+ * `core:pause`: an overlay over the delve with Resume and Abandon delve. ↑/↓ choose, confirm (or a tap on one) acts, `back` resumes.
  * Abandoning ends the delve as `closed`: the hero returns to the hub with what was banked at the last stairs, and
  * what was found since is lost (the same as closing the game). While open it holds the simulation (`core:pause`, then
  * `core:resume` on exit).
@@ -11,6 +11,7 @@ import { endDelve } from '../delve/flow';
 import { LOOK } from '../look';
 import { localized, t, type CoreKey } from '../strings';
 import { MARKER } from './frame';
+import { tappedRow } from './taps';
 import { blank, codes, put, wrap } from './text';
 
 const BOX = Object.freeze({ w: 46, h: 11 });
@@ -43,7 +44,12 @@ export function pauseScreen(c: Core): Omit<Screen, 'id'> {
         sc.stack.pop();
         return;
       }
-      if (!input.pressed('confirm')) return;
+      const g = c.api.world.grid;
+      const tapped = tappedRow(input, ((g.cols - BOX.w) >> 1) + 2, ((g.rows - BOX.h) >> 1) + 2, BOX.w - 4, n);
+      // A tap off the options does nothing (it must not become a confirm that takes the option under the cursor).
+      input.consumeTap();
+      if (tapped >= 0) selected = tapped;
+      else if (!input.pressed('confirm')) return;
       sc.stack.pop();
       if (selected === ABANDON) endDelve(c, 'closed');
     },

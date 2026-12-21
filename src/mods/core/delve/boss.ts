@@ -80,7 +80,7 @@ import type { Boss, DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
 import { LAYER, PROP, warnOnce } from './flow';
 import { playWindup } from './fx';
-import { dropTable } from './loot';
+import { dropTable, MARK_LOOT } from './loot';
 import { fireProjectile, placeHazard } from './projectiles';
 import { ROOM_ENTRY_CLEAR, liveEnemies, roleOfAttack, spawnEnemy } from './spawn';
 
@@ -697,6 +697,7 @@ export function createBosses(c: Core, combat: Combat): BossPart {
           dropTable(c, def.loot, k.x);
           if (first && def.firstKill !== undefined) dropTable(c, def.firstKill, k.x);
         }
+        dropTable(c, MARK_LOOT.boss, k.x, ctx.marksRng);
         for (let d = 0; d < ctx.doors.length; d++) {
           const door = ctx.doors[d]!;
           play(door.anim, door.model, 'open', HOLD_OPEN);

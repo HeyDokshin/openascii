@@ -1,0 +1,484 @@
+# The Crucible Tyrant: a furnace-lord of the vault walking on two anvil feet, its whole body a great
+# iron crucible brim-full of molten metal, a riveted mask for a face and a crown of vents breathing
+# flame, a forge hammer as long as a man in its right fist. Boss of the fourth dungeon. 14x8.
+# attack: lifts the hammer back over its shoulder and brings it down in front (hit on frame 4); cast:
+# the crucible boils over and the vents roar (hit on frame 4).
+sprite crucible_tyrant
+size 14 8
+anchor 7 7
+attach head 6 1
+attach feet 7 7
+attach hand 12 4
+
+palette default
+  b body   #948476
+  s shade  #4c403a
+  m metal  #76685e
+  w weapon #a8a098
+  d wood   #6a5040
+  e eye    #f0b040
+  g glow   #e8862e
+
+palette forgemaster
+  b body   #aaa69e
+  s shade  #44444a
+  m metal  #5c6068
+  w weapon #b4b8bc
+  d wood   #5a5250
+  e eye    #b0e0ff
+  g glow   #7ab0e0
+
+palette white_hot
+  b body   #b0907a
+  s shade  #5a3a2a
+  m metal  #9a6a4a
+  w weapon #d0a080
+  d wood   #7a5038
+  e eye    #fff0b0
+  g glow   #f8d070
+
+action idle fps 2
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+--- art
+    _VvvV_ [#]
+    [*  *] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    bg  gb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+
+action walk fps 4
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+event step
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db_db__
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+event step
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   __db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   sssssssss
+
+action attack fps 6 hit 4
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+--- art
+    _vVVv_[#]
+    [o  o] [#]
+  _/======\/
+ / |~~~~~~|/
+(  |######|
+ \ \######/
+    \====/
+   _db__db_
+--- colour
+    bggggbbww
+    be  eb www
+  bbmmmmmmbd
+ b mggggggmb
+b  mmmmmmmm
+ b mmmmmmmm
+    mmmmmm
+   ssssssss
+attach hand 11 2
+--- art
+    _vVVv_[#]
+    [*  *] [#]
+  _/======\/
+ / |~~~~~~|/
+(  |######|
+ \ \######/
+    \====/
+   _db__db_
+--- colour
+    bggggbbww
+    bg  gb www
+  bbmmmmmmbd
+ b mggggggmb
+b  mmmmmmmm
+ b mmmmmmmm
+    mmmmmm
+   ssssssss
+attach hand 11 2
+--- art
+    _vVVv_
+    [*  *]
+  _/======\_
+ / |~~~~~~|\
+(  |######| \
+ \ \######/(|)
+    \====/ [#]
+   _db__db_[#]
+--- colour
+    bggggb
+    bg  gb
+  bbmmmmmmbb
+ b mggggggmb
+b  mmmmmmmm b
+ b mmmmmmmmbdb
+    mmmmmm www
+   sssssssswww
+attach hand 12 5
+event shake
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+
+action cast fps 5 hit 4
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+--- art
+   '_vVVv_'[#]
+    [*  *] [#]
+  _/=*~~*=\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+   gbggggbgwww
+    bg  gb www
+  bbmggggmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+--- art
+  ' _VvvV_ [#]
+    [*  *] [#]
+  _/=~**~=\_|
+ / |~*~~*~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+  g bggggb www
+    bg  gb www
+  bbmggggmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+--- art
+  '*_VvvV_*[#]
+    [*  *] [#]
+  _/======\_|
+ /*|~~~~~~|*|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+  ggbggggbgwww
+    bg  gb www
+  bbmmmmmmbbd
+ bgmggggggmgd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+
+action hurt fps 6
+--- art
+   _vVVv_ [#]
+   [x  x] [#]
+ _/======\_|
+/ |~~~~~~|\|
+  |######|(|)
+\ \######/ |
+   \====/  |
+  _db__db_
+--- colour
+   bggggb bww
+   be  eb bww
+ bbmmmmmmbbd
+b mggggggmbd
+  mmmmmmmmbmb
+b bmmmmmmm d
+   mmmmmm  d
+  ssssssss
+attach head 5 1
+attach feet 6 7
+attach hand 11 4
+--- art
+    _vVVv_ [#]
+    [o  o] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+   _db__db_
+--- colour
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    mmmmmm  d
+   ssssssss
+
+action die fps 4
+--- art
+   _vVVv_ [#]
+   [x  x] [#]
+ _/======\_|
+/ |~~~~~~|\|
+  |######|(|)
+\ \######/ |
+   \====/  |
+  _db__db_
+--- colour
+   bggggb bww
+   be  eb bww
+ bbmmmmmmbbd
+b mggggggmbd
+  mmmmmmmmbmb
+b bmmmmmmm d
+   mmmmmm  d
+  ssssssss
+attach head 5 1
+attach feet 6 7
+attach hand 11 4
+--- art
+
+    _vVVv_ [#]
+    [x  x] [#]
+  _/======\_|
+ / |~~~~~~|\|
+(  |######|(|)
+ \ \######/ |
+    \====/  |
+--- colour
+
+    bggggb www
+    be  eb www
+  bbmmmmmmbbd
+ b mggggggmbd
+b  mmmmmmmmbdb
+ b mmmmmmmm d
+    bmmmmb  d
+attach head 6 2
+attach hand 12 5
+--- art
+
+
+
+    _vVVv_
+    [x  x] [#]
+  _/======\_|
+ / |~~~~~~|\|
+__ \######/_|_
+--- colour
+
+
+
+    bggggb
+    be  eb www
+  bmmmmmmmmbd
+ b mggggggmbd
+ss bmmmmmmbsds
+attach head 6 4
+attach hand 12 6
+--- art
+
+
+
+
+
+    _'vv'_
+  _/[x  x]\_
+_/~~~######~~_
+--- colour
+
+
+
+
+
+    bggggb
+  bmbe  ebmb
+sbgggmmmmmmwgs
+attach head 6 6
+attach hand 12 7
+--- art
+
+
+
+
+
+
+     .  '
+__~~[x##x]~~__
+--- colour
+
+
+
+
+
+
+     g  g
+ssggbemmebggss
+attach head 6 7
+attach hand 12 7

@@ -90,7 +90,8 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
   let scroll = 0;
 
   const current = (): Section => sections[section]!;
-  const visible = (): number => BOX_H - 2 - (current().note.length > 0 ? 2 : 0);
+  /** Rows the pane shows; Controls keeps its last row free for the hint shown while a key is awaited. */
+  const visible = (): number => BOX_H - 2 - (current().note.length > 0 ? 2 : 0) - (current().id === CONTROLS ? 1 : 0);
   const selectable = (i: number): boolean => rows[i]!.kind !== 'field' || (rows[i] as { field: Field }).field.kind !== 'group';
 
   const buildRows = (): void => {

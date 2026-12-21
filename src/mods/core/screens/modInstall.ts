@@ -5,7 +5,7 @@
  * Cancel), or why it is refused. Text from the zip is length-capped and always follows a fixed label. Its `install.*` strings are
  * protected (`api.lang.protect`), so other mods' language files cannot reword them. Install stores it through
  * `api.mods.manager()`, then offers Reload now / Later. A zip that cannot be installed only has Close.
- * ←/→ (or ↑/↓) choose, Enter acts, `back` cancels. While open it asks the game under it to pause
+ * ←/→ (or ↑/↓) choose, Enter (or a tap on a button) acts, `back` cancels. While open it asks the game under it to pause
  * (`core:pause`, then `core:resume` on exit).
  */
 
@@ -13,6 +13,7 @@ import { box, type ModInstallOffer, type Screen, type ScreenCtx } from '@openasc
 import type { Core } from '../core';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, GOOD_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG } from './frame';
 import { localized, t } from '../strings';
+import { tappedSpan } from './taps';
 import { blank, codes, highlight, put, wrap } from './text';
 
 const BOX_W = 70;
@@ -152,6 +153,22 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
     }
   };
 
+  /** The button tapped this frame (the tap consumed), or -1. */
+  const tappedButton = (input: ScreenCtx['input']): number => {
+    const g = c.api.world.grid;
+    const { labels } = strings();
+    const starts: number[] = [];
+    const widths: number[] = [];
+    let bx = Math.floor((g.cols - BOX_W) / 2) + 3;
+    for (const b of buttons) {
+      const w = labels[b].length + 2;
+      starts.push(bx);
+      widths.push(w);
+      bx += w + BUTTON_GAP;
+    }
+    return tappedSpan(input, Math.floor((g.rows - 1 - BOX_H) / 2) + BOX_H - 4, 1, starts, widths);
+  };
+
   return {
     opaque: false,
     enter(ctx, params) {
@@ -175,8 +192,10 @@ export function modInstallScreen(c: Core): Omit<Screen, 'id'> {
       const n = buttons.length;
       if (input.pressed('left') || input.pressed('up')) selected = (selected + n - 1) % n;
       if (input.pressed('right') || input.pressed('down')) selected = (selected + 1) % n;
+      const tapped = input.peekTap() === null ? -1 : tappedButton(input);
+      if (tapped >= 0) selected = tapped;
       if (input.pressed('back')) ctx.stack.pop();
-      else if (input.pressed('confirm')) act(ctx, buttons[selected]!);
+      else if (tapped >= 0 || input.pressed('confirm')) act(ctx, buttons[selected]!);
     },
     draw(_ctx, g) {
       const x = Math.floor((g.cols - BOX_W) / 2);

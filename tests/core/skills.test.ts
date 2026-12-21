@@ -12,6 +12,7 @@ import { slotNameRoom } from '../../src/mods/core/delve/hud';
 import { coreMod } from '../../src/mods/core/index';
 import { SKILL_LIMITS, SkillDefSchema, type ClassDef, type SkillDef } from '../../src/mods/core/game/defs';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
+import { AUTO_USE_DEFAULTS, allAuto, type AutoFlags } from '../../src/mods/core/game/autoUse';
 import { scaleEffects, skillsOfClass, slotClassSkills } from '../../src/mods/core/game/skills';
 import { classTree, skillRank } from '../../src/mods/core/game/progression';
 import { STATS } from '../../src/mods/core/game/stats';
@@ -110,11 +111,12 @@ interface Fight extends CoreBoot {
 function fight(mod: LoadedMod, opts: { cls?: Id; seed?: number; hero?: Partial<HeroSave>; immortal?: boolean; extra?: LoadedMod[] } = {}): Fight {
   const acc: AccountSave = newAccount();
   createSlot(acc, 0, 'Ada', opts.cls ?? WARDEN);
-  const hero: HeroSave = { ...newHero(), skillSlots: ['arena:zap' as Id, null, null], skillsSlotted: true, ...opts.hero };
+  // Auto-use off unless a test turns it on: these fights are played by keys.
+  const hero: HeroSave = { ...newHero(), skillSlots: ['arena:zap' as Id, null, null], skillsSlotted: true, auto: noAuto(), ...opts.hero };
   acc.slots[0]!.hero = encode(HeroSaveDef, hero);
   const b = bootCore(1, [mod, ...(opts.extra ?? [])], 'core:title' as Id, {}, {}, acc);
   const events: [string, unknown, number][] = [];
-  for (const type of ['core:room_entered', 'core:room_cleared', 'core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'core:potion', MOD_FAILED_EVENT])
+  for (const type of ['core:room_entered', 'core:room_cleared', 'core:hit', 'core:killed', 'core:hero_died', 'core:delve_end', 'core:skill_cast', 'core:potion', 'core:auto_toggled', MOD_FAILED_EVENT])
     b.sim.events.on(type, (p) => events.push([type, structuredClone(p), b.sim.tickCount]), 'tests');
   b.stack.push('core:hub' as Id);
   b.sim.events.emit('core:start_delve', { dungeon: 'arena:hall', depth: 1, seed: opts.seed ?? 11 });
@@ -166,6 +168,14 @@ function fight(mod: LoadedMod, opts: { cls?: Id; seed?: number; hero?: Partial<H
   }
   return f;
 }
+
+const noAuto = (): AutoFlags => ({ skills: [false, false, false], potion: false });
+const leftOf = (p: Pos): number => p.x - (p.w >> 1);
+/** Columns from the hero to the nearest enemy (Infinity: none). */
+const gap = (f: Fight): number => {
+  const e = f.enemies()[0];
+  return e === undefined ? Infinity : leftOf(f.pos(e)) - (leftOf(f.pos(f.hero())) + f.pos(f.hero()).w);
+};
 
 const cfg = (f: CoreBoot) => f.core.api.settings.get('core') as { potionCooldown: number };
 const secs = (s: number): number => Math.round(s * TICK_HZ);
@@ -788,6 +798,172 @@ describe('a heal-only skill', () => {
     g.skills().mana = 50;
     g.tap('skill1');
     expect(barOf(g.screen(), '1 z Mend')).toContain('full life');
+  });
+});
+
+describe('auto-use', () => {
+  const shield = (o: Data = {}): Data => zap({ id: 'ward', name: 'Ward', cooldown: 0.5, effects: [{ effect: 'core:shield', params: { amount: 0.2, seconds: 3 } }], ...o });
+  const mend = (o: Data = {}): Data => zap({ id: 'mend', name: 'Mend', effects: [{ effect: 'core:heal', params: { share: 0.2 } }], ...o });
+
+  it('with no key pressed, an attack skill starts on the first tick an enemy is within its reach, and not before', () => {
+    const f = fight(arena([grunt()], one(0.6)), { hero: { auto: allAuto() } });
+    const k = f.skills();
+    const reach = 4;
+    let seen = 0;
+    for (let i = 0; i < 60 * 60 && k.casting < 0; i++) {
+      k.mana = 100;
+      f.step();
+      if (k.casting < 0) {
+        expect(gap(f), `tick ${f.sim.tickCount}`).toBeGreaterThan(reach);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(10);
+    expect(k.casting).toBe(0);
+    expect(gap(f)).toBeLessThanOrEqual(reach);
+    expect(k.slots[0]!.refusedAt).toBe(-Infinity);
+  });
+
+  it('a heal-only slot starts only below healBelow', () => {
+    const f = fight(arena([grunt()], one(0.3), [mend()]), { hero: { skillSlots: ['arena:mend' as Id, null, null], auto: allAuto() } });
+    f.engage();
+    const k = f.skills();
+    const h = f.heroFighter();
+    for (let i = 0; i < 120; i++) {
+      k.mana = 100;
+      h.life = h.maxLife * (AUTO_USE_DEFAULTS.healBelow + 0.01);
+      f.step();
+    }
+    expect(k.casting).toBe(-1);
+    expect(f.ofType('core:skill_cast')).toHaveLength(0);
+    h.life = h.maxLife * (AUTO_USE_DEFAULTS.healBelow - 0.01);
+    f.step();
+    expect(k.casting).toBe(0);
+    expect(k.slots[0]!.refusedAt).toBe(-Infinity);
+  });
+
+  it('a shield starts once an enemy is within supportReach, never before, and not again while its effect holds', () => {
+    const f = fight(arena([grunt()], one(0.6), [shield()]), { hero: { skillSlots: ['arena:ward' as Id, null, null], auto: allAuto() } });
+    const k = f.skills();
+    const casts: number[] = [];
+    for (let i = 0; i < 60 * 30; i++) {
+      k.mana = 100;
+      const before = k.casting;
+      f.step();
+      if (before < 0 && k.casting === 0) {
+        if (casts.length === 0) expect(gap(f)).toBeLessThanOrEqual(AUTO_USE_DEFAULTS.supportReach);
+        casts.push(f.sim.tickCount);
+      } else if (casts.length === 0) expect(gap(f), `tick ${f.sim.tickCount}`).toBeGreaterThan(AUTO_USE_DEFAULTS.supportReach);
+    }
+    expect(casts.length).toBeGreaterThan(2);
+    const hold = secs(3);
+    // Each later cast starts on the tick its last one's hold runs out: it landed on the last tick of its wind-up.
+    for (let i = 1; i < casts.length; i++) expect(casts[i]! - casts[i - 1]!).toBe(secs(0.25) - 1 + hold);
+  });
+
+  it('the potion is drunk once below potionBelow, and not again within its cooldown', () => {
+    const f = fight(arena([grunt()], one(0.3)), { immortal: false, hero: { potion: { heal: 0.1, charges: 3 }, auto: allAuto() } });
+    const h = f.heroFighter();
+    h.maxLife = 1e6;
+    h.life = h.maxLife * (AUTO_USE_DEFAULTS.potionBelow + 0.01);
+    f.step(30);
+    expect(f.ofType('core:potion')).toHaveLength(0);
+    const drunk: number[] = [];
+    f.sim.events.on('core:potion', () => drunk.push(f.sim.tickCount), 'tests');
+    for (let i = 0; i < secs(cfg(f).potionCooldown) * 2 + 5; i++) {
+      h.life = h.maxLife * (AUTO_USE_DEFAULTS.potionBelow - 0.1);
+      f.step();
+    }
+    expect(drunk).toHaveLength(3);
+    expect(drunk[1]! - drunk[0]!).toBe(secs(cfg(f).potionCooldown));
+    expect(f.skills().potions).toBe(0);
+    expect(f.skills().potionRefusedAt).toBe(-Infinity);
+  });
+
+  it('a potion that drinks itself counts for a heal slot on the same tick: no heal past healBelow', () => {
+    const f = fight(arena([grunt()], one(0.3), [mend()]), { hero: { skillSlots: ['arena:mend' as Id, null, null], potion: { heal: 0.4, charges: 2 }, auto: allAuto() } });
+    f.engage();
+    const k = f.skills();
+    const h = f.heroFighter();
+    k.mana = 100;
+    h.life = h.maxLife * 0.3;
+    f.step();
+    expect(f.ofType('core:potion')).toHaveLength(1);
+    expect(k.casting).toBe(-1);
+  });
+
+  it('with every flag off nothing starts by itself', () => {
+    const f = fight(arena([grunt()], one(0.3), [zap(), mend()]), { immortal: false, hero: { skillSlots: ['arena:zap' as Id, 'arena:mend' as Id, null] } });
+    f.engage();
+    const h = f.heroFighter();
+    h.maxLife = 1e6;
+    for (let i = 0; i < 600; i++) {
+      f.skills().mana = 100;
+      h.life = h.maxLife * 0.1;
+      f.step();
+    }
+    expect(f.ofType('core:skill_cast')).toHaveLength(0);
+    expect(f.ofType('core:potion')).toHaveLength(0);
+  });
+
+  it('the auto key turns every flag off, then every flag on, and says which', () => {
+    const f = fight(arena([grunt()], one(0.6)), { hero: { auto: { skills: [true, false, false], potion: false } } });
+    const hero = delveContext(f.core).heroSave!;
+    f.tap('auto');
+    expect(hero.auto).toEqual(noAuto());
+    f.tap('auto');
+    expect(hero.auto).toEqual(allAuto());
+    expect(f.ofType('core:auto_toggled')).toEqual([{ on: false }, { on: true }]);
+  });
+
+  it('a key pressed on the tick auto starts a lower slot: the lower slot casts, the key is refused as busy once, nothing else is refused', () => {
+    const zop = zap({ id: 'zop', name: 'Zop', effects: [{ effect: 'core:damage_area', params: { range: 4, damage: 1, type: 'core:cold' } }] });
+    const f = fight(arena([grunt()], one(0.3), [zap(), zop]), { hero: { skillSlots: ['arena:zap' as Id, 'arena:zop' as Id, null], auto: allAuto() } });
+    const k = f.skills();
+    // Short of mana until an enemy is in reach, so auto has not cast yet.
+    f.until(() => {
+      k.mana = 0;
+      return gap(f) <= 4;
+    });
+    k.mana = 100;
+    f.press('skill2');
+    f.step();
+    const tick = f.sim.tickCount - 1;
+    expect(k.casting).toBe(0);
+    expect(k.slots[1]!.refusal).toBe('busy');
+    expect(k.slots[1]!.refusedAt).toBe(tick);
+    expect(k.slots[0]!.refusedAt).toBe(-Infinity);
+    expect(k.slots[2]!.refusedAt).toBe(-Infinity);
+    expect(k.potionRefusedAt).toBe(-Infinity);
+    f.step(secs(0.25) + 2);
+    expect(k.slots[1]!.refusedAt).toBe(tick);
+    expect(f.ofType('core:skill_cast')[0]).toEqual({ slot: 0, skill: 'arena:zap' });
+  });
+
+  it('a slot whose skill is not loaded, or whose only effect is unknown, never starts and never blinks', () => {
+    const odd = zap({ id: 'odd', name: 'Odd', effects: [{ effect: 'other:thing', params: {} }] });
+    const f = fight(arena([grunt()], one(0.3), [zap(), odd]), { hero: { skillSlots: ['gone:skill' as Id, 'arena:odd' as Id, null], auto: allAuto() } });
+    f.engage();
+    const k = f.skills();
+    for (let i = 0; i < 600; i++) {
+      k.mana = 100;
+      f.step();
+      expect(k.casting).toBe(-1);
+    }
+    for (const slot of k.slots) expect(slot.refusedAt).toBe(-Infinity);
+    expect(f.ofType('core:skill_cast')).toHaveLength(0);
+  });
+
+  it('the HUD marks auto slots and the potion after their keys; the hint names the auto key', () => {
+    const f = fight(arena([grunt()], one(0.6)), { hero: { auto: { skills: [true, false, false], potion: true } } });
+    let text = f.screen();
+    expect(text).toContain('1•z Zap');
+    expect(text).toContain('Q•Potion ×2');
+    expect(text).toContain('T auto');
+    f.tap('auto');
+    text = f.screen();
+    expect(text).toContain('1 z Zap');
+    expect(text).toContain('Q Potion ×2');
   });
 });
 

@@ -11,15 +11,20 @@
  * A skill slot (one row each, right of the bars) shows its key, icon and name: bright when it can be cast, in
  * torchlight while it winds up, dim while it cools down (a bar beside it fills as it comes back), with "no mana"
  * beside it when the hero is short of its cost (or "full life" for a refused heal). A name too long for its room is
- * cut with an ellipsis. The potion's charges sit under the bars. A
- * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion.
+ * cut with an ellipsis. The potion's charges sit under the bars; beside them, from `COMPANION.x`, the hero's companion:
+ * its name (cut with an ellipsis) and its life bar, or its name dim and "down" while it is out (nothing when the hero
+ * has none, or its companion is not loaded). A
+ * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion. The last panel row shows
+ * the keys, or, when the player plays by touch and the app has no room for its strip beside the grid, the strip's
+ * buttons (`touchSpans`: a tap there presses one; the delve screen reads it).
  */
 
-import { TICK_HZ, box, type GridBuffer, type Id } from '@openascii/sdk';
+import { TICK_HZ, box, type GridBuffer, type Id, type TouchButton } from '@openascii/sdk';
 import type { SkillDef } from '../game/defs';
 import type { Core } from '../core';
 import type { EnemyDef } from '../game/defs';
 import type { BossDef } from '../game/bosses';
+import type { CompanionDef } from '../game/companion';
 import type { EnemyModifierDef } from '../game/elites';
 import type { RoomFeatureDef } from '../game/features';
 import { ROOM_KINDS, type DungeonDef, type RoomKind } from '../game/defs';
@@ -27,6 +32,7 @@ import { SKILL_SLOTS } from '../game/hero';
 import { STATS } from '../game/stats';
 import { LOOK } from '../look';
 import { MARKER } from '../screens/frame';
+import { DELVE_SCREEN } from '../screens/ids';
 import { clearCells, codes, ellipsize, highlight, put } from '../screens/text';
 import { contentText, localized, t, textRevision } from '../strings';
 import { keyOf } from '../screens/keys';
@@ -42,9 +48,14 @@ const SKILLS_X = 44;
 const SLOT = Object.freeze({ label: 23, bar: 10 });
 /** Columns of a slot's key ("1 ") and of its icon's room (up to two glyphs and a space). */
 const KEY_W = 2;
+/** Drawn in the cell after a key (its slot's or the potion's) when that slot or the potion uses itself. */
+const AUTO_MARK = '•'.codePointAt(0)!;
+const SPACE = 0x20;
 const ICON_ROOM = 3;
 const ELLIPSIS = '…';
 const POTION_X = 2;
+/** The companion on the potion's row: its name in at most `name` cells from column `x`, then its life bar (`bar` cells) after a `gap`. */
+const COMPANION = Object.freeze({ x: 18, name: 14, gap: 1, bar: 8 });
 /** A refused key blinks its slot for this many ticks, switching every `BLINK.every`. */
 const BLINK = Object.freeze({ ticks: 24, every: 6 });
 const REFUSED_BG = 0x4a1612;
@@ -78,6 +89,18 @@ const PIP_ON = '◆'.codePointAt(0)!;
 const PIP_OFF = '◇'.codePointAt(0)!;
 /** Blessings on the ceiling row: from this column, this far apart, each at most `w` cells. */
 const BLESSINGS = Object.freeze({ x: 1, gap: 2, w: 24 });
+
+/** The panel's hint row: the keys, or the touch buttons when the app has no room for its strip beside the grid. */
+export const TOUCH_ROW = PANEL.top + PANEL.h - 2;
+/** The touch buttons share the hint row from column `x`, `w` cells, evenly; each is drawn on `bg` with a cell of gap after it. */
+const TOUCH = Object.freeze({ x: 1, w: 78, gap: 1, bg: 0x2a2420 });
+
+/** Where touch button `i` of `n` stands on the hint row: its first column and its width (a tap there presses it). */
+export function touchSpans(n: number): { starts: number[]; widths: number[] } {
+  const w = Math.floor(TOUCH.w / Math.max(1, n));
+  const x0 = TOUCH.x + ((TOUCH.w - w * n) >> 1);
+  return { starts: Array.from({ length: n }, (_, i) => x0 + i * w), widths: Array.from({ length: n }, () => w) };
+}
 
 /** Cells a slot's name has after its key and its icon (`icon`: the skill's glyphs); one is kept free before the bar. */
 export const slotNameRoom = (icon: string): number => SLOT.label - 1 - KEY_W - Math.min(ICON_ROOM, [...icon].length + 1);
@@ -128,6 +151,8 @@ interface SlotLabel {
 
 export interface Hud {
   draw(g: GridBuffer, s: DelveState): void;
+  /** The touch buttons drawn over the hint row while touch is active and the app's strip has no room beside the grid. */
+  setTouchButtons(buttons: readonly TouchButton[]): void;
 }
 
 export function createHud(c: Core): Hud {
@@ -142,6 +167,7 @@ export function createHud(c: Core): Hud {
     keys: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(`${keyOf(c, `skill${i + 1}`)} `, KEY_W)),
     noMana: codes(t(c, 'delve.no_mana'), SLOT.bar),
     fullLife: codes(t(c, 'delve.full_life'), SLOT.bar),
+    down: codes(t(c, 'companion.down'), COMPANION.bar),
     doors: Object.fromEntries(ROOM_KINDS.map((k) => [k, codes(t(c, `door.${k}`), LABEL_W - 2)])) as Record<RoomKind, number[]>,
   }));
   const last: Numbers = { revision: NaN, dungeon: '', depth: NaN, step: NaN, steps: NaN, gold: NaN, speed: NaN, life: NaN, maxLife: NaN, mana: NaN, maxMana: NaN, charges: NaN };
@@ -149,9 +175,22 @@ export function createHud(c: Core): Hud {
   const labels: SlotLabel[] = Array.from({ length: SKILL_SLOTS }, () => ({ def: null, id: null, revision: NaN, key: [], icon: [], name: [], color: LOOK.magic }));
   let left: number[] = [];
   let right: number[] = [];
+  /** The touch buttons' labels, centred in their spans (`touchSpans`). */
+  let touchLabels: number[][] = [];
+  let touchAt: number[] = [];
+  let touchStart: number[] = [];
+  let touchW: number[] = [];
   let lifeText: number[] = [];
   let manaText: number[] = [];
   let potion: number[] = [];
+  /** The cell of the potion's text after its key (where its auto mark goes), or -1 when that cell is not blank. */
+  let potionMark = -1;
+  /** The cells the potion's text has: fewer when the companion's line shares its row. */
+  let potionRoom = 0;
+  /** The companion's name, made for `companionFor` in language `companionRevision`. */
+  let companionName: number[] = [];
+  let companionFor = '';
+  let companionRevision = NaN;
   /** "1 Fight", … per door of the room shown, rebuilt when the room changes. */
   let doorLabels: number[][] = [];
   let labelsFor = -1;
@@ -280,9 +319,15 @@ export function createHud(c: Core): Hud {
     last.maxMana = maxMana;
     manaText = codes(`${mana}/${maxMana}`, SKILLS_X - BAR.numbersX - 1);
   };
-  const rebuildPotion = (charges: number): void => {
+  const rebuildPotion = (charges: number, room: number): void => {
     last.charges = charges;
-    potion = codes(t(c, 'delve.potion', { n: charges }), BAR.numbersX - POTION_X);
+    potionRoom = room;
+    const text = t(c, 'delve.potion', { n: charges });
+    potion = ellipsize(text, room);
+    const key = keyOf(c, 'potion');
+    const at = text.indexOf(key);
+    potionMark = at < 0 ? -1 : [...text.slice(0, at)].length + [...key].length;
+    if (potion[potionMark] !== SPACE) potionMark = -1;
   };
 
   /** Slot `i`'s label, made again only when its skill entry or the language changed. */
@@ -322,6 +367,7 @@ export function createHud(c: Core): Hud {
     const short = k.mana < slot.def.cost;
     const ready = !cooling && !short;
     put(g, x, row, l.key, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
+    if (ctx.heroSave?.auto.skills[i] === true && l.key[KEY_W - 1] === SPACE) g.set(x + KEY_W - 1, row, AUTO_MARK, LOOK.torch);
     put(g, x + l.key.length, row, l.icon, ready || casting ? l.color : LOOK.stone);
     put(g, x + l.key.length + l.icon.length, row, l.name, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
     if (casting) highlight(g, x, row, SLOT.label, CASTING_BG);
@@ -340,6 +386,13 @@ export function createHud(c: Core): Hud {
   };
 
   return {
+    setTouchButtons(buttons) {
+      const spans = touchSpans(buttons.length);
+      touchStart = spans.starts;
+      touchW = spans.widths;
+      touchLabels = buttons.map((b, i) => ellipsize(b.label, spans.widths[i]! - TOUCH.gap));
+      touchAt = buttons.map((_b, i) => spans.starts[i]! + ((spans.widths[i]! - TOUCH.gap - touchLabels[i]!.length) >> 1));
+    },
     draw(g, s) {
       const f = fixed();
       const stats = api.world.entities.alive(ctx.hero) ? api.world.stats(ctx.hero) : null;
@@ -364,7 +417,15 @@ export function createHud(c: Core): Hud {
         rebuildTop(s, speed);
       if (revised || last.life !== life || last.maxLife !== maxLife) rebuildLife(life, maxLife);
       if (revised || last.mana !== mana || last.maxMana !== maxMana) rebuildMana(mana, maxMana);
-      if (revised || last.charges !== charges) rebuildPotion(charges);
+      const sworn = ctx.heroSave?.companion.id ?? null;
+      const mate = sworn === null ? undefined : api.registries.get<CompanionDef>('companions', sworn);
+      const room = mate === undefined ? BAR.numbersX - POTION_X : COMPANION.x - POTION_X - 1;
+      if (revised || last.charges !== charges || potionRoom !== room) rebuildPotion(charges, room);
+      if (mate !== undefined && (companionFor !== sworn || companionRevision !== textRevision(c))) {
+        companionFor = sworn!;
+        companionRevision = textRevision(c);
+        companionName = fitName(contentText(c, 'companions', sworn!, 'name', mate.name), COMPANION.name);
+      }
 
       // Top line.
       put(g, 0, 0, left, LOOK.bone);
@@ -440,8 +501,26 @@ export function createHud(c: Core): Hud {
       else for (let i = 0; i < f.skills.length; i++) put(g, SKILLS_X, row + i, f.skills[i]!, LOOK.stone);
       const potionRow = row + 2;
       put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
+      if (potionMark >= 0 && ctx.heroSave?.auto.potion === true) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
       if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
-      put(g, 2, PANEL.top + PANEL.h - 2, f.hint, LOOK.ash);
+      if (mate !== undefined) {
+        const cf = ctx.companion === 0 ? undefined : ctx.fighters.get(ctx.companion);
+        const bx = COMPANION.x + COMPANION.name + COMPANION.gap;
+        put(g, COMPANION.x, potionRow, companionName, cf === undefined ? LOOK.stone : LOOK.bone);
+        if (cf === undefined) put(g, bx, potionRow, f.down, LOOK.stone);
+        else {
+          const full = Math.round(Math.min(1, Math.max(0, cf.life / Math.max(1, cf.maxLife))) * COMPANION.bar);
+          for (let i = 0; i < COMPANION.bar; i++) g.set(bx + i, potionRow, i < full ? FULL : EMPTY, i < full ? LOOK.moss : LOOK.stone);
+        }
+      }
+      // Only while the delve is on top (it reads their taps): under a choice or the pause screen the keys show.
+      const touch = api.ui.touch();
+      if (!touch.active || touch.stripPlaced || touchLabels.length === 0 || api.ui.top() !== DELVE_SCREEN) put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
+      else
+        for (let i = 0; i < touchLabels.length; i++) {
+          put(g, touchAt[i]!, TOUCH_ROW, touchLabels[i]!, LOOK.bone);
+          highlight(g, touchStart[i]!, TOUCH_ROW, touchW[i]! - TOUCH.gap, TOUCH.bg);
+        }
     },
   };
 }

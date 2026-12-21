@@ -16,6 +16,12 @@
  *   its `windup`: the hero's own attack in its wind-up is dropped and none starts until the skill lands. Any other
  *   case refuses the key (the HUD blinks it, with why). One rule for keys during a skill's wind-up: they are refused,
  *   never queued; of two keys on one tick the lower slot casts and the other is refused.
+ *   Auto-use (`game/autoUse.ts`, the hero's `auto` flags, `autoUse` settings) follows the keys in the same order: the
+ *   `auto` key first turns every flag off or on (`core:auto_toggled`); the potion drinks itself when it is not pressed
+ *   and would be drunk now, below its life share; then per slot, a key is handled as above, else an auto slot starts
+ *   when `start` would accept it (`ready`) and `wantsCast` says it is worth it. Auto never refuses, so a slot that
+ *   cannot cast never blinks; a skill of only unknown effects has no profile and never uses itself. A support skill's
+ *   `hold` (its effect's ticks, from when it landed) keeps it from casting again while its effect holds.
  * - `land` (after the hero's own blow): a skill whose wind-up runs out lands its effects in order, from the hero
  *   (`skillEffects.ts`); then its mana is spent and its cooldown (less `core:cooldown_rate`) starts, and
  *   `core:skill_cast` is sent. A skill lands on whatever is there then: cast as a room ends, it lands on nobody and is
@@ -42,6 +48,7 @@ import {
   type World,
 } from '@openascii/sdk';
 import type { Core } from '../core';
+import { autoProfile, cycleAll, wantsCast, wantsPotion, type AutoView } from '../game/autoUse';
 import type { SkillDef } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
 import { skillRank } from '../game/progression';
@@ -50,6 +57,7 @@ import { STATS } from '../game/stats';
 import { t } from '../strings';
 import type { Combat } from './attack';
 import { SKILLS, type HeroSkills, type Refusal, type SkillSlot } from './components';
+import { gapBetween } from './ai';
 import { delveContext } from './context';
 import { warnOnce } from './flow';
 import { playWindup } from './fx';
@@ -58,6 +66,8 @@ import { createSkillEffects, removeEffectShowing } from './skillEffects';
 /** The skill keys, slot by slot. */
 export const SKILL_ACTIONS: readonly string[] = Array.from({ length: SKILL_SLOTS }, (_, i) => `skill${i + 1}`);
 export const POTION_ACTION = 'potion';
+/** The delve key that turns every auto flag off (any on) or on (all off). */
+export const AUTO_ACTION = 'auto';
 const NO_EFFECTS: readonly EffectSpec[] = Object.freeze([]);
 /** The hero's look while it is shielded or strengthened (a tint, until it ends). */
 const STATUS_TINT = Object.freeze({ shield: 0x6f8fd8, buff: 0xd07a3a });
@@ -69,6 +79,7 @@ const HEAL = 'core:heal' as Id;
 export interface SkillPayloads {
   cast: { slot: number; skill: string };
   potion: { charges: number; healed: number };
+  auto: { on: boolean };
 }
 
 export function createSkills(c: Core, combat: Combat): void {
@@ -77,7 +88,9 @@ export function createSkills(c: Core, combat: Combat): void {
   const ctx = delveContext(c);
   const store = world.entities.component<HeroSkills>(SKILLS);
   const effects = createSkillEffects(c, combat);
-  const payloads: SkillPayloads = { cast: { slot: 0, skill: '' }, potion: { charges: 0, healed: 0 } };
+  const payloads: SkillPayloads = { cast: { slot: 0, skill: '' }, potion: { charges: 0, healed: 0 }, auto: { on: false } };
+  /** What auto-use reads this tick (reused). */
+  const view: AutoView = { nearestGap: Infinity, lifeShare: 1, holding: false };
   const secs = (s: number): number => Math.max(1, Math.round(s * TICK_HZ));
   let tinted = 0;
 
@@ -88,6 +101,10 @@ export function createSkills(c: Core, combat: Combat): void {
     slot.def = def ?? null;
     slot.effects = def === undefined || ctx.heroSave === null || ctx.tree === null ? NO_EFFECTS : scaleEffects(def, Math.max(1, skillRank(ctx.heroSave, ctx.tree, slot.id!)));
     slot.healOnly = slot.effects.length > 0 && slot.effects.every((spec) => spec.effect === HEAL);
+    // Auto-use goes by the effects that would land: a skill of only unknown effects never uses itself.
+    const known = slot.effects.filter((spec) => api.registries.get<EffectHandler>('effects', spec.effect) !== undefined);
+    slot.profile = known.length === 0 ? null : autoProfile(known, ctx.config().autoUse, TICK_HZ);
+    slot.hold = 0;
   };
 
   const setup = (): void => {
@@ -135,6 +152,32 @@ export function createSkills(c: Core, combat: Combat): void {
     api.events.emit('core:potion', p);
     const sprite = heroSprite();
     if (sprite !== null) combat.fx.burst(EMITTER.potion, sprite.x, sprite.y - 1);
+  };
+
+  /** `start`'s gating without its side effects: whether slot `i` would cast now. */
+  const ready = (k: HeroSkills, i: number): boolean => {
+    const slot = k.slots[i]!;
+    const hf = ctx.fighters.get(ctx.hero);
+    const def = slot.def;
+    if (hf === undefined || def === null) return false;
+    if (hf.stunTicks > 0 || k.casting >= 0 || slot.cooldown > 0 || k.mana < def.cost) return false;
+    return !(slot.healOnly && hf.life >= hf.maxLife);
+  };
+
+  /** Whether the potion would be drunk now (charges, its cooldown over, not at full life). */
+  const drinkable = (k: HeroSkills): boolean => {
+    const hf = ctx.fighters.get(ctx.hero);
+    return hf !== undefined && k.potions > 0 && k.potionCooldown === 0 && hf.life < hf.maxLife;
+  };
+
+  /** Fills `view` for this tick: the gap to the nearest enemy in the line, and the hero's share of life. */
+  const observe = (): void => {
+    const hero = ctx.pos.get(ctx.hero);
+    const hf = ctx.fighters.get(ctx.hero);
+    const first = ctx.arena.order[0];
+    const near = first === undefined ? undefined : ctx.pos.get(first);
+    view.nearestGap = hero === undefined || near === undefined ? Infinity : gapBetween(hero, near);
+    view.lifeShare = hf === undefined || hf.maxLife <= 0 ? 1 : hf.life / hf.maxLife;
   };
 
   const start = (k: HeroSkills, i: number): void => {
@@ -197,7 +240,10 @@ export function createSkills(c: Core, combat: Combat): void {
     const landed = run(w, slot);
     // What a failed cast landed before the failure stays, so it still starts the cooldown (never a free partial cast
     // to repeat); only its mana is kept.
-    if (landed) k.mana = Math.max(0, k.mana - def.cost);
+    if (landed) {
+      k.mana = Math.max(0, k.mana - def.cost);
+      slot.hold = slot.profile?.holdTicks ?? 0;
+    }
     const cut = Math.min(1, Math.max(0, world.stats(ctx.hero).get(STATS.cooldownRate)));
     slot.cooldown = slot.cooldownTotal = Math.round(def.cooldown * TICK_HZ * (1 - cut));
     if (!landed) return;
@@ -234,12 +280,31 @@ export function createSkills(c: Core, combat: Combat): void {
       for (let i = 0; i < k.slots.length; i++) {
         const slot = k.slots[i]!;
         if (slot.cooldown > 0) slot.cooldown--;
+        if (slot.hold > 0) slot.hold--;
         bind(slot);
       }
       if (k.potionCooldown > 0) k.potionCooldown--;
       effects.begin();
+      const hero = ctx.heroSave;
+      if (hero !== null && w.input.pressedTick(AUTO_ACTION)) {
+        payloads.auto.on = cycleAll(hero.auto);
+        api.events.emit('core:auto_toggled', payloads.auto);
+      }
+      const auto = ctx.config().autoUse;
+      observe();
+      // A key is handled as before; an auto slot casts only when it would be accepted and is worth it, so it is never
+      // refused (an unusable slot never blinks). Lower slots first, keys or auto alike.
       if (w.input.pressedTick(POTION_ACTION)) drink(k);
-      for (let i = 0; i < k.slots.length; i++) if (w.input.pressedTick(SKILL_ACTIONS[i]!)) start(k, i);
+      else if (hero?.auto.potion === true && drinkable(k) && wantsPotion(view.lifeShare, k.potions, auto)) drink(k);
+      observe(); // a potion drunk just now counts for the heals below
+      for (let i = 0; i < k.slots.length; i++) {
+        const slot = k.slots[i]!;
+        if (w.input.pressedTick(SKILL_ACTIONS[i]!)) start(k, i);
+        else if (hero?.auto.skills[i] === true && slot.profile !== null && ready(k, i)) {
+          view.holding = slot.hold > 0;
+          if (wantsCast(slot.profile, view, auto)) start(k, i);
+        }
+      }
       look();
     },
     busy() {

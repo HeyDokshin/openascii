@@ -2,7 +2,7 @@
  * The delve's components: core's public contract with other mods (documented in `docs/modding.md`).
  *
  * - `core:pos` — where a unit stands along the corridor: `x` the world column of its anchor, `w` its width in columns.
- * - `core:unit` — a creature in the delve: `team` 0 the hero's side, 1 the monsters'; `sprite` its scene instance
+ * - `core:unit` — a creature in the delve: `team` 0 the hero's side (the hero, its companion, its allies), 1 the monsters'; `sprite` its scene instance
  *   (null when it has none); `engaged` set while it stands and fights instead of walking.
  * - `core:fighter` — a unit that fights (see `Fighter`): life, its attack and where it is in it, and what an `ai`
  *   entry reads (`gapAhead`, `heroGap`, `queue`, `inLine`) and decides (`advance`, `strike`) each tick.
@@ -13,6 +13,7 @@
  */
 
 import type { EffectSpec, Id, SpriteInstance, WorldEntities } from '@openascii/sdk';
+import type { AutoProfile } from '../game/autoUse';
 import type { SkillDef } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
 import type { EnemyAttack } from '../game/defs';
@@ -58,9 +59,9 @@ export type FighterRole = 'melee' | 'ranged' | 'caster';
  * `meleeSlots` of the line strike up close, ranged attacks need the hero within `range`.
  */
 export interface Fighter {
-  /** The `enemies` entry; '' for the hero. */
+  /** The `enemies` entry (the `companions` entry for the hero's companion); '' for the hero. */
   def: Id;
-  /** The `ai` entry it runs; '' for the hero. */
+  /** The `ai` entry it runs; '' for the hero and its companion. */
   ai: Id;
   role: FighterRole;
   life: number;
@@ -156,6 +157,13 @@ export interface SkillSlot {
   effects: readonly EffectSpec[];
   /** Every effect of it is a heal: it is not cast at full life. */
   healOnly: boolean;
+  /**
+   * When it may use itself (`game/autoUse.ts`), from its effects whose handlers are loaded; null when it has none (no
+   * skill, or only unknown effects): such a slot never uses itself.
+   */
+  profile: AutoProfile | null;
+  /** Ticks its support effect still holds (its profile's `holdTicks` from when it last landed). */
+  hold: number;
   /** Ticks until it may be cast again, and the whole cooldown last started (for the HUD). */
   cooldown: number;
   cooldownTotal: number;
@@ -342,6 +350,8 @@ const resetSlot = (k: SkillSlot): void => {
   k.def = null;
   k.effects = NO_EFFECTS;
   k.healOnly = false;
+  k.profile = null;
+  k.hold = 0;
   k.cooldown = 0;
   k.cooldownTotal = 0;
   k.refusedAt = -Infinity;

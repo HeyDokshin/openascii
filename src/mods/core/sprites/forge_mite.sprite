@@ -1,0 +1,203 @@
+# Forge mites: coal-ticks the size of a fist that breed in a forge's ash and drink its heat, shells of
+# soot over backs that still glow, a pair of hooked mandibles. They come in heaps and fast, and bite
+# often (the attack's hit on frame 3 of 4).
+sprite forge_mite
+size 6 4
+anchor 3 3
+attach head 3 2
+attach feet 3 3
+
+palette default
+  b body   #8e6a54
+  s shade  #4e3a30
+  w weapon #b09074
+  g glow   #e8782e
+  e eye    #f0c050
+
+palette ashen
+  b body   #86807a
+  s shade  #46423e
+  w weapon #aaa49c
+  g glow   #c89860
+  e eye    #e0d090
+
+action idle fps 4
+--- art
+ {@> .
+ ^^
+{@@o>
+ ^^^^
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+--- art
+ {@>
+ ^^ '
+{@@o>
+ ^v^v
+--- colour
+ bgw
+ ss g
+bggew
+ ssss
+
+action walk fps 9
+--- art
+ {@> .
+ ^^
+{@@o>
+ ^^^^
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+event step
+--- art
+ {@> .
+ vv
+{@@o>
+ v^v^
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+--- art
+ {@> .
+ ^^
+{@@o>
+ ^^^^
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+event step
+--- art
+ {@> .
+ ^v
+{@@o>
+ ^v^v
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+
+action attack fps 9 hit 3
+--- art
+ {@> .
+ ^^
+{@@o=
+ ^^^^
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+--- art
+ {@> .
+ ^^
+ {@@o>
+  ^^^^
+--- colour
+ bgw g
+ ss
+ bggew
+  ssss
+attach head 4 2
+--- art
+  {@>'
+ ^^
+ {@@o*
+  ^^^^
+--- colour
+  bgwg
+ ss
+ bggeg
+  ssss
+attach head 4 2
+--- art
+ {@> .
+ ^^
+{@@o>
+ ^^^^
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+
+action hurt fps 8
+--- art
+{@> .
+^^
+@@x>
+^^^^
+--- colour
+bgw g
+ss
+ggew
+ssss
+attach head 2 2
+attach feet 2 3
+--- art
+ {@> .
+ ^^
+{@@o>
+ ^^^^
+--- colour
+ bgw g
+ ss
+bggew
+ ssss
+
+action die fps 6
+--- art
+{@> .
+^^
+@@x>
+^^^^
+--- colour
+bgw g
+ss
+ggew
+ssss
+attach head 2 2
+attach feet 2 3
+--- art
+
+ {@> .
+{@@x>
+ ^v^v
+--- colour
+
+ bgw g
+bggew
+ ssss
+attach head 3 2
+--- art
+
+
+ {x>
+{@@x>_
+--- colour
+
+
+ bew
+bggews
+attach head 3 3
+--- art
+
+
+
+_.@x._
+--- colour
+
+
+
+sggegs
+attach head 3 3

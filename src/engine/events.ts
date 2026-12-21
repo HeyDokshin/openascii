@@ -9,6 +9,8 @@ interface Entry { fn: Listener; owner: string | undefined }
 export class EventBus {
   /** Called when a listener throws (its owner, the error and the event's type); the other listeners still get the event. */
   onError?: (owner: string | undefined, err: unknown, type: string) => void;
+  /** Called with the type of every event sent, before its listeners (whether or not it has any); the app's debug hook counts them. */
+  onEmit?: (type: string) => void;
   private readonly listeners = new Map<string, readonly Entry[]>();
 
   on(type: string, fn: Listener, owner?: string): () => void {
@@ -22,6 +24,7 @@ export class EventBus {
   }
 
   emit(type: string, payload?: unknown): void {
+    this.onEmit?.(type);
     const list = this.listeners.get(type);
     if (!list) return;
     for (let i = 0; i < list.length; i++) {

@@ -13,6 +13,16 @@ describe('EventBus', () => {
     expect(fn).toHaveBeenCalledWith(1);
   });
 
+  it('onEmit sees every event sent, listened to or not, before its listeners', () => {
+    const bus = new EventBus();
+    const seen: string[] = [];
+    bus.onEmit = (type) => seen.push(`emit ${type}`);
+    bus.on('a', () => seen.push('listener a'));
+    bus.emit('a', 1);
+    bus.emit('b');
+    expect(seen).toEqual(['emit a', 'listener a', 'emit b']);
+  });
+
   it('a throwing listener does not stop later ones and calls onError with its owner and the event', () => {
     const bus = new EventBus();
     const onError = vi.fn();

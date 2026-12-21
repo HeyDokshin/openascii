@@ -4,7 +4,9 @@
 (`tests/core/bot.ts`), not by a person. The bot plays one simple policy in every room and never adapts. The numbers
 say whether the pace targets hold for that policy. They do not say whether the game is fun.
 
-The tables record the first tuning pass as of the commit that last changed this file. They are prose: no test checks
+The tables record two tuning passes: the first (the crypt's pace), and a second for auto-use, the companion and the
+two dungeons after the Sunken Mine ("Second pass" below). **No human has played Thornwood Barrow, the Cinder Vault
+or the companion either.** They are prose: no test checks
 them against the data. `tests/ci/balance.test.ts` checks the targets themselves, and `node scripts/playtest.mjs`
 reproduces every table (the command is given with each one).
 
@@ -17,6 +19,9 @@ Options:
 - `--seeds N` (default 40) and `--seed-from S` (default 1);
 - `--policy casual|sharp|hands_off` (default `casual`);
 - `--classes`, `--delves`, `--boss-depth`, `--max-depth`, `--cursed-depth`;
+- `--dungeon ID` plays another dungeon than the crypt (fresh heroes from its depth 1, replayed heroes from level 1);
+- `--chain` plays heroes through every dungeon in turn instead (see "The dungeon chain"); with it, `--deep-depth N`
+  and `--deep-delves N` send each hero that killed a dungeon's first boss on to the boss of depth N there;
 - `--trace N` prints each delve of the first N replayed heroes; `--json` prints the numbers as JSON.
 
 **The players** (`POLICIES` in the bot). All three choose the same way at forks, at the stairs and at features.
@@ -24,7 +29,9 @@ Options:
 - **`casual`** is the reference. Every balance target is measured with it. It waits 0.5–1 s (`CASUAL_REACTION`) from
   the moment a key becomes useful to pressing it.
 - **`sharp`** presses on the tick a key becomes useful.
-- **`hands_off`** presses no skill and no potion, ever.
+- **`hands_off`** presses no skill and no potion, ever. Since auto-use, its hero has every auto flag on: the game
+  casts its skills and drinks its potion by its own rules (`game/autoUse.ts`). `casual` and `sharp` play with every
+  auto flag off, as they were measured before auto-use existed.
 
 **What a player presses.**
 
@@ -45,7 +52,10 @@ Options:
 - It sells everything else to the smith.
 - It buys the smith's wares that beat what it wears, and wears them.
 - It spends the gold left on the alchemist's potion upgrades, cheapest first.
-- It ranks the class tree round-robin: the rankable node with the lowest rank first.
+- It ranks the class tree round-robin: the rankable node with the lowest rank first, in tree order. The Sworn
+  Companion node is taken like any other; once it is, the hero is sworn to its companion.
+- It buys companion ranks with Oath Marks: the cheapest affordable line first (ties: vigour, arms, ability), at most
+  one rank per line a visit.
 
 **What it plays.**
 
@@ -55,6 +65,9 @@ Options:
 - **Replayed:** a hero from level 1 plays delve after delve, with a hub visit between them. Each delve starts at the
   deepest depth it has unlocked, capped at 5. It returns at the stairs of depth 5. The run stops when the depth-5 boss
   falls, or after 20 delves.
+- **Chained** (`--chain`): a replayed hero plays the crypt until its depth-5 boss falls, then the Sunken Mine,
+  Thornwood Barrow and the Cinder Vault in turn, each from its depth 1, the same way, at most 15 delves each. A
+  dungeon whose boss does not fall in them ends the run.
 
 **What it measures.**
 
@@ -71,6 +84,9 @@ Options:
 checks the bot itself in the fast suite.
 
 ## Targets
+
+The first pass. Since then `hands_off` plays with auto-use on, and the replayed hero takes the companion; the second
+pass re-measured these targets (see "Second pass").
 
 From the pace decision of the design (`docs/superpowers/specs/2026-12-20-auto-dungeon-crawler-design.md`), and the
 ruling that a player who presses nothing must get through depth 1.
@@ -174,6 +190,157 @@ Why:
 - **Floors** have one more room, so depth 1 to the first boss takes about 9 minutes (was 6–7).
 - **Prices.** Potion charges and the smith's wares are cheaper, so the replayed hero's gold turns into strength sooner.
 
+## Second pass: auto-use, the companion, the new dungeons
+
+What changed for the bot:
+
+- **`hands_off` plays with auto-use on.** It still presses nothing; the game casts its skills and drinks its potion.
+- **The companion.** The replayed hero takes the Sworn Companion node when the tree's round-robin reaches it and buys
+  ranks with Oath Marks at every hub visit (see "In the hub").
+- **The dungeon chain** (`tests/ci/chain.test.ts`, `--chain`): 12 seeds per class, at most 15 delves a dungeon.
+
+Targets of this pass (spec 2026-12-21, Balance; `tests/ci/balance.test.ts` and `tests/ci/chain.test.ts`):
+
+- the crypt's targets of the first pass, unchanged;
+- a hero who presses nothing (auto-use on) still clears depth 1 in at least 90% of seeds;
+- each new dungeon's first delve clears depth 1 in at least 75% of runs (a run that never reached it counts as not),
+  and its depth-5 boss first falls by delve 2–12 there in the median;
+- the first companion rank is affordable at the hub after the first crypt boss in at least 90% of runs;
+- every rank of a companion together costs at least 40 delves of the chain's median Oath Marks.
+
+### The crypt, seeds 1–40 (warden / hexwright)
+
+| Target | casual, first pass | casual, with the companion | hands_off, first pass (pressed nothing) | hands_off, auto-use on |
+|---|---|---|---|---|
+| Ordinary floor 60–120 s (median, depths 1–4) | 89–105 / 90–109 | 90–105 / 90–109 | 88–97 / 103–113 | 88–105 / 89–113 |
+| Boss floor (depth 5, median; allowance +40 s) | 145 / 131 | 139 / 129 | – | 134 / 123 |
+| Depth 1 to the first boss 8–12 min | 8.9 / 8.9 | 8.7 / 8.9 | – | 8.6 / 8.8 |
+| Fresh hero clears depth 1 ≥ 90% | 100% / 100% | 100% / 100% | 100% / 95% | 100% / 100% |
+| Fresh hero falls before depth 5 ≥ 70% | 100% / 95% | 100% / 95% | 100% / 100% | 98% / 100% |
+| First depth-5 boss kill at delve 3–10 (median) | 6 / 6 | 6 / 6 | 21: 39 / 38 of 40 never | 5 / 4 |
+| Idle per room ≤ 10 s (mean) | 6.1 / 6.2 | 6.1 / 6.2 | 15.1 / 17.4 | 15.2 / 15.8 |
+| Companion rank held after the first boss ≥ 90% | – | 100% / 100% | – | 98% / 98% |
+| Replayed: deaths in delves | 190 in 247 / 190 in 239 | 168 in 224 / 172 in 220 | – | 141 in 191 / 139 in 183 |
+
+The companion changes the crypt little: one or two fewer deaths per run, the same boss delve. Auto-use turns the
+hands-off player from one that never kills the Gravelord into one that kills it as soon as the casual player does.
+Its idle time is long by definition: it presses nothing.
+
+Reproduce: `node scripts/playtest.mjs` and `node scripts/playtest.mjs --policy hands_off`.
+
+### The dungeon chain, seeds 1–12
+
+`node scripts/playtest.mjs --chain --seeds 12 --delves 15 --deep-depth 10 --deep-delves 15`. "Entry" is the share of
+runs whose first delve there cleared depth 1; "boss delve" counts delves in that dungeon (never, or never reached:
+16). Floor times are the median of every floor played there, then the ordinary depths 1–4 and the boss floor.
+
+| Dungeon | entry | boss delve (never) | hero entering: level / worn ilvl | floor s (d1–4; d5) | deaths in delves | Oath Marks per delve (median) / per hour |
+|---|---|---|---|---|---|---|
+| Ashen Crypt, warden | 100% | 5.5 (0) | 1 / 0 | 106 (101–104; 133) | 49 in 65 | 1 / 22 |
+| Ashen Crypt, hexwright | 100% | 6 (0) | 1 / 0 | 111 (99–110; 127) | 56 in 69 | 1 / 22 |
+| Sunken Mine, warden | 100% | 1 (0) | 6.3 / 7.5 | 88 (74–88; 130) | 1 in 13 | 6 / 47 |
+| Sunken Mine, hexwright | 100% | 1.5 (0) | 6.6 / 7.3 | 87 (73–91; 130) | 8 in 20 | 4 / 39 |
+| Thornwood Barrow, warden | 100% | 3 (1) | 7.8 / 8.1 | 90 (83–106; 159) | 42 in 53 | 1 / 19 |
+| Thornwood Barrow, hexwright | 100% | 4 (0) | 8.2 / 8.0 | 90 (85–109; 144) | 48 in 59 | 1 / 18 |
+| Cinder Vault, warden | 92% | 3 (1) | 9.9 / 9.8 | 100 (75–106; 178) | 52 in 63 | 0 / 18 |
+| Cinder Vault, hexwright | 100% | 4 (1) | 10.3 / 9.9 | 114 (89–122; 148) | 72 in 81 | 0 / 15 |
+
+The one warden run that never killed the Thorn Regent in 15 delves never reached the Cinder Vault: that is its 92%.
+The new dungeons' deaths are nearly all on depth 5 (the delve starts there once it is unlocked): the boss and its
+floor. The Sunken Mine is a walk for a hero who has killed the Gravelord; it is older than this pass and its numbers
+were not touched.
+
+**Before this pass** (the same chain on the data of 1b02a6a, with the bot already taking the companion):
+
+| Dungeon | entry | boss delve (never) | deaths in delves |
+|---|---|---|---|
+| Thornwood Barrow, warden / hexwright | 100% / 100% | 2 (0) / 3 (1) | 18 in 30 / 44 in 55 |
+| Cinder Vault, warden / hexwright | 100% / 92% | 7 (2) / 16 (12: never) | 87 in 98 / 163 in 165 |
+
+On the data of 1b02a6a the bot never took the companion at all: the Sworn Companion node was the last node of each
+tree, so the round-robin reached it only near level 20 (see "What was tuned in the second pass").
+
+### Depth 10 of every dungeon
+
+Each hero that killed a dungeon's depth-5 boss in the chain goes on in that dungeon, as its hub visit left it, to
+the boss of depth 10: at most 15 delves, each starting at the deepest depth unlocked (capped at 10). "Later hero" is
+the hero the chain's last boss left (it has been further), sent back to that dungeon.
+
+| Dungeon | depth-10 boss killed, warden | hexwright | later hero: warden | hexwright | before this pass: warden / hexwright |
+|---|---|---|---|---|---|
+| Ashen Crypt (Hollow King) | 4 of 12 | 3 of 12 | 12 of 12 | 12 of 12 | same data |
+| Sunken Mine (Drowned Foreman) | 9 of 12 | 3 of 12 | 11 of 11 | 9 of 12 | same data |
+| Thornwood Barrow (Barrow Mother) | 3 of 11 | 1 of 12 | 6 of 11 | 1 of 11 | 0 of 12 / 0 of 11 |
+| Cinder Vault (Ashen Forgemaster) | 3 of 11 | 0 of 11 | – | – | 0 of 10 / – (none reached it) |
+
+Before this pass no hero killed the Barrow Mother (her 3 summons every 12 s could be mossbacks: 794 life and 102 a
+blow at depth 10) and no hero reached the Forgemaster: Cinder floors 6–9 killed every warden there, and no
+hexwright got past the Tyrant. Now the new dungeons' depth 10 is about as hard as the crypt's for the warden. The
+hexwright reaches the Forgemaster's floor (21 of its deaths there are on depth 10) but dies on depths 8–10, mostly
+to scorched brutes, golems and slag hurlers. Its depth 10 is hard everywhere (3 of 12 in the crypt); in the Cinder
+Vault it is not yet passable for the bot within 15 delves. That is the linear depth rule again (see "Misses").
+
+### Oath Marks and the companion
+
+| | Warden | Hexwright |
+|---|---|---|
+| Marks kept per delve over the chain: median / mean | 1 / 1.54 | 1 / 1.27 |
+| Marks per hour of delving over the chain | 23 | 21 |
+| Delves before the hub visit that buys the first rank (median) | 5 | 4 |
+| Companion rank held after the crypt boss's hub (chain, 12 seeds; crypt, 40 seeds) | 100%; 100% | 100%; 100% |
+| Ranks held when the chain ends (median, of 25) | 6 | 6 |
+| Every rank together | 332 marks | 332 marks |
+| … in delves of the median / of the mean | 332 / 215 | 332 / 262 |
+| … in hours of delving | about 14 | about 16 |
+
+The hero is sworn at level 4–5 (12 seeds per class), buys its first rank (3 marks) before it kills the Gravelord,
+and every rank together takes hundreds of delves: both as the spec asks ("the last ranks take many delves"; the
+target is at least 40). Mark chances and rank costs are unchanged: the result is well above the floor, not far from
+the intent.
+
+### What was tuned in the second pass
+
+All of it is data. Old values are those of 1b02a6a.
+
+| Value | Old | New | File |
+|---|---|---|---|
+| Sworn Companion node's place in the tree's node list | last | right after its prerequisite (Whetstone / Letters) | `src/mods/core/data/skill_trees/{warden,hexwright}.json` |
+| Thorn Regent and Barrow Mother summon from | `#core:thornwood` (any) | `#core:thorn_brood` (briar hound, thicket rats) | `src/mods/core/data/bosses/core.json`, `enemies/thornwood.json` |
+| Thorn Regent life / armour | 540 / 30 | 560 / 70 | `bosses/core.json` |
+| Barrow Mother life / blow / summoned at once | 660 / 8.5 / 3 | 580 / 5.5 / 2 | same |
+| Crucible Tyrant life / blow / armour | 800 / 12.5 / 45 | 880 / 10.5 / 130 | same |
+| Crucible Tyrant moves | slams physical; fire sweep from 60% | slams fire; fire sweep from the start | same |
+| Ashen Forgemaster life / blow; its slams | 980 / 12.5; physical | 900 / 7.5; fire | same |
+| Cinder Vault `scaling.life` / `scaling.damage` | 0.6 / 0.6 | 0.42 / 0.42 | `src/mods/core/data/dungeons/core.json` |
+| Cinder golem / slag hurler / ember adept / forge mite / ash cultist: life, blow | 290, 34 / 130, 23 / 120, 33 / 68, 7.5 / 112, 30 | 230, 27 / 104, 18.5 / 96, 26 / 54, 6 / 90, 24 | `src/mods/core/data/enemies/cinder.json` |
+| Scorched brute life / blow / blow's type | 240 / 50 / physical | 192 / 40 / fire | same |
+
+Why:
+
+- **The companion was never taken.** The round-robin ranks the lowest-ranked node first, in list order, and the
+  sworn node was the 21st of 21. Moved next to its prerequisite, it is taken at level 4–5, as a player would.
+  The Mentor places nodes by their position, so nothing on screen moves.
+- **Thornwood summons.** The light beasts only (at most 0.6 of the dungeon's mean life, no armour, two at a time;
+  pinned in `tests/core/balance.test.ts`). That alone made the Regent a first-delve kill for the warden, so the
+  Regent got armour, which slows the warden's blows and not the hexwright's hexes.
+- **The Barrow Mother** killed every hero (0 of 23); her numbers came down until the warden kills her about as
+  often as the Hollow King. She keeps more life than the Regent (a depth-10 boss is the harder one).
+- **The Cinder Vault** was far beyond a hero who had killed the Thorn Regent: depth 1 sat at Thornwood's depth 4 and
+  its depths grew by 0.6 a depth like every dungeon's. Its creatures came down by a fifth (depth 1 is now about
+  Thornwood's depth 3; pinned in `tests/core/dungeons.test.ts`) and its depths grow by 0.42, so depth 10 is 4.8
+  times depth 1 instead of 6.4. That made the vault easy for the warden, so its fire was turned on the warden: the
+  Tyrant's slams and the brute's blow burn (fire passes armour) and the Tyrant wears heavy armour. The hexwright,
+  who has little armour (none from its class: only its gear's and a tree node's 5 a rank), is not hit harder by
+  either.
+- **The Forgemaster** came down with the vault's creatures, keeping more life than the Tyrant.
+
+The companion's own numbers and every Oath Mark chance and cost are unchanged.
+
+**Taunt and wide sweeps.** A boss sweep wide enough to catch both can hit a taunting shieldbearer twice (once
+directly, once with the hero's share it takes). That is a rule to fix, not a number to tune, and nothing here is
+tuned around it. It does not show in the bot's results: the hexwright's crypt boss delve is 6 with the companion and
+6 without it (data of 1b02a6a, where the bot never took it), and its Thornwood results move within the noise.
+
 ## Known problems from earlier reviews
 
 - **A cursed chest was said to be lethal for a level-1 hero at depth 2.**
@@ -202,12 +369,20 @@ Why:
   - No target covers depth 10. The bot never goes back to farm depths 6–9.
   - A gentler curve past the first boss needs a change to the scaling rule (code), not data.
 - **The Sunken Mine** follows the crypt's curve and its enemies got the crypt's multipliers. Its bosses were cut by
-  the same reasoning as the crypt's. None of it was measured: the bot plays the crypt only.
+  the same reasoning as the crypt's. The chain now measures it: a hero who has killed the Gravelord kills the Deep
+  Maw on its first or second delve. It opens a dungeon that is much harder (Thornwood), so the two together still
+  make a step; it was not retuned.
+- **The warden and the hexwright part after the crypt.** The warden walks through each new dungeon's first floors;
+  the hexwright dies on them. The new dungeons' targets hold for both only because the bosses were made to slow the
+  warden in ways that spare the hexwright (armour, fire). The window between the two is narrow: the warden's boss
+  delve is 3 in both new dungeons, one delve above the target's floor.
 - **Not measured at all:**
   - tonics, the smith's upgrades and rerolls;
   - skills learnt from the tree (the bot keeps the class's three);
   - elite and cursed doors chosen freely (the bot takes them last);
-  - deeper than depth 10.
+  - deeper than depth 10;
+  - the companion's lines against each other (the bot buys the cheapest);
+  - the Sunken Mine's depth 10 against its own target: none exists.
 - **The warden's boss floor** takes 131–145 s in the median: an ordinary floor plus the fight, inside the test's 40 s
   allowance.
 - **Sharp is not always safer than casual.** The sharp hexwright falls before depth 5 more often than the casual one

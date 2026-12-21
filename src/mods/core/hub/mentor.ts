@@ -2,16 +2,19 @@
  * `core:mentor`: the Mentor's post in the hub, where the hero grows. Shows the class's skill tree (`classTree`) as a
  * canvas of nodes joined by their requirements, the hero's level, experience, unspent points and gold, the selected
  * node's full description (its rank, cost, requirements, the level it opens at, its text, and what it gives now and at
- * the next rank), and the three skill keys.
+ * the next rank), the three skill keys and the companion.
  *
- * A node is drawn as its icon (a skill's own; `+` a passive, `»` an on-hit effect, `†` an on-kill one) and its rank
- * `r/max`, in the colour of its state: locked (a requirement or the level missing: dim), available (it can be taken
+ * A node is drawn as its icon (a skill's own; `+` a passive, `»` an on-hit effect, `†` an on-kill one, `@` one that swears a
+ * companion) and its rank `r/max`, in the colour of its state: locked (a requirement or the level missing: dim), available (it can be taken
  * when there is a point), taken (rank 1 or more, green) and maxed (gold). A requirement's line is lit once it is taken.
  *
  * Keys: arrows move the cursor to the nearest node that way; `confirm` takes a rank (a point, `canRank`); `delete`
  * (X) refunds one (`refundRank`: `respecCost` gold, not the last rank of a node a taken node needs; a learnt skill that
  * is forgotten leaves its key); `skill1`–`skill3` (1–3) put the selected node's skill on that key (only a skill the
- * hero knows; one on another key moves and the two swap; on that key already: the key is emptied). Every change is
+ * hero knows; one on another key moves and the two swap; on that key already: the key is emptied); `auto` (T) turns
+ * the selected skill's auto-use on or off (only a skill on a key: its key's flag) and `potion` (Q) the potion's; the
+ * keys block marks what uses itself with "•" after the key. `companion` (C), or a tap on the keys block's companion
+ * line, opens the companion's sheet (`core:companion`), and the hero is read again when it closes. Every change is
  * written to the slot and saved at once; the message line says what happened, or why not. `back` returns to the hub.
  *
  * Text is built when the screen opens, after every change and when the language changes; drawing builds no strings.
@@ -21,8 +24,9 @@
 import { box, type EffectSpec, type GridBuffer, type Id, type Screen, type ScreenCtx, type SpriteScene } from '@openascii/sdk';
 import type { Core } from '../core';
 import { delveContext } from '../delve/context';
-import { SKILL_ACTIONS } from '../delve/skills';
+import { AUTO_ACTION, POTION_ACTION, SKILL_ACTIONS } from '../delve/skills';
 import { writeHero } from '../delve/flow';
+import { recruitFromTree, type CompanionDef } from '../game/companion';
 import type { ClassDef, SkillDef } from '../game/defs';
 import { SKILL_SLOTS, type HeroSave } from '../game/hero';
 import {
@@ -45,10 +49,14 @@ import {
 import { castOf, isRecord } from '../game/skillParams';
 import { slotClassSkills } from '../game/skills';
 import { xpForLevel } from '../game/xp';
-import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from '../screens/frame';
+import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame, hintRow } from '../screens/frame';
+import { COMPANION_SCREEN } from '../screens/ids';
+import { swallowTap, tappedRow } from '../screens/taps';
 import { modText } from '../screens/itemText';
 import { codes, ellipsize, highlight, put, wrap, wrapRows } from '../screens/text';
 import { contentText, t, textRevision, type CoreKey } from '../strings';
+import { keyOf } from '../screens/keys';
+import { LOOK } from '../look';
 import { loadSlotHero } from './heroSlot';
 
 /** Layout on the 80×30 grid (the frame takes rows 0..28, its hint row 27). */
@@ -83,10 +91,15 @@ const L = Object.freeze({
   hint2Y: 26,
 });
 const PANE_TEXT_W = L.paneW - 4;
+/** Drawn after a key in the keys block when what is on it uses itself (as in the delve's HUD). */
+const AUTO_MARK = '•'.codePointAt(0)!;
+const SPACE = 0x20;
 const PANE_ROWS = L.paneH - 2;
 
 /** Glyphs of a node that teaches no skill, by what it grants. */
-const GLYPH = Object.freeze({ mods: '+', onHit: '»', onKill: '†' });
+const GLYPH = Object.freeze({ mods: '+', onHit: '»', onKill: '†', companion: '@' });
+/** The action that opens the companion's sheet. */
+const COMPANION_ACTION = 'companion';
 /** The Mentor's model (`core:mentor`), and the line glyphs by the directions they join (up 1, down 2, left 4, right 8). */
 const MENTOR_SPRITE = 'core:mentor' as Id;
 const LINES = ' │││─┘┐┤─└┌├─┴┬┼';
@@ -108,6 +121,8 @@ const STATE_FG: Readonly<Record<State, number>> = Object.freeze({ locked: DIM_FG
 interface Line {
   cps: number[];
   fg: number;
+  /** A keys-block line whose slot (or the potion) uses itself: marked after its key. */
+  auto?: boolean;
 }
 
 /** A node as drawn: its token and the nodes the arrows lead to from it (-1: none). */
@@ -123,7 +138,7 @@ interface Drawn {
 const round = (v: number): number => Math.round(v * DECIMALS) / DECIMALS;
 
 /** A param's value as shown: `25%`, `×1.45`, `1.5 s`, `4`. */
-function paramValue(c: Core, key: string, v: number): string {
+export function paramValue(c: Core, key: string, v: number): string {
   if (PCT_PARAMS.has(key)) return `${round(v * PERCENT)}%`;
   if (MUL_PARAMS.has(key)) return `×${round(v)}`;
   if (SEC_PARAMS.has(key)) return t(c, 'mentor.seconds', { n: round(v) });
@@ -131,10 +146,10 @@ function paramValue(c: Core, key: string, v: number): string {
 }
 
 /** A param's label: core's `param.<key>`, else the key. */
-const paramLabel = (c: Core, key: string): string => c.api.lang.find(`param.${key}`) ?? key;
+export const paramLabel = (c: Core, key: string): string => c.api.lang.find(`param.${key}`) ?? key;
 
 /** The first numeric value of param `key` among `specs` and the effects they cast. */
-function paramOf(specs: readonly EffectSpec[], key: string): number | undefined {
+export function paramOf(specs: readonly EffectSpec[], key: string): number | undefined {
   for (const spec of specs) {
     const p = spec.params;
     if (!isRecord(p)) continue;
@@ -175,6 +190,10 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
   const onEvent = (): void => {};
 
   const name = (n: TreeNode): string => contentText(c, 'skill_nodes', n.id, 'name', n.name);
+  const companionName = (id: Id): string => {
+    const def = api.registries.get<CompanionDef>('companions', id);
+    return def === undefined ? id : contentText(c, 'companions', id, 'name', def.name);
+  };
   const skillName = (id: Id): string => {
     const def = api.registries.get<SkillDef>('skills', id);
     return def === undefined ? id : contentText(c, 'skills', id, 'name', def.name);
@@ -194,6 +213,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       const icon = api.registries.get<SkillDef>('skills', sk)?.icon ?? '?';
       return [...icon].length === 1 ? `${icon} ` : icon;
     }
+    if (n.grants.companion !== undefined) return `${GLYPH.companion} `;
     if ((n.grants.mods?.length ?? 0) > 0) return `${GLYPH.mods} `;
     return (n.grants.onHit?.length ?? 0) > 0 ? `${GLYPH.onHit} ` : `${GLYPH.onKill} `;
   };
@@ -309,6 +329,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     pane.push({ cps: [], fg: 0 });
     add(contentText(c, 'skill_nodes', n.id, 'desc', n.desc), TEXT_FG);
     pane.push({ cps: [], fg: 0 });
+    if (n.grants.companion !== undefined) add(t(c, 'mentor.grants_companion', { companion: companionName(n.grants.companion) }), ACCENT_FG);
     const next = r < n.max;
     const sk = n.grants.skill;
     if (sk !== undefined) {
@@ -357,8 +378,20 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       const sk = h.skillSlots[i] ?? null;
       const def = sk === null ? undefined : api.registries.get<SkillDef>('skills', sk);
       const label = sk === null ? t(c, 'mentor.key_empty') : def === undefined ? t(c, 'mentor.key_missing') : `${def.icon.padEnd(2)} ${skillName(sk)}`;
-      keys.push({ cps: ellipsize(`${i + 1}  ${label}`, L.keyW), fg: sk === null ? DIM_FG : def === undefined || !known.includes(sk) ? BAD_FG : TEXT_FG });
+      keys.push({
+        cps: ellipsize(`${i + 1}  ${label}`, L.keyW),
+        fg: sk === null ? DIM_FG : def === undefined || !known.includes(sk) ? BAD_FG : TEXT_FG,
+        auto: sk !== null && h.auto.skills[i] === true,
+      });
     }
+    keys.push({ cps: ellipsize(`${keyOf(c, POTION_ACTION)}  ${t(c, 'mentor.key_potion')}`, L.keyW), fg: TEXT_FG, auto: h.auto.potion });
+    // The companion's line, last: its key and the companion's name (a tap on it opens the sheet too).
+    const sworn = h.companion.id;
+    const mate = sworn === null ? undefined : api.registries.get<CompanionDef>('companions', sworn);
+    keys.push({
+      cps: ellipsize(`${keyOf(c, COMPANION_ACTION)}  ${sworn === null ? t(c, 'mentor.key_companion_none') : companionName(sworn)}`, L.keyW),
+      fg: sworn === null ? DIM_FG : mate === undefined ? BAD_FG : TEXT_FG,
+    });
   };
 
   const buildMessage = (): void => {
@@ -415,6 +448,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     none: 'mentor.why_none',
     required: 'mentor.why_required',
     gold: 'mentor.why_gold',
+    sworn: 'mentor.refund_sworn',
   });
 
   const take = (): void => {
@@ -423,7 +457,11 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     const cfg = delveContext(c).config().progression;
     const why = rankUp(hero, tree!, d.node.id, cfg);
     if (why !== null) say(t(c, RANK_WHY[why], { level: d.node.minLevel, cost: d.node.cost }), BAD_FG);
-    else say(t(c, 'mentor.took', { node: name(d.node), rank: rankOf(hero, d.node.id) }), GOOD_FG);
+    else {
+      // A node that brings a companion swears it at once (as loading the hero would).
+      recruitFromTree(hero, tree!);
+      say(t(c, 'mentor.took', { node: name(d.node), rank: rankOf(hero, d.node.id) }), GOOD_FG);
+    }
     changed(why === null);
   };
 
@@ -453,6 +491,29 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       else say(t(c, 'mentor.key_set', { skill: skillName(sk), key: i + 1 }), GOOD_FG);
     }
     changed(stored);
+  };
+
+  /** Turns the auto-use of the key holding the selected node's skill on or off. */
+  const toggleAuto = (): void => {
+    const d = drawn[selected];
+    if (d === undefined || hero === null) return;
+    const sk = d.node.grants.skill;
+    const i = sk === undefined ? -1 : hero.skillSlots.indexOf(sk);
+    if (sk === undefined) say(t(c, 'mentor.why_no_skill'), BAD_FG);
+    else if (i < 0) say(t(c, 'mentor.auto_not_slotted', { skill: skillName(sk) }), BAD_FG);
+    else {
+      const on = !hero.auto.skills[i];
+      hero.auto.skills[i] = on;
+      say(t(c, on ? 'mentor.auto_on' : 'mentor.auto_off', { skill: skillName(sk), key: i + 1 }), on ? GOOD_FG : TEXT_FG);
+    }
+    changed(i >= 0);
+  };
+
+  const togglePotion = (): void => {
+    if (hero === null) return;
+    hero.auto.potion = !hero.auto.potion;
+    say(t(c, hero.auto.potion ? 'mentor.potion_auto_on' : 'mentor.potion_auto_off'), hero.auto.potion ? GOOD_FG : TEXT_FG);
+    changed(true);
   };
 
   const leave = (ctx: ScreenCtx, why: string): void => {
@@ -498,6 +559,13 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       mentor.facing = -1;
       build();
     },
+    resume(ctx) {
+      // The companion's sheet spent marks and ranks: the hero is read again, so what is written next keeps them.
+      const slotSave = api.account.activeSlot();
+      hero = slotSave === null ? null : loadSlotHero(c, slotSave);
+      if (hero === null) return leave(ctx, 'the hero cannot be read again');
+      build();
+    },
     update(ctx) {
       const input = ctx.input;
       input.consumeText();
@@ -505,7 +573,15 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
         ctx.stack.pop();
         return;
       }
+      // The keys block's companion line (its last) opens the sheet; any other tap takes a rank only on the hint row,
+      // and anywhere else does nothing (never a rank of the node under the cursor).
+      const sheetTap = hero !== null && tappedRow(input, L.keysX, L.keysY + keys.length - 1, L.keyW, 1) === 0;
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
       if (hero === null) return;
+      if (sheetTap || input.pressed(COMPANION_ACTION)) {
+        ctx.stack.push(COMPANION_SCREEN);
+        return;
+      }
       scene?.step(rng, onEvent);
       const d = drawn[selected];
       let moved = -1;
@@ -519,8 +595,10 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
         selected = moved;
         buildPane();
       }
-      if (input.pressed('confirm')) take();
+      if (hintTap || input.pressed('confirm')) take();
       else if (input.pressed('delete')) refund();
+      else if (input.pressed(AUTO_ACTION)) toggleAuto();
+      else if (input.pressed(POTION_ACTION)) togglePotion();
       else
         for (let i = 0; i < SKILL_SLOTS; i++)
           if (input.pressed(SKILL_ACTIONS[i]!)) {
@@ -542,7 +620,11 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       }
       box(g, L.paneX, L.paneY, L.paneW, L.paneH, undefined, FRAME_FG);
       for (let i = 0; i < pane.length; i++) put(g, L.paneX + 2, L.paneY + 1 + i, pane[i]!.cps, pane[i]!.fg);
-      for (let i = 0; i < keys.length; i++) put(g, L.keysX, L.keysY + i, keys[i]!.cps, keys[i]!.fg);
+      for (let i = 0; i < keys.length; i++) {
+        const line = keys[i]!;
+        put(g, L.keysX, L.keysY + i, line.cps, line.fg);
+        if (line.auto === true && line.cps[1] === SPACE) g.set(L.keysX + 1, L.keysY + i, AUTO_MARK, LOOK.torch);
+      }
       for (let i = 0; i < message.length; i++) put(g, L.msgX, L.keysY + 1 + i, message[i]!.cps, message[i]!.fg);
       scene?.draw(g);
     },

@@ -105,6 +105,22 @@ describe('the Mentor', () => {
     expect(m.saved().tree).toEqual({ 'core:warden_whetstone': 1 });
   });
 
+  it('a tap off the hint row spends nothing (neither on the selected node nor on another), now or on the next frame; a tap on the hint row takes the rank', () => {
+    const m = mentor({ level: 2, gold: 0 });
+    m.go('right');
+    const before = structuredClone(m.saved().tree);
+    // On another node, on the selected one and on the empty canvas.
+    for (const [col, row] of [[10, 4], [40, 12], [60, 20]] as const) {
+      m.input.tap(col, row);
+      m.frame(2);
+    }
+    expect(m.saved().tree).toEqual(before);
+    expect(m.stack.top()).toBe('core:mentor');
+    m.input.tap(10, 27);
+    m.frame();
+    expect(m.saved().tree).toEqual({ 'core:warden_whetstone': 1 });
+  });
+
   it('X refunds a rank for gold (by the hero’s level); not without the gold, not a rank a taken node needs', () => {
     const m = mentor({ level: 4, gold: 30, tree: { ['core:warden_whetstone' as Id]: 1, ['core:warden_grip' as Id]: 1 } });
     m.go('right', 'delete');
@@ -130,6 +146,37 @@ describe('the Mentor', () => {
     m.go('right', 'skill3');
     expect(m.screen()).toContain('This node teaches no skill.');
     expect(m.saved().skillSlots).toEqual(['core:iron_lance', 'core:gate_sweep', 'core:barrow_slam']);
+  });
+
+  it('T turns the selected skill’s auto-use on its key on or off, written at once; Q the potion’s; the keys block marks them', () => {
+    const slots = ['core:gate_sweep' as Id, 'core:iron_lance' as Id, 'core:barrow_slam' as Id];
+    const m = mentor({ level: 6, tree: { ['core:warden_whetstone' as Id]: 1, ['core:warden_lance' as Id]: 1 }, skillSlots: slots, skillsSlotted: true });
+    expect(rows(m)[21]).toContain(' 1• ');
+    expect(rows(m)[24]).toContain(' Q• Potion');
+    // Down from Wider Sweep: Lancer's Oath (Iron Lance, on key 2).
+    m.go('down', 'auto');
+    expect(m.saved().auto).toEqual({ skills: [true, false, true], potion: true });
+    expect(m.screen()).toContain('Iron Lance on key 2 now waits for');
+    expect(rows(m)[22]).toContain(' 2  ');
+    m.go('auto');
+    expect(m.saved().auto.skills).toEqual([true, true, true]);
+    expect(m.screen()).toContain('Iron Lance on key 2 now casts by');
+    m.go('potion');
+    expect(m.saved().auto).toEqual({ skills: [true, true, true], potion: false });
+    expect(m.screen()).toContain('The potion now waits for its key.');
+    expect(rows(m)[24]).toContain(' Q  Potion');
+    m.go('potion');
+    expect(m.saved().auto.potion).toBe(true);
+  });
+
+  it('T on a skill on no key says so and changes nothing; on a passive node it says it teaches no skill', () => {
+    const m = mentor({ level: 6, tree: { ['core:warden_lance' as Id]: 1 }, skillSlots: ['core:gate_sweep' as Id, 'core:bulwark_oath' as Id, 'core:barrow_slam' as Id], skillsSlotted: true });
+    const stored = m.acc.slots[0]!.hero;
+    m.go('down', 'auto');
+    expect(m.screen()).toContain('Put Iron Lance on a key first.');
+    m.go('up', 'right', 'auto');
+    expect(m.screen()).toContain('This node teaches no skill.');
+    expect(m.acc.slots[0]!.hero).toBe(stored);
   });
 
   it('the selected node’s description: its rank, cost, needs, level, text, and what it gives now and at the next rank', () => {
@@ -308,6 +355,22 @@ describe('the Mentor', () => {
     const m = mentor({ level: 12 }, { lang: 'ru' });
     expect(rows(m)[0]).toContain('Наставник — древо умений: Страж');
     expect(rows(m).join('\n')).not.toContain('Жизнь назад');
+  });
+
+  it('taking the Sworn Companion node swears its companion at once: written with the hero, and named on the C line', () => {
+    const m = mentor({ level: 6, tree: { 'core:warden_whetstone': 1 } });
+    const cLine = (): string => rows(m).find((r) => /\bC  /.test(r))!;
+    expect(cLine()).toContain('Companion: none yet');
+    // The node stands at column 5, row 3 of the tree.
+    m.go('right', 'right', 'right', 'right', 'right', 'down', 'down', 'down');
+    expect(rows(m)[PANE_TITLE_ROW]!.slice(PANE_X, PANE_X + PANE_W)).toContain('Sworn Companion');
+    expect(m.saved().companion.id).toBeNull();
+    m.go('confirm');
+    expect(m.screen()).toContain('Sworn Companion: rank 1.');
+    expect(m.saved().tree['core:warden_sworn']).toBe(1);
+    expect(m.saved().companion.id).toBe('core:lantern_archer');
+    expect(cLine()).toContain('C  Sworn Lantern-Archer');
+    expect(cLine()).not.toContain('none yet');
   });
 
   it('Esc returns to the hub, which shows what changed', () => {

@@ -6,6 +6,7 @@
 
 import { IdSchema, SaveError, decode, z, type Id, type Versioned } from '@openascii/sdk';
 import { PROGRESSION_DEFAULTS, grantXp } from './xp';
+import { allAuto, type AutoFlags } from './autoUse';
 
 /** Equipment slots, in the order screens list them. */
 export const EQUIP_SLOTS = ['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2'] as const;
@@ -69,6 +70,21 @@ export interface DelveCheckpoint {
   banked: Found;
 }
 
+/**
+ * The companion a hero has sworn (see `game/companion.ts`): its `companions` entry (null until the sworn node is taken)
+ * and the ranks bought with Oath Marks. Ranks are kept as saved even when the definition cannot be read as it was
+ * (its mod is not loaded, its cap was lowered): they are clamped when used, never rewritten.
+ */
+export interface CompanionSave {
+  id: Id | null;
+  vigour: number;
+  arms: number;
+  ability: number;
+}
+
+/** A hero with no companion yet. */
+export const newCompanion = (): CompanionSave => ({ id: null, vigour: 0, arms: 0, ability: 0 });
+
 export interface HeroSave {
   /** Level, from 1 (see `game/xp.ts`); read as any number and made to fit when the hero is loaded (`reconcileTree`). */
   level: number;
@@ -106,6 +122,10 @@ export interface HeroSave {
   tonics: Id[];
   /** Vendor id → the places of its stock bought since the last delve (the stock stays rolled until the next one). */
   shop: Record<Id, number[]>;
+  /** Which skill slots and whether the potion use themselves in a delve (see `game/autoUse.ts`); all on for a new hero. */
+  auto: AutoFlags;
+  /** The sworn companion and its ranks. */
+  companion: CompanionSave;
 }
 
 const count = z.number().int().min(0);
@@ -177,6 +197,8 @@ const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   delves: count,
   tonics: z.array(IdSchema),
   shop: idRecord(z.array(count)),
+  auto: z.object({ skills: z.array(z.boolean()).length(SKILL_SLOTS), potion: z.boolean() }),
+  companion: z.object({ id: IdSchema.nullable(), vigour: count, arms: count, ability: count }),
 }) as z.ZodType<HeroSave>;
 
 /** A hero of level 1 with nothing yet. */
@@ -198,6 +220,8 @@ export function newHero(): HeroSave {
     delves: 0,
     tonics: [],
     shop: {},
+    auto: allAuto(),
+    companion: newCompanion(),
   };
 }
 
@@ -208,7 +232,7 @@ const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 7,
+  version: 9,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -238,6 +262,10 @@ export const HeroSaveDef: Versioned<HeroSave> = {
     5: (old: unknown) => (isRecord(old) ? { ...old, delves: 0, tonics: [], shop: {} } : old),
     // v7: a bag item may be marked as junk (`ItemInstance.junk`). A v6 hero has none marked: nothing to change.
     6: (old: unknown) => old,
+    // v8: skills and the potion may use themselves. A v7 hero has them all on.
+    7: (old: unknown) => (isRecord(old) ? { ...old, auto: allAuto() } : old),
+    // v9: a companion may be sworn. A v8 hero has none.
+    8: (old: unknown) => (isRecord(old) ? { ...old, companion: newCompanion() } : old),
   },
 };
 

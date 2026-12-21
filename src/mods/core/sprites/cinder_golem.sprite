@@ -1,0 +1,203 @@
+# A cinder golem: a squat kiln that learned to walk, a dome of fire-brick with two ember eyes and a
+# chimney stack on top, the grate of a fire still burning in its belly, two banded iron fists. Slow,
+# and fire barely warms it; it lifts a fist and drops it like a forge hammer (the attack's hit on frame
+# 3 of 4).
+sprite cinder_golem
+size 6 4
+anchor 3 3
+attach head 3 1
+attach feet 3 3
+
+palette default
+  b body   #8e6e5c
+  s shade  #54423a
+  m metal  #7a7470
+  g glow   #e0803a
+  e eye    #f0b050
+
+palette cold
+  b body   #7e7a76
+  s shade  #484644
+  m metal  #6c6c6c
+  g glow   #a07050
+  e eye    #c8a070
+
+action idle fps 2
+--- art
+  ||
+ /oo\
+q|HH|p
+/d__b\
+--- colour
+  mm
+ beeb
+mbggbm
+bssssb
+--- art
+  ||'
+ /oo\
+q|HH|p
+/d__b\
+--- colour
+  mmg
+ beeb
+mbggbm
+bssssb
+
+action walk fps 4
+--- art
+  ||
+ /oo\
+q|HH|p
+/d__b\
+--- colour
+  mm
+ beeb
+mbggbm
+bssssb
+event step
+--- art
+  ||
+ /oo\
+q|HH|p
+/_db_\
+--- colour
+  mm
+ beeb
+mbggbm
+bssssb
+--- art
+  ||
+ /oo\
+q|HH|p
+/d__b\
+--- colour
+  mm
+ beeb
+mbggbm
+bssssb
+event step
+--- art
+  ||
+ /oo\
+q|HH|p
+/d_b_\
+--- colour
+  mm
+ beeb
+mbggbm
+bssssb
+
+action attack fps 5 hit 3
+--- art
+  ||p
+ /oo\|
+q|HH|
+/d__b\
+--- colour
+  mmm
+ beebm
+mbggb
+bssssb
+--- art
+  ||p
+ /**\|
+q|HH|
+/d__b\
+--- colour
+  mmm
+ bggbm
+mbggb
+bssssb
+--- art
+  ||
+ /oo\
+q|HH|\
+/d__bp
+--- colour
+  mm
+ beeb
+mbggbm
+bssssm
+event shake
+--- art
+  ||
+ /oo\
+q|HH|p
+/d__b\
+--- colour
+  mm
+ beeb
+mbggbm
+bssssb
+
+action hurt fps 6
+--- art
+ ||
+/xx\
+|HH|p
+d__b\
+--- colour
+ mm
+beeb
+bggbm
+ssssb
+attach head 2 1
+attach feet 2 3
+--- art
+  ||
+ /oo\
+q|HH|p
+/d__b\
+--- colour
+  mm
+ beeb
+mbggbm
+bssssb
+
+action die fps 4
+--- art
+ ||
+/xx\
+|HH|p
+d__b\
+--- colour
+ mm
+beeb
+bggbm
+ssssb
+attach head 2 1
+attach feet 2 3
+--- art
+
+  ||
+ /xx\
+q|HH|p
+--- colour
+
+  bb
+ beeb
+mbggbm
+attach head 3 2
+--- art
+
+
+ /xx\_
+_|HH|p
+--- colour
+
+
+ beebs
+sbggbm
+attach head 3 2
+--- art
+
+
+
+_|xx|_
+--- colour
+
+
+
+sbeebs
+attach head 3 3

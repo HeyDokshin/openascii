@@ -7,6 +7,9 @@ import { SCHEMA_BEGIN, SCHEMA_END, renderSchemaDocs } from '../scripts/gen-schem
 import { NAMED_SCHEMAS, SCHEMA_KINDS } from '../scripts/schema-kinds';
 import { parseSprite } from '../src/engine/sprites/index';
 import { bootCore } from './core/boot';
+import { DEFAULT_BINDINGS } from '../src/engine/input';
+import { CoreConfigSchema } from '../src/mods/core/config';
+import { MARK_LOOT } from '../src/mods/core/delve/loot';
 
 const guide = (): string => readFileSync(new URL('../docs/modding.md', import.meta.url), 'utf8');
 const MB = 1024 * 1024;
@@ -230,3 +233,52 @@ describe('docs/modding.md: worked examples that cannot drift', () => {
   });
 });
 
+
+describe('docs/modding.md and docs/platforms.md: what a player, a script or a test can name', () => {
+  const platforms = (): string => read('docs/platforms.md');
+  const section = (doc: string, heading: string): string => {
+    const at = doc.indexOf(heading);
+    expect(at, heading).toBeGreaterThanOrEqual(0);
+    const next = doc.indexOf('\n## ', at + heading.length);
+    return doc.slice(at, next < 0 ? undefined : next);
+  };
+
+  it('lists every input action (each can be rebound, and a screen or system reads it by name)', () => {
+    const doc = guide();
+    const list = doc.slice(doc.indexOf('The actions are'), doc.indexOf('the player can rebind them'));
+    expect(list.length).toBeGreaterThan(0);
+    for (const action of Object.keys(DEFAULT_BINDINGS)) expect(list, action).toContain(`\`${action}\``);
+  });
+
+  it('names every setting of core\'s auto-use and companion groups, and the Oath Mark tables', () => {
+    const doc = guide();
+    const config = CoreConfigSchema.parse({});
+    for (const group of ['autoUse', 'companion'] as const)
+      for (const key of Object.keys(config[group])) expect(doc, `${group}.${key}`).toContain(`\`${group}.${key}\``);
+    expect(doc).toContain('`MARK_LOOT`');
+    for (const table of Object.values(MARK_LOOT)) expect(doc, table).toContain(`\`${table}\``);
+  });
+
+  it('lists every URL parameter the app reads under Debug URL parameters', () => {
+    const debug = section(guide(), '## Debug URL parameters');
+    const main = read('src/app/main.ts');
+    const names = new Set([...main.matchAll(/(?:params\.(?:get|has)|intParam)\('([a-z]+)'/g)].map((m) => m[1]!));
+    expect(names.size).toBeGreaterThan(10);
+    for (const name of names) expect(debug, name).toMatch(new RegExp(`\`${name}(=[^\`]*)?\``));
+  });
+
+  it('describes every member of the debug hook (`window.__openascii`) the end-to-end tests read', () => {
+    const e2e = section(platforms(), '## End-to-end tests');
+    const main = read('src/app/main.ts');
+    const hook = main.slice(main.indexOf('export interface DebugHook'), main.indexOf('declare global'));
+    const members = [...hook.matchAll(/^ {2}(?:readonly )?([a-zA-Z]+)\??[(:]/gm)].map((m) => m[1]!);
+    expect(members).toContain('eventCount');
+    for (const m of members) expect(e2e, m).toContain(`\`${m}`);
+  });
+
+  it('lists every end-to-end spec, the slow ones under what runs only in CI', () => {
+    const doc = platforms();
+    for (const f of readdirSync(new URL('../e2e/', import.meta.url)).filter((f) => f.endsWith('.spec.ts'))) expect(section(doc, '## End-to-end tests'), f).toContain(`\`${f}\``);
+    for (const f of readdirSync(new URL('../e2e/ci/', import.meta.url)).filter((f) => f.endsWith('.spec.ts'))) expect(doc, f).toContain(`\`e2e/ci/${f}\``);
+  });
+});

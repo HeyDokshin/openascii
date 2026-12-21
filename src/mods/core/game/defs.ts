@@ -395,6 +395,8 @@ function skillEffectParams(strict: boolean) {
     'core:summon': z.object({ enemy: IdSchema, count: whole(1, S.maxSummons).default(1), seconds }),
     /** The target stands helpless for `seconds`. */
     'core:stun': z.object({ seconds }),
+    /** Cast by the hero's companion: blows aimed at the hero land on it for `seconds` (`delve/companion.ts`); by anyone else, nothing. */
+    'core:taunt': z.object({ seconds }),
   } as const;
 }
 
@@ -404,7 +406,7 @@ export const SKILL_EFFECT_PARAMS = skillEffectParams(true);
 export const SKILL_EFFECT_PARAMS_CLAMPED = skillEffectParams(false);
 export type SkillEffectId = keyof typeof SKILL_EFFECT_PARAMS;
 
-const isCoreSkillEffect = (id: string): id is SkillEffectId => Object.hasOwn(SKILL_EFFECT_PARAMS, id);
+export const isCoreSkillEffect = (id: string): id is SkillEffectId => Object.hasOwn(SKILL_EFFECT_PARAMS, id);
 
 /**
  * An active skill, cast with a key (1–3) when slotted. It costs `cost` mana, winds up for `windup` seconds (the

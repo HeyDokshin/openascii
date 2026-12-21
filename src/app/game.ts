@@ -19,7 +19,7 @@ import { loadMods, type InstalledMods } from '../engine/mods/loader';
 import type { ModStore } from '../engine/mods/store';
 import { Simulation } from '../engine/sim';
 import { coreMod } from '../mods/core/index';
-import { MOD_FAILED_EVENT, SPRITE_PREVIEW_SCREEN, applySavedBindings, box, createModHost, type HostFiles, type Id, type ModFailedEvent, type ModHost, type SpritePreview } from '../sdk/index';
+import { MOD_FAILED_EVENT, SPRITE_PREVIEW_SCREEN, applySavedBindings, box, createModHost, type HostFiles, type HostTouch, type Id, type ModFailedEvent, type ModHost, type SpritePreview } from '../sdk/index';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { createModManager } from './mods';
 import { addAppStrings, appText, type AppText } from './strings';
@@ -153,6 +153,8 @@ export interface GameOptions {
   reload?: () => void;
   /** The player's files (slot export/import); absent: not available. */
   files?: HostFiles;
+  /** Touch and the touch strip (`api.ui.touchStrip`, `api.ui.touch`); absent: no touch. */
+  touch?: HostTouch;
   /**
    * `?nomods`: installed mods are listed (so they can be removed or disabled) but none is loaded; give
    * `installed` prepared without an account, so no script was imported. The account is not changed.
@@ -178,6 +180,11 @@ export interface Game {
   offerInstall(bytes: Uint8Array, file: string): void;
   /** A `.sprite` file dropped on the game: shown in the Bestiary (`SPRITE_PREVIEW_SCREEN`), never installed or kept. */
   previewSprite(text: string, file: string): void;
+  /**
+   * The window is taller than wide (`true`) or not: sends `host:orientation` `{ portrait }` when that changes (the
+   * game starts as not portrait).
+   */
+  setPortrait(portrait: boolean): void;
   /** For automated checks: the top screen and the notice shown. */
   screen(): string;
   noticeText(): string;
@@ -220,6 +227,7 @@ export function createGame(opts: GameOptions): Game {
   addAppStrings(host.i18n);
   const text = appText(host.i18n);
   if (opts.files !== undefined) host.files = opts.files;
+  if (opts.touch !== undefined) host.touch = opts.touch;
   applySavedBindings(host);
   const stack = new ScreenStack(host.screens, { input, services: {} });
   host.stack = stack;
@@ -342,6 +350,8 @@ export function createGame(opts: GameOptions): Game {
     }
   };
 
+  let portraitNow = false;
+
   return {
     sim,
     grid: sim.grid,
@@ -381,6 +391,11 @@ export function createGame(opts: GameOptions): Game {
       } catch (err) {
         notice(text('screen_error', { screen: SPRITE_PREVIEW_SCREEN, why: message(err) }));
       }
+    },
+    setPortrait(portrait) {
+      if (portrait === portraitNow) return;
+      portraitNow = portrait;
+      sim.events.emit('host:orientation', { portrait });
     },
     screen: () => stack.top() ?? '',
     noticeText: () => notices.current(),

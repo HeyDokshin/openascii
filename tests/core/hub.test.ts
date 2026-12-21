@@ -23,16 +23,38 @@ afterEach(() => vi.restoreAllMocks());
 
 const CRYPT = 'core:crypt' as Id;
 const MINE = 'core:sunken_mine' as Id;
+const THORNWOOD = 'core:thornwood_barrow' as Id;
+const CINDER = 'core:cinder_vault' as Id;
 
 describe('the portal (pure)', () => {
   it('lists the loaded dungeons in registry order; one with an unlock is open once its requirement is reached (the Sunken Mine at Ashen Crypt depth 5)', () => {
     const regs = bootCore(1).world.registries;
     const at = (crypt: number, mine?: number) => portalDungeons(regs, { ...newHero(), unlocked: { [CRYPT]: crypt, ...(mine === undefined ? {} : { [MINE]: mine }) } });
-    expect(at(4).map((d) => [d.id, d.open])).toEqual([[CRYPT, true], [MINE, false]]);
+    expect(at(4).map((d) => [d.id, d.open])).toEqual([[CRYPT, true], [MINE, false], [THORNWOOD, false], [CINDER, false]]);
     expect(at(4)[1]!.unlock).toEqual({ dungeon: CRYPT, depth: 5 });
-    expect(at(5).map((d) => d.open)).toEqual([true, true]);
+    expect(at(5).map((d) => d.open)).toEqual([true, true, false, false]);
     // A hero that has been in a dungeon keeps it open whatever its requirement says now.
-    expect(at(1, 3).map((d) => d.open)).toEqual([true, true]);
+    expect(at(1, 3).map((d) => d.open)).toEqual([true, true, false, false]);
+  });
+
+  it('offers Thornwood Barrow only once the hero has reached depth 5 of the Sunken Mine, then does', () => {
+    const regs = bootCore(1).world.registries;
+    const thornwood = (mine: number) => portalDungeons(regs, { ...newHero(), unlocked: { [CRYPT]: 12, [MINE]: mine } }).find((d) => d.id === THORNWOOD)!;
+    expect(thornwood(1).unlock).toEqual({ dungeon: MINE, depth: 5 });
+    for (const mine of [1, 4]) expect(thornwood(mine).open, `mine ${mine}`).toBe(false);
+    for (const mine of [5, 9]) expect(thornwood(mine).open, `mine ${mine}`).toBe(true);
+    expect(thornwood(5).def.name).toBe('Thornwood Barrow');
+  });
+
+  it('offers the Cinder Vault only once the hero has reached depth 5 of Thornwood Barrow, then does', () => {
+    const regs = bootCore(1).world.registries;
+    const cinder = (thornwood: number) => portalDungeons(regs, { ...newHero(), unlocked: { [CRYPT]: 12, [MINE]: 12, [THORNWOOD]: thornwood } }).find((d) => d.id === CINDER)!;
+    expect(cinder(1).unlock).toEqual({ dungeon: THORNWOOD, depth: 5 });
+    for (const depth of [1, 4]) expect(cinder(depth).open, `thornwood ${depth}`).toBe(false);
+    for (const depth of [5, 9]) expect(cinder(depth).open, `thornwood ${depth}`).toBe(true);
+    expect(cinder(5).def.name).toBe('Cinder Vault');
+    // Deep in the mine is not enough: the vault asks for Thornwood Barrow.
+    expect(portalDungeons(regs, { ...newHero(), unlocked: { [CRYPT]: 12, [MINE]: 12 } }).find((d) => d.id === CINDER)!.open).toBe(false);
   });
 
   it('offers every depth from 1 to the deepest reached; a dungeon never entered offers depth 1', () => {
@@ -44,7 +66,7 @@ describe('the portal (pure)', () => {
   it("a dungeon whose mod is not loaded is not listed; a hero whose deepest depths are there still has the others", () => {
     const regs = bootCore(1).world.registries;
     const h = { ...newHero(), unlocked: { ['gone:catacomb' as Id]: 12 } };
-    expect(portalDungeons(regs, h).map((d) => d.id)).toEqual([CRYPT, MINE]);
+    expect(portalDungeons(regs, h).map((d) => d.id)).toEqual([CRYPT, MINE, THORNWOOD, CINDER]);
     expect(portalDungeons(regs, h)[0]!.open).toBe(true);
   });
 
@@ -585,6 +607,52 @@ describe('the Portal', () => {
     expect(t.events.find(([e]) => e === 'core:delve_start')![1]).toMatchObject({ dungeon: CRYPT, depth: 3 });
   });
 
+  it('lists Thornwood Barrow shut until Sunken Mine depth 5, then offers it and starts the delve there', () => {
+    for (const lang of [undefined, 'ru'] as const) {
+      const t = town({ unlocked: { [CRYPT]: 6, [MINE]: 4 } }, lang === undefined ? {} : { lang });
+      openPost(t, 'Portal');
+      fits(t);
+      expect(t.text()).toContain(lang === 'ru' ? 'Терновый курган' : 'Thornwood Barrow');
+      expect(t.text()).toContain(lang === 'ru' ? 'Откроется на глубине 5: Затопленная шахта' : 'Opens at depth 5 of the Sunken Mine');
+    }
+    const shut = town({ unlocked: { [CRYPT]: 6, [MINE]: 4 } });
+    openPost(shut, 'Portal');
+    shut.go('down');
+    shut.go('down');
+    shut.go('confirm');
+    // The shut dungeon is passed over (down wraps round to the crypt).
+    expect(shut.events.find(([e]) => e === 'core:delve_start')![1]).not.toMatchObject({ dungeon: THORNWOOD });
+    const t = town({ unlocked: { [CRYPT]: 6, [MINE]: 5 } });
+    openPost(t, 'Portal');
+    t.go('down');
+    t.go('down');
+    t.go('confirm');
+    expect(t.stack.top()).toBe('core:delve');
+    expect(t.events.find(([e]) => e === 'core:delve_start')![1]).toMatchObject({ dungeon: THORNWOOD, depth: 1 });
+  });
+
+  it('lists the Cinder Vault shut until Thornwood Barrow depth 5, then offers it and starts the delve there', () => {
+    for (const lang of [undefined, 'ru'] as const) {
+      const t = town({ unlocked: { [CRYPT]: 6, [MINE]: 6, [THORNWOOD]: 4 } }, lang === undefined ? {} : { lang });
+      openPost(t, 'Portal');
+      fits(t);
+      expect(t.text()).toContain(lang === 'ru' ? 'Тлеющий свод' : 'Cinder Vault');
+      expect(t.text()).toContain(lang === 'ru' ? 'Откроется на глубине 5: Терновый курган' : 'Opens at depth 5 of the Thornwood Barrow');
+    }
+    const shut = town({ unlocked: { [CRYPT]: 6, [MINE]: 6, [THORNWOOD]: 4 } });
+    openPost(shut, 'Portal');
+    for (let i = 0; i < 3; i++) shut.go('down');
+    shut.go('confirm');
+    // The shut vault is passed over.
+    expect(shut.events.find(([e]) => e === 'core:delve_start')![1]).not.toMatchObject({ dungeon: CINDER });
+    const t = town({ unlocked: { [CRYPT]: 6, [MINE]: 6, [THORNWOOD]: 5 } });
+    openPost(t, 'Portal');
+    for (let i = 0; i < 3; i++) t.go('down');
+    t.go('confirm');
+    expect(t.stack.top()).toBe('core:delve');
+    expect(t.events.find(([e]) => e === 'core:delve_start')![1]).toMatchObject({ dungeon: CINDER, depth: 1 });
+  });
+
   it('a fifth floor shows its boss, and how often this hero has slain it', () => {
     const t = town({ unlocked: { [CRYPT]: 5 }, bossKills: { ['core:gravelord' as Id]: 2 } });
     openPost(t, 'Portal');
@@ -594,7 +662,8 @@ describe('the Portal', () => {
 
 describe('the summary of a delve', () => {
   const delve = (hero: Partial<HeroSave> = {}): Town => {
-    const t = town(hero);
+    // Played by keys: the deaths these tests set up are not undone by a potion that drinks itself.
+    const t = town({ auto: { skills: [false, false, false], potion: false }, ...hero });
     t.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
     expect(t.stack.top()).toBe('core:delve');
     return t;
@@ -632,6 +701,23 @@ describe('the summary of a delve', () => {
     t.frame(Math.ceil(SUMMARY_GUARD * 60));
     t.go('confirm');
     expect(t.stack.top()).toBe('core:hub');
+  });
+
+  it('Oath Marks found show in the summary by name with their amounts, and in the town afterwards', () => {
+    const t = delve();
+    const s = delveContext(t.core);
+    for (let i = 0; i < 60 && t.stack.top() === 'core:delve'; i++) t.step();
+    s.delves.get(s.delveQuery.ids[0]!)!.found.materials['core:oath_mark' as Id] = 4;
+    endDelve(t.core, 'left');
+    t.frame();
+    expect(t.stack.top()).toBe('core:summary');
+    expect(t.text()).toMatch(/Oath Mark: 4 kept\s/);
+    fits(t);
+    t.frame(Math.ceil(SUMMARY_GUARD * 60));
+    t.go('confirm');
+    expect(t.stack.top()).toBe('core:hub');
+    t.frame();
+    expect(t.text()).toMatch(/Oath Mark[^\n]*4/);
   });
 
   it('a death keeps the items and experience and loses the share of gold the rules say, as settled', () => {
@@ -827,7 +913,7 @@ describe('key labels follow the bindings', () => {
     t.frame();
     const text = t.text();
     expect(text).toContain('Z 2 3 skills');
-    expect(text).toContain('V Potion');
-    expect(text).toMatch(/│ Life .* Z \S+ Gate Sweep/);
+    expect(text).toContain('V•Potion');
+    expect(text).toMatch(/│ Life .* Z•\S+ Gate Sweep/);
   });
 });

@@ -7,7 +7,7 @@
 
 import { expect, test } from '@playwright/test';
 import { FIXTURES } from '../tests/fixtures/mods/index';
-import { backend, boot, createCharacter, dropFile, grid, installAndReload, installScriptMod, leaveSummary, moveTo, openFromMenu, press, screen, waitForScreen, walkFloorAndReturn } from './game';
+import { backend, boot, countOf, createCharacter, dropFile, grid, installAndReload, installScriptMod, leaveSummary, moveTo, openFromMenu, press, screen, waitForScreen, walkFloorAndReturn } from './game';
 
 const BACKENDS = ['webgpu', 'webgl2'];
 
@@ -82,10 +82,10 @@ test('from the hub the hero walks a crypt floor, fighting, taking doors at forks
   const walking = await grid(page);
   expect(walking).toContain('Ashen Crypt · Depth 1 · Room 1 of');
   expect(walking).toContain('Speed 1×');
-  // The class's skills are slotted on keys 1–3, and the potion has its charges.
-  expect(walking).toContain('1 ~> Gate Sweep');
-  expect(walking).toContain('3 \\v Barrow Slam');
-  expect(walking).toContain('Q Potion ×2');
+  // The class's skills are slotted on keys 1–3, and the potion has its charges; a new hero's all use themselves (•).
+  expect(walking).toContain('1•~> Gate Sweep');
+  expect(walking).toContain('3•\\v Barrow Slam');
+  expect(walking).toContain('Q•Potion ×2');
   // The speed key: 3×.
   await press(page, 'Tab', 'Tab');
   await expect.poll(() => grid(page)).toContain('Speed 3×');
@@ -99,6 +99,9 @@ test('from the hub the hero walks a crypt floor, fighting, taking doors at forks
   const summary = await grid(page);
   expect(summary).toContain('Back from the Ashen Crypt');
   expect(Number(/Foes slain (\d+)/.exec(summary)?.[1] ?? 0)).toBeGreaterThan(0);
+  // One end for one delve, and as many foes slain as the summary says.
+  expect(await countOf(page, 'core:delve_end')).toBe(1);
+  expect(await countOf(page, 'core:killed')).toBe(Number(/Foes slain (\d+)/.exec(summary)?.[1]));
   await leaveSummary(page);
   // The first floor's kills are worth about a level (see PROGRESSION_DEFAULTS).
   const hub = await grid(page);

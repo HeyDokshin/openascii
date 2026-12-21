@@ -3,19 +3,21 @@
  * canvas, input, then the game from core's title (`game.ts`); a zip dropped on the page offers to install it, a `.sprite`
  * file is previewed in the Bestiary. `?nomods` lists installed mods without loading any (no script is imported). Dev paths:
  * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern; with `?debug`, `?delve=<dungeon>&depth=N&seed=S`
- * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0) starts a delve at once for a
+ * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0; `companion=<id>`, sworn to none) starts a delve at once for a
  * throwaway character that is never saved, with the installed mods the player has enabled (a deep depth with `level` reaches a boss:
  * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given; `seed=S` alone fixes the game's
  * seed, and `turbo=N` (1..16) runs N times the simulation time each frame (the same ticks, sooner). Outside production
- * builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen, ticks, grid text) for the
+ * builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen, ticks, grid text, event counts, cell centres) for the
  * end-to-end tests.
  */
 
+import './zodConfig';
 import { z } from 'zod';
 import { GridBuffer } from '../engine/grid';
 import { DEFAULT_BINDINGS, InputMap } from '../engine/input';
 import { prepareInstalled, type InstalledMods } from '../engine/mods/loader';
 import { importScript, openModStore } from '../engine/mods/store';
+import { parseId } from '../engine/ids';
 import { Registry } from '../engine/registry';
 import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
@@ -23,13 +25,16 @@ import { createSlot, newAccount, type AccountSave } from '../engine/save/schema'
 import { DISPLAY_SETTINGS, DisplaySettingsDef, DisplaySettingsSchema, encode, storedDisplaySettings, type Id } from '../sdk/index';
 import { devHero } from '../mods/core/index';
 import { pickBackend, type BackendPref } from '../render/backend';
-import { GridRenderer, probeBackendCaps } from '../render/gridRenderer';
+import { isPortrait, stripPlace } from '../render/fit';
+import { FONT_FAMILY, GridRenderer, probeBackendCaps, type GridLayout } from '../render/gridRenderer';
 import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
 import { setupDropInstall } from './dropInstall';
 import { browserFiles } from './files';
 import { createGame, type Game } from './game';
 import { rendererNoticeRoute } from './rendererNotice';
+import { letterboxSide, setupTouch } from './touch';
+import { createTouchStrip, type TouchStrip } from './touchStrip';
 
 /** Read-only view of the running game for automated checks (`window.__openascii`); not in production builds unless `?debug`. */
 export interface DebugHook {
@@ -45,6 +50,12 @@ export interface DebugHook {
   notices(): string[];
   /** The grid's glyphs as text, one line per row, as last drawn. */
   text(): string;
+  /** Where the grid is drawn in the canvas (device pixels); absent when nothing is drawn. */
+  layout?(): GridLayout;
+  /** How many simulation events named `name` were sent since the game was created (every event is counted from then, so one sent at boot, a dev delve's start, is too). */
+  eventCount?(name: string): number;
+  /** The centre of grid cell (`col`, `row`) on the page (client CSS pixels, as a pointer event gives them); null off the grid or while the canvas has no size. */
+  cellCenter?(col: number, row: number): { x: number; y: number } | null;
 }
 
 declare global {
@@ -85,7 +96,9 @@ function devDelveAccount(stored: AccountSave | SaveError): AccountSave {
   createSlot(account, 0, DEV_DELVE.name, (params.get('class') ?? DEV_DELVE.classId) as Id);
   const level = Math.min(DEV_DELVE.maxLevel, Math.max(1, intParam('level', 1)));
   const gold = intParam('gold', 0);
-  if (level > 1 || gold !== 0) account.slots[0]!.hero = devHero(level, gold);
+  // `?companion=<id>`: the hero is sworn to it (an id that is not `namespace:name` is ignored).
+  const companion = parseId(params.get('companion') ?? '') ? (params.get('companion') as Id) : null;
+  if (level > 1 || gold !== 0 || companion !== null) account.slots[0]!.hero = devHero(level, gold, companion);
   // A `?lang=` that is not a locale is ignored (the default language), never a failed boot.
   const settings = DisplaySettingsSchema.safeParse({ language: params.get('lang') ?? undefined });
   if (params.has('lang') && settings.success) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, settings.data);
@@ -202,6 +215,34 @@ function showNotice(text: string): void {
   setTimeout(() => div.remove(), 6000);
 }
 
+/** The notice over the canvas while the window is portrait (`#portrait-notice`, styled in `index.html`); hidden at first. */
+function createPortraitNotice(): HTMLDivElement {
+  const div = document.createElement('div');
+  div.id = 'portrait-notice';
+  div.setAttribute('role', 'status');
+  document.body.append(div);
+  return div;
+}
+
+/**
+ * Calls `onChange` whenever the device pixel ratio changes (a window moved to another screen, browser zoom): a
+ * `(resolution: <dpr>dppx)` query stops matching then, and is re-armed with the new ratio.
+ */
+function watchPixelRatio(onChange: () => void): void {
+  const arm = (): void => {
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    query.addEventListener(
+      'change',
+      () => {
+        onChange();
+        arm();
+      },
+      { once: true },
+    );
+  };
+  arm();
+}
+
 async function boot(): Promise<void> {
   const debug = import.meta.env.MODE !== 'production' || params.has('debug');
   const canvas = document.getElementById('game');
@@ -232,6 +273,8 @@ async function boot(): Promise<void> {
 
   const input = new InputMap(DEFAULT_BINDINGS);
   setupInput(input);
+  // The delve's on-screen buttons; placed, and touch wired to the canvas, once the renderer is up.
+  const strip: TouchStrip | null = storage === null ? null : createTouchStrip(document, input, FONT_FAMILY);
   const store = stored?.kv ? openModStore(stored.kv) : null;
   // An unreadable account imports no script: which mods the player disabled is unknown (fail closed). `?nomods`
   // takes the same path on purpose, so a mod whose script hangs or breaks the page can still be removed.
@@ -254,7 +297,11 @@ async function boot(): Promise<void> {
           files: browserFiles(document),
           noMods,
           turbo: debug ? Math.min(MAX_TURBO, Math.max(1, intParam('turbo', 1))) : 1,
+          ...(strip !== null ? { touch: strip } : {}),
         });
+  // `?debug`: every simulation event is counted from here on (`eventCount`), a dev delve's start included.
+  const eventCounts = new Map<string, number>();
+  if (debug && game !== null) game.sim.events.onEmit = (type) => eventCounts.set(type, (eventCounts.get(type) ?? 0) + 1);
   if (game !== null && devDelve !== null) {
     game.host.stack?.push('core:hub' as Id);
     const seed = intParam('seed', NaN);
@@ -291,6 +338,17 @@ async function boot(): Promise<void> {
       noticeLine: () => game?.noticeText() ?? '',
       notices: () => [...(game?.noticeLog() ?? [])],
       text: () => gridText(grid),
+      layout: () => renderer.layout(),
+      eventCount: (name) => eventCounts.get(name) ?? 0,
+      cellCenter(col, row) {
+        if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0 || col >= grid.cols || row >= grid.rows) return null;
+        const l = renderer.layout();
+        const rect = (document.getElementById('game') ?? canvas).getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0 || l.viewW <= 0 || l.viewH <= 0) return null;
+        const px = l.fit.offX + (col + 0.5) * l.cellW * l.fit.scale;
+        const py = l.fit.offY + (row + 0.5) * l.cellH * l.fit.scale;
+        return { x: rect.left + (px * rect.width) / l.viewW, y: rect.top + (py * rect.height) / l.viewH };
+      },
     };
   }
 
@@ -301,7 +359,46 @@ async function boot(): Promise<void> {
     stack.push('demo:ui');
   }
 
-  window.addEventListener('resize', () => renderer.resize());
+  // The grid is re-fitted whenever the window, the visible viewport (mobile toolbars, pinch) or the pixel ratio
+  // changes; a portrait window shows the notice over the canvas (the game keeps running; core pauses a delve).
+  const portraitNotice = game === null ? null : createPortraitNotice();
+  const refit = (): void => {
+    renderer.resize();
+    if (game === null || portraitNotice === null) return;
+    if (strip !== null) {
+      const l = renderer.layout();
+      const rect = (document.getElementById('game') ?? canvas).getBoundingClientRect();
+      strip.place(stripPlace(l.fit, l.viewW, l.viewH, grid.cols, grid.rows, l.cellW, l.cellH), {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+        viewW: l.viewW,
+        viewH: l.viewH,
+      });
+    }
+    const portrait = isPortrait(window.innerWidth, window.innerHeight);
+    if (portrait) portraitNotice.textContent = game.text('portrait');
+    portraitNotice.classList.toggle('shown', portrait);
+    game.setPortrait(portrait);
+  };
+  if (game !== null && strip !== null)
+    setupTouch(document, input, {
+      canvas: () => document.getElementById('game'),
+      cellAt: (x, y) => renderer.cellAt(x, y),
+      sideAt(x, y) {
+        const l = renderer.layout();
+        const rect = (document.getElementById('game') ?? canvas).getBoundingClientRect();
+        const px = ((x - rect.left) * l.viewW) / Math.max(1, rect.width);
+        const py = ((y - rect.top) * l.viewH) / Math.max(1, rect.height);
+        return letterboxSide(l.fit, grid.cols, grid.rows, l.cellW, l.cellH, px, py);
+      },
+      onTouch: () => strip.touched(),
+    });
+  window.addEventListener('resize', refit);
+  window.visualViewport?.addEventListener('resize', refit);
+  watchPixelRatio(refit);
+  refit();
   let last: number | null = null;
   let lastNotice = renderer.notice;
   /** The last frame error logged, so a failure repeated every frame is logged once. */
@@ -312,8 +409,10 @@ async function boot(): Promise<void> {
     const dt = last === null ? 0 : (now - last) / 1000;
     last = now;
     try {
-      if (game) game.frame(dt);
-      else {
+      if (game) {
+        game.frame(dt);
+        strip?.sync(game.host.stack?.top());
+      } else {
         stack.update(dt);
         input.endFrame();
         stack.draw(grid);

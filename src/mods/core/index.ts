@@ -1,7 +1,7 @@
 /** The built-in `core` mod, assembled from its own files the same way an installed mod is from a zip. */
 
-import { encode, type LoadedMod, type ModManifest } from '@openascii/sdk';
-import { HeroSaveDef, newHero } from './game/hero';
+import { encode, type Id, type LoadedMod, type ModManifest } from '@openascii/sdk';
+import { HeroSaveDef, newCompanion, newHero } from './game/hero';
 import main from './main';
 import { spriteFiles } from './sprites';
 
@@ -22,7 +22,8 @@ export type { LoadedMod };
 export const coreMod: LoadedMod = { manifest, data, lang, sprites: spriteFiles.map((f) => ({ ...f })), entry: main, builtIn: true };
 
 /**
- * A hero of `level` with `gold` as a character slot stores it: for the dev path `?debug&delve=…&level=N&gold=N`
- * (`src/app/main.ts`), never saved. The gold is made to fit the purse the way a loaded hero's is.
+ * A hero of `level` with `gold`, sworn to `companion` (a `companions` id, no ranks) when given, as a character slot
+ * stores it: for the dev path `?debug&delve=…&level=N&gold=N&companion=<id>` (`src/app/main.ts`), never saved. The
+ * gold is made to fit the purse the way a loaded hero's is.
  */
-export const devHero = (level: number, gold = 0) => encode(HeroSaveDef, { ...newHero(), level, gold });
+export const devHero = (level: number, gold = 0, companion: Id | null = null) => encode(HeroSaveDef, { ...newHero(), level, gold, companion: { ...newCompanion(), id: companion } });

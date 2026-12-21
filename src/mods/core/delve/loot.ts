@@ -36,7 +36,7 @@
  * found since its last checkpoint).
  */
 
-import type { Id, Tag, World } from '@openascii/sdk';
+import type { Id, Rng, Tag, World } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { DungeonDef, EnemyDef } from '../game/defs';
 import type { ItemInstance } from '../game/hero';
@@ -49,6 +49,13 @@ import { t } from '../strings';
 import type { DelvePhase } from './components';
 import { activeDelve, delveContext, warnOnce, type DelvePayloads } from './context';
 import type { FloorDrop } from './drops';
+
+/**
+ * The Oath Mark tables: rolled with the delve's `marksRng`, never `lootRng`, so adding them moves no other drop.
+ * A foe (an elite too, not a boss or a summoned enemy) rolls `foe`; an elite's own loot also rolls `elite`; a boss won
+ * rolls `boss` after its other drops.
+ */
+export const MARK_LOOT = Object.freeze({ foe: 'core:marks_foe' as Id, elite: 'core:marks_elite' as Id, boss: 'core:marks_boss' as Id });
 
 /** Drops of one slain enemy lie this many columns apart. */
 const SPREAD = 1;
@@ -190,9 +197,10 @@ const rollers = new WeakMap<World, { lc: LootCtx; out: Drop[] }>();
 /**
  * Rolls loot table `ref` (an id or a tag) for the hero being played, where it is now (the delve's depth and dungeon,
  * its find stats, core's rarity settings), with the delve's loot Rng, and puts what it gives on the floor from
- * column `x` on (`dropLoot`). Used for the slain, chests and elites alike.
+ * column `x` on (`dropLoot`). Used for the slain, chests and elites alike. `rng` is the delve's loot Rng unless given
+ * (the Oath Mark tables roll with `marksRng`).
  */
-export function dropTable(c: Core, ref: Id | Tag, x: number): void {
+export function dropTable(c: Core, ref: Id | Tag, x: number, rng: Rng = delveContext(c).lootRng): void {
   const api = c.api;
   const ctx = delveContext(c);
   const s = activeDelve(ctx);
@@ -210,7 +218,7 @@ export function dropTable(c: Core, ref: Id | Tag, x: number): void {
   lc.findItems = stats.get(STATS.findItems);
   lc.rarityWeights = cfg.loot.rarity;
   out.length = 0;
-  if (!rollLoot(ref, lc, ctx.lootRng, out))
+  if (!rollLoot(ref, lc, rng, out))
     warnOnce(c, ctx, `loot_draws:${ref}`, `loot table ${ref}: one roll does more than ${LOOT_LIMITS.maxDraws} draws; it was cut short`);
   if (out.length > 0) dropLoot(c, out, x);
 }
@@ -226,6 +234,7 @@ export function createLoot(c: Core): (w: World) => void {
     if (p.summoned || p.boss) return;
     const def = regs.get<EnemyDef>('enemies', p.def as Id);
     if (def?.loot !== undefined) dropTable(c, def.loot, p.x);
+    dropTable(c, MARK_LOOT.foe, p.x, ctx.marksRng);
   });
   api.events.on('core:room_entered', () => ctx.loot.clear());
   api.events.on('core:delve_start', () => ctx.loot.clear());

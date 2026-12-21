@@ -88,5 +88,35 @@
       "accent": "#d8c890",
       "blood": "#8a3a20"
     }
+  },
+  {
+    "id": "moss",
+    "roles": {
+      "body": "#8e9a6a",
+      "shade": "#4e5a3a",
+      "cloth": "#5e6a42",
+      "metal": "#6e7458",
+      "wood": "#5e5034",
+      "weapon": "#a0a482",
+      "eye": "#c8d070",
+      "glow": "#9ab858",
+      "accent": "#7a8a4a",
+      "blood": "#7a2e24"
+    }
+  },
+  {
+    "id": "cinder",
+    "roles": {
+      "body": "#a49a90",
+      "shade": "#4e4642",
+      "cloth": "#8c8078",
+      "metal": "#7a7068",
+      "wood": "#5a4a3e",
+      "weapon": "#b0a498",
+      "eye": "#f0a040",
+      "glow": "#e07a30",
+      "accent": "#b85a2a",
+      "blood": "#8a3a1a"
+    }
   }
 ]

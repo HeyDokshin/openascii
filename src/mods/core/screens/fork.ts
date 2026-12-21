@@ -3,7 +3,7 @@
  * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub; at a room's feature
  * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by, the cursor on
  * Pass by, both with the feature's description), with the description of the option under the cursor below them. ←/→ (or ↑/↓) move the
- * cursor (the delve marks the door under it), confirm takes it, `pause` opens the pause screen over it and `bag` the bag. While open it
+ * cursor (the delve marks the door under it), confirm (or a tap on an option) takes it, `pause` opens the pause screen over it and `bag` the bag. While open it
  * holds the simulation (`core:pause`, then `core:resume` on exit). Text too long for the box is cut with a visible "…".
  */
 
@@ -17,6 +17,7 @@ import { LOOK } from '../look';
 import { contentText, t } from '../strings';
 import { MARKER } from './frame';
 import { BAG_SCREEN, PAUSE_SCREEN } from './ids';
+import { tappedSpan } from './taps';
 import { blank, codes, ellipsize, highlight, put, putCentered, wrap } from './text';
 
 /**
@@ -42,6 +43,9 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
   /** Per option, its description's lines (an offer's). */
   let descs: number[][][] = [];
   let mode: keyof typeof FORK_BOXES = 'fork';
+  /** Where each option stands on its row (its marker's column) and how many cells a tap on it covers. */
+  let starts: number[] = [];
+  let widths: number[] = [];
   let pausing = false;
   const feature = (id: Id): RoomFeatureDef | undefined => c.api.registries.get<RoomFeatureDef>('room_features', id);
 
@@ -86,6 +90,17 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         title = ellipsize(` ${t(c, 'fork.title')} `, inner);
         options = s.floor.rooms[s.room]!.doors.map((d, i) => codes(`${i + 1} ${t(c, `door.${d.label}`)}`, inner));
       }
+      const BOX = FORK_BOXES[mode];
+      let total = 0;
+      for (let i = 0; i < options.length; i++) total += options[i]!.length + OPTION_GAP;
+      let ox = ((c.api.world.grid.cols - BOX.w) >> 1) + Math.max(2, (BOX.w - total + OPTION_GAP) >> 1);
+      starts = [];
+      widths = [];
+      for (let i = 0; i < options.length; i++) {
+        starts.push(ox - 1);
+        widths.push(options[i]!.length + OPTION_GAP);
+        ox += options[i]!.length + OPTION_GAP;
+      }
       // Asked to use something that has a price, the cursor starts on passing by: a reflexive Enter never opens it.
       ctx.choiceCursor = mode === 'offer' && ctx.offer.pass ? ctx.offer.options.length : 0;
       hint = ellipsize(t(c, 'fork.hint'), inner);
@@ -109,7 +124,11 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       }
       if (input.pressed('left') || input.pressed('up')) ctx.choiceCursor = (ctx.choiceCursor + n - 1) % n;
       if (input.pressed('right') || input.pressed('down')) ctx.choiceCursor = (ctx.choiceCursor + 1) % n;
-      if (!input.pressed('confirm')) return;
+      const tapped = tappedSpan(input, FORK_BOXES[mode].y + 2, 1, starts, widths);
+      // A tap off the options does nothing (it must not become a confirm that takes the option under the cursor).
+      input.consumeTap();
+      if (tapped >= 0) ctx.choiceCursor = tapped;
+      else if (!input.pressed('confirm')) return;
       const choice = ctx.choiceCursor;
       sc.stack.pop();
       if (mode === 'fork') chooseDoor(c, choice);
@@ -123,17 +142,14 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       blank(g, x, BOX.y, BOX.w, BOX.h);
       box(g, x, BOX.y, BOX.w, BOX.h, undefined, LOOK.rust);
       putCentered(g, x, BOX.w, BOX.y, title, LOOK.torch);
-      let total = 0;
-      for (let i = 0; i < options.length; i++) total += options[i]!.length + OPTION_GAP;
-      let ox = x + Math.max(2, (BOX.w - total + OPTION_GAP) >> 1);
       const y = BOX.y + 2;
       for (let i = 0; i < options.length; i++) {
         const o = options[i]!;
+        const ox = starts[i]! + 1;
         const on = i === ctx.choiceCursor;
         if (on) g.set(ox - 1, y, MARKER, LOOK.torch);
         put(g, ox + 1, y, o, on ? LOOK.torch : LOOK.bone);
         if (on) highlight(g, ox - 1, y, o.length + 2, CURSOR_BG);
-        ox += o.length + OPTION_GAP;
       }
       const desc = descs[ctx.choiceCursor];
       if (desc !== undefined) for (let i = 0; i < desc.length; i++) putCentered(g, x, BOX.w, y + 2 + i, desc[i]!, LOOK.ash);

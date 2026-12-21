@@ -36,6 +36,23 @@
         }
       },
       {
+        "id": "core:warden_sworn",
+        "name": "Sworn Companion",
+        "desc": "A lantern-archer of the old watch takes the oath and fights at the warden's side. Oath Marks, found in the barrows, make it stronger.",
+        "pos": [
+          5,
+          3
+        ],
+        "max": 1,
+        "requires": [
+          "core:warden_whetstone"
+        ],
+        "minLevel": 4,
+        "grants": {
+          "companion": "core:lantern_archer"
+        }
+      },
+      {
         "id": "core:warden_lance",
         "name": "Lancer's Oath",
         "desc": "Learn to throw Iron Lance; each further rank throws it harder.",

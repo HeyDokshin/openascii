@@ -36,5 +36,53 @@
     },
     "torchEvery": 44,
     "beamEvery": 26
+  },
+  {
+    "id": "thornwood_trees",
+    "ceiling": "▀▚▀▘▝▀▚",
+    "wallMarks": "',.\"",
+    "wallDensity": 0.05,
+    "floor": "_",
+    "floorMarks": ",._'",
+    "floorMarkDensity": 0.2,
+    "groundMarks": ",.'\"",
+    "groundDensity": 0.07,
+    "colors": {
+      "ceiling": "#2e3826",
+      "wall": "#323a2a",
+      "floor": "#4c4a36",
+      "floorMark": "#3a3c2a",
+      "ground": "#2c3624",
+      "beam": "#3c3428",
+      "masonry": "#262a20"
+    },
+    "torchEvery": 0,
+    "beamEvery": 23
+  },
+  {
+    "id": "cinder_halls",
+    "ceiling": "▀▀▀▚▀▀▘▀",
+    "wallMarks": ".:'",
+    "wallDensity": 0.03,
+    "floor": "_",
+    "floorMarks": "=-_.",
+    "floorMarkDensity": 0.12,
+    "groundMarks": ".,'",
+    "groundDensity": 0.06,
+    "masonry": {
+      "course": 3,
+      "brick": 8
+    },
+    "colors": {
+      "ceiling": "#3a302c",
+      "wall": "#342c28",
+      "floor": "#4a3e36",
+      "floorMark": "#3c302a",
+      "ground": "#40281e",
+      "beam": "#3a3430",
+      "masonry": "#2a2220"
+    },
+    "torchEvery": 52,
+    "beamEvery": 31
   }
 ]

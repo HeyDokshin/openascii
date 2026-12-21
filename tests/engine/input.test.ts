@@ -94,6 +94,8 @@ describe('InputMap', () => {
       skill2: ['Digit2'],
       skill3: ['Digit3'],
       potion: ['KeyQ'],
+      auto: ['KeyT'],
+      companion: ['KeyC'],
       bag: ['KeyB'],
       junk: ['KeyJ'],
       delete: ['Delete', 'KeyX'],
@@ -176,5 +178,83 @@ describe('InputMap', () => {
       expect(m.pressedTick('up')).toBe(false);
       expect(m.pressed('up')).toBe(false);
     });
+  });
+});
+
+describe('touch on the InputMap', () => {
+  it('press is seen once on each channel and holds nothing', () => {
+    const m = new InputMap(DEFAULT_BINDINGS);
+    m.press('potion');
+    expect(m.pressed('potion')).toBe(true);
+    expect(m.pressedTick('potion')).toBe(true);
+    expect(m.held('potion')).toBe(false);
+    m.endFrame();
+    expect(m.pressed('potion')).toBe(false);
+    expect(m.pressedTick('potion')).toBe(true);
+    m.endTick();
+    expect(m.pressedTick('potion')).toBe(false);
+    m.endFrame();
+    expect(m.pressed('potion')).toBe(false);
+  });
+
+  it('a tap is returned once by consumeTap; peekTap leaves it', () => {
+    const m = new InputMap(DEFAULT_BINDINGS);
+    expect(m.consumeTap()).toBeNull();
+    m.tap(4, 7);
+    expect(m.peekTap()).toEqual({ col: 4, row: 7 });
+    expect(m.consumeTap()).toEqual({ col: 4, row: 7 });
+    expect(m.consumeTap()).toBeNull();
+    expect(m.peekTap()).toBeNull();
+  });
+
+  it('of two taps in one frame only the latest is read', () => {
+    const m = new InputMap(DEFAULT_BINDINGS);
+    m.tap(1, 1);
+    m.tap(9, 3);
+    expect(m.consumeTap()).toEqual({ col: 9, row: 3 });
+    expect(m.consumeTap()).toBeNull();
+  });
+
+  it('a tap nobody read becomes one confirm on the next frame, on the frame channel only', () => {
+    const m = new InputMap(DEFAULT_BINDINGS);
+    m.tap(2, 2);
+    expect(m.pressed('confirm')).toBe(false);
+    m.endFrame();
+    expect(m.pressed('confirm')).toBe(true);
+    expect(m.pressedTick('confirm')).toBe(false);
+    expect(m.consumeTap()).toBeNull();
+    m.endFrame();
+    expect(m.pressed('confirm')).toBe(false);
+  });
+
+  it('a tap that was read gives no confirm', () => {
+    const m = new InputMap(DEFAULT_BINDINGS);
+    m.tap(2, 2);
+    m.consumeTap();
+    m.endFrame();
+    expect(m.pressed('confirm')).toBe(false);
+  });
+
+  it('a tap and a key in the same frame: the key once and the tap once', () => {
+    const m = new InputMap(DEFAULT_BINDINGS);
+    m.tap(5, 5);
+    m.keyDown('Digit1');
+    m.keyUp('Digit1');
+    expect(m.pressed('skill1')).toBe(true);
+    expect(m.pressedTick('skill1')).toBe(true);
+    expect(m.consumeTap()).toEqual({ col: 5, row: 5 });
+    m.endTick();
+    expect(m.pressedTick('skill1')).toBe(false);
+    m.endFrame();
+    expect(m.pressed('skill1')).toBe(false);
+    expect(m.pressed('confirm')).toBe(false);
+  });
+
+  it('releaseAll forgets a tap', () => {
+    const m = new InputMap(DEFAULT_BINDINGS);
+    m.tap(1, 1);
+    m.releaseAll();
+    m.endFrame();
+    expect(m.pressed('confirm')).toBe(false);
   });
 });

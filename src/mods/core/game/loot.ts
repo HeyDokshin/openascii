@@ -1,7 +1,7 @@
 /**
  * Loot tables (`loot_tables`): what a slain enemy (and later a chest) drops. Pure: no world access.
  *
- * A table succeeds with `chance`; then `rolls` entries are drawn by weight, each giving gold, a material, an item, the
+ * A table succeeds with `chance` (grown by depth: `chancePerDepth`); then `rolls` entries are drawn by weight, each giving gold, a material, an item, the
  * draws of another table, or nothing. Mod tables are untrusted: entries, weights, amounts, rolls and item level
  * bonuses are bounded (`LOOT_LIMITS`), a table may name another (or itself) only `maxDepth` deep, and one roll gives
  * at most `maxDrops` drops.
@@ -62,6 +62,8 @@ export type LootEntry = z.infer<typeof LootEntrySchema>;
 export const LootTableDefSchema = z.object({
   /** Chance (0..1) that the table drops anything. */
   chance: z.number().min(0).max(1).default(1),
+  /** Share of `chance` added per depth below the first: the chance at depth d is `min(1, chance × (1 + chancePerDepth × (d − 1)))`. */
+  chancePerDepth: z.number().min(0).max(1).default(0),
   /** How many entries are drawn, `[min, max]`. */
   rolls: span(0, L.maxRolls).default([1, 1]),
   entries: z.array(LootEntrySchema).min(1).max(L.maxEntries),
@@ -107,7 +109,7 @@ function spend(budget: Budget): boolean {
 
 function rollTable(def: LootTableDef, ctx: LootCtx, rng: Rng, out: Drop[], depth: number, budget: Budget): void {
   if (!spend(budget)) return;
-  if (!(rng.next() < def.chance)) return;
+  if (!(rng.next() < Math.min(1, def.chance * (1 + def.chancePerDepth * Math.max(0, finite(ctx.depth) - 1))))) return;
   const draws = within(def.rolls, rng);
   for (let n = 0; n < draws && out.length < L.maxDrops; n++) {
     if (!spend(budget)) return;

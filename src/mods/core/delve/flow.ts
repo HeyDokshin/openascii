@@ -305,6 +305,9 @@ function tearDown(c: Core, ctx: DelveContext): void {
   const d = ctx.delveQuery.ids;
   for (let k = d.length - 1; k >= 0; k--) entities.destroy(d[k]!);
   ctx.hero = 0;
+  ctx.companion = 0;
+  ctx.guard.e = 0;
+  ctx.guard.ticks = 0;
   ctx.heroSave = null;
 }
 

@@ -6,7 +6,9 @@
  *
  * Keys (the frame channel): ↑/↓ choose among the open dungeons, ←/→ the depth, `confirm` closes the Portal and starts
  * the delve there through `startDelve` (which resolves a checkpoint left by a closed delve first), `back` returns to
- * the town. Text is built when it opens, on every choice and when the language changes; drawing builds none.
+ * the town. A tap on an open dungeon starts there (from its deepest depth), one on the depth line's left or right half
+ * is ← or →, one on the hint line is `confirm`; a tap anywhere else does nothing. Text is built when it opens, on
+ * every choice and when the language changes; drawing builds none.
  */
 
 import type { Id, Screen } from '@openascii/sdk';
@@ -16,7 +18,8 @@ import { bossOfFloor, type BossDef } from '../game/bosses';
 import type { DungeonDef } from '../game/defs';
 import type { HeroSave } from '../game/hero';
 import { portalDungeons, startDepths, type PortalDungeon } from '../game/portal';
-import { ACCENT_FG, CURSOR_BG, DIM_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, hintRow } from '../screens/frame';
+import { swallowTap, tappedIn, tappedRow } from '../screens/taps';
 import { ellipsize, highlight, put } from '../screens/text';
 import { contentText, t, textRevision } from '../strings';
 import { loadSlotHero } from './heroSlot';
@@ -132,18 +135,32 @@ export function portalScreen(c: Core): Omit<Screen, 'id'> {
         const next = step(dir.dir);
         if (next !== selected) choose(next);
       }
+      // A tap on an open dungeon starts there, from its deepest depth; on a shut one it does nothing.
+      const tapped = tappedRow(input, L.x - 1, L.listY, L.rowW + 1, rows.length);
+      if (tapped >= 0 && !rows[tapped]!.d.open) return;
+      if (tapped >= 0 && tapped !== selected) choose(tapped);
       const row = rows[selected];
-      if (row === undefined || !row.d.open || hero === null) return;
+      if (row === undefined || !row.d.open || hero === null) {
+        input.consumeTap();
+        return;
+      }
       const deepest = startDepths(hero, row.d.id);
-      if (input.pressed('left') && depth > 1) {
+      // A tap on the depth line's left half is ←, on its right half →.
+      const depthY = L.listY + rows.length + L.gap;
+      const half = L.rowW >> 1;
+      const less = tappedIn(input, L.x - 1, depthY, half + 1, 1);
+      const more = !less && tappedIn(input, L.x + half, depthY, L.rowW - half, 1);
+      if ((less || input.pressed('left')) && depth > 1) {
         depth--;
         describeDepth();
       }
-      if (input.pressed('right') && depth < deepest) {
+      if ((more || input.pressed('right')) && depth < deepest) {
         depth++;
         describeDepth();
       }
-      if (input.pressed('confirm')) {
+      // Any other tap is swallowed (left alone it would become a confirm and start a delve); one on the hint line confirms.
+      const hintTap = swallowTap(input, hintRow(api.world.grid.rows));
+      if (tapped >= 0 || hintTap || input.pressed('confirm')) {
         ctx.stack.pop();
         startDelve(c, { dungeon: row.d.id, depth });
       }

@@ -51,7 +51,7 @@ function openBestiary(extra: LoadedMod[] = []): CoreBoot {
 
 /** Selects model `id` in the list (it starts at the first). */
 function select(b: CoreBoot, id: string): string {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < CORE_SPRITES.length + 10; i++) {
     const text = b.screen();
     if (text.includes(`> ${id}`)) return text;
     go(b, 'down');
