@@ -1,0 +1,11 @@
+[
+  {
+    "id": "wick_oil",
+    "tags": ["#core:tonics"],
+    "name": "Wick Oil",
+    "icon": "!",
+    "desc": "+15% fire damage for the next delve.",
+    "price": 60,
+    "mods": [{ "stat": "core:damage_fire", "op": "add_pct", "value": 0.15 }]
+  }
+]

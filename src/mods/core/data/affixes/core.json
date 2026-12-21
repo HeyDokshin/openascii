@@ -1,0 +1,617 @@
+[
+  {
+    "id": "bonebiter",
+    "name": "Bonebiter",
+    "kind": "prefix",
+    "slots": [
+      "weapon"
+    ],
+    "weight": 2,
+    "mods": [
+      {
+        "stat": "core:damage_physical",
+        "op": "flat",
+        "range": [
+          2,
+          6
+        ]
+      }
+    ]
+  },
+  {
+    "id": "headsman",
+    "name": "Headsman",
+    "kind": "prefix",
+    "slots": [
+      "weapon"
+    ],
+    "minIlvl": 4,
+    "mods": [
+      {
+        "stat": "core:damage_physical",
+        "op": "add_pct",
+        "range": [
+          0.1,
+          0.25
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cinderfang",
+    "name": "Cinderfang",
+    "kind": "prefix",
+    "slots": [
+      "weapon"
+    ],
+    "mods": [
+      {
+        "stat": "core:damage_fire",
+        "op": "flat",
+        "range": [
+          2,
+          5
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rimetooth",
+    "name": "Rimetooth",
+    "kind": "prefix",
+    "slots": [
+      "weapon"
+    ],
+    "mods": [
+      {
+        "stat": "core:damage_cold",
+        "op": "flat",
+        "range": [
+          2,
+          5
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hexmark",
+    "name": "Hexmark",
+    "kind": "prefix",
+    "slots": [
+      "weapon",
+      "offhand"
+    ],
+    "itemTags": [
+      "#core:casting"
+    ],
+    "mods": [
+      {
+        "stat": "core:damage_shadow",
+        "op": "flat",
+        "range": [
+          2,
+          5
+        ]
+      }
+    ]
+  },
+  {
+    "id": "blightroot",
+    "name": "Blightroot",
+    "kind": "prefix",
+    "slots": [
+      "weapon"
+    ],
+    "minIlvl": 3,
+    "mods": [
+      {
+        "stat": "core:damage_poison",
+        "op": "flat",
+        "range": [
+          2,
+          5
+        ]
+      }
+    ]
+  },
+  {
+    "id": "quickhand",
+    "name": "Quickhand",
+    "kind": "prefix",
+    "slots": [
+      "weapon",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:attack_speed",
+        "op": "add_pct",
+        "range": [
+          0.05,
+          0.12
+        ]
+      }
+    ]
+  },
+  {
+    "id": "deadeye",
+    "name": "Deadeye",
+    "kind": "prefix",
+    "slots": [
+      "weapon",
+      "ring",
+      "amulet"
+    ],
+    "mods": [
+      {
+        "stat": "core:crit_chance",
+        "op": "flat",
+        "range": [
+          0.02,
+          0.05
+        ]
+      }
+    ]
+  },
+  {
+    "id": "butcher",
+    "name": "Butcher",
+    "kind": "prefix",
+    "slots": [
+      "weapon",
+      "amulet"
+    ],
+    "minIlvl": 6,
+    "mods": [
+      {
+        "stat": "core:crit_mult",
+        "op": "flat",
+        "range": [
+          0.1,
+          0.3
+        ]
+      }
+    ]
+  },
+  {
+    "id": "oakheart",
+    "name": "Oakheart",
+    "kind": "prefix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "weight": 2,
+    "mods": [
+      {
+        "stat": "core:life",
+        "op": "flat",
+        "range": [
+          8,
+          20
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ironhide",
+    "name": "Ironhide",
+    "kind": "prefix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour"
+    ],
+    "weight": 2,
+    "mods": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "range": [
+          5,
+          15
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bulwark",
+    "name": "Bulwark",
+    "kind": "prefix",
+    "slots": [
+      "offhand"
+    ],
+    "itemTags": [
+      "#core:shields"
+    ],
+    "minIlvl": 4,
+    "mods": [
+      {
+        "stat": "core:block",
+        "op": "flat",
+        "range": [
+          0.03,
+          0.06
+        ]
+      }
+    ]
+  },
+  {
+    "id": "wellspring",
+    "name": "Wellspring",
+    "kind": "prefix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "range": [
+          6,
+          15
+        ]
+      }
+    ]
+  },
+  {
+    "id": "leechmouth",
+    "name": "Leechmouth",
+    "kind": "prefix",
+    "slots": [
+      "weapon",
+      "ring"
+    ],
+    "minIlvl": 5,
+    "mods": [
+      {
+        "stat": "core:life_on_hit",
+        "op": "flat",
+        "range": [
+          1,
+          3
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stoneskin",
+    "name": "Stoneskin",
+    "kind": "prefix",
+    "slots": [
+      "helm",
+      "armour"
+    ],
+    "minIlvl": 8,
+    "mods": [
+      {
+        "stat": "core:armour",
+        "op": "add_pct",
+        "range": [
+          0.1,
+          0.25
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_embers",
+    "name": "of Embers",
+    "kind": "suffix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:resist_fire",
+        "op": "flat",
+        "range": [
+          0.05,
+          0.15
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_hoarfrost",
+    "name": "of Hoarfrost",
+    "kind": "suffix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:resist_cold",
+        "op": "flat",
+        "range": [
+          0.05,
+          0.15
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_bog",
+    "name": "of the Bog",
+    "kind": "suffix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:resist_poison",
+        "op": "flat",
+        "range": [
+          0.05,
+          0.15
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_dusk",
+    "name": "of Dusk",
+    "kind": "suffix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:resist_shadow",
+        "op": "flat",
+        "range": [
+          0.05,
+          0.15
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_spring",
+    "name": "of the Spring",
+    "kind": "suffix",
+    "slots": [
+      "helm",
+      "amulet",
+      "ring",
+      "offhand"
+    ],
+    "mods": [
+      {
+        "stat": "core:mana_regen",
+        "op": "flat",
+        "range": [
+          0.3,
+          1.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_bear",
+    "name": "of the Bear",
+    "kind": "suffix",
+    "slots": [
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "weight": 2,
+    "mods": [
+      {
+        "stat": "core:life",
+        "op": "flat",
+        "range": [
+          10,
+          25
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_owl",
+    "name": "of the Owl",
+    "kind": "suffix",
+    "slots": [
+      "helm",
+      "amulet",
+      "ring",
+      "weapon"
+    ],
+    "mods": [
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "range": [
+          8,
+          18
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_hare",
+    "name": "of the Hare",
+    "kind": "suffix",
+    "slots": [
+      "weapon",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:attack_speed",
+        "op": "add_pct",
+        "range": [
+          0.04,
+          0.1
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_ruin",
+    "name": "of Ruin",
+    "kind": "suffix",
+    "slots": [
+      "weapon"
+    ],
+    "minIlvl": 4,
+    "mods": [
+      {
+        "stat": "core:crit_mult",
+        "op": "flat",
+        "range": [
+          0.1,
+          0.35
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_hawk",
+    "name": "of the Hawk",
+    "kind": "suffix",
+    "slots": [
+      "helm",
+      "amulet",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:crit_chance",
+        "op": "flat",
+        "range": [
+          0.01,
+          0.04
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_warding",
+    "name": "of Warding",
+    "kind": "suffix",
+    "slots": [
+      "offhand",
+      "helm",
+      "armour",
+      "amulet",
+      "ring"
+    ],
+    "weight": 2,
+    "mods": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "range": [
+          4,
+          12
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_magpie",
+    "name": "of the Magpie",
+    "kind": "suffix",
+    "slots": [
+      "helm",
+      "amulet",
+      "ring"
+    ],
+    "mods": [
+      {
+        "stat": "core:find_gold",
+        "op": "flat",
+        "range": [
+          0.05,
+          0.2
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_seeker",
+    "name": "of the Seeker",
+    "kind": "suffix",
+    "slots": [
+      "helm",
+      "amulet",
+      "ring"
+    ],
+    "minIlvl": 5,
+    "mods": [
+      {
+        "stat": "core:find_items",
+        "op": "flat",
+        "range": [
+          0.04,
+          0.12
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_quickening",
+    "name": "of Quickening",
+    "kind": "suffix",
+    "slots": [
+      "helm",
+      "amulet"
+    ],
+    "minIlvl": 6,
+    "mods": [
+      {
+        "stat": "core:cooldown_rate",
+        "op": "flat",
+        "range": [
+          0.03,
+          0.08
+        ]
+      }
+    ]
+  },
+  {
+    "id": "of_the_barrow",
+    "name": "of the Barrow",
+    "kind": "suffix",
+    "slots": [
+      "offhand",
+      "amulet"
+    ],
+    "minIlvl": 3,
+    "mods": [
+      {
+        "stat": "core:block",
+        "op": "flat",
+        "range": [
+          0.02,
+          0.05
+        ]
+      }
+    ]
+  }
+]

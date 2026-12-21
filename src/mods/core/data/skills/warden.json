@@ -1,0 +1,97 @@
+[
+  {
+    "id": "gate_sweep",
+    "name": "Gate Sweep",
+    "desc": "A wide swing of the blade across everything that crowds the gate.",
+    "class": "core:warden",
+    "icon": "~>",
+    "color": "#d8cfb8",
+    "cost": 8,
+    "cooldown": 3,
+    "windup": 0.3,
+    "anim": "attack",
+    "effects": [{ "effect": "core:damage_area", "params": { "range": 5, "damage": 1.3, "emitter": "core:sweep" } }],
+    "ranks": { "perRank": { "damage": 0.15 } }
+  },
+  {
+    "id": "bulwark_oath",
+    "name": "Bulwark Oath",
+    "desc": "The old oath, spoken behind the shield: a ward that takes blows meant for the body.",
+    "class": "core:warden",
+    "icon": "[]",
+    "color": "#9ab0c0",
+    "cost": 12,
+    "cooldown": 14,
+    "windup": 0.35,
+    "anim": "cast",
+    "emitter": "core:ward",
+    "effects": [{ "effect": "core:shield", "params": { "amount": 0.3, "seconds": 6 } }],
+    "ranks": { "perRank": { "amount": 0.05 } }
+  },
+  {
+    "id": "barrow_slam",
+    "name": "Barrow Slam",
+    "desc": "The shield's rim brought down on the floor: those close by reel and stand dazed.",
+    "class": "core:warden",
+    "icon": "\\v",
+    "color": "#c8843c",
+    "cost": 14,
+    "cooldown": 9,
+    "windup": 0.45,
+    "anim": "attack",
+    "effects": [
+      {
+        "effect": "core:damage_area",
+        "params": { "range": 4, "damage": 0.8, "emitter": "core:dust", "cast": [{ "effect": "core:stun", "params": { "seconds": 1.5 } }] }
+      }
+    ],
+    "ranks": { "perRank": { "seconds": 0.2 } }
+  },
+  {
+    "id": "grave_rally",
+    "name": "Grave Rally",
+    "desc": "A shout the barrow remembers: quicker blows and a harder hide for a while.",
+    "class": "core:warden",
+    "icon": "!^",
+    "color": "#c8843c",
+    "cost": 10,
+    "cooldown": 16,
+    "windup": 0.3,
+    "anim": "cast",
+    "emitter": "core:embers",
+    "effects": [
+      { "effect": "core:buff", "params": { "stat": "core:attack_speed", "op": "add_pct", "value": 0.4, "seconds": 6 } },
+      { "effect": "core:buff", "params": { "stat": "core:armour", "op": "flat", "value": 15, "seconds": 6 } }
+    ],
+    "ranks": { "perRank": { "seconds": 0.5 } }
+  },
+  {
+    "id": "iron_lance",
+    "name": "Iron Lance",
+    "desc": "A short spear thrown hard down the corridor; it strikes the first thing in its way.",
+    "class": "core:warden",
+    "icon": "->",
+    "color": "#b0b4b8",
+    "cost": 9,
+    "cooldown": 5,
+    "windup": 0.3,
+    "anim": "attack",
+    "effects": [{ "effect": "core:projectile", "params": { "sprite": "core:spear", "speed": 50, "damage": 2 } }],
+    "ranks": { "perRank": { "damage": 0.2 } }
+  },
+  {
+    "id": "call_shades",
+    "name": "Call the Shades",
+    "desc": "Wardens who fell at the gate answer once more and fight at the living one's back.",
+    "class": "core:warden",
+    "icon": "&",
+    "color": "#9ab0c0",
+    "cost": 20,
+    "cooldown": 24,
+    "windup": 0.5,
+    "anim": "cast",
+    "emitter": "core:ward",
+    "effects": [{ "effect": "core:summon", "params": { "enemy": "core:barrow_shade", "count": 1, "seconds": 10 } }],
+    "ranks": { "perRank": { "seconds": 1 } }
+  }
+]

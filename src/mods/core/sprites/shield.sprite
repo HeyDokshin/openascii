@@ -1,0 +1,22 @@
+# A small kite shield, carried low on the 'offhand' point (the back arm), drawn in front.
+sprite shield
+size 2 2
+anchor 1 0
+
+palette default
+  c cloth  #7a3a30
+  m metal  #a0a2a4
+  a accent #c09a54
+
+palette pale
+  c cloth  #c8c0b0
+  m metal  #828282
+  a accent #5a7a9a
+
+action idle
+--- art
+[]
+\/
+--- colour
+cc
+mm

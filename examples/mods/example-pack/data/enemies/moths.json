@@ -1,0 +1,38 @@
+[
+  {
+    "id": "lantern_moth",
+    "tags": ["#example_pack:moths"],
+    "name": "Lantern Moth",
+    "sprite": "example_pack:lantern_moth",
+    "life": 14,
+    "ai": "core:melee",
+    "attack": { "damage": 2, "type": "core:fire", "interval": 1.5, "range": 1, "windup": 0.35 },
+    "speed": 9,
+    "xp": 4,
+    "resist": { "core:fire": 0.5 },
+    "hitEmitter": "example_pack:moth_dust",
+    "loot": "example_pack:moth_cache"
+  },
+  {
+    "id": "dusk_moth",
+    "tags": ["#example_pack:moths"],
+    "name": "Dusk Moth",
+    "sprite": "example_pack:lantern_moth",
+    "palette": "dusk",
+    "life": 18,
+    "ai": "core:ranged",
+    "attack": {
+      "damage": 2,
+      "type": "core:shadow",
+      "interval": 2.2,
+      "range": 14,
+      "windup": 0.5,
+      "projectile": { "sprite": "core:bolt", "speed": 30 }
+    },
+    "speed": 7,
+    "xp": 6,
+    "resist": { "core:shadow": 0.5 },
+    "hitEmitter": "core:magic",
+    "loot": "example_pack:moth_cache"
+  }
+]

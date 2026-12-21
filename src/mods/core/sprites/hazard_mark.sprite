@@ -1,0 +1,26 @@
+# One column of a hex sigil burnt into the floor where a blow is about to fall; laid side by side across its width.
+sprite hazard_mark
+size 1 1
+anchor 0 0
+
+palette default
+  g glow  #a888e0
+  s shade #5a4a80
+
+action idle fps 6
+--- art
+_
+--- colour
+s
+--- art
+_
+--- colour
+g
+--- art
+=
+--- colour
+g
+--- art
+_
+--- colour
+g

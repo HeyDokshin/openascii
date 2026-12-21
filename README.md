@@ -1,1 +1,115 @@
-# openascii
+# OpenASCII
+
+An automatic dungeon crawler drawn in characters. Each character is a hero (a class, a level, gold, materials,
+equipment and a skill tree) kept across sessions. From a small town the hero goes down into a dungeon and walks
+and fights by themself, room after room; the player steers: which door to take at a fork, when to cast the hero's
+three skills and drink the potion, whether to kneel at a shrine or open a cursed chest, and, at each floor's stairs,
+whether to go deeper or carry the loot home. Every few floors a boss waits. Back in town the loot is worn, sold,
+stashed or spent: the Smith and the Alchemist sell gear and one-delve tonics, the Mentor teaches the skill tree, the
+Stash is shared by all characters, and the Portal opens every dungeon at any depth reached.
+
+The whole base game is a built-in mod (`core`) written only against the public mod SDK, and players can install
+more mods by dropping a `.zip` on the game window: new dungeons, monsters, bosses, items, skills, classes, town
+posts, with creatures drawn as plain-text `.sprite` files.
+
+**Content** (core): 2 classes (the Warden and the Hexwright) with 12 skills and 40 skill-tree nodes; 2 dungeons
+(the Ashen Crypt and the Sunken Mine) of 24 room templates and 8 room features; 14 monsters, 6 elite modifiers and
+4 bosses; 18 item bases, 30 affixes, 8 uniques, 3 materials and 3 tonics; 6 town posts; 37 hand-typed sprite
+models (plus a test model and the fallback block); English and Russian. Up to six characters, settings with key
+rebinding, and a Bestiary that plays every model.
+
+## Run it
+
+```sh
+npm install
+npm run dev          # http://localhost:5173
+npm run build        # dist/index.html: one self-contained file
+```
+
+`dist/index.html` needs no server: it also runs when opened from disk (`file://`). Everything (script, font) is
+inside it; saves and installed mods are kept in the browser's IndexedDB.
+
+URL options: `?backend=webgl2` (or `webgpu`) forces a renderer, and `?nomods` starts without installed mods. With
+`?debug` (always on under `npm run dev`): `seed=N` fixes the random seed, `turbo=N` runs the game N times faster,
+and `delve=<dungeon>` starts a delve at once for a throwaway character that is never saved (with `depth`, `class`,
+`level`, `gold` and `lang`; e.g. `?debug&delve=core:sunken_mine&depth=3`). The full list is in the
+[modding guide](docs/modding.md#debug-url-parameters).
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ (W / S) | move in menus |
+| ← / → (A / D) | choose in menus and dialogs; walk along the town |
+| Enter / Space | confirm |
+| Esc | back; pause during a delve |
+| 1, 2, 3 | cast the hero's skills during a delve |
+| Q | drink the potion during a delve |
+| B | the bag (in town and during a delve) |
+| Tab | game speed during a delve (1×, 2×, 3×) |
+| Del / X, E, I | delete, export and import a character (Characters screen) |
+| P, M, F, ., O | palette, mirror, effect, step and points in the Bestiary |
+
+Keys can be rebound in Settings → Controls.
+
+## Mods
+
+Drop a mod `.zip` anywhere on the game: an install dialog shows what it adds and patches and, when it contains a
+script, warns that the script runs with full access to the page (a mod of data and sprites only is marked as
+containing no code). Mods are enabled, disabled, reordered and removed on the Mods screen; changes apply on reload.
+Removing a mod deletes nothing: items, ranks and stash entries from it are set aside and come back with it. Opening
+the game with `?nomods` loads no installed mod (no script is even imported) but still lists them on the Mods screen.
+Dropping a single `.sprite` file opens it in the Bestiary as a preview.
+
+- **[docs/modding.md](docs/modding.md)**: the modding guide, starting with "your first mod in ten minutes", then
+  the `.sprite` format, every content kind with a worked example, the script API, core's events and components,
+  what happens to saves when a mod is removed, the trust model and every registry kind's schema.
+- **`examples/mods/first-mod/`**: the guide's data-only first mod, a new monster with its own model.
+- **`examples/mods/example-pack/`**: Moth Hollow, a complete content mod (a dungeon, monsters, an elite modifier,
+  items, a unique, a skill and its tree node, a town post with its own screen, a setting and saved data).
+- `npm run pack-mod -- <mod folder> [out.zip]` zips a mod folder for installing (`scripts/pack-mod.mjs`).
+- `npm run schema-docs` regenerates the guide's schema reference from the zod schemas.
+
+## Platforms
+
+| Target | State |
+| --- | --- |
+| Browser, WebGL2 path | checked: the e2e suite passes in headless Chromium, served and from `file://` |
+| Browser, WebGPU path (Metal on macOS) | **not verified**: never run, no WebGPU adapter was available; only the backend choice is unit tested |
+| WebKit / Safari | configured in CI; no WebKit run has been seen yet |
+| macOS app (Tauri, universal binary) | **not verified**: never built or launched on a Mac; a CI job on `macos-latest` builds it, nothing launches it |
+
+macOS support is designed for but **not verified**. [docs/platforms.md](docs/platforms.md) describes each target,
+the tests, how the macOS app is built (`npm run tauri:build` on a Mac), and the manual checks still to be done on a
+real Mac.
+
+## Develop
+
+```sh
+npx tsc --noEmit                              # types (strict)
+npx vitest run                                # unit tests (tests/)
+npm run e2e -- --project=chromium             # Playwright: builds, serves and drives the game (e2e/)
+npm run test:ci                               # slow checks (tests/ci/: the build, the balance targets), run by CI
+node scripts/playtest.mjs                     # the balance bot's tables (docs/balance.md: what was measured and tuned)
+npm run e2e:ci -- --project=chromium          # slow end-to-end checks (e2e/ci/), run by CI
+```
+
+```
+src/engine/          simulation: fixed tick, seeded RNG, entities, events, registries, grid, input, saves, mod loading
+src/engine/sprites/  the sprite engine: .sprite parser, models, scenes, effects, tweens, particles
+src/sdk/             @openascii/sdk, the one API mods use
+src/render/          three.js renderer of the character grid (WebGPU, WebGL2 fallback) and its glyph atlas
+src/ui/              screen stack and grid widgets
+src/mods/core/       the base game as a built-in mod: data/, lang/, sprites/, and
+  game/              rules without a screen: classes, items and loot, progression, skills, bosses, vendors
+  delve/             the delve in the simulation: rooms, walking, combat, ai, skills, features, drops, the HUD
+  hub/               the town and its posts: shop, stash, mentor, portal, the delve summary
+  screens/           menus, characters, settings, mods, install dialog, bag, the delve and fork screens, Bestiary
+src/app/             boot, storage, drag-and-drop install, mod management
+examples/mods/       the example mods
+src-tauri/           the macOS app wrapper
+scripts/             pack-mod and schema-docs
+tests/, e2e/         unit and end-to-end tests; tests/ci/ and e2e/ci/ are the slow checks CI runs
+```
+
+Design: [docs/superpowers/specs/2026-12-20-auto-dungeon-crawler-design.md](docs/superpowers/specs/2026-12-20-auto-dungeon-crawler-design.md).

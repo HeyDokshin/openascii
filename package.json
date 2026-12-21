@@ -1,0 +1,34 @@
+{
+  "name": "openascii",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:ci": "vitest run --config vitest.ci.config.ts",
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test",
+    "e2e:ci": "playwright test --config playwright.ci.config.ts",
+    "pack-mod": "node scripts/pack-mod.mjs",
+    "schema-docs": "node scripts/gen-schema-docs.mjs",
+    "tauri": "tauri",
+    "tauri:build": "tauri build --target universal-apple-darwin --bundles app"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.187.0",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

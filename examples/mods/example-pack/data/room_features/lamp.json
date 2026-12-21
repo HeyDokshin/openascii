@@ -1,0 +1,19 @@
+[
+  {
+    "id": "moth_lamp",
+    "name": "Moth Lamp",
+    "desc": "Trim its wick: +20% fire damage for 60 s, and one potion back.",
+    "verb": "Trim the wick",
+    "sprite": "core:shrine",
+    "palette": "core:ember",
+    "at": 0.55,
+    "actions": { "use": "use", "after": "spent" },
+    "emitter": "core:embers",
+    "seconds": 1,
+    "ask": true,
+    "use": {
+      "handler": "core:bless",
+      "params": { "mods": [{ "stat": "core:damage_fire", "op": "add_pct", "value": 0.2 }], "seconds": 60, "potions": 1 }
+    }
+  }
+]

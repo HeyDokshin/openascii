@@ -1,0 +1,197 @@
+# A straw training dummy: the test model of the Bestiary, with every standard action,
+# two palettes, attachment points and frame events.
+sprite test_dummy
+size 6 4
+anchor 3 3
+attach head 3 0
+attach hand 5 1
+
+palette default
+  s sack  #a8925c
+  w wood  #6b4a2c
+  m mark  #8c2a20
+  g glow  #7a8fc0
+
+palette charred
+  s sack  #5a5048
+  w wood  #2e2620
+  m mark  #c06030
+  g glow  #c08040
+
+action idle fps 2
+--- art
+  (x)
+--=+=-
+   |
+  /^\
+--- colour
+  sms
+wwwwww
+   w
+  www
+--- art
+   (x)
+--=+=-
+   |
+  /^\
+--- colour
+   sms
+wwwwww
+   w
+  www
+attach head 4 0
+
+action walk fps 6
+--- art
+  (x)
+--=+=-
+   |
+  /^\
+--- colour
+  sms
+wwwwww
+   w
+  www
+event step
+--- art
+
+  (x)
+--=+=-
+  /^\
+--- colour
+
+  sms
+wwwwww
+  www
+attach head 3 1
+attach hand 5 2
+event step
+
+action attack fps 8 hit 2
+--- art
+  (x)/
+--=+/
+   |
+  /^\
+--- colour
+  smsw
+wwwww
+   w
+  www
+attach hand 5 0
+--- art
+  (x)
+--=+==
+   |
+  /^\
+--- colour
+  sms
+wwwwww
+   w
+  www
+attach hand 5 1
+--- art
+  (x)
+--=+=-
+   |
+  /^\
+--- colour
+  sms
+wwwwww
+   w
+  www
+
+action cast fps 6
+--- art
+ \(x)/
+  =+=
+   |
+  /^\
+--- colour
+ wsmsw
+  www
+   w
+  www
+attach hand 5 0
+--- art
+ *(x)*
+  =+=
+   |
+  /^\
+--- colour
+ gsmsg
+  www
+   w
+  www
+attach hand 5 0
+event spawn
+--- art
+  (x)
+--=+=-
+  ~|~
+  /^\
+--- colour
+  sms
+wwwwww
+  gwg
+  www
+
+action hurt fps 8
+--- art
+ (x)
+--+=-
+  |
+  /^\
+--- colour
+ sms
+wwwww
+  w
+  www
+attach head 2 0
+attach hand 4 1
+--- art
+  (x)
+--=+=-
+   |
+  /^\
+--- colour
+  sms
+wwwwww
+   w
+  www
+
+action die fps 4
+--- art
+   (x)
+  -=+-
+   |
+  /^\
+--- colour
+   sms
+  wwww
+   w
+  www
+attach head 4 0
+--- art
+
+   (x)
+  --+=
+  /^\
+--- colour
+
+   sms
+  wwww
+  www
+attach head 4 1
+--- art
+
+
+(x)=+-
+  /^\
+--- colour
+
+
+smswww
+  www
+attach head 1 2
+attach hand 4 2

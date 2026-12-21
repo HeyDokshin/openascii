@@ -1,0 +1,28 @@
+# The warden's thrown spear: an ash shaft and an iron leaf-blade, point first. 'die' is the spear stuck and shaking.
+sprite spear
+size 5 1
+anchor 4 0
+
+palette default
+  d wood   #8a6a4a
+  w weapon #b8bcc0
+
+action idle
+--- art
+.==->
+--- colour
+ddddw
+
+action die fps 10
+--- art
+ --=>
+--- colour
+ dddw
+--- art
+ -=\
+--- colour
+ ddw
+--- art
+ --=>
+--- colour
+ dddw

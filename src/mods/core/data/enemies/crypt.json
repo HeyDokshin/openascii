@@ -1,0 +1,238 @@
+[
+  {
+    "id": "skeleton",
+    "tags": [
+      "#core:undead",
+      "#core:enemies"
+    ],
+    "name": "Barrow Skeleton",
+    "sprite": "core:skeleton",
+    "life": 22,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 4,
+      "type": "core:physical",
+      "interval": 1.8,
+      "range": 1,
+      "windup": 0.4
+    },
+    "speed": 8.1,
+    "xp": 5,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
+  },
+  {
+    "id": "rimebound_skeleton",
+    "tags": [
+      "#core:undead",
+      "#core:enemies"
+    ],
+    "name": "Rimebound Skeleton",
+    "sprite": "core:skeleton",
+    "life": 26,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 4,
+      "type": "core:cold",
+      "interval": 1.9,
+      "range": 1,
+      "windup": 0.45,
+      "cast": [
+        {
+          "effect": "core:chill",
+          "params": {
+            "slow": 0.25,
+            "seconds": 1.5
+          }
+        }
+      ]
+    },
+    "speed": 6.8,
+    "xp": 7,
+    "palette": "core:frost",
+    "resist": {
+      "core:poison": 0.5,
+      "core:cold": 0.5
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
+  },
+  {
+    "id": "skeleton_archer",
+    "tags": [
+      "#core:undead_archers",
+      "#core:enemies"
+    ],
+    "name": "Barrow Archer",
+    "sprite": "core:skeleton_archer",
+    "life": 18,
+    "ai": "core:ranged",
+    "attack": {
+      "damage": 4,
+      "type": "core:physical",
+      "interval": 2.8,
+      "range": 28,
+      "windup": 0.5,
+      "projectile": {
+        "sprite": "core:arrow",
+        "speed": 32
+      }
+    },
+    "speed": 8.1,
+    "xp": 6,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
+  },
+  {
+    "id": "corpse",
+    "tags": [
+      "#core:undead",
+      "#core:enemies"
+    ],
+    "name": "Shambling Corpse",
+    "sprite": "core:corpse",
+    "life": 33,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 5,
+      "type": "core:physical",
+      "interval": 2.4,
+      "range": 1,
+      "windup": 0.6,
+      "cast": [
+        {
+          "effect": "core:poison",
+          "params": {
+            "dps": 1,
+            "seconds": 3
+          }
+        }
+      ]
+    },
+    "speed": 4.1,
+    "xp": 6,
+    "resist": {
+      "core:poison": 0.75
+    },
+    "loot": "core:foe"
+  },
+  {
+    "id": "ghost",
+    "tags": [
+      "#core:undead",
+      "#core:enemies"
+    ],
+    "name": "Hollow Shade",
+    "sprite": "core:ghost",
+    "life": 20,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 4,
+      "type": "core:cold",
+      "interval": 1.9,
+      "range": 1,
+      "windup": 0.45,
+      "cast": [
+        {
+          "effect": "core:chill",
+          "params": {
+            "slow": 0.3,
+            "seconds": 2
+          }
+        }
+      ]
+    },
+    "speed": 9.5,
+    "xp": 7,
+    "resist": {
+      "core:physical": 0.5,
+      "core:cold": 0.5
+    },
+    "hitEmitter": "core:magic",
+    "loot": "core:foe"
+  },
+  {
+    "id": "rat_pack",
+    "tags": [
+      "#core:vermin",
+      "#core:enemies"
+    ],
+    "name": "Gnawing Rats",
+    "sprite": "core:rat_pack",
+    "life": 10,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 2,
+      "type": "core:physical",
+      "interval": 1.1,
+      "range": 1,
+      "windup": 0.25
+    },
+    "speed": 13.5,
+    "xp": 2,
+    "loot": "core:swarm"
+  },
+  {
+    "id": "blighted_rats",
+    "tags": [
+      "#core:vermin",
+      "#core:enemies"
+    ],
+    "name": "Blighted Rats",
+    "sprite": "core:rat_pack",
+    "life": 11,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 2,
+      "type": "core:physical",
+      "interval": 1.2,
+      "range": 1,
+      "windup": 0.25,
+      "cast": [
+        {
+          "effect": "core:poison",
+          "params": {
+            "dps": 1,
+            "seconds": 3
+          }
+        }
+      ]
+    },
+    "speed": 12.2,
+    "xp": 3,
+    "palette": "core:plague",
+    "resist": {
+      "core:poison": 0.5
+    },
+    "loot": "core:swarm"
+  },
+  {
+    "id": "mimic",
+    "tags": [
+      "#core:mimics",
+      "#core:enemies"
+    ],
+    "name": "Coffer Mimic",
+    "sprite": "core:mimic",
+    "life": 44,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 6.5,
+      "type": "core:physical",
+      "interval": 2.2,
+      "range": 1,
+      "windup": 0.5
+    },
+    "speed": 6.8,
+    "xp": 12,
+    "armour": 20,
+    "hitEmitter": "core:hit_spark",
+    "loot": "core:strong_foe"
+  }
+]

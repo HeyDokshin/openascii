@@ -1,0 +1,86 @@
+# A rest spot: a small fire on crossed logs, its flame licking up. 'use' flares while the hero sits by it.
+# A fire has no facing, so it does not mirror.
+sprite campfire
+size 6 4
+anchor 3 3
+nomirror
+
+palette default
+  g glow   #d8903a
+  a accent #e8c870
+  d wood   #5e4430
+  s shade  #3a3028
+
+action idle fps 6
+--- art
+   '
+  )(
+ (^)(
+ =XX=
+--- colour
+   g
+  ga
+ gaag
+ dssd
+--- art
+  '
+   (
+ )(^(
+ =XX=
+--- colour
+  g
+   g
+ gaag
+ dssd
+--- art
+   .
+  ()
+ ((^)
+ =XX=
+--- colour
+   a
+  ag
+ ggag
+ dssd
+
+action use fps 8
+--- art
+   '
+  )(
+ (^)(
+ =XX=
+--- colour
+   g
+  ga
+ gaag
+ dssd
+--- art
+ ' . '
+  )()
+ ((^)(
+'=XX='
+--- colour
+ a a g
+  gag
+ ggaag
+gdssdg
+--- art
+' '  '
+ )()(
+((^^))
+'=XX='
+--- colour
+a g  a
+ gaag
+ggaagg
+adssda
+--- art
+  '  .
+ )( )
+ ((^)(
+ =XX=
+--- colour
+  g  a
+ ga g
+ ggaag
+ dssd

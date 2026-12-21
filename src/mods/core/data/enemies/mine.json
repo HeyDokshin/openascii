@@ -1,0 +1,108 @@
+[
+  {
+    "id": "slime",
+    "tags": [
+      "#core:oozes",
+      "#core:enemies"
+    ],
+    "name": "Pit Ooze",
+    "sprite": "core:slime",
+    "life": 24,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 2.5,
+      "type": "core:poison",
+      "interval": 2.0,
+      "range": 1,
+      "windup": 0.5,
+      "cast": [
+        {
+          "effect": "core:poison",
+          "params": {
+            "dps": 1,
+            "seconds": 2
+          }
+        }
+      ]
+    },
+    "speed": 4.1,
+    "xp": 5,
+    "resist": {
+      "core:physical": 0.1,
+      "core:poison": 0.75
+    },
+    "hitEmitter": "core:ooze",
+    "loot": "core:foe"
+  },
+  {
+    "id": "bat_swarm",
+    "tags": [
+      "#core:bats",
+      "#core:enemies"
+    ],
+    "name": "Cave Bat Swarm",
+    "sprite": "core:bat_swarm",
+    "life": 9,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 1.5,
+      "type": "core:physical",
+      "interval": 1.0,
+      "range": 1,
+      "windup": 0.2
+    },
+    "speed": 16.2,
+    "xp": 2,
+    "loot": "core:swarm"
+  },
+  {
+    "id": "brute",
+    "tags": [
+      "#core:miners",
+      "#core:enemies"
+    ],
+    "name": "Shaft Brute",
+    "sprite": "core:brute",
+    "life": 42,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 6.5,
+      "type": "core:physical",
+      "interval": 2.8,
+      "range": 1,
+      "windup": 0.9
+    },
+    "speed": 5.4,
+    "xp": 10,
+    "armour": 15,
+    "loot": "core:strong_foe"
+  },
+  {
+    "id": "cultist",
+    "tags": [
+      "#core:cultists",
+      "#core:enemies"
+    ],
+    "name": "Lantern Cultist",
+    "sprite": "core:cultist",
+    "life": 20,
+    "ai": "core:caster",
+    "attack": {
+      "damage": 4,
+      "type": "core:shadow",
+      "interval": 3.4,
+      "range": 30,
+      "windup": 0.7,
+      "hazard": {
+        "warn": 1.2,
+        "width": 6
+      }
+    },
+    "speed": 6.8,
+    "xp": 8,
+    "resist": {
+      "core:shadow": 0.5
+    },
+    "loot": "core:foe"
+  }
+]

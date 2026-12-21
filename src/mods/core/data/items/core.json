@@ -1,0 +1,403 @@
+[
+  {
+    "id": "barrow_blade",
+    "tags": [
+      "#core:items",
+      "#core:weapons",
+      "#core:blades"
+    ],
+    "name": "Barrow Blade",
+    "slot": "weapon",
+    "icon": "/",
+    "sprite": "core:sword",
+    "weapon": {
+      "damage": [
+        4,
+        8
+      ],
+      "type": "core:physical",
+      "interval": 0.8,
+      "range": 2
+    }
+  },
+  {
+    "id": "gate_pike",
+    "tags": [
+      "#core:items",
+      "#core:weapons",
+      "#core:heavy"
+    ],
+    "name": "Gate Pike",
+    "slot": "weapon",
+    "twoHanded": true,
+    "icon": "!",
+    "sprite": "core:spear",
+    "minIlvl": 3,
+    "weapon": {
+      "damage": [
+        8,
+        13
+      ],
+      "type": "core:physical",
+      "interval": 1.1,
+      "range": 4
+    }
+  },
+  {
+    "id": "grave_maul",
+    "tags": [
+      "#core:items",
+      "#core:weapons",
+      "#core:heavy"
+    ],
+    "name": "Grave Maul",
+    "slot": "weapon",
+    "twoHanded": true,
+    "icon": "T",
+    "minIlvl": 5,
+    "weapon": {
+      "damage": [
+        10,
+        18
+      ],
+      "type": "core:physical",
+      "interval": 1.4,
+      "range": 2
+    }
+  },
+  {
+    "id": "ash_staff",
+    "tags": [
+      "#core:items",
+      "#core:weapons",
+      "#core:casting"
+    ],
+    "name": "Ash Staff",
+    "slot": "weapon",
+    "twoHanded": true,
+    "icon": "|",
+    "sprite": "core:staff",
+    "implicit": [
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "value": 10
+      }
+    ],
+    "weapon": {
+      "damage": [
+        5,
+        9
+      ],
+      "type": "core:shadow",
+      "interval": 1.1,
+      "range": 26,
+      "projectile": {
+        "sprite": "core:bolt",
+        "speed": 40
+      }
+    }
+  },
+  {
+    "id": "bone_wand",
+    "tags": [
+      "#core:items",
+      "#core:weapons",
+      "#core:casting"
+    ],
+    "name": "Bone Wand",
+    "slot": "weapon",
+    "icon": "i",
+    "minIlvl": 2,
+    "weapon": {
+      "damage": [
+        3,
+        6
+      ],
+      "type": "core:cold",
+      "interval": 0.9,
+      "range": 22,
+      "projectile": {
+        "sprite": "core:bolt",
+        "speed": 44
+      }
+    }
+  },
+  {
+    "id": "yew_bow",
+    "tags": [
+      "#core:items",
+      "#core:weapons"
+    ],
+    "name": "Yew Bow",
+    "slot": "weapon",
+    "twoHanded": true,
+    "icon": ")",
+    "sprite": "core:bow",
+    "palette": "yew",
+    "minIlvl": 2,
+    "weapon": {
+      "damage": [
+        4,
+        9
+      ],
+      "type": "core:physical",
+      "interval": 1.0,
+      "range": 28,
+      "projectile": {
+        "sprite": "core:arrow",
+        "speed": 45
+      }
+    }
+  },
+  {
+    "id": "round_shield",
+    "tags": [
+      "#core:items",
+      "#core:shields"
+    ],
+    "name": "Round Shield",
+    "slot": "offhand",
+    "icon": "O",
+    "sprite": "core:shield",
+    "implicit": [
+      {
+        "stat": "core:block",
+        "op": "flat",
+        "value": 0.08
+      },
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 8
+      }
+    ]
+  },
+  {
+    "id": "tower_shield",
+    "tags": [
+      "#core:items",
+      "#core:shields"
+    ],
+    "name": "Tower Shield",
+    "slot": "offhand",
+    "icon": "#",
+    "sprite": "core:shield",
+    "palette": "pale",
+    "minIlvl": 8,
+    "implicit": [
+      {
+        "stat": "core:block",
+        "op": "flat",
+        "value": 0.12
+      },
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 18
+      }
+    ]
+  },
+  {
+    "id": "hex_focus",
+    "tags": [
+      "#core:items",
+      "#core:casting"
+    ],
+    "name": "Hex Focus",
+    "slot": "offhand",
+    "icon": "¤",
+    "implicit": [
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "value": 15
+      },
+      {
+        "stat": "core:mana_regen",
+        "op": "flat",
+        "value": 0.5
+      }
+    ]
+  },
+  {
+    "id": "pot_helm",
+    "tags": [
+      "#core:items",
+      "#core:worn"
+    ],
+    "name": "Pot Helm",
+    "slot": "helm",
+    "icon": "^",
+    "sprite": "core:helm",
+    "implicit": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 8
+      }
+    ]
+  },
+  {
+    "id": "barbute",
+    "tags": [
+      "#core:items",
+      "#core:worn"
+    ],
+    "name": "Barbute",
+    "slot": "helm",
+    "icon": "Π",
+    "sprite": "core:helm",
+    "palette": "gilded",
+    "minIlvl": 6,
+    "implicit": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 16
+      },
+      {
+        "stat": "core:life",
+        "op": "flat",
+        "value": 10
+      }
+    ]
+  },
+  {
+    "id": "shroud_cowl",
+    "tags": [
+      "#core:items",
+      "#core:worn",
+      "#core:casting"
+    ],
+    "name": "Shroud Cowl",
+    "slot": "helm",
+    "icon": "∩",
+    "implicit": [
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "value": 10
+      },
+      {
+        "stat": "core:resist_shadow",
+        "op": "flat",
+        "value": 0.05
+      }
+    ]
+  },
+  {
+    "id": "quilted_coat",
+    "tags": [
+      "#core:items",
+      "#core:worn"
+    ],
+    "name": "Quilted Coat",
+    "slot": "armour",
+    "icon": "[",
+    "implicit": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 12
+      }
+    ]
+  },
+  {
+    "id": "ring_mail",
+    "tags": [
+      "#core:items",
+      "#core:worn"
+    ],
+    "name": "Ring Mail",
+    "slot": "armour",
+    "icon": "%",
+    "minIlvl": 5,
+    "implicit": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 25
+      },
+      {
+        "stat": "core:life",
+        "op": "flat",
+        "value": 10
+      }
+    ]
+  },
+  {
+    "id": "ashen_robe",
+    "tags": [
+      "#core:items",
+      "#core:worn",
+      "#core:casting"
+    ],
+    "name": "Ashen Robe",
+    "slot": "armour",
+    "icon": "Y",
+    "implicit": [
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "value": 20
+      },
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 4
+      }
+    ]
+  },
+  {
+    "id": "bone_charm",
+    "tags": [
+      "#core:items",
+      "#core:jewellery"
+    ],
+    "name": "Bone Charm",
+    "slot": "amulet",
+    "icon": "\"",
+    "implicit": [
+      {
+        "stat": "core:life",
+        "op": "flat",
+        "value": 8
+      }
+    ]
+  },
+  {
+    "id": "iron_ring",
+    "tags": [
+      "#core:items",
+      "#core:jewellery"
+    ],
+    "name": "Iron Ring",
+    "slot": "ring",
+    "icon": "o",
+    "implicit": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 5
+      }
+    ]
+  },
+  {
+    "id": "jet_ring",
+    "tags": [
+      "#core:items",
+      "#core:jewellery"
+    ],
+    "name": "Jet Ring",
+    "slot": "ring",
+    "icon": "°",
+    "implicit": [
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "value": 8
+      }
+    ]
+  }
+]

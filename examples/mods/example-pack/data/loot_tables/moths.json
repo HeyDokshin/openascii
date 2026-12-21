@@ -1,0 +1,17 @@
+[
+  {
+    "id": "moth_cache",
+    "chance": 0.6,
+    "entries": [
+      { "type": "gold", "weight": 4, "amount": [1, 4] },
+      { "type": "item", "weight": 3, "items": "#example_pack:lamps" },
+      { "type": "material", "weight": 2, "material": "example_pack:moth_dust", "amount": [1, 2] },
+      { "type": "nothing", "weight": 2 }
+    ]
+  },
+  {
+    "id": "lamp_wares",
+    "entries": [{ "type": "item", "weight": 1, "items": "#example_pack:lamps", "minRarity": "magic" }]
+  },
+  { "patch": "core:hoard", "append": { "entries": [{ "type": "item", "weight": 1, "items": "example_pack:hooded_lamp" }] } }
+]

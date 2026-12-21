@@ -1,0 +1,92 @@
+[
+  {
+    "id": "base",
+    "roles": {
+      "body": "#b0a890",
+      "shade": "#5e5a54",
+      "cloth": "#74685c",
+      "metal": "#8a8a88",
+      "wood": "#6e5038",
+      "weapon": "#a8acb0",
+      "eye": "#d0b060",
+      "glow": "#c89048",
+      "accent": "#a8844a",
+      "blood": "#8a2420"
+    }
+  },
+  {
+    "id": "frost",
+    "roles": {
+      "body": "#b8c8d0",
+      "shade": "#5e6e7c",
+      "cloth": "#5e6e86",
+      "metal": "#8a9aa8",
+      "wood": "#6a7480",
+      "weapon": "#c0d0d8",
+      "eye": "#d0f0f8",
+      "glow": "#a0c8e0",
+      "accent": "#6a8aa0",
+      "blood": "#5a7a9a"
+    }
+  },
+  {
+    "id": "glacial",
+    "roles": {
+      "body": "#6c90bc",
+      "shade": "#2c3c58",
+      "cloth": "#3c5278",
+      "metal": "#5a6e8c",
+      "wood": "#46566c",
+      "weapon": "#96b4d4",
+      "eye": "#9ee8ff",
+      "glow": "#78b4ec",
+      "accent": "#4a7cb0",
+      "blood": "#3a5c90"
+    }
+  },
+  {
+    "id": "plague",
+    "roles": {
+      "body": "#8a8a5a",
+      "shade": "#5e5e3c",
+      "cloth": "#6e6e48",
+      "metal": "#6a6a50",
+      "wood": "#5a5038",
+      "weapon": "#8a8a6a",
+      "eye": "#c8c848",
+      "glow": "#9aaa48",
+      "accent": "#7a7a3a",
+      "blood": "#5a6a2a"
+    }
+  },
+  {
+    "id": "ember",
+    "roles": {
+      "body": "#8a6a5a",
+      "shade": "#54402e",
+      "cloth": "#74503a",
+      "metal": "#6a5048",
+      "wood": "#5e4030",
+      "weapon": "#c08a5a",
+      "eye": "#f0b050",
+      "glow": "#e08a3a",
+      "accent": "#b0502a",
+      "blood": "#a0401a"
+    }
+  },
+  {
+    "id": "gilded",
+    "roles": {
+      "body": "#c8b080",
+      "shade": "#6e5a34",
+      "cloth": "#6a5030",
+      "metal": "#b09050",
+      "wood": "#6a5030",
+      "weapon": "#d8c890",
+      "eye": "#f0e0a0",
+      "glow": "#e0c060",
+      "accent": "#d8c890",
+      "blood": "#8a3a20"
+    }
+  }
+]

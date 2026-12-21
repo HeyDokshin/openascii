@@ -1,0 +1,31 @@
+[
+  {
+    "id": "hollow_glade",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "fight",
+    "width": 120,
+    "packs": [{ "enemies": "#example_pack:moths", "count": [2, 3], "at": [0.4, 1] }],
+    "weight": 2
+  },
+  {
+    "id": "hollow_swarm",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "elite",
+    "width": 140,
+    "packs": [{ "enemies": "example_pack:lantern_moth", "count": [1, 2], "at": [0.5, 1], "elite": [1, 1] }]
+  },
+  {
+    "id": "hollow_lamp",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "shrine",
+    "width": 100,
+    "feature": "example_pack:moth_lamp"
+  },
+  {
+    "id": "hollow_stairs",
+    "tags": ["#example_pack:hollow_rooms"],
+    "kind": "stairs",
+    "width": 100,
+    "feature": "core:stairs_down"
+  }
+]

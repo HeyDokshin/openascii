@@ -1,0 +1,71 @@
+[
+  {
+    "id": "swift",
+    "name": "Swift",
+    "nameAffix": "Windrunner",
+    "speed": 1.6,
+    "mods": [
+      { "stat": "core:attack_speed", "op": "add_pct", "value": 0.3 }
+    ],
+    "aura": "core:aura_elite"
+  },
+  {
+    "id": "warded",
+    "name": "Warded",
+    "nameAffix": "Bulwark",
+    "ward": 0.6,
+    "mods": [
+      { "stat": "core:armour", "op": "flat", "value": 25 }
+    ],
+    "aura": "core:aura_elite",
+    "palette": "core:gilded"
+  },
+  {
+    "id": "volatile",
+    "name": "Volatile",
+    "nameAffix": "Firebrand",
+    "aura": "core:aura_elite",
+    "palette": "core:ember",
+    "onDeath": [
+      {
+        "effect": "core:damage_area",
+        "params": { "range": 4, "damage": 2, "type": "core:fire", "emitter": "core:embers" }
+      }
+    ]
+  },
+  {
+    "id": "bloodthirsty",
+    "name": "Bloodthirsty",
+    "nameAffix": "Bloodleech",
+    "life": 1.2,
+    "leech": 0.5,
+    "aura": "core:aura_elite"
+  },
+  {
+    "id": "frostbound",
+    "name": "Frostbound",
+    "nameAffix": "Rimeclaw",
+    "aura": "core:aura_elite",
+    "palette": "core:frost",
+    "mods": [
+      { "stat": "core:resist_cold", "op": "flat", "value": 0.4 }
+    ],
+    "onHit": [
+      { "effect": "core:chill", "params": { "slow": 0.35, "seconds": 2 } }
+    ]
+  },
+  {
+    "id": "plaguebearer",
+    "name": "Plague-ridden",
+    "nameAffix": "Plaguebearer",
+    "aura": "core:aura_elite",
+    "palette": "core:plague",
+    "mods": [
+      { "stat": "core:resist_poison", "op": "flat", "value": 0.4 }
+    ],
+    "onHit": [
+      { "effect": "core:poison", "params": { "dps": 2, "seconds": 4 } }
+    ],
+    "loot": "core:plague_hoard"
+  }
+]

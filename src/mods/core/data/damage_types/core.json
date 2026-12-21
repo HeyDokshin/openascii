@@ -1,0 +1,7 @@
+[
+  { "id": "physical", "name": "Physical", "color": "#c8c0aa" },
+  { "id": "fire", "name": "Fire", "color": "#d9822f" },
+  { "id": "cold", "name": "Cold", "color": "#7fa2b8" },
+  { "id": "poison", "name": "Poison", "color": "#7f9a4c" },
+  { "id": "shadow", "name": "Shadow", "color": "#8c6fa6" }
+]

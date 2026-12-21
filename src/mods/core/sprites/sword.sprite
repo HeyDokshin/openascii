@@ -1,0 +1,169 @@
+# A straight arming sword, held by its grip. Attachment for the hero's 'hand' point.
+# Its actions match the Warden's frame for frame (attack 4, cast 4, hurt 2, die 5), so it swings with the arm.
+# Where the hero has 'hit' it has 'swing': only the body's 'hit' lands the blow.
+sprite sword
+size 9 5
+anchor 4 2
+
+palette default
+  w weapon #c4c8cc
+  a accent #9a7a48
+  g glow   #e8d898
+
+palette rusted
+  w weapon #8a6448
+  a accent #5a4a3a
+  g glow   #c08050
+
+palette runed
+  w weapon #9ab0c0
+  a accent #6a5a8a
+  g glow   #9a8ae0
+
+action idle
+--- art
+      /
+     /
+    +
+--- colour
+      w
+     w
+    a
+
+action attack fps 10
+--- art
+    |
+    |
+    +
+--- colour
+    w
+    w
+    a
+--- art
+  \
+   \
+    +
+--- colour
+  w
+   w
+    a
+--- art
+
+
+    +==-
+--- colour
+
+
+    awww
+event swing
+--- art
+
+
+    +
+     \
+
+--- colour
+
+
+    a
+     w
+
+
+action cast fps 6
+--- art
+    |
+    |
+    +
+--- colour
+    w
+    w
+    a
+--- art
+    |
+    |
+    +
+--- colour
+    w
+    w
+    a
+--- art
+   '*'
+    |
+    +
+--- colour
+   ggg
+    w
+    a
+event swing
+--- art
+    |
+    |
+    +
+--- colour
+    w
+    w
+    a
+
+action hurt fps 8
+--- art
+
+     /
+    +
+--- colour
+
+     w
+    a
+--- art
+      /
+     /
+    +
+--- colour
+      w
+     w
+    a
+
+action die fps 6
+--- art
+
+     /
+    +
+--- colour
+
+     w
+    a
+--- art
+
+
+    +
+     \
+--- colour
+
+
+    a
+     w
+--- art
+
+
+    +-
+
+--- colour
+
+
+    aw
+
+--- art
+
+
+    +--
+--- colour
+
+
+    aww
+--- art
+
+
+    +--
+--- colour
+
+
+    aww

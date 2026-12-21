@@ -1,0 +1,166 @@
+# A grave wisp: a knot of cold light with a flickering tail, coaxed out of the dark by a hexwright. It spits small
+# hexes and goes out when its time is up.
+sprite wisp
+size 6 4
+anchor 3 3
+attach head 3 1
+attach feet 3 3
+
+palette default
+  b body  #b8b0c8
+  s shade #5e5670
+  e eye   #e8e0f8
+  g glow  #a888e0
+
+action idle fps 4
+--- art
+   '
+  (o)
+  ~'
+   .
+--- colour
+   g
+  beb
+  sg
+   s
+--- art
+  '
+  (o)
+   '~
+   .
+--- colour
+  g
+  beb
+   gs
+   s
+--- art
+   .
+  (o)
+  ~'
+  .
+--- colour
+   g
+  beb
+  sg
+  s
+
+action walk fps 6
+--- art
+   '
+  (o)
+  ~'
+   .
+--- colour
+   g
+  beb
+  sg
+   s
+event step
+--- art
+  '
+  (o)
+ ~'
+  .
+--- colour
+  g
+  beb
+ sg
+  s
+
+action attack fps 8 hit 2
+--- art
+  '.'
+  (O)
+  ~'
+   .
+--- colour
+  ggg
+  beb
+  sg
+   s
+--- art
+  ' '
+ (O)-*
+   ~
+   .
+--- colour
+  g g
+ bebgg
+   s
+   s
+--- art
+   '
+  (o)-
+  ~'
+   .
+--- colour
+   g
+  bebs
+  sg
+   s
+--- art
+   '
+  (o)
+  ~'
+   .
+--- colour
+   g
+  beb
+  sg
+   s
+
+action hurt fps 8
+--- art
+   '
+  (x)
+  ~'
+   .
+--- colour
+   g
+  bgb
+  sg
+   s
+
+action die fps 6
+--- art
+   '
+  (x)
+  ~'
+   .
+--- colour
+   g
+  bgb
+  sg
+   s
+--- art
+
+  ' .
+  .~'
+   .
+--- colour
+
+  s g
+  sss
+   s
+--- art
+
+
+  . '
+   .
+--- colour
+
+
+  s s
+   s
+attach head 3 2
+--- art
+
+
+
+   .
+--- colour
+
+
+
+   s
+attach head 3 3

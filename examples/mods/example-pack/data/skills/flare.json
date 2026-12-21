@@ -1,0 +1,17 @@
+[
+  {
+    "id": "lantern_flare",
+    "name": "Lantern Flare",
+    "desc": "Unshutter the lamp: every foe close by is dazzled and stands still.",
+    "class": "core:warden",
+    "icon": "*",
+    "color": "#d8a048",
+    "cost": 10,
+    "cooldown": 12,
+    "windup": 0.3,
+    "anim": "cast",
+    "emitter": "core:embers",
+    "effects": [{ "effect": "example_pack:flare", "params": { "range": 6, "seconds": 1.5 } }],
+    "ranks": { "perRank": { "seconds": 0.25 } }
+  }
+]

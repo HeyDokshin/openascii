@@ -1,0 +1,134 @@
+# The way down: a cracked stone arch around a slow whirl of dark light. 'use' flares as someone
+# steps through (event 'enter').
+sprite portal
+size 8 6
+anchor 4 5
+
+palette default
+  s shade  #6e6a64
+  b body   #a09a8e
+  g glow   #8e7ae0
+  a accent #4e4280
+
+palette ember
+  s shade  #6e645a
+  b body   #a08e7e
+  g glow   #e8904a
+  a accent #6e3420
+
+action idle fps 4
+--- art
+  .--.
+ /'~ .\
+| ~@~ :|
+|: ~ ~ |
+|  .  ,|
+[_]  [_]
+--- colour
+  bbbb
+ bag bb
+b ggg ab
+ba g g b
+b  b  ab
+sss  sss
+--- art
+  .--.
+ /. ~'\
+|:~ @ ~|
+| ~ ~ :|
+|,  .  |
+[_]  [_]
+--- colour
+  bbbb
+ bb gab
+bag g gb
+b g g ab
+ba  b  b
+sss  sss
+--- art
+  .--.
+ /~ '.\
+|~ @~ :|
+|: ~  ~|
+|  ,  .|
+[_]  [_]
+--- colour
+  bbbb
+ bg abb
+bg gg ab
+ba g  gb
+b  a  bb
+sss  sss
+--- art
+  .--.
+ /'. ~\
+| ~ @~:|
+|:~ ~  |
+|.  ,  |
+[_]  [_]
+--- colour
+  bbbb
+ bab gb
+b g ggab
+bag g  b
+bb  a  b
+sss  sss
+
+action use fps 8
+--- art
+  .--.
+ /~@@~\
+|~@**@~|
+|~@**@~|
+| ~@@~ |
+[_]  [_]
+--- colour
+  bbbb
+ bggggb
+bggggggb
+bggggggb
+b gggg b
+sss  sss
+--- art
+  .--.
+ /****\
+|******|
+|******|
+| **** |
+[_]  [_]
+--- colour
+  bbbb
+ bggggb
+bggggggb
+bggggggb
+b gggg b
+sss  sss
+event enter
+--- art
+  .--.
+ /~@@~\
+|~@**@~|
+|~@**@~|
+| ~@@~ |
+[_]  [_]
+--- colour
+  bbbb
+ bggggb
+bggggggb
+bggggggb
+b gggg b
+sss  sss
+--- art
+  .--.
+ /'~ .\
+| ~@~ :|
+|: ~ ~ |
+|  .  ,|
+[_]  [_]
+--- colour
+  bbbb
+ bag bb
+b ggg ab
+ba g g b
+b  b  ab
+sss  sss

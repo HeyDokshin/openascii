@@ -1,0 +1,14 @@
+# The block drawn for a model that is missing or cannot be read, as a file: the smallest valid sprite.
+sprite fallback
+size 6 4
+anchor 3 3
+
+palette default
+  q mark #b05050
+
+action idle fps 1
+--- art
+??????
+??????
+??????
+??????

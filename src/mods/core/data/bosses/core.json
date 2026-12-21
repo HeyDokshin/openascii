@@ -1,0 +1,156 @@
+[
+  {
+    "id": "gravelord",
+    "name": "Gravelord",
+    "sprite": "core:gravelord",
+    "life": 300,
+    "speed": 4,
+    "xp": 120,
+    "armour": 30,
+    "hitEmitter": "core:dust",
+    "attack": { "damage": 5, "type": "core:physical", "interval": 2.2, "range": 1, "windup": 0.7 },
+    "loot": "core:boss_crypt",
+    "firstKill": "core:boss_first",
+    "phases": [
+      {
+        "below": 1,
+        "moves": [{ "move": "core:sweep", "every": 6, "first": 3, "windup": 1.2, "params": { "damage": 1.8, "width": 10 } }]
+      },
+      {
+        "below": 0.66,
+        "moves": [{ "move": "core:sweep", "every": 6, "first": 4, "windup": 1.2, "params": { "damage": 1.8, "width": 10 } }],
+        "summon": { "enemies": "#core:undead", "count": 2, "every": 12, "first": 1 }
+      },
+      {
+        "below": 0.33,
+        "damage": 1.25,
+        "palette": "bloodmoon",
+        "enrage": [{ "stat": "core:attack_speed", "op": "mul", "value": 1.4 }],
+        "moves": [
+          { "move": "core:sweep", "every": 5, "first": 2, "windup": 1.1, "params": { "damage": 1.8, "width": 10 } },
+          { "move": "core:slam", "every": 7, "first": 4.5, "windup": 1.3, "params": { "damage": 2.2, "width": 6 } }
+        ],
+        "summon": { "enemies": "#core:undead", "count": 2, "every": 14, "first": 8 }
+      }
+    ]
+  },
+  {
+    "id": "hollow_king",
+    "name": "Hollow King",
+    "sprite": "core:gravelord",
+    "palette": "core:glacial",
+    "life": 360,
+    "speed": 4.5,
+    "xp": 260,
+    "armour": 45,
+    "resist": { "core:cold": 0.4 },
+    "hitEmitter": "core:dust",
+    "attack": { "damage": 5, "type": "core:physical", "interval": 2, "range": 1, "windup": 0.65 },
+    "loot": "core:boss_crypt",
+    "firstKill": "core:boss_first",
+    "phases": [
+      {
+        "below": 1,
+        "moves": [
+          { "move": "core:sweep", "every": 6, "first": 3, "windup": 1.1, "params": { "damage": 1.8, "width": 10 } },
+          { "move": "core:barrage", "every": 9, "first": 6, "windup": 1.4, "params": { "damage": 1.5, "width": 5, "count": 3, "spacing": 3, "stagger": 0.3, "type": "core:cold" } }
+        ]
+      },
+      {
+        "below": 0.6,
+        "moves": [
+          { "move": "core:sweep", "every": 6, "first": 4, "windup": 1.1, "params": { "damage": 1.8, "width": 10 } },
+          { "move": "core:barrage", "every": 8, "first": 6, "windup": 1.3, "params": { "damage": 1.5, "width": 5, "count": 4, "spacing": 3, "stagger": 0.3, "type": "core:cold" } }
+        ],
+        "summon": { "enemies": "#core:undead", "count": 3, "every": 12, "first": 1 }
+      },
+      {
+        "below": 0.3,
+        "damage": 1.3,
+        "palette": "bloodmoon",
+        "enrage": [{ "stat": "core:attack_speed", "op": "mul", "value": 1.5 }],
+        "moves": [
+          { "move": "core:slam", "every": 6, "first": 2, "windup": 1.2, "params": { "damage": 2.4, "width": 6 } },
+          { "move": "core:barrage", "every": 7, "first": 5, "windup": 1.2, "params": { "damage": 1.6, "width": 5, "count": 5, "spacing": 2, "stagger": 0.25, "type": "core:cold" } }
+        ],
+        "summon": { "enemies": "#core:undead", "count": 2, "every": 14, "first": 9 }
+      }
+    ]
+  },
+  {
+    "id": "deep_maw",
+    "name": "Deep Maw",
+    "sprite": "core:deep_maw",
+    "life": 360,
+    "speed": 3,
+    "xp": 130,
+    "armour": 20,
+    "resist": { "core:poison": 0.5 },
+    "hitEmitter": "core:ooze",
+    "attack": { "damage": 6, "type": "core:physical", "interval": 2.4, "range": 1, "windup": 0.6 },
+    "loot": "core:boss_mine",
+    "firstKill": "core:boss_first",
+    "phases": [
+      {
+        "below": 1,
+        "moves": [{ "move": "core:spit", "every": 5, "first": 2, "windup": 1, "action": "cast", "params": { "damage": 0.9, "type": "core:poison", "sprite": "core:bolt", "palette": "core:plague", "speed": 30, "count": 2 } }]
+      },
+      {
+        "below": 0.5,
+        "moves": [{ "move": "core:spit", "every": 5, "first": 3, "windup": 1, "action": "cast", "params": { "damage": 0.9, "type": "core:poison", "sprite": "core:bolt", "palette": "core:plague", "speed": 30, "count": 2 } }],
+        "summon": { "enemies": "#core:oozes", "count": 2, "every": 12, "first": 1 }
+      },
+      {
+        "below": 0.25,
+        "damage": 1.3,
+        "speed": 1.5,
+        "palette": "core:ember",
+        "enrage": [{ "stat": "core:attack_speed", "op": "mul", "value": 1.6 }],
+        "moves": [{ "move": "core:spit", "every": 3, "first": 1.5, "windup": 0.8, "action": "cast", "params": { "damage": 0.8, "type": "core:poison", "sprite": "core:bolt", "palette": "core:plague", "speed": 36, "count": 3 } }]
+      }
+    ]
+  },
+  {
+    "id": "drowned_foreman",
+    "name": "Drowned Foreman",
+    "sprite": "core:deep_maw",
+    "palette": "abyssal",
+    "life": 430,
+    "speed": 3.5,
+    "xp": 280,
+    "armour": 35,
+    "resist": { "core:cold": 0.3, "core:poison": 0.5 },
+    "hitEmitter": "core:ooze",
+    "attack": { "damage": 6, "type": "core:physical", "interval": 2.2, "range": 1, "windup": 0.6 },
+    "loot": "core:boss_mine",
+    "firstKill": "core:boss_first",
+    "phases": [
+      {
+        "below": 1,
+        "moves": [
+          { "move": "core:spit", "every": 5, "first": 2, "windup": 1, "action": "cast", "params": { "damage": 0.9, "type": "core:cold", "sprite": "core:bolt", "palette": "frost", "speed": 32, "count": 2 } },
+          { "move": "core:slam", "every": 8, "first": 5, "windup": 1.4, "params": { "damage": 2, "width": 8 } }
+        ]
+      },
+      {
+        "below": 0.6,
+        "moves": [
+          { "move": "core:spit", "every": 5, "first": 3, "windup": 1, "action": "cast", "params": { "damage": 0.9, "type": "core:cold", "sprite": "core:bolt", "palette": "frost", "speed": 32, "count": 2 } },
+          { "move": "core:barrage", "every": 9, "first": 5, "windup": 1.4, "action": "cast", "params": { "damage": 1.5, "width": 4, "count": 4, "spacing": 3, "stagger": 0.3 } }
+        ],
+        "summon": { "enemies": "#core:miners", "count": 2, "every": 13, "first": 1 }
+      },
+      {
+        "below": 0.3,
+        "damage": 1.3,
+        "speed": 1.4,
+        "palette": "core:ember",
+        "enrage": [{ "stat": "core:attack_speed", "op": "mul", "value": 1.5 }],
+        "moves": [
+          { "move": "core:spit", "every": 3, "first": 1.5, "windup": 0.8, "action": "cast", "params": { "damage": 0.8, "type": "core:cold", "sprite": "core:bolt", "palette": "frost", "speed": 38, "count": 3 } },
+          { "move": "core:slam", "every": 6, "first": 4, "windup": 1.2, "params": { "damage": 2.2, "width": 8 } }
+        ]
+      }
+    ]
+  }
+]

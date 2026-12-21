@@ -1,0 +1,170 @@
+# A barrow shade: a fallen warden called back for a while, a pale helm and a blade of mist. It hovers on a
+# trailing wisp instead of legs, and fades when its time is up.
+sprite shade
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+
+palette default
+  b body  #9aa8b4
+  s shade #56606a
+  m metal #7a8a98
+  e eye   #c8e8f8
+  g glow  #8ab0d0
+
+action idle fps 3
+--- art
+  .-.
+ [(o)]
+  /#\|
+  ~'~
+--- colour
+  mmm
+ mmemm
+  bsbm
+  sgs
+--- art
+  .-.
+ [(o)]
+  /#\|
+ ~'~
+--- colour
+  mmm
+ mmemm
+  bsbm
+ sgs
+
+action walk fps 5
+--- art
+  .-.
+ [(o)]
+  /#\|
+ ~'~
+--- colour
+  mmm
+ mmemm
+  bsbm
+ sgs
+event step
+--- art
+  .-.
+ [(o)]
+  /#\|
+~'~
+--- colour
+  mmm
+ mmemm
+  bsbm
+sgs
+
+action attack fps 10 hit 2
+--- art
+ .-.
+[(o)]\
+ /#\
+ ~'~
+--- colour
+ mmm
+mmemmg
+ bsb
+ sgs
+attach head 2 0
+--- art
+   .-.
+  [(o)
+  /#=-
+  ~'~
+--- colour
+   mmm
+  mmem
+  bsgg
+  sgs
+attach head 4 0
+--- art
+  .-.
+ [(o)]
+  /#\-
+  ~'~
+--- colour
+  mmm
+ mmemm
+  bsbg
+  sgs
+--- art
+  .-.
+ [(o)]
+  /#\|
+  ~'~
+--- colour
+  mmm
+ mmemm
+  bsbm
+  sgs
+
+action hurt fps 8
+--- art
+ .-.
+[(x)]
+ /#\|
+ ~'~
+--- colour
+ mmm
+mmgmm
+ bsbm
+ sgs
+attach head 2 0
+--- art
+  .-.
+ [(o)]
+  /#\|
+  ~'~
+--- colour
+  mmm
+ mmemm
+  bsbm
+  sgs
+
+action die fps 5
+--- art
+  .-.
+ [(x)]
+  /#\
+  ~'~
+--- colour
+  mmm
+ mmgmm
+  bsb
+  sgs
+--- art
+  . .
+ [ ' ]
+  '#.
+  ~'~
+--- colour
+  m m
+ m s m
+  sss
+  sgs
+--- art
+
+
+  '.'
+  ~ ~
+--- colour
+
+
+  sss
+  s s
+attach head 3 2
+--- art
+
+
+
+  .~.
+--- colour
+
+
+
+  sgs
+attach head 3 3

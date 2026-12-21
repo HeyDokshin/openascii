@@ -1,0 +1,200 @@
+# A shambling corpse: a dead labourer that will not lie down. Hunched, the head hanging forward under
+# lank hair, one milky eye and one empty socket, an arm reaching low. It lurches in to claw.
+sprite corpse
+size 6 4
+anchor 2 3
+attach head 3 0
+attach feet 2 3
+
+palette default
+  b body  #9e9e80
+  c cloth #7a6448
+  e eye   #c8b450
+  r blood #8a2a20
+  s shade #5e5e4c
+
+palette drowned
+  b body  #8a9ca0
+  c cloth #52606a
+  e eye   #b0d0c0
+  r blood #4a5e54
+  s shade #4a5458
+
+action idle fps 2
+--- art
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
+--- colour
+  sss
+ bbseb
+bccbbb
+sb b
+--- art
+  ,~.
+ /(.o)
+/%%|-~
+_/ \
+--- colour
+  sss
+ bbseb
+bccbbs
+sb b
+
+action walk fps 4
+--- art
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
+--- colour
+  sss
+ bbseb
+bccbbb
+sb b
+event step
+--- art
+  ,~.
+ /(.o)
+/%%|-~
+ |\
+--- colour
+  sss
+ bbseb
+bccbbs
+ bb
+--- art
+  ,~,
+ /(.o)
+/%%|=-
+ / \_
+--- colour
+  sss
+ bbseb
+bccbbb
+ b bs
+event step
+--- art
+  .~,
+ /(.o)
+/%%|-~
+ |/
+--- colour
+  sss
+ bbseb
+bccbbs
+ bb
+
+action attack fps 8 hit 3
+--- art
+ ,~, ,
+/(.o)/
+%%|/
+/ \
+--- colour
+ sss s
+bbsebb
+ccbb
+b b
+attach head 2 0
+--- art
+ ,~, \
+/(.O)/
+%%%|
+/ \
+--- colour
+ sss b
+bbsebb
+cccb
+b b
+attach head 2 0
+--- art
+  ,~,
+ _(.O)
+/%%\\,
+/ \ ',
+--- colour
+  sss
+ sbseb
+bccbbs
+b b rs
+--- art
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
+--- colour
+  sss
+ bbseb
+bccbbb
+sb b
+
+action hurt fps 8
+--- art
+ ,~,
+((.x)
+%%|-'
+/ \
+--- colour
+ sss
+bbseb
+ccbbr
+b b
+attach head 2 0
+--- art
+  ,~,
+ /(.o)
+/%%|=-
+_/ \
+--- colour
+  sss
+ bbseb
+bccbbb
+sb b
+
+action die fps 5
+--- art
+ ,~,
+((.x)
+%%|-'
+/ \
+--- colour
+ sss
+bbseb
+ccbbr
+b b
+attach head 2 0
+--- art
+
+ ,~,
+/(.x)-
+_/%|\
+--- colour
+
+ sss
+bbsebb
+sbcbb
+attach head 2 1
+--- art
+
+
+  ,~,
+_/%(x)
+--- colour
+
+
+  sss
+sbcbeb
+attach head 3 2
+--- art
+
+
+
+_,%%(x
+--- colour
+
+
+
+ssccbe
+attach head 4 3

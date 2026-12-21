@@ -1,0 +1,9 @@
+{
+  "id": "first_mod",
+  "name": "My First Mod: Cinder Hound",
+  "version": "1.0.0",
+  "sdk": "^0.1.0",
+  "dependencies": { "core": "^0.2.0" },
+  "description": "The ten-minute mod of the modding guide: a new creature with its own model, prowling the Ashen Crypt. Data only.",
+  "author": "OpenASCII"
+}

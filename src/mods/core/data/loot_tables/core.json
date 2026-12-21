@@ -1,0 +1,350 @@
+[
+  {
+    "id": "gear",
+    "entries": [
+      {
+        "type": "item",
+        "weight": 1,
+        "items": "#core:items"
+      }
+    ]
+  },
+  {
+    "id": "foe",
+    "chance": 0.5,
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 6,
+        "amount": [
+          2,
+          6
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:bone_dust",
+        "amount": [
+          1,
+          1
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:iron_scrap",
+        "amount": [
+          1,
+          1
+        ]
+      },
+      {
+        "type": "table",
+        "weight": 3,
+        "table": "core:gear"
+      },
+      {
+        "type": "nothing",
+        "weight": 2
+      }
+    ]
+  },
+  {
+    "id": "swarm",
+    "chance": 0.3,
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 5,
+        "amount": [
+          1,
+          3
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:bone_dust",
+        "amount": [
+          1,
+          1
+        ]
+      },
+      {
+        "type": "table",
+        "weight": 1,
+        "table": "core:gear"
+      },
+      {
+        "type": "nothing",
+        "weight": 2
+      }
+    ]
+  },
+  {
+    "id": "strong_foe",
+    "chance": 1,
+    "rolls": [
+      1,
+      2
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 4,
+        "amount": [
+          5,
+          12
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:ember_shard",
+        "amount": [
+          1,
+          2
+        ]
+      },
+      {
+        "type": "table",
+        "weight": 4,
+        "table": "core:gear"
+      }
+    ]
+  },
+  {
+    "id": "hoard",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 4,
+        "amount": [
+          8,
+          20
+        ]
+      },
+      {
+        "type": "table",
+        "weight": 3,
+        "table": "core:gear"
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:bone_dust",
+        "amount": [
+          1,
+          3
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:iron_scrap",
+        "amount": [
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cursed_hoard",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 3,
+        "amount": [
+          15,
+          35
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 4,
+        "minRarity": "magic",
+        "ilvlBonus": 2
+      }
+    ]
+  },
+  {
+    "id": "elite",
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "item",
+        "weight": 3,
+        "minRarity": "magic"
+      },
+      {
+        "type": "gold",
+        "weight": 2,
+        "amount": [
+          10,
+          25
+        ]
+      }
+    ]
+  },
+  {
+    "id": "plague_hoard",
+    "chance": 0.5,
+    "entries": [
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:bone_dust",
+        "amount": [
+          2,
+          4
+        ]
+      }
+    ]
+  },
+  {
+    "id": "boss",
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "item",
+        "weight": 1,
+        "minRarity": "rare",
+        "ilvlBonus": 2
+      }
+    ]
+  },
+  {
+    "id": "boss_crypt",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 3,
+        "amount": [
+          40,
+          80
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:bone_dust",
+        "amount": [
+          3,
+          6
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "minRarity": "magic",
+        "ilvlBonus": 1
+      }
+    ]
+  },
+  {
+    "id": "boss_mine",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 3,
+        "amount": [
+          40,
+          80
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:iron_scrap",
+        "amount": [
+          3,
+          6
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:ember_shard",
+        "amount": [
+          1,
+          2
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "minRarity": "magic",
+        "ilvlBonus": 1
+      }
+    ]
+  },
+  {
+    "id": "boss_first",
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "item",
+        "weight": 1,
+        "minRarity": "unique",
+        "ilvlBonus": 2
+      }
+    ]
+  },
+  {
+    "id": "smith_wares",
+    "entries": [
+      {
+        "type": "item",
+        "weight": 5,
+        "items": "#core:items"
+      },
+      {
+        "type": "item",
+        "weight": 3,
+        "items": "#core:items",
+        "minRarity": "magic"
+      },
+      {
+        "type": "item",
+        "weight": 1,
+        "items": "#core:items",
+        "minRarity": "rare"
+      }
+    ]
+  }
+]

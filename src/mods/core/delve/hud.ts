@@ -1,0 +1,447 @@
+/**
+ * The delve's heads-up display, drawn over the scene: a top line (dungeon, depth, room of the floor, gold found, game
+ * speed), the labels of the doors and stairs ahead, and a bottom panel (life and mana bars, the three skill slots,
+ * potion charges, the keys). Over the scene: the name of the room's feature over its prop while the hero has it
+ * ahead, the nearest elite's name (`Name «Epithet»`) over it, and the blessings and curses on the hero with the
+ * seconds they have left (on the ceiling row). A boss that has entered has its life bar on the row under the ceiling
+ * (`BOSS_BAR`): its name, the bar, and a pip per phase (filled for the phases it has reached); for a while after it
+ * falls the row says so. That row is clear of the top line, the blessings and the choice boxes (which start a row
+ * lower). Text is rebuilt only when what it shows changes; drawing allocates nothing.
+ *
+ * A skill slot (one row each, right of the bars) shows its key, icon and name: bright when it can be cast, in
+ * torchlight while it winds up, dim while it cools down (a bar beside it fills as it comes back), with "no mana"
+ * beside it when the hero is short of its cost (or "full life" for a refused heal). A name too long for its room is
+ * cut with an ellipsis. The potion's charges sit under the bars. A
+ * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion.
+ */
+
+import { TICK_HZ, box, type GridBuffer, type Id } from '@openascii/sdk';
+import type { SkillDef } from '../game/defs';
+import type { Core } from '../core';
+import type { EnemyDef } from '../game/defs';
+import type { BossDef } from '../game/bosses';
+import type { EnemyModifierDef } from '../game/elites';
+import type { RoomFeatureDef } from '../game/features';
+import { ROOM_KINDS, type DungeonDef, type RoomKind } from '../game/defs';
+import { SKILL_SLOTS } from '../game/hero';
+import { STATS } from '../game/stats';
+import { LOOK } from '../look';
+import { MARKER } from '../screens/frame';
+import { clearCells, codes, ellipsize, highlight, put } from '../screens/text';
+import { contentText, localized, t, textRevision } from '../strings';
+import { keyOf } from '../screens/keys';
+import { SCENE_ROWS } from './backdrop';
+import { chosenSpeed, delveContext } from './context';
+import { SKILLS, type DelveState, type HeroSkills, type SkillSlot } from './components';
+
+/** The bottom panel: a box over rows `top`..`top + h - 1`. */
+const PANEL = Object.freeze({ top: SCENE_ROWS.bottom, h: 6 });
+const BAR = Object.freeze({ x: 8, w: 24, numbersX: 34 });
+/** The skill slots, one row each: key, icon and name (`SLOT.label` columns), then the cooldown bar or "no mana". */
+const SKILLS_X = 44;
+const SLOT = Object.freeze({ label: 23, bar: 10 });
+/** Columns of a slot's key ("1 ") and of its icon's room (up to two glyphs and a space). */
+const KEY_W = 2;
+const ICON_ROOM = 3;
+const ELLIPSIS = '…';
+const POTION_X = 2;
+/** A refused key blinks its slot for this many ticks, switching every `BLINK.every`. */
+const BLINK = Object.freeze({ ticks: 24, every: 6 });
+const REFUSED_BG = 0x4a1612;
+const CASTING_BG = 0x3a2a18;
+const TOP_W = 78;
+/** Door labels stand this many rows above the floor line (above the door's top); every other door's one row higher, so neighbours' labels never overlap. */
+const LABEL_RISE = 6;
+const LABEL_W = 20;
+/** The row of door `i`'s label (and of a feature's name or the stairs'); every other door's stands one row higher. */
+export const doorLabelRow = (i: number): number => SCENE_ROWS.floor - LABEL_RISE - (i & 1);
+const FULL = '█'.codePointAt(0)!;
+const EMPTY = '░'.codePointAt(0)!;
+const CURSOR_BG = 0x2a2420;
+const NO_DOORS: readonly never[] = Object.freeze([]);
+/**
+ * An elite's name stands this many rows above its feet: over its aura and the head of the tallest enemy, and above
+ * the torches (the rows above `LABEL_RISE`) and the door labels, so it never covers either.
+ */
+const ELITE_RISE = 9;
+/**
+ * Most cells of a feature's or an elite's name over the scene: room for the longest base name with two of the longest
+ * epithets (`Rimebound Skeleton «Plaguebearer» «Bloodleech»`) in an 80-column line.
+ */
+const NAME_W = 48;
+/**
+ * The boss's life bar on the row under the ceiling (the choice boxes start a row lower): its name in at most `name`
+ * cells, `gap`, the bar of `bar` cells, a space and a pip per phase; after it falls, `bannerTicks` of its fall.
+ */
+const BOSS_BAR = Object.freeze({ row: SCENE_ROWS.top + 1, name: 26, gap: 2, bar: 36, bannerTicks: 3 * TICK_HZ });
+const PIP_ON = '◆'.codePointAt(0)!;
+const PIP_OFF = '◇'.codePointAt(0)!;
+/** Blessings on the ceiling row: from this column, this far apart, each at most `w` cells. */
+const BLESSINGS = Object.freeze({ x: 1, gap: 2, w: 24 });
+
+/** Cells a slot's name has after its key and its icon (`icon`: the skill's glyphs); one is kept free before the bar. */
+export const slotNameRoom = (icon: string): number => SLOT.label - 1 - KEY_W - Math.min(ICON_ROOM, [...icon].length + 1);
+
+/**
+ * Writes a label over the scene at column `x` (kept within the screen, a cell from its edge) on row `y`, on a cleared
+ * strip with a blank cell on each side so that it never runs into a prop beside it (a torch, a door); returns the column used.
+ */
+function caption(g: GridBuffer, x: number, y: number, cps: readonly number[], fg: number): number {
+  const at = Math.max(1, Math.min(x, g.cols - cps.length - 1));
+  clearCells(g, at - 1, y, cps.length + 2);
+  put(g, at, y, cps, fg);
+  return at;
+}
+
+/** `name` as code points in at most `room` cells; one that does not fit is cut with a visible ellipsis. */
+function fitName(name: string, room: number): number[] {
+  const all = [...name];
+  if (all.length <= room) return codes(name, room);
+  return codes(`${all.slice(0, Math.max(0, room - 1)).join('')}${ELLIPSIS}`, room);
+}
+
+interface Numbers {
+  revision: number;
+  dungeon: string;
+  depth: number;
+  step: number;
+  steps: number;
+  gold: number;
+  speed: number;
+  life: number;
+  maxLife: number;
+  mana: number;
+  maxMana: number;
+  charges: number;
+}
+
+/** The text of a slot, made for the skill entry it shows. */
+interface SlotLabel {
+  def: SkillDef | null;
+  id: Id | null;
+  revision: number;
+  key: number[];
+  icon: number[];
+  name: number[];
+  color: number;
+}
+
+export interface Hud {
+  draw(g: GridBuffer, s: DelveState): void;
+}
+
+export function createHud(c: Core): Hud {
+  const api = c.api;
+  const ctx = delveContext(c);
+  const fixed = localized(c, () => ({
+    life: codes(t(c, 'delve.life'), BAR.x - 2),
+    mana: codes(t(c, 'delve.mana'), BAR.x - 2),
+    hint: codes(t(c, 'delve.hint'), TOP_W),
+    skills: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(t(c, 'delve.skill_empty', { n: i + 1 }), SLOT.label)),
+    // Each slot's key as bound now (`skill1`…): a longer name than fits is cut.
+    keys: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(`${keyOf(c, `skill${i + 1}`)} `, KEY_W)),
+    noMana: codes(t(c, 'delve.no_mana'), SLOT.bar),
+    fullLife: codes(t(c, 'delve.full_life'), SLOT.bar),
+    doors: Object.fromEntries(ROOM_KINDS.map((k) => [k, codes(t(c, `door.${k}`), LABEL_W - 2)])) as Record<RoomKind, number[]>,
+  }));
+  const last: Numbers = { revision: NaN, dungeon: '', depth: NaN, step: NaN, steps: NaN, gold: NaN, speed: NaN, life: NaN, maxLife: NaN, mana: NaN, maxMana: NaN, charges: NaN };
+  const skillStore = api.world.entities.component<HeroSkills>(SKILLS);
+  const labels: SlotLabel[] = Array.from({ length: SKILL_SLOTS }, () => ({ def: null, id: null, revision: NaN, key: [], icon: [], name: [], color: LOOK.magic }));
+  let left: number[] = [];
+  let right: number[] = [];
+  let lifeText: number[] = [];
+  let manaText: number[] = [];
+  let potion: number[] = [];
+  /** "1 Fight", … per door of the room shown, rebuilt when the room changes. */
+  let doorLabels: number[][] = [];
+  let labelsFor = -1;
+  let labelsRevision = NaN;
+  /** The feature's name over its prop, made for `featureFor` in language `featureRevision`. */
+  let featureName: number[] = [];
+  let featureFor = '';
+  let featureRevision = NaN;
+  /** The nearest elite's name, made for entity `eliteFor`. */
+  let eliteName: number[] = [];
+  let eliteFor = 0;
+  let eliteRevision = NaN;
+  /** The boss's name (for the bar) and the line of its fall, made for `bossFor` in language `bossRevision`. */
+  let bossName: number[] = [];
+  let bossBanner: number[] = [];
+  let bossFor = '';
+  let bossRevision = NaN;
+  const bossTexts = (id: Id): void => {
+    const rev = textRevision(c);
+    if (bossFor === id && bossRevision === rev) return;
+    bossFor = id;
+    bossRevision = rev;
+    const def = api.registries.get<BossDef>('bosses', id);
+    const name = def === undefined ? id : contentText(c, 'bosses', id, 'name', def.name);
+    bossName = fitName(name, BOSS_BAR.name);
+    bossBanner = ellipsize(t(c, 'boss.slain', { name }), TOP_W);
+  };
+
+  /** The life bar of the boss that has entered (if any), or the line of the one that just fell. */
+  const drawBoss = (g: GridBuffer): void => {
+    const ids = ctx.bossQuery.ids;
+    for (let k = 0; k < ids.length; k++) {
+      const e = ids[k]!;
+      const b = ctx.bosses.get(e)!;
+      const f = ctx.fighters.get(e);
+      if (!b.awake || f === undefined) continue;
+      bossTexts(b.def);
+      const def = api.registries.get<BossDef>('bosses', b.def);
+      const phases = def?.phases.length ?? 1;
+      const w = bossName.length + BOSS_BAR.gap + BOSS_BAR.bar + 1 + phases;
+      const x = (g.cols - w) >> 1;
+      const y = BOSS_BAR.row;
+      clearCells(g, x - 1, y, w + 2);
+      put(g, x, y, bossName, def?.color ?? LOOK.bone);
+      const bx = x + bossName.length + BOSS_BAR.gap;
+      const full = Math.ceil(Math.max(0, Math.min(1, f.life / Math.max(1, f.maxLife))) * BOSS_BAR.bar);
+      for (let i = 0; i < BOSS_BAR.bar; i++) g.set(bx + i, y, i < full ? FULL : EMPTY, i < full ? LOOK.blood : LOOK.stone);
+      for (let i = 0; i < phases; i++) g.set(bx + BOSS_BAR.bar + 1 + i, y, i <= b.phase ? PIP_ON : PIP_OFF, i <= b.phase ? LOOK.torch : LOOK.stone);
+      return;
+    }
+    const fell = ctx.bossFell;
+    if (fell.def === '' || !fell.won || api.world.tickCount - fell.at >= BOSS_BAR.bannerTicks) return;
+    bossTexts(fell.def);
+    caption(g, (g.cols - bossBanner.length) >> 1, BOSS_BAR.row, bossBanner, LOOK.torch);
+  };
+  /** Each blessing slot's text, made for its feature, seconds left and language. */
+  const blessingTexts = ctx.blessings.map(() => ({ feature: '', secs: NaN, revision: NaN, text: [] as number[] }));
+
+  const featureLabel = (id: Id): number[] => {
+    const rev = textRevision(c);
+    if (featureFor === id && featureRevision === rev) return featureName;
+    featureFor = id;
+    featureRevision = rev;
+    const def = api.registries.get<RoomFeatureDef>('room_features', id);
+    featureName = ellipsize(def === undefined ? '' : contentText(c, 'room_features', id, 'name', def.name), NAME_W);
+    return featureName;
+  };
+
+  const eliteLabel = (e: number): number[] => {
+    const rev = textRevision(c);
+    if (eliteFor === e && eliteRevision === rev) return eliteName;
+    eliteFor = e;
+    eliteRevision = rev;
+    const el = ctx.elites.get(e);
+    const def = ctx.fighters.get(e)?.def;
+    const enemy = def === undefined ? undefined : api.registries.get<EnemyDef>('enemies', def);
+    if (el === undefined || def === undefined || enemy === undefined) return (eliteName = []);
+    const epithets: string[] = [];
+    for (let i = 0; i < el.count; i++) {
+      const m = api.registries.get<EnemyModifierDef>('enemy_modifiers', el.mods[i]!);
+      if (m !== undefined) epithets.push(t(c, 'elite.epithet', { affix: contentText(c, 'enemy_modifiers', el.mods[i]!, 'nameAffix', m.nameAffix) }));
+    }
+    eliteName = ellipsize(t(c, 'elite.name', { name: contentText(c, 'enemies', def, 'name', enemy.name), epithets: epithets.join(' ') }), NAME_W);
+    return eliteName;
+  };
+
+  /** Blessing slot `i`'s text, made again only when its feature, its whole seconds left or the language changed. */
+  const blessingText = (i: number): number[] => {
+    const b = ctx.blessings[i]!;
+    const cache = blessingTexts[i]!;
+    const secs = b.ticks < 0 ? -1 : Math.ceil(b.ticks / TICK_HZ);
+    const rev = textRevision(c);
+    if (cache.feature === b.feature && cache.secs === secs && cache.revision === rev) return cache.text;
+    cache.feature = b.feature;
+    cache.secs = secs;
+    cache.revision = rev;
+    const def = api.registries.get<RoomFeatureDef>('room_features', b.feature);
+    const name = def === undefined ? b.feature : contentText(c, 'room_features', b.feature, 'name', def.name);
+    cache.text = ellipsize(secs < 0 ? name : t(c, 'delve.blessing', { name, s: secs }), BLESSINGS.w);
+    return cache.text;
+  };
+
+  /** The top line's texts: made again only when the dungeon, depth, room, gold, speed or the language changed. */
+  const rebuildTop = (s: DelveState, speed: number): void => {
+    last.revision = textRevision(c);
+    last.dungeon = s.dungeon;
+    last.depth = s.depth;
+    last.step = s.step;
+    last.steps = s.steps;
+    last.gold = s.found.gold;
+    last.speed = speed;
+    const def = api.registries.get<DungeonDef>('dungeons', s.dungeon as Id);
+    const name = def === undefined ? s.dungeon : contentText(c, 'dungeons', s.dungeon, 'name', def.name);
+    left = codes(` ${t(c, 'delve.where', { dungeon: name, depth: s.depth, step: s.step, steps: s.steps })}`, TOP_W);
+    right = codes(`${t(c, 'delve.found', { gold: s.found.gold })}   ${t(c, 'delve.speed', { n: speed })} `, TOP_W);
+  };
+
+  /** Each bar's number, and the potion's text, made again only when their own numbers (or the language) changed. */
+  const rebuildLife = (life: number, maxLife: number): void => {
+    last.life = life;
+    last.maxLife = maxLife;
+    lifeText = codes(`${Math.ceil(life)}/${Math.round(maxLife)}`, SKILLS_X - BAR.numbersX - 1);
+  };
+  const rebuildMana = (mana: number, maxMana: number): void => {
+    last.mana = mana;
+    last.maxMana = maxMana;
+    manaText = codes(`${mana}/${maxMana}`, SKILLS_X - BAR.numbersX - 1);
+  };
+  const rebuildPotion = (charges: number): void => {
+    last.charges = charges;
+    potion = codes(t(c, 'delve.potion', { n: charges }), BAR.numbersX - POTION_X);
+  };
+
+  /** Slot `i`'s label, made again only when its skill entry or the language changed. */
+  const labelOf = (i: number, slot: SkillSlot): SlotLabel => {
+    const l = labels[i]!;
+    const rev = textRevision(c);
+    if (l.def === slot.def && l.id === slot.id && l.revision === rev) return l;
+    l.def = slot.def;
+    l.id = slot.id;
+    l.revision = rev;
+    const def = slot.def;
+    if (def === null || slot.id === null) return l;
+    l.key = fixed().keys[i]!;
+    l.icon = codes(`${def.icon} `, ICON_ROOM);
+    l.name = fitName(contentText(c, 'skills', slot.id, 'name', def.name), SLOT.label - 1 - l.key.length - l.icon.length);
+    l.color = def.color ?? LOOK.magic;
+    return l;
+  };
+
+  const blinking = (at: number): boolean => {
+    const age = api.world.tickCount - at;
+    return age >= 0 && age < BLINK.ticks && Math.floor(age / BLINK.every) % 2 === 0;
+  };
+
+  /** Slot `i` at column x of `row`: its label, then its cooldown bar or "no mana". */
+  const drawSlot = (g: GridBuffer, x: number, row: number, i: number, k: HeroSkills): void => {
+    const f = fixed();
+    const slot = k.slots[i]!;
+    if (slot.def === null) {
+      put(g, x, row, f.skills[i]!, LOOK.stone);
+      if (blinking(slot.refusedAt)) highlight(g, x, row, SLOT.label, REFUSED_BG);
+      return;
+    }
+    const l = labelOf(i, slot);
+    const casting = k.casting === i;
+    const cooling = slot.cooldown > 0;
+    const short = k.mana < slot.def.cost;
+    const ready = !cooling && !short;
+    put(g, x, row, l.key, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
+    put(g, x + l.key.length, row, l.icon, ready || casting ? l.color : LOOK.stone);
+    put(g, x + l.key.length + l.icon.length, row, l.name, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
+    if (casting) highlight(g, x, row, SLOT.label, CASTING_BG);
+    else if (blinking(slot.refusedAt)) highlight(g, x, row, SLOT.label, REFUSED_BG);
+    const bx = x + SLOT.label + 1;
+    if (cooling) {
+      const back = slot.cooldownTotal > 0 ? Math.round(SLOT.bar * (1 - slot.cooldown / slot.cooldownTotal)) : SLOT.bar;
+      for (let i2 = 0; i2 < SLOT.bar; i2++) g.set(bx + i2, row, i2 < back ? FULL : EMPTY, i2 < back ? LOOK.ash : LOOK.stone);
+    } else if (short) put(g, bx, row, f.noMana, LOOK.blood);
+    else if (slot.refusal === 'full' && blinking(slot.refusedAt)) put(g, bx, row, f.fullLife, LOOK.ash);
+  };
+
+  const bar = (g: GridBuffer, y: number, share: number, fg: number): void => {
+    const full = Math.round(Math.max(0, Math.min(1, share)) * BAR.w);
+    for (let i = 0; i < BAR.w; i++) g.set(BAR.x + i, y, i < full ? FULL : EMPTY, i < full ? fg : LOOK.stone);
+  };
+
+  return {
+    draw(g, s) {
+      const f = fixed();
+      const stats = api.world.entities.alive(ctx.hero) ? api.world.stats(ctx.hero) : null;
+      const hf = ctx.fighters.get(ctx.hero);
+      const maxLife = hf?.maxLife ?? 0;
+      const life = Math.max(0, hf?.life ?? 0);
+      const k = ctx.hero !== 0 ? skillStore.get(ctx.hero) : undefined;
+      const maxMana = Math.round(stats?.get(STATS.mana) ?? 0);
+      const mana = Math.floor(k?.mana ?? 0);
+      const charges = k?.potions ?? 0;
+      const speed = chosenSpeed(ctx);
+      const revised = last.revision !== textRevision(c);
+      if (
+        revised ||
+        last.dungeon !== s.dungeon ||
+        last.depth !== s.depth ||
+        last.step !== s.step ||
+        last.steps !== s.steps ||
+        last.gold !== s.found.gold ||
+        last.speed !== speed
+      )
+        rebuildTop(s, speed);
+      if (revised || last.life !== life || last.maxLife !== maxLife) rebuildLife(life, maxLife);
+      if (revised || last.mana !== mana || last.maxMana !== maxMana) rebuildMana(mana, maxMana);
+      if (revised || last.charges !== charges) rebuildPotion(charges);
+
+      // Top line.
+      put(g, 0, 0, left, LOOK.bone);
+      put(g, g.cols - right.length, 0, right, LOOK.torch);
+
+      // Labels over the doors (or the stairs) of the room ahead.
+      const doors = s.floor.rooms[s.room]?.doors ?? NO_DOORS;
+      if (labelsFor !== s.room + s.step * 1000 || labelsRevision !== textRevision(c)) {
+        labelsFor = s.room + s.step * 1000;
+        labelsRevision = textRevision(c);
+        doorLabels = doors.length > 1 ? doors.map((d, i) => [...codes(`${i + 1} `, 2), ...f.doors[d.label]]) : [];
+      }
+      const y = doorLabelRow(0);
+      const cam = ctx.scene.camX;
+      for (let i = 0; i < doorLabels.length && i < ctx.doorXs.length; i++) {
+        // Once a door is taken, only its label stays.
+        if (s.next >= 0 && ctx.doorXs[i] !== s.doorX) continue;
+        const label = doorLabels[i]!;
+        const ly = doorLabelRow(i);
+        const x = Math.round(ctx.doorXs[i]!) - cam - (label.length >> 1);
+        const chosen = ctx.choiceOpen && s.phase === 'fork' && ctx.choiceCursor === i;
+        const at = caption(g, x, ly, label, chosen ? LOOK.torch : LOOK.bone);
+        if (chosen) {
+          g.set(at - 2, ly, MARKER, LOOK.torch);
+          highlight(g, at - 2, ly, label.length + 3, CURSOR_BG);
+        }
+      }
+      if (doors.length === 0) {
+        const label = f.doors.stairs;
+        caption(g, Math.round(s.roomEnd) - cam - (label.length >> 1), y, label, LOOK.bone);
+      }
+      // The room's feature, while the hero has it ahead.
+      if (s.feature !== '' && s.featureStep === 'ahead') {
+        const label = featureLabel(s.feature);
+        caption(g, Math.round(s.featureX) - cam - (label.length >> 1), y, label, LOOK.bone);
+      }
+      // The nearest elite's name.
+      const order = ctx.arena.order;
+      for (let i = 0; i < order.length; i++) {
+        const e = order[i]!;
+        if (ctx.elites.get(e) === undefined) continue;
+        const sprite = ctx.units.get(e)?.sprite;
+        if (sprite === null || sprite === undefined) break;
+        // One that has not come into view yet (or has left it) is not named at the edge of the screen.
+        const centre = Math.round(sprite.x) - cam;
+        if (centre < 0 || centre >= g.cols) continue;
+        const label = eliteLabel(e);
+        caption(g, centre - (label.length >> 1), sprite.y - ELITE_RISE, label, LOOK.torch);
+        break;
+      }
+      drawBoss(g);
+      // Blessings and curses on the hero.
+      let bx = BLESSINGS.x;
+      for (let i = 0; i < ctx.blessings.length; i++) {
+        const b = ctx.blessings[i]!;
+        if (!b.active) continue;
+        const text = blessingText(i);
+        if (bx + text.length > g.cols) break;
+        put(g, bx, SCENE_ROWS.top, text, b.curse ? LOOK.blood : LOOK.torch);
+        bx += text.length + BLESSINGS.gap;
+      }
+
+      // Bottom panel.
+      box(g, 0, PANEL.top, g.cols, PANEL.h, undefined, LOOK.rust);
+      const row = PANEL.top + 1;
+      put(g, 2, row, f.life, LOOK.ash);
+      bar(g, row, maxLife > 0 ? life / maxLife : 0, LOOK.blood);
+      put(g, BAR.numbersX, row, lifeText, LOOK.bone);
+      put(g, 2, row + 1, f.mana, LOOK.ash);
+      bar(g, row + 1, maxMana > 0 ? (k?.mana ?? 0) / maxMana : 0, LOOK.magic);
+      put(g, BAR.numbersX, row + 1, manaText, LOOK.bone);
+      if (k !== undefined) for (let i = 0; i < k.slots.length && i < SKILL_SLOTS; i++) drawSlot(g, SKILLS_X, row + i, i, k);
+      else for (let i = 0; i < f.skills.length; i++) put(g, SKILLS_X, row + i, f.skills[i]!, LOOK.stone);
+      const potionRow = row + 2;
+      put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
+      if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
+      put(g, 2, PANEL.top + PANEL.h - 2, f.hint, LOOK.ash);
+    },
+  };
+}

@@ -1,0 +1,246 @@
+[
+  {
+    "id": "crypt_ossuary",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "fight",
+    "width": 140,
+    "packs": [
+      {
+        "enemies": "#core:undead",
+        "count": [
+          3,
+          5
+        ],
+        "at": [
+          0.35,
+          1
+        ]
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "id": "crypt_gallery",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "fight",
+    "width": 180,
+    "packs": [
+      {
+        "enemies": "#core:undead",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.3,
+          0.7
+        ]
+      },
+      {
+        "enemies": "#core:undead_archers",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.7,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "crypt_flooded_nave",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "fight",
+    "width": 160,
+    "packs": [
+      {
+        "enemies": "#core:vermin",
+        "count": [
+          3,
+          6
+        ],
+        "at": [
+          0.3,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "crypt_collapsed_hall",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "fight",
+    "width": 120,
+    "packs": [
+      {
+        "enemies": "#core:undead",
+        "count": [
+          2,
+          4
+        ],
+        "at": [
+          0.4,
+          1
+        ]
+      },
+      {
+        "enemies": "#core:vermin",
+        "count": [
+          1,
+          3
+        ],
+        "at": [
+          0.2,
+          0.6
+        ]
+      }
+    ]
+  },
+  {
+    "id": "crypt_guard_chamber",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "elite",
+    "width": 150,
+    "packs": [
+      {
+        "enemies": "#core:undead",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.4,
+          1
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "crypt_vault_wardens",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "elite",
+    "width": 200,
+    "packs": [
+      {
+        "enemies": "#core:undead",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.6
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      },
+      {
+        "enemies": "#core:undead_archers",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      }
+    ],
+    "minDepth": 4
+  },
+  {
+    "id": "crypt_candle_shrine",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "shrine",
+    "width": 90,
+    "feature": "core:blessing_shrine"
+  },
+  {
+    "id": "crypt_tomb_cache",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "treasure",
+    "width": 100,
+    "feature": "core:treasure_chest"
+  },
+  {
+    "id": "crypt_sealed_sarcophagus",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "cursed",
+    "width": 100,
+    "feature": "core:cursed_chest",
+    "minDepth": 3,
+    "guardians": [
+      {
+        "enemies": "#core:undead",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0,
+          0.3
+        ]
+      }
+    ]
+  },
+  {
+    "id": "crypt_vigil_alcove",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "rest",
+    "width": 80,
+    "feature": "core:campfire"
+  },
+  {
+    "id": "crypt_descent",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "stairs",
+    "width": 100,
+    "feature": "core:stairs_down"
+  },
+  {
+    "id": "crypt_throne_hall",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "boss",
+    "width": 220
+  }
+]

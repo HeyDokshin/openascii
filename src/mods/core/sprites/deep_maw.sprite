@@ -1,0 +1,493 @@
+# The Deep Maw: a blind lamprey-worm the size of a cart, rearing out of a hole in the floor with
+# a jaw of hooked teeth. Boss of the second dungeon. 14x8.
+# attack: rears, gapes, snaps (hit on frame 4); cast: spits bile (hit on frame 4, event 'spit').
+sprite deep_maw
+size 14 8
+anchor 7 7
+attach head 7 0
+attach feet 7 7
+attach hand 12 3
+
+palette default
+  b body   #ae968c
+  s shade  #84706a
+  e eye    #d8d080
+  w weapon #e0d4b8
+  r blood  #9a3430
+  g glow   #9ab456
+
+palette abyssal
+  b body   #6e8088
+  s shade  #46545a
+  e eye    #b0e0e8
+  w weapon #d0d8d4
+  r blood  #4a5a7a
+  g glow   #7aa0d0
+
+action idle fps 3
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVV
+  |   (  ~ ~~~
+  |    '^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwww
+  s   b  r rrr
+  s    bwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+--- art
+    .-----.
+   / o o   '-.
+  |    .vVVVv
+  |   (  ~~ ~
+  |    '^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwww
+  s   b  rr r
+  s    bwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+
+action walk fps 5
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+event step
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+   \ \
+_(___)__.._
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+   s s
+sbbbbbsssss
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+event step
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   )  .-'
+  /  /
+_(___)._..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  s  s
+sbbbbbssssss
+
+action attack fps 7 hit 4
+--- art
+   .-----.
+  / o o   '-.
+ |    .VVVVV
+ |   (  ~~
+ |    '^^^^^
+  \  .-'
+  _/ /
+_(___)_..__
+--- colour
+   bbbbbbb
+  b e e   bbb
+ s    bwwwww
+ s   b  rr
+ s    bwwwww
+  s  bbb
+  ss s
+bbbbbssssss
+attach head 6 0
+attach hand 11 3
+--- art
+   .-----.VVV
+  / o o   /
+ |    .--'
+ |   (  ~~ ~
+ |    '--.
+  \  .-'  ^^^
+  _/ /
+_(___)_..__
+--- colour
+   bbbbbbbwww
+  b e e   b
+ s    bbbb
+ s   b  rr r
+ s    bbbb
+  s  bbb  www
+  ss s
+sbbbbbsssss
+attach head 6 0
+attach hand 11 3
+--- art
+   .-----.VVV
+  / * *   /
+ |    .--'  ~
+ |   (  ~~ ~
+ |    '--.  ~
+  \  .-'  ^^^
+  _/ /
+_(___)_..__
+--- colour
+   bbbbbbbwww
+  b e e   b
+ s    bbbb  r
+ s   b  rr r
+ s    bbbb  r
+  s  bbb  www
+  ss s
+sbbbbbsssss
+attach head 6 0
+attach hand 11 3
+--- art
+     .-----.
+    / * *   '.
+   |      .VVV
+   |     (  ><
+   |      '^^^
+    \  .-'
+   _/ /
+_(___)_..__
+--- colour
+     bbbbbbb
+    b e e   bb
+   s      bwww
+   s     b  ww
+   s      bwww
+    s  bbb
+   ss s
+sbbbbbsssss
+attach head 8 0
+attach hand 13 3
+event shake
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+
+action cast fps 6 hit 4
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVV
+  |   (  ,,,
+  |    '^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwww
+  s   b  rrg
+  s    bwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVV
+  |   ( ,,*,,
+  |    '^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwww
+  s   b grrgr
+  s    bwww
+   s  bbb
+  ss s
+sbbbbbsssss
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVV ,
+  |   (  , *,*
+  |    '^^^ ,
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwww w
+  s   b  r grg
+  s    bwww w
+   s  bbb
+  ss s
+sbbbbbsssss
+event spit
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+
+action hurt fps 7
+--- art
+
+   .-----.
+  / x x   '-.
+ |    .VVVVV
+ |   (  ~~ ~
+  \   '^^^^^
+  _/ /
+_(___)_..__
+--- colour
+
+   bbbbbbb
+  b e e   bbb
+ s    bwwwww
+ s   b  rr r
+  s   bwwwww
+  ss s
+sbbbbbsssss
+attach head 6 1
+attach hand 11 4
+--- art
+    .-----.
+   / o o   '-.
+  |    .VVVVVV
+  |   (  ~~ ~
+  |    '^^^^^^
+   \  .-'
+  _/ /
+_(___)_..__
+--- colour
+    bbbbbbb
+   b e e   bbb
+  s    bwwwwww
+  s   b  rr r
+  s    bwwwwww
+   s  bbb
+  ss s
+sbbbbbsssss
+
+action die fps 4
+--- art
+
+   .-----.
+  / x x   '-.
+ |    .VVVVV
+ |   (  ~~ ~
+  \   '^^^^^
+  _/ /
+_(___)_..__
+--- colour
+
+   bbbbbbb
+  b e e   bbb
+ s    bwwwww
+ s   b  rr r
+  s   bwwwww
+  ss s
+sbbbbbsssss
+attach head 6 1
+attach hand 11 4
+--- art
+
+
+    .-----.
+   / x x   '-.
+  |    .VVVVV
+  \   ('^^^^^~
+  _/ /
+_(___)_..__
+--- colour
+
+
+    bbbbbbb
+   b e e   bbb
+  s    bwwwww
+  s   bbwwwwwr
+  ss s
+sbbbbbsssss
+attach head 7 2
+attach hand 12 4
+--- art
+
+
+
+
+    .-----.
+   / x x  .VVV
+  (____ '^^^~
+_(___)_..__
+--- colour
+
+
+
+
+    bbbbbbb
+   b e e  bwww
+  bssss bwwwr
+sbbbbbsssss
+attach head 7 4
+attach hand 12 5
+--- art
+
+
+
+
+
+     .----.
+    (x x .VVV
+_(___)__'^^^~
+--- colour
+
+
+
+
+
+     bbbbbb
+    be e bwww
+sbbbbbssbwwwr
+attach head 7 5
+attach hand 12 6
+--- art
+
+
+
+
+
+
+      .--. v
+_(___)__.^~^._
+--- colour
+
+
+
+
+
+
+      ssss w
+sbbbbbssbwrwss
+attach head 7 6
+attach hand 12 7

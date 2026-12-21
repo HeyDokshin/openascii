@@ -1,0 +1,149 @@
+/**
+ * `core:fork`: the choice the hero waits for, as an overlay over the delve. At a fork it lists the room's doors by
+ * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub; at a room's feature
+ * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by, the cursor on
+ * Pass by, both with the feature's description), with the description of the option under the cursor below them. ←/→ (or ↑/↓) move the
+ * cursor (the delve marks the door under it), confirm takes it, `pause` opens the pause screen over it and `bag` the bag. While open it
+ * holds the simulation (`core:pause`, then `core:resume` on exit). Text too long for the box is cut with a visible "…".
+ */
+
+import { box, type Id, type Screen } from '@openascii/sdk';
+import type { Core } from '../core';
+import { activeDelve, delveContext } from '../delve/context';
+import { chooseOffer } from '../delve/features';
+import { chooseDoor, descend, endDelve } from '../delve/flow';
+import type { RoomFeatureDef } from '../game/features';
+import { LOOK } from '../look';
+import { contentText, t } from '../strings';
+import { MARKER } from './frame';
+import { BAG_SCREEN, PAUSE_SCREEN } from './ids';
+import { blank, codes, ellipsize, highlight, put, putCentered, wrap } from './text';
+
+/**
+ * The box of each mode. A fork's and the stairs' stay above the door labels (the odd doors' stand on row
+ * `SCENE_ROWS.floor - 7`, see `doorLabelRow`); only an offer is taller, for the description of the option under the
+ * cursor (up to `DESC_LINES` lines under the options), and it hides no label: the feature's name stands one row lower.
+ */
+export const FORK_BOXES = Object.freeze({
+  fork: Object.freeze({ y: 3, h: 7, w: 64 }),
+  stairs: Object.freeze({ y: 3, h: 7, w: 64 }),
+  offer: Object.freeze({ y: 3, h: 9, w: 72 }),
+});
+const DESC_LINES = 2;
+const OPTION_GAP = 3;
+const CURSOR_BG = 0x2a2420;
+const DESCEND = 0;
+
+export function forkScreen(c: Core): Omit<Screen, 'id'> {
+  const ctx = delveContext(c);
+  let title: number[] = [];
+  let hint: number[] = [];
+  let options: number[][] = [];
+  /** Per option, its description's lines (an offer's). */
+  let descs: number[][][] = [];
+  let mode: keyof typeof FORK_BOXES = 'fork';
+  let pausing = false;
+  const feature = (id: Id): RoomFeatureDef | undefined => c.api.registries.get<RoomFeatureDef>('room_features', id);
+
+  return {
+    opaque: false,
+    enter() {
+      ctx.choiceOpen = true;
+      const s = activeDelve(ctx);
+      mode = s?.phase === 'stairs' ? 'stairs' : s?.phase === 'offer' ? 'offer' : 'fork';
+      const inner = FORK_BOXES[mode].w - 4;
+      descs = [];
+      if (s === undefined) options = [];
+      else if (mode === 'stairs') {
+        title = ellipsize(` ${t(c, 'fork.stairs_title', { depth: s.depth + 1 })} `, inner);
+        options = [codes(t(c, 'fork.descend'), inner), codes(t(c, 'fork.return'), inner)];
+      } else if (mode === 'offer') {
+        const own = s.feature === '' ? undefined : feature(s.feature);
+        title = ellipsize(` ${own === undefined ? s.feature : contentText(c, 'room_features', s.feature as Id, 'name', own.name)} `, inner);
+        const labels: string[] = [];
+        const texts: string[] = [];
+        for (const id of ctx.offer.options) {
+          const def = feature(id);
+          const asked = id === s.feature && own?.ask === true && own.offer === undefined;
+          const verb = def?.verb === undefined ? t(c, 'feature.use') : contentText(c, 'room_features', id, 'verb', def.verb);
+          labels.push(def === undefined ? id : asked ? verb : contentText(c, 'room_features', id, 'name', def.name));
+          texts.push(def === undefined ? '' : contentText(c, 'room_features', id, 'desc', def.desc));
+        }
+        if (ctx.offer.pass) {
+          // Asked whether to use the feature: the warning of its description stands with either option.
+          labels.push(t(c, 'feature.pass'));
+          texts.push(texts[0] ?? '');
+        }
+        const room = Math.max(4, Math.floor((inner - OPTION_GAP * (labels.length - 1)) / Math.max(1, labels.length)) - 2);
+        options = labels.map((l, i) => ellipsize(`${i + 1} ${l}`, room));
+        descs = texts.map((d) => {
+          const lines = wrap(d, inner);
+          const kept = lines.slice(0, DESC_LINES);
+          if (lines.length > DESC_LINES) kept[DESC_LINES - 1] = `${kept[DESC_LINES - 1]} ${lines.slice(DESC_LINES).join(' ')}`;
+          return kept.map((line) => ellipsize(line, inner));
+        });
+      } else {
+        title = ellipsize(` ${t(c, 'fork.title')} `, inner);
+        options = s.floor.rooms[s.room]!.doors.map((d, i) => codes(`${i + 1} ${t(c, `door.${d.label}`)}`, inner));
+      }
+      // Asked to use something that has a price, the cursor starts on passing by: a reflexive Enter never opens it.
+      ctx.choiceCursor = mode === 'offer' && ctx.offer.pass ? ctx.offer.options.length : 0;
+      hint = ellipsize(t(c, 'fork.hint'), inner);
+      pausing = true;
+      c.api.events.emit('core:pause');
+    },
+    update(sc) {
+      const input = sc.input;
+      const n = options.length;
+      if (n === 0 || activeDelve(ctx) === undefined) {
+        sc.stack.pop();
+        return;
+      }
+      if (input.pressed('pause')) {
+        sc.stack.push(PAUSE_SCREEN);
+        return;
+      }
+      if (input.pressed('bag')) {
+        sc.stack.push(BAG_SCREEN);
+        return;
+      }
+      if (input.pressed('left') || input.pressed('up')) ctx.choiceCursor = (ctx.choiceCursor + n - 1) % n;
+      if (input.pressed('right') || input.pressed('down')) ctx.choiceCursor = (ctx.choiceCursor + 1) % n;
+      if (!input.pressed('confirm')) return;
+      const choice = ctx.choiceCursor;
+      sc.stack.pop();
+      if (mode === 'fork') chooseDoor(c, choice);
+      else if (mode === 'offer') chooseOffer(c, choice);
+      else if (choice === DESCEND) descend(c);
+      else endDelve(c, 'left');
+    },
+    draw(_sc, g) {
+      const BOX = FORK_BOXES[mode];
+      const x = (g.cols - BOX.w) >> 1;
+      blank(g, x, BOX.y, BOX.w, BOX.h);
+      box(g, x, BOX.y, BOX.w, BOX.h, undefined, LOOK.rust);
+      putCentered(g, x, BOX.w, BOX.y, title, LOOK.torch);
+      let total = 0;
+      for (let i = 0; i < options.length; i++) total += options[i]!.length + OPTION_GAP;
+      let ox = x + Math.max(2, (BOX.w - total + OPTION_GAP) >> 1);
+      const y = BOX.y + 2;
+      for (let i = 0; i < options.length; i++) {
+        const o = options[i]!;
+        const on = i === ctx.choiceCursor;
+        if (on) g.set(ox - 1, y, MARKER, LOOK.torch);
+        put(g, ox + 1, y, o, on ? LOOK.torch : LOOK.bone);
+        if (on) highlight(g, ox - 1, y, o.length + 2, CURSOR_BG);
+        ox += o.length + OPTION_GAP;
+      }
+      const desc = descs[ctx.choiceCursor];
+      if (desc !== undefined) for (let i = 0; i < desc.length; i++) putCentered(g, x, BOX.w, y + 2 + i, desc[i]!, LOOK.ash);
+      putCentered(g, x, BOX.w, BOX.y + BOX.h - 2, hint, LOOK.ash);
+    },
+    exit() {
+      ctx.choiceOpen = false;
+      if (!pausing) return;
+      pausing = false;
+      c.api.events.emit('core:resume');
+    },
+  };
+}

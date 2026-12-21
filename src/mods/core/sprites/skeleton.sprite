@@ -1,0 +1,226 @@
+# A skeleton swordsman: grave-yellow bones held together by spite, a notched blade held high.
+sprite skeleton
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+attach hand 5 2
+
+palette default
+  b body   #d8cfb4
+  s shade  #8a8270
+  e eye    #d0503a
+  w weapon #a8a498
+  a accent #8a6440
+
+palette charred
+  b body   #7a7068
+  s shade  #4a423c
+  e eye    #e8944a
+  w weapon #847464
+  a accent #5a4030
+
+action idle fps 3
+--- art
+  .-.|
+  (o]|
+ -}=-+
+  / \
+--- colour
+  bbbw
+  bebw
+ bbsba
+  b b
+--- art
+  .-.|
+  (o]|
+ .}=-+
+  / \
+--- colour
+  bbbw
+  bebw
+ bbsba
+  b b
+
+action walk fps 7
+--- art
+  .-.|
+  (o]|
+ -}=-+
+  / \
+--- colour
+  bbbw
+  bebw
+ bbsba
+  b b
+event step
+--- art
+  .-.|
+  (o]|
+ -}=-+
+   |\
+--- colour
+  bbbw
+  bebw
+ bbsba
+   bb
+--- art
+  .-.|
+  (o]|
+ -}=-+
+  / \
+--- colour
+  bbbw
+  bebw
+ bbsba
+  b b
+event step
+--- art
+  .-.|
+  (o]|
+ -}=-+
+  /|
+--- colour
+  bbbw
+  bebw
+ bbsba
+  bb
+
+action attack fps 10 hit 3
+--- art
+ .-.\
+ (o] \
+-}=-+
+ / \
+--- colour
+ bbbw
+ beb w
+bbsba
+ b b
+attach head 2 0
+attach feet 2 3
+attach hand 4 2
+--- art
+ .-. \
+ (o]_+
+-}=/
+/ \
+--- colour
+ bbb w
+ bebba
+bbsb
+b b
+attach head 2 0
+attach feet 2 3
+attach hand 5 1
+--- art
+  .-.
+  (o]
+ }=+==
+ / \
+--- colour
+  bbb
+  beb
+ bsaww
+ b b
+attach head 4 0
+attach feet 3 3
+attach hand 4 2
+--- art
+  .-.
+  (o]
+ -}=-+
+  / \\
+--- colour
+  bbb
+  beb
+ bbsba
+  b bw
+
+action hurt fps 8
+--- art
+ .-.|
+ (x]|
+-}=-+
+ / \
+--- colour
+ bbbw
+ bebw
+bbsba
+ b b
+attach head 2 0
+attach feet 2 3
+attach hand 4 2
+--- art
+  .-.|
+  (o]|
+ -}=-+
+  / \
+--- colour
+  bbbw
+  bebw
+ bbsba
+  b b
+
+action die fps 6
+--- art
+ .-.|
+ (x]|
+-}=-+
+ / \
+--- colour
+ bbbw
+ bebw
+bbsba
+ b b
+attach head 2 0
+attach feet 2 3
+attach hand 4 2
+--- art
+
+  .-.
+ -}(o]
+  / \+
+--- colour
+
+  bbb
+ bbbeb
+  b ba
+attach head 4 1
+attach hand 5 3
+--- art
+
+
+  .-.
+_}=(o]
+--- colour
+
+
+  bbb
+sbbbeb
+attach head 4 2
+attach hand 5 3
+--- art
+
+
+
+_-=,(o
+--- colour
+
+
+
+sbbsbe
+attach head 5 3
+attach hand 5 3
+--- art
+
+
+
+,-=.o
+--- colour
+
+
+
+sbbse
+attach head 4 3
+attach hand 5 3

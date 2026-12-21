@@ -1,0 +1,203 @@
+[
+  {
+    "id": "gatekeepers_oath",
+    "name": "Gatekeeper's Oath",
+    "base": "core:round_shield",
+    "minIlvl": 1,
+    "mods": [
+      {
+        "stat": "core:block",
+        "op": "flat",
+        "value": 0.06
+      },
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 20
+      },
+      {
+        "stat": "core:life",
+        "op": "flat",
+        "value": 25
+      }
+    ],
+    "palette": "pale",
+    "flavour": "The gate held. So will you."
+  },
+  {
+    "id": "cinderwake",
+    "name": "Cinderwake",
+    "base": "core:barrow_blade",
+    "minIlvl": 2,
+    "mods": [
+      {
+        "stat": "core:damage_fire",
+        "op": "flat",
+        "value": 6
+      },
+      {
+        "stat": "core:attack_speed",
+        "op": "add_pct",
+        "value": 0.1
+      }
+    ],
+    "palette": "runed",
+    "flavour": "Where it passes, the dark smoulders."
+  },
+  {
+    "id": "rimewidow",
+    "name": "Rimewidow",
+    "base": "core:gate_pike",
+    "minIlvl": 4,
+    "mods": [
+      {
+        "stat": "core:damage_cold",
+        "op": "flat",
+        "value": 8
+      },
+      {
+        "stat": "core:resist_cold",
+        "op": "flat",
+        "value": 0.2
+      }
+    ],
+    "onHit": [
+      {
+        "effect": "core:chill",
+        "params": {
+          "slow": 0.3,
+          "seconds": 2
+        }
+      }
+    ],
+    "flavour": "She waits at the ford, and the ford freezes."
+  },
+  {
+    "id": "mourners_maul",
+    "name": "Mourner's Maul",
+    "base": "core:grave_maul",
+    "minIlvl": 6,
+    "mods": [
+      {
+        "stat": "core:damage_physical",
+        "op": "add_pct",
+        "value": 0.3
+      },
+      {
+        "stat": "core:crit_mult",
+        "op": "flat",
+        "value": 0.3
+      }
+    ],
+    "onHit": [
+      {
+        "effect": "core:stun",
+        "params": {
+          "seconds": 0.25
+        }
+      }
+    ],
+    "flavour": "Every blow a bell for the dead."
+  },
+  {
+    "id": "blightcrown",
+    "name": "Blightcrown",
+    "base": "core:shroud_cowl",
+    "minIlvl": 3,
+    "mods": [
+      {
+        "stat": "core:damage_poison",
+        "op": "flat",
+        "value": 5
+      },
+      {
+        "stat": "core:resist_poison",
+        "op": "flat",
+        "value": 0.25
+      }
+    ],
+    "onHit": [
+      {
+        "effect": "core:poison",
+        "params": {
+          "dps": 3,
+          "seconds": 3
+        }
+      }
+    ],
+    "flavour": "The rot remembers who wore it last."
+  },
+  {
+    "id": "hollow_choir",
+    "name": "Hollow Choir",
+    "base": "core:ash_staff",
+    "minIlvl": 5,
+    "mods": [
+      {
+        "stat": "core:damage_shadow",
+        "op": "add_pct",
+        "value": 0.35
+      },
+      {
+        "stat": "core:mana",
+        "op": "flat",
+        "value": 30
+      },
+      {
+        "stat": "core:mana_regen",
+        "op": "flat",
+        "value": 1
+      }
+    ],
+    "palette": "witchfire",
+    "flavour": "Hum, and the empty pews hum back."
+  },
+  {
+    "id": "last_light",
+    "name": "Last Light",
+    "base": "core:iron_ring",
+    "minIlvl": 4,
+    "mods": [
+      {
+        "stat": "core:life",
+        "op": "flat",
+        "value": 30
+      },
+      {
+        "stat": "core:resist_shadow",
+        "op": "flat",
+        "value": 0.15
+      },
+      {
+        "stat": "core:life_on_hit",
+        "op": "flat",
+        "value": 2
+      }
+    ],
+    "flavour": "Kept burning under the barrow for a hundred winters."
+  },
+  {
+    "id": "ossuary_chain",
+    "name": "Ossuary Chain",
+    "base": "core:bone_charm",
+    "minIlvl": 3,
+    "mods": [
+      {
+        "stat": "core:armour",
+        "op": "flat",
+        "value": 15
+      },
+      {
+        "stat": "core:find_items",
+        "op": "flat",
+        "value": 0.15
+      },
+      {
+        "stat": "core:find_gold",
+        "op": "flat",
+        "value": 0.25
+      }
+    ],
+    "flavour": "Each link a knucklebone, each bone a debt."
+  }
+]

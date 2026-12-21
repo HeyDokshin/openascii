@@ -1,0 +1,24 @@
+[
+  {
+    "id": "barrow_shade",
+    "name": "Barrow Shade",
+    "sprite": "core:shade",
+    "life": 1,
+    "ai": "core:melee",
+    "attack": { "damage": 7, "type": "core:shadow", "interval": 1.2, "range": 3, "windup": 0.3 },
+    "speed": 14,
+    "xp": 0,
+    "hitEmitter": "core:magic"
+  },
+  {
+    "id": "grave_wisp",
+    "name": "Grave Wisp",
+    "sprite": "core:wisp",
+    "life": 1,
+    "ai": "core:ranged",
+    "attack": { "damage": 4, "type": "core:shadow", "interval": 1.4, "range": 30, "windup": 0.3, "projectile": { "sprite": "core:bolt", "speed": 40 } },
+    "speed": 14,
+    "xp": 0,
+    "hitEmitter": "core:magic"
+  }
+]

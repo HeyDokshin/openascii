@@ -1,0 +1,223 @@
+# A bog slime: a lopsided heap of grey-green ooze with one sunken eye, the bone of its last meal
+# (<=>) showing through, and the rusted sword of whoever fed it still stuck in its back. It sags and heaves to move,
+# and lashes out with a surge of ooze (hit on frame 3). Dying, it spreads into a puddle around the sword.
+sprite slime
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+
+palette default
+  b body   #82965a
+  s shade  #56663c
+  e eye    #e0d8a0
+  a accent #c0b898
+  w weapon #b0a490
+
+palette blood
+  b body   #964a3e
+  s shade  #62302a
+  e eye    #e8c890
+  a accent #d0b8a0
+  w weapon #a09484
+
+action idle fps 3
+--- art
+   +
+ .-|-.
+/o %%)
+(<=>,)
+--- colour
+   w
+ bbwbb
+be ssb
+baaasb
+--- art
+   +
+ .-|-.
+/o ,%)
+(,<=>)
+--- colour
+   w
+ bbwbb
+be ssb
+bsaaab
+--- art
+
+   +
+ .o|-.
+(%<=>)
+--- colour
+
+   w
+ bewbb
+bsaaab
+attach head 3 1
+
+action walk fps 6
+--- art
+   +
+ .-|-.
+/o %%)
+(<=>,)
+--- colour
+   w
+ bbwbb
+be ssb
+baaasb
+event step
+--- art
+   +
+  .|.
+ (o%)
+ (<=>)
+--- colour
+   w
+  bwb
+ besb
+ baaab
+--- art
+
+   +
+ .o|-.
+(%<=>)
+--- colour
+
+   w
+ bewbb
+bsaaab
+attach head 3 1
+event step
+--- art
+
+   +
+.-o|-.
+(<=>,)
+--- colour
+
+   w
+bbewbb
+baaasb
+attach head 3 1
+
+action attack fps 8 hit 3
+--- art
+
+   +
+ .o|-.
+(%<=>)
+--- colour
+
+   w
+ bewbb
+bsaaab
+attach head 3 1
+--- art
+   +
+  .|.
+ (o%)
+ (<=>)
+--- colour
+   w
+  bwb
+ besb
+ baaab
+--- art
+  +
+ .|-~.
+(o %%~
+(<=>~~
+--- colour
+  w
+ bwbbb
+be ssb
+baaabb
+attach head 2 0
+--- art
+   +
+ .-|-.
+/o %%)
+(<=>,)
+--- colour
+   w
+ bbwbb
+be ssb
+baaasb
+
+action hurt fps 8
+--- art
+'  +
+ .-|-.
+/x %%)
+(<=>,)
+--- colour
+s  w
+ bbwbb
+be ssb
+baaasb
+--- art
+   +
+ .-|-.
+/o %%)
+(<=>,)
+--- colour
+   w
+ bbwbb
+be ssb
+baaasb
+
+action die fps 5
+--- art
+'  +
+ .-|-.
+/x %%)
+(<=>,)
+--- colour
+s  w
+ bbwbb
+be ssb
+baaasb
+--- art
+
+   +
+ .x|-.
+(%<=>)
+--- colour
+
+   w
+ bewbb
+bsaaab
+attach head 3 1
+--- art
+
+
+ _x_/
+(%<=>)
+--- colour
+
+
+ sesw
+baaasb
+attach head 2 2
+--- art
+
+
+
+(_x=/)
+--- colour
+
+
+
+bseawb
+attach head 2 3
+--- art
+
+
+
+._=+--
+--- colour
+
+
+
+bsawww
+attach head 3 3

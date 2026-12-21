@@ -1,0 +1,68 @@
+# The shimmer around an elite enemy: attached to its 'feet' point and drawn behind it, so what shows is the arch above
+# it and the brackets and sparks at its sides (a 6-column body stands in the middle 6 of the 10 columns). Recolour it
+# per elite modifier (glow role).
+sprite aura_elite
+size 10 7
+anchor 5 6
+
+palette default
+  g glow  #d8aa58
+  s shade #8a6a3a
+
+palette frost
+  g glow  #b8d8e8
+  s shade #5e7a8a
+
+palette plague
+  g glow  #aab858
+  s shade #5e6e3a
+
+action idle fps 5
+--- art
+  .-''-.
+ '      '
+(        )
+(        )
+(        )
+ '      '
+ ^  ~  ^
+--- colour
+  ssggss
+ g      g
+g        g
+g        g
+g        g
+ g      g
+ g  g  g
+--- art
+  '-..-'
+ .      .
+(        )
+ (      )
+(        )
+ .      .
+  ~  ^ ~
+--- colour
+  gssssg
+ s      s
+g        g
+ g      g
+g        g
+ s      s
+  g  g g
+--- art
+  .-**-.
+ '      '
+ (      )
+(        )
+ (      )
+ '      '
+ ~ ^  ~ ^
+--- colour
+  ssggss
+ g      g
+ g      g
+g        g
+ g      g
+ g      g
+ g g  g g

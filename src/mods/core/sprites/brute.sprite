@@ -1,0 +1,243 @@
+# A pit brute: a hulking jailer in riveted iron, a small head sunk between huge shoulders, a fist
+# like a mallet. Slow wind-up, hard landing (hit on the 4th of 5 frames).
+sprite brute
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+attach hand 5 2
+
+palette default
+  m metal  #8a867e
+  b body   #b08a6e
+  e eye    #e0b048
+  s shade  #5a544e
+  a accent #9a4430
+
+palette bloodied
+  m metal  #6e5e58
+  b body   #9e6a58
+  e eye    #e8583a
+  s shade  #42342e
+  a accent #b0322a
+
+action idle fps 2
+--- art
+ _[o]_
+(####)
+ |##|@
+ d  b
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+ b  b
+--- art
+ _[o]_
+(####)
+ |##|@
+ d  b
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+ b  b
+--- art
+
+ _[o]_
+(####)
+ d##b@
+--- colour
+
+ mmemm
+mmmmmm
+ bmmbb
+
+action walk fps 4
+--- art
+ _[o]_
+(####)
+ |##|@
+ d  b
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+ b  b
+event step
+--- art
+ _[o]_
+(####)
+ |##|@
+  db
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+  bb
+--- art
+ _[o]_
+(####)
+ |##|@
+ d  b
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+ b  b
+event step
+--- art
+ _[o]_
+(####)
+ |##|@
+  d b
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+  b b
+
+action attack fps 6 hit 4
+--- art
+ _[o]@
+(###/
+ |##|
+ d  b
+--- colour
+ mmemb
+mmmmb
+ smms
+ b  b
+attach hand 5 0
+--- art
+@_[o]_
+\####)
+ |##|
+d   b
+--- colour
+bmmemm
+bmmmmm
+ smms
+b   b
+attach hand 0 0
+--- art
+
+@_[o]_
+\####)
+ d##b
+--- colour
+
+bmmemm
+bmmmmm
+ bmmb
+attach hand 0 1
+attach head 3 1
+--- art
+ _[o]_
+(###\
+ |##|\
+ d  b@
+--- colour
+ mmemm
+mmmmb
+ smmsb
+ b  bb
+attach hand 5 3
+--- art
+ _[o]_
+(####)
+ |##|@
+ d  b
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+ b  b
+
+action hurt fps 6
+--- art
+_[x]_
+(####)
+|##|@
+d  b
+--- colour
+mmemm
+mmmmmm
+smmsb
+b  b
+attach head 2 0
+attach feet 2 3
+attach hand 4 2
+--- art
+ _[o]_
+(####)
+ |##|@
+ d  b
+--- colour
+ mmemm
+mmmmmm
+ smmsb
+ b  b
+
+action die fps 4
+--- art
+_[x]_
+(####)
+|##|@
+d  b
+--- colour
+mmemm
+mmmmmm
+smmsb
+b  b
+attach head 2 0
+attach feet 2 3
+attach hand 4 2
+--- art
+
+ _[x]_
+(####)
+ d##b@
+--- colour
+
+ mmemm
+mmmmmm
+ bmmbb
+attach head 3 1
+attach hand 5 3
+--- art
+
+
+ _[x]_
+(####)
+--- colour
+
+
+ mmemm
+mmmmmm
+attach head 3 2
+attach hand 5 3
+--- art
+
+
+
+(##[x]
+--- colour
+
+
+
+mmmmem
+attach head 4 3
+attach hand 5 3
+--- art
+
+
+
+_##[x@
+--- colour
+
+
+
+mmmmeb
+attach head 4 3
+attach hand 5 3

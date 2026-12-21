@@ -1,0 +1,36 @@
+# Stairs down: worn steps sinking into a low arch, a cold draught breathing out of the dark.
+sprite stairs
+size 6 5
+anchor 3 4
+
+palette default
+  s shade  #807a70
+  b body   #a09a8e
+  a accent #2a2622
+  g glow   #8a9aaa
+
+action idle fps 2
+--- art
+ .--.
+/_:::\
+[|_::]
+[:|_:]
+[::|_]
+--- colour
+ ssss
+sbaaas
+sbbaas
+sabbas
+saabbs
+--- art
+ .--.
+/_:::\
+[|_:']
+[:|_:]
+[::|_]
+--- colour
+ ssss
+sbaaas
+sbbags
+sabbas
+saabbs

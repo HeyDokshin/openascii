@@ -1,0 +1,104 @@
+# The alchemist: a stooped figure in a wide-brimmed hat and a long beaked mask, holding up a
+# flask that never stops bubbling. 'work' shakes the flask.
+sprite alchemist
+size 6 4
+anchor 2 3
+attach head 2 0
+attach feet 2 3
+attach hand 5 2
+
+palette default
+  c cloth  #6a7458
+  d wood   #94806a
+  b body   #d0c0a0
+  e eye    #e0d090
+  g glow   #9ac868
+  a accent #c0b090
+
+action idle fps 3
+--- art
+_/^\_
+ (o>
+ /%%\u
+ /  \
+--- colour
+ccccc
+ ceb
+ ccccg
+ c  c
+--- art
+_/^\_
+ (o>
+ /%%\u
+ /  \
+--- colour
+ccccc
+ ceb
+ ccccg
+ c  c
+--- art
+_/^\_.
+ (o> '
+ /%%\u
+ /  \
+--- colour
+cccccg
+ ceb g
+ ccccg
+ c  c
+--- art
+_/^\_
+ (o> .
+ /%%\u
+ /  \
+--- colour
+ccccc
+ ceb g
+ ccccg
+ c  c
+
+action work fps 6 loop
+--- art
+_/^\_
+ (o> u
+ /%%\/
+ /  \
+--- colour
+ccccc
+ ceb g
+ ccccc
+ c  c
+attach hand 5 1
+--- art
+_/^\_'
+ (o> u
+ /%%\|
+ /  \
+--- colour
+cccccg
+ ceb g
+ ccccc
+ c  c
+attach hand 5 1
+--- art
+_/^\*.
+ (o>u
+ /%%/
+ /  \
+--- colour
+ccccgg
+ cebg
+ cccc
+ c  c
+attach hand 4 1
+event bubble
+--- art
+_/^\_
+ (o>
+ /%%\u
+ /  \
+--- colour
+ccccc
+ ceb
+ ccccg
+ c  c
