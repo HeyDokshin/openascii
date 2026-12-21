@@ -56,7 +56,10 @@ interface Pack {
 }
 const one = (at = 0.5, n = 1, tag = '#yard:foes'): Pack[] => [{ enemies: tag, count: [n, n], at: [at, at] }];
 
-/** A mod with one dungeon `yard:hall`: two fight rooms with `packs`, then the stairs; an ai that stands still. */
+/** The targets `yard:probe` was applied to. */
+const probed: number[] = [];
+
+/** A mod with one dungeon `yard:hall`: two fight rooms with `packs`, then the stairs; an ai that stands still; an effect `yard:probe` that records its target. */
 function yard(enemies: Data[], packs: Pack[], extra: Data = {}): LoadedMod {
   return {
     manifest: { id: 'yard', name: 'Yard', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
@@ -76,6 +79,9 @@ function yard(enemies: Data[], packs: Pack[], extra: Data = {}): LoadedMod {
         const me = w.entities.component<Fighter>(FIGHTER).get(e)!;
         me.advance = false;
         me.strike = false;
+      });
+      api.effects.register('probe', (_w: World, target: number) => {
+        probed.push(target);
       });
     },
   };
@@ -252,10 +258,14 @@ describe('the companion fights', () => {
     const d = delve(yard([grunt({ life: 40, ai: 'yard:stay', xp: 5 })], one(0.5)), sworn(SHIELD));
     const e = d.enemies()[0]!;
     standAt(d, e, 2);
+    // The hero has an on-kill effect (as a skill node gives one).
+    d.ctx.heroOnKill = [{ effect: 'yard:probe' as Id, params: {} }];
+    probed.length = 0;
     d.until(() => d.ofType('core:killed').length > 0, 60 * 30);
     expect(d.ofType('core:killed')[0]).toMatchObject({ e, by: d.mate() });
     const s = d.world.entities.component<{ found: { xp: number } }>('core:delve').get(d.ctx.delveQuery.ids[0]!)!;
     expect(s.found.xp).toBe(5);
+    expect(probed).toEqual([]);
   });
 
   it('the shieldbearer taunts: for its seconds, blows aimed at the hero (a melee blow and a projectile) land on the companion', () => {
@@ -316,6 +326,40 @@ describe('the companion fights', () => {
     d.step(2);
     expect(d.mateFighter().life).toBeLessThan(before);
     expect(d.heroFighter().life).toBe(1e9);
+  });
+
+  it('a hazard over both, with the taunt up, strikes the companion once (the hero share it takes, not a second blow)', () => {
+    const d = delve(yard([grunt()], one(0.95)), sworn(SHIELD));
+    d.step();
+    d.core.api.effects.apply(d.mate(), [{ effect: 'core:taunt' as Id, params: { seconds: 30 } }]);
+    const m = d.mate();
+    d.mateFighter().life = d.mateFighter().maxLife = 1e6;
+    const blow = newSnapshot();
+    addPart(blow, 'core:physical' as Id, 20);
+    const src = d.enemies()[0]!;
+    const hx = d.pos(d.hero()).x;
+    const mx = d.pos(m).x;
+    placeHazard(d.core, d.ctx, src, 1, (hx + mx) / 2, Math.abs(hx - mx) + 20, 1, blow);
+    const seen = d.events.length;
+    d.step(2);
+    const hits = d.events.slice(seen).filter(([t, p]) => t === 'core:hit' && (p as { src: number }).src === src).map(([, p]) => (p as { dst: number }).dst);
+    expect(hits).toEqual([m]);
+    expect(d.heroFighter().life).toBe(1e9);
+  });
+
+  it('a hazard over a fallen companion (its fall not yet checked) does not strike it', () => {
+    const d = delve(yard([grunt()], one(0.95)), sworn(SHIELD));
+    d.step();
+    const m = d.mate();
+    d.mateFighter().life = 0;
+    const blow = newSnapshot();
+    addPart(blow, 'core:physical' as Id, 20);
+    const src = d.enemies()[0]!;
+    // Warn 1: it strikes on the next tick, before the fall is checked.
+    placeHazard(d.core, d.ctx, src, 1, d.pos(m).x, 3, 1, blow);
+    const seen = d.events.length;
+    d.step();
+    expect(d.events.slice(seen).filter(([t, p]) => t === 'core:hit' && (p as { dst: number }).dst === m)).toEqual([]);
   });
 });
 
@@ -384,14 +428,28 @@ describe('a crowded tick (Review Focus 4)', () => {
     expect(d.ofType('core:companion_returned')).toHaveLength(1);
   });
 
-  it('a taunt with ticks left after the companion fell: the next blow aimed at the hero lands on the hero', () => {
-    const d = delve(yard([grunt()], one(0.3)), sworn(SHIELD));
+  it('a taunt with ticks left after the companion fell: the next blow aimed at the hero, on the same tick, lands on the hero', () => {
+    const d = delve(yard([grunt()], one(0.95)), sworn(SHIELD));
+    d.step();
     const m = d.mate();
     d.core.api.effects.apply(m, [{ effect: 'core:taunt' as Id, params: { seconds: 30 } }]);
-    d.mateFighter().life = -5; // fallen, its death not yet checked
+    d.mateFighter().life = 1;
+    d.mateFighter().shield = 0;
+    const blow = newSnapshot();
+    addPart(blow, 'core:physical' as Id, 50);
+    const src = d.enemies()[0]!;
+    // Two blows aimed at the hero alone (one column at its centre, clear of the companion behind it) on one tick: the
+    // first falls on the taunting companion and fells it, the second finds it without life and lands on the hero.
+    const hx = d.pos(d.hero()).x;
+    placeHazard(d.core, d.ctx, src, 1, hx, 1, 1, blow);
+    placeHazard(d.core, d.ctx, src, 1, hx, 1, 1, blow);
     const seen = d.events.length;
-    d.until(() => d.events.slice(seen).some(([t, p]) => t === 'core:hit' && (p as { dst: number }).dst === d.hero()), 60 * 30);
-    expect(d.events.slice(seen).filter(([t, p]) => t === 'core:hit' && (p as { dst: number }).dst === m)).toEqual([]);
+    const tick = d.sim.tickCount;
+    d.step();
+    const hits = d.events.slice(seen).filter(([t]) => t === 'core:hit').map(([, p, at]) => [(p as { dst: number }).dst, at]);
+    expect(hits).toEqual([[m, tick], [d.hero(), tick]]);
+    d.step();
+    expect(d.ofType('core:companion_fell')).toHaveLength(1);
     expect(d.ctx.guard.ticks).toBe(0);
   });
 });

@@ -5,7 +5,8 @@
  *   (the hero, for the monsters'; the nearest enemy, for the hero's). It aims at no one in particular: if the one it
  *   was loosed at falls first, it flies on to the next or falls harmlessly after `PROJECTILE_REACH` columns.
  * - A hazard is a telegraphed spot: it warns (its mark lies on the ground across its width, sparks rise from it) for its warn time,
- *   then strikes whoever of the other side stands within its width (for the monsters': the hero and its companion).
+ *   then strikes whoever of the other side stands within its width (for the monsters': the hero and its companion, if it
+ *   has life — once, when its taunt already turned the hero's share onto it).
  * Both carry the blow as it was when loosed (`HitSnapshot`): the one who loosed it may be gone when it lands.
  * Allocation-free; a full pool drops the new one.
  */
@@ -147,10 +148,17 @@ export function stepHazards(c: Core, ctx: DelveContext, fx: Fx, deal: Deal): voi
     const half = h.width / 2;
     if (h.team === 1) {
       const hero = ctx.pos.get(ctx.hero);
-      if (hero !== undefined && ctx.fighters.get(ctx.hero) !== undefined && overlaps(leftOf(hero), hero.w, h.x - half, h.width)) deal(h.src, ctx.hero, h.hit, 1);
-      // The companion is struck too when it stands within the hazard (a taunt may also turn the hero's share onto it).
-      const mate = ctx.companion === 0 ? undefined : ctx.pos.get(ctx.companion);
-      if (mate !== undefined && ctx.fighters.get(ctx.companion) !== undefined && overlaps(leftOf(mate), mate.w, h.x - half, h.width)) deal(h.src, ctx.companion, h.hit, 1);
+      // A taunting companion takes the hero's share (`deal` turns it); then it is not struck a second time.
+      const taunting = ctx.companion !== 0 && ctx.guard.ticks > 0 && ctx.guard.e === ctx.companion;
+      let heroStruck = false;
+      if (hero !== undefined && ctx.fighters.get(ctx.hero) !== undefined && overlaps(leftOf(hero), hero.w, h.x - half, h.width)) {
+        heroStruck = true;
+        deal(h.src, ctx.hero, h.hit, 1);
+      }
+      // The companion is struck too when it stands within the hazard, while it has life.
+      const mate = ctx.companion === 0 || (taunting && heroStruck) ? undefined : ctx.pos.get(ctx.companion);
+      const mateFighter = mate === undefined ? undefined : ctx.fighters.get(ctx.companion);
+      if (mate !== undefined && mateFighter !== undefined && mateFighter.life > 0 && overlaps(leftOf(mate), mate.w, h.x - half, h.width)) deal(h.src, ctx.companion, h.hit, 1);
     } else {
       const order = ctx.arena.order;
       for (let k = 0; k < order.length; k++) {
