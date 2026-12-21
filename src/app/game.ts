@@ -39,14 +39,21 @@ const SPACE = 32;
  */
 export const MAX_TICKS_PER_FRAME = 15;
 
+/** How many of the latest notices `NoticeLine.log` keeps. */
+const NOTICE_LOG = 50;
+
 /** One message on the grid's bottom row for a few seconds; drawing does not allocate. */
 export class NoticeLine {
   private cps: number[] = [];
   private left = 0;
+  /** The latest notices shown, oldest first (for automated checks: a later one hides an earlier one on screen). */
+  readonly log: string[] = [];
 
   show(text: string): void {
     this.cps = [...` ${text}`].map((ch) => ch.codePointAt(0)!);
     this.left = NOTICE_SECONDS;
+    this.log.push(text);
+    if (this.log.length > NOTICE_LOG) this.log.shift();
   }
 
   /** The message shown now, or '' (for automated checks). */
@@ -144,6 +151,8 @@ export interface Game {
   /** For automated checks: the top screen and the notice shown. */
   screen(): string;
   noticeText(): string;
+  /** Every notice shown lately, oldest first (`NoticeLine.log`). */
+  noticeLog(): readonly string[];
 }
 
 /** The screen shown when the stored save cannot be read: one option, which backs it up and starts fresh. */
@@ -343,5 +352,6 @@ export function createGame(opts: GameOptions): Game {
     },
     screen: () => stack.top() ?? '',
     noticeText: () => notices.current(),
+    noticeLog: () => notices.log,
   };
 }

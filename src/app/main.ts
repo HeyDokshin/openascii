@@ -41,6 +41,8 @@ export interface DebugHook {
   tick(): number;
   /** The notice line's text ('' when none is shown). */
   noticeLine(): string;
+  /** Every notice shown lately, oldest first (a later notice hides an earlier one on screen). */
+  notices(): string[];
   /** The grid's glyphs as text, one line per row, as last drawn. */
   text(): string;
 }
@@ -214,6 +216,7 @@ async function boot(): Promise<void> {
         screen: () => '',
         tick: () => 0,
         noticeLine: () => '',
+        notices: () => [],
         text: () => '',
       };
     showMessage(`OpenASCII cannot start: ${choice.notice ?? 'no graphics backend.'}`);
@@ -279,6 +282,7 @@ async function boot(): Promise<void> {
       screen: () => game?.screen() ?? '',
       tick: () => game?.sim.tickCount ?? 0,
       noticeLine: () => game?.noticeText() ?? '',
+      notices: () => [...(game?.noticeLog() ?? [])],
       text: () => gridText(grid),
     };
   }

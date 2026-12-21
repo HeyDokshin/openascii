@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createGame, saveQueue, type Game } from '../../src/app/game';
+import { NoticeLine, createGame, saveQueue, type Game } from '../../src/app/game';
 import { APP_STRINGS, type AppKey } from '../../src/app/strings';
 import { SaveError, decode } from '../../src/engine/save/codec';
 import { ACCOUNT_KEY, loadAccount, openKV, type KV } from '../../src/engine/save/idb';
@@ -250,5 +250,18 @@ describe('saveQueue', () => {
     request();
     await flush();
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe('NoticeLine', () => {
+  it('logs every notice shown, oldest first, keeping the latest 50 (a later notice hides an earlier one on screen)', () => {
+    const line = new NoticeLine();
+    line.show('one');
+    line.show('two');
+    expect(line.current()).toBe('two');
+    expect(line.log).toEqual(['one', 'two']);
+    for (let i = 0; i < 60; i++) line.show(`n${i}`);
+    expect(line.log).toHaveLength(50);
+    expect(line.log[49]).toBe('n59');
   });
 });

@@ -4,6 +4,8 @@
  */
 
 import { expect, type Page } from '@playwright/test';
+import { strToU8 } from 'fflate';
+import { json, manifest, zip } from '../tests/fixtures/mods/index';
 
 /** The cursor glyph core's menus draw in front of the highlighted entry. */
 const MARKER = '>';
@@ -76,6 +78,69 @@ export async function createCharacter(page: Page, name: string): Promise<void> {
   await expect.poll(() => grid(page)).toContain(name);
 }
 
+/** Every notice the game showed lately, oldest first (a later notice hides an earlier one on screen). */
+export const notices = (page: Page): Promise<string[]> => page.evaluate(() => window.__openascii!.notices());
+
+/** In the install dialog: Install, then Reload now; resolves once the reloaded game shows a screen. */
+export async function installAndReload(page: Page): Promise<void> {
+  await waitForScreen(page, 'core:mod_install');
+  await moveTo(page, 'Install', 'ArrowLeft');
+  await press(page, 'Enter');
+  await expect.poll(() => grid(page)).toContain('Reload now');
+  await moveTo(page, 'Reload now', 'ArrowLeft');
+  await reloadBy(page, 'Enter');
+}
+
+/** Presses `key`, which reloads the page; resolves once the reloaded game shows a screen. */
+export async function reloadBy(page: Page, key: string): Promise<void> {
+  // Not `press`: the page reloads under it.
+  const reloaded = page.waitForEvent('load');
+  await page.keyboard.press(key);
+  await reloaded;
+  await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
+}
+
+/** Most forks a floor has before its stairs. */
+const MAX_FORKS = 12;
+
+/**
+ * In a delve: takes the first door at every fork down to the stairs, then returns to the hub; resolves on the
+ * summary. `seen` is called with the grid as the delve goes (to look for what a test expects on the way).
+ */
+export async function walkFloorAndReturn(page: Page, seen: (grid: string) => void = () => {}): Promise<void> {
+  for (let forks = 0; ; forks++) {
+    expect(forks, 'the stairs were never reached').toBeLessThan(MAX_FORKS);
+    await expect
+      .poll(
+        async () => {
+          seen(await grid(page));
+          return screen(page);
+        },
+        { timeout: 30_000 },
+      )
+      .toBe('core:fork');
+    const choice = await grid(page);
+    if (choice.includes('Descend')) break;
+    expect(choice).toContain('The passage forks');
+    await press(page, 'Enter');
+    await expect.poll(() => screen(page)).toBe('core:delve');
+  }
+  await press(page, 'ArrowRight');
+  expect(await grid(page)).toMatch(/> Return to hub/);
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:summary');
+}
+
+/** On the delve summary: Enter (once its guard time is over) returns to the town. */
+export async function leaveSummary(page: Page): Promise<void> {
+  await expect
+    .poll(async () => {
+      await press(page, 'Enter');
+      return screen(page);
+    })
+    .toBe('core:hub');
+}
+
 /** Drops a file on the page the way a player drags one from the desktop. */
 export async function dropFile(page: Page, name: string, bytes: Uint8Array): Promise<void> {
   await page.evaluate(
@@ -86,4 +151,34 @@ export async function dropFile(page: Page, name: string, bytes: Uint8Array): Pro
     },
     { name, data: Array.from(bytes) },
   );
+}
+
+/** A mod whose script adds a main-menu entry opening its own screen, to see that the script ran. */
+export const scriptMod = (): Uint8Array =>
+  zip({
+    'mod.json': json(manifest('e2e_script', { name: 'Script Probe' })),
+    'main.js': strToU8(`export default function main(api) {
+      api.ui.screen('hello', {
+        update(ctx) { if (ctx.input.pressed('back')) ctx.stack.pop(); },
+        draw(_ctx, g) { g.text(2, 2, 'Hello from a mod script'); },
+      });
+      api.ui.menuEntry({ label: 'Script probe', screen: 'e2e_script:hello', order: 1000 });
+    }`),
+  });
+
+/** From the main menu at `url`: drops the script mod, trusts and installs it, and opens its screen after the reload. */
+export async function installScriptMod(page: Page, url?: string): Promise<void> {
+  await boot(page, '', url);
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:main_menu');
+  await dropFile(page, 'script-probe.zip', scriptMod());
+  await waitForScreen(page, 'core:mod_install');
+  // A script gets the trust warning, and the focus starts on Cancel.
+  const dialog = await grid(page);
+  expect(dialog).toContain('This mod contains code that runs with full access');
+  expect(dialog).toMatch(/> *Cancel/);
+  await installAndReload(page);
+  // The entry and the screen exist only if the stored script was imported and ran.
+  await openFromMenu(page, 'Script probe', 'e2e_script:hello');
+  expect(await grid(page)).toContain('Hello from a mod script');
 }

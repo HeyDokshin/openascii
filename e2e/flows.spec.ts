@@ -5,7 +5,7 @@
 
 import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { boot, createCharacter, grid, moveTo, openFromMenu, press, waitForScreen } from './game';
+import { boot, createCharacter, dropFile, grid, moveTo, openFromMenu, press, waitForScreen } from './game';
 
 const RU = JSON.parse(readFileSync(new URL('../src/mods/core/lang/ru.json', import.meta.url), 'utf8')) as Record<string, string>;
 
@@ -122,4 +122,24 @@ test('Russian is kept over a reload and the menus fit it', async ({ page }) => {
   ]);
   await openFromMenu(page, RU['menu.characters']!, 'core:characters');
   expectFits({ en: enChars, ru: await grid(page) }, ['chars.title', 'chars.empty', 'chars.empty_hint', 'chars.hint']);
+});
+
+test('a .sprite file dropped on the game opens in the Bestiary as a preview, installing nothing', async ({ page }) => {
+  await boot(page);
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:main_menu');
+  const moth = readFileSync(new URL('../examples/mods/example-pack/sprites/lantern_moth.sprite', import.meta.url));
+  await dropFile(page, 'lantern_moth.sprite', new Uint8Array(moth));
+  await waitForScreen(page, 'core:bestiary');
+  const preview = await grid(page);
+  // The note, wrapped in the list's column.
+  expect(preview).toContain('Preview only: nothing');
+  expect(preview).toContain('is installed or kept.');
+  expect(preview).toContain('lantern_moth.sprite');
+  expect(preview).toMatch(/\\oo\/|-=oo=-/);
+  // Nothing was installed: the Mods screen lists core alone.
+  await press(page, 'Escape');
+  await waitForScreen(page, 'core:main_menu');
+  await openFromMenu(page, 'Mods', 'core:mods');
+  expect(await grid(page)).not.toContain('Moth');
 });

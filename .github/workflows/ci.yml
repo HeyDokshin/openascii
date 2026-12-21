@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   web:
-    name: Typecheck, unit tests, build, e2e (Chromium + WebKit)
+    name: Typecheck, unit tests, build, e2e and the slow checks (Chromium + WebKit)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -28,10 +28,14 @@ jobs:
       - run: npx tsc --noEmit
       - run: npx vitest run
       - run: npm run build
+      - name: Slow checks of the build (its size)
+        run: npm run test:ci
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
       - name: End-to-end tests
         run: npm run e2e
+      - name: Slow end-to-end checks (file://, a longer delve, saves of earlier releases)
+        run: npm run e2e:ci
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
