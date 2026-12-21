@@ -79,10 +79,10 @@ test('the example pack: trusted, its dungeon, moths and lamp in play, kept over 
   await press(page, 'Enter');
   await waitForScreen(page, 'core:delve');
   expect(await grid(page)).toContain('Moth Hollow · Depth 1');
-  await speedTo(page, '3×');
-
-  // Its moths come at the hero; a floor later the hero is back with what dropped, the lamp among it.
+  // Its moths come at the hero; a floor later the hero is back with what dropped, the lamp among it. The watch starts
+  // before the speed is set: at `turbo` the first room's moths can be gone by the time the speed key has been pressed.
   const mothSeen = await watchFrames(page, MOTH);
+  await speedTo(page, '3×');
   await walkFloorAndReturn(page);
   expect(await mothSeen(), 'no moth was seen').toBe(true);
   expect(await grid(page)).toMatch(/Items: [1-9]\d* kept/);
