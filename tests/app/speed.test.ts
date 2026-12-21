@@ -453,9 +453,10 @@ describe('a delve with room features and elites at game speed', () => {
     ['core:crypt', 5],
     ['core:sunken_mine', 10],
   ])('fights the boss of %s at depth %i the same at 1× and 3×, drawn or not: entrance, phases, summons, its fall and its spoils', (dungeon, depth) => {
-    const END = 60 * 150;
+    // Long enough for a whole boss floor of the tuned dungeons (docs/balance.md) with the hero's blows at `damage`.
+    const END = 60 * 240;
     const runs = RUNS.map(({ speed, draw }) => {
-      const r = featureGame(9, depth, { dungeon, damage: 30 });
+      const r = featureGame(9, depth, { dungeon, damage: 60 });
       if (!draw) r.game.host.stack!.draw = () => {};
       createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
       r.play(END);

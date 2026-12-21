@@ -7,10 +7,10 @@
     ],
     "name": "Pit Ooze",
     "sprite": "core:slime",
-    "life": 22,
+    "life": 24,
     "ai": "core:melee",
     "attack": {
-      "damage": 2,
+      "damage": 2.5,
       "type": "core:poison",
       "interval": 2.0,
       "range": 1,
@@ -25,7 +25,7 @@
         }
       ]
     },
-    "speed": 3,
+    "speed": 4.1,
     "xp": 5,
     "resist": {
       "core:physical": 0.1,
@@ -42,16 +42,16 @@
     ],
     "name": "Cave Bat Swarm",
     "sprite": "core:bat_swarm",
-    "life": 8,
+    "life": 9,
     "ai": "core:melee",
     "attack": {
-      "damage": 1,
+      "damage": 1.5,
       "type": "core:physical",
       "interval": 1.0,
       "range": 1,
       "windup": 0.2
     },
-    "speed": 12,
+    "speed": 16.2,
     "xp": 2,
     "loot": "core:swarm"
   },
@@ -63,16 +63,16 @@
     ],
     "name": "Shaft Brute",
     "sprite": "core:brute",
-    "life": 38,
+    "life": 42,
     "ai": "core:melee",
     "attack": {
-      "damage": 5,
+      "damage": 6.5,
       "type": "core:physical",
       "interval": 2.8,
       "range": 1,
       "windup": 0.9
     },
-    "speed": 4,
+    "speed": 5.4,
     "xp": 10,
     "armour": 15,
     "loot": "core:strong_foe"
@@ -85,10 +85,10 @@
     ],
     "name": "Lantern Cultist",
     "sprite": "core:cultist",
-    "life": 18,
+    "life": 20,
     "ai": "core:caster",
     "attack": {
-      "damage": 3,
+      "damage": 4,
       "type": "core:shadow",
       "interval": 3.4,
       "range": 30,
@@ -98,7 +98,7 @@
         "width": 6
       }
     },
-    "speed": 5,
+    "speed": 6.8,
     "xp": 8,
     "resist": {
       "core:shadow": 0.5

@@ -14,7 +14,7 @@
     "sprite": "core:smith",
     "screen": "core:shop",
     "order": 20,
-    "stock": { "table": "core:smith_wares", "size": 6, "markup": 3 },
+    "stock": { "table": "core:smith_wares", "size": 6, "markup": 2.5 },
     "services": [
       { "type": "sell", "share": 0.35 },
       { "type": "upgrade", "gold": { "base": 25, "growth": 1.6 }, "material": "core:iron_scrap", "materials": { "base": 1, "growth": 1.35 } },
@@ -39,7 +39,7 @@
     "order": 30,
     "services": [
       { "type": "potion", "field": "heal", "step": 0.05, "max": 0.7, "gold": { "base": 40, "growth": 1.55 } },
-      { "type": "potion", "field": "charges", "step": 1, "max": 6, "gold": { "base": 150, "growth": 2.2 } },
+      { "type": "potion", "field": "charges", "step": 1, "max": 6, "gold": { "base": 90, "growth": 2.2 } },
       { "type": "tonics", "tonics": "#core:tonics" }
     ]
   },
