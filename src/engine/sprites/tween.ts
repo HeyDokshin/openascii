@@ -25,13 +25,19 @@
  */
 import { z } from 'zod';
 
+/**
+ * Bounds of a tween preset: offsets within the 80×30 grid (cells), at most 10 seconds out and back at 60 ticks a
+ * second, and a shake of a few cells.
+ */
+export const TWEEN_LIMITS = { maxDx: 80, maxDy: 30, maxTicks: 600, maxShake: 4 } as const;
+
 export const TweenPresetSchema = z.object({
-  dx: z.number().finite(),
-  dy: z.number().finite(),
-  ticks: z.number().int().positive(),
+  dx: z.number().finite().min(-TWEEN_LIMITS.maxDx).max(TWEEN_LIMITS.maxDx),
+  dy: z.number().finite().min(-TWEEN_LIMITS.maxDy).max(TWEEN_LIMITS.maxDy),
+  ticks: z.number().int().positive().max(TWEEN_LIMITS.maxTicks),
   ease: z.enum(['linear', 'out', 'in', 'inout', 'bounce']),
-  returnTicks: z.number().int().nonnegative().optional(),
-  shake: z.number().finite().nonnegative().optional(),
+  returnTicks: z.number().int().nonnegative().max(TWEEN_LIMITS.maxTicks).optional(),
+  shake: z.number().finite().nonnegative().max(TWEEN_LIMITS.maxShake).optional(),
   /** Keep the far offset after the out phase until replaced or cleared; excludes `returnTicks`. */
   hold: z.boolean().optional(),
 }).refine((p) => !(p.hold === true && (p.returnTicks ?? 0) > 0), {

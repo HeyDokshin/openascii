@@ -715,7 +715,7 @@ game's own build, not something a Blob-URL module can resolve), so `api` carries
   `MAX_NAME_LENGTH`, `DEFAULT_LANGUAGE`, `MOD_INSTALL_SCREEN`, `MOD_FAILED_EVENT`, `SPRITE_PREVIEW_SCREEN`,
   `SPRITE_SCENE_DEFAULTS` and `SPEED_LIMITS`; the sprite engine's functions on scene instances `play`, `queue`, `attach`, `detach`,
   `addEffect`, `removeEffect`, `tween`, `startTween`, `currentFrame`, `recolorParam` and `fallbackModel`, its
-  tables `BUILTIN_EFFECTS`, `DEFAULT_TWEENS`, `STANDARD_ACTIONS`, `SPRITE_LIMITS`, `TWEEN_SLOT` and
+  tables `BUILTIN_EFFECTS`, `DEFAULT_TWEENS`, `STANDARD_ACTIONS`, `SPRITE_LIMITS`, `TWEEN_SLOT`, `TWEEN_LIMITS` and
   `EMITTER_LIMITS`, and the schemas `PaletteDefSchema`, `EmitterDefSchema` and `TweenPresetSchema`; the app settings `DisplaySettingsSchema`,
   `DisplaySettingsDef`, `DISPLAY_SETTINGS`, `InputSettingsDef`, `INPUT_SETTINGS`, `storedDisplaySettings`
   and `applySavedBindings`; and the host functions the app itself uses (`createModHost`,
@@ -1646,7 +1646,9 @@ An emitter (the moth's `hitEmitter`): glyphs, colours and ranges, bounded by `EM
 ]
 ```
 
-A tween preset moves a model for some ticks (`data/tweens/`); core's are built in. A small hop:
+A tween preset moves a model for some ticks (`data/tweens/`); core's are built in. Its values are bounded
+(`TWEEN_LIMITS`: offsets within the grid, 80 columns and 30 rows; at most 600 ticks out and 600 back; a shake of
+at most 4 cells). A small hop:
 
 ```json kind=tweens
 { "id": "hop", "dx": 0, "dy": -1, "ticks": 6, "ease": "out", "returnTicks": 6 }
@@ -2152,12 +2154,12 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 
 ```
 {
-  dx: number
-  dy: number
-  ticks: integer (> 0)
+  dx: number (>= -80, <= 80)
+  dy: number (>= -30, <= 30)
+  ticks: integer (> 0, <= 600)
   ease: "linear" | "out" | "in" | "inout" | "bounce"
-  returnTicks?: integer (>= 0)
-  shake?: number (>= 0)
+  returnTicks?: integer (>= 0, <= 600)
+  shake?: number (>= 0, <= 4)
   hold?: boolean
 }
 ```

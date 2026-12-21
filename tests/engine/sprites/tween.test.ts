@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_TWEENS,
+  TWEEN_LIMITS,
   TweenPresetSchema,
   clearTween,
   startTween,
@@ -51,6 +52,13 @@ describe('presets', () => {
     expect(TweenPresetSchema.safeParse({ dx: 1, dy: 0, ticks: 0, ease: 'linear' }).success).toBe(false);
     expect(TweenPresetSchema.safeParse({ dx: 1, dy: 0, ticks: 3, ease: 'wobble' }).success).toBe(false);
     expect(TweenPresetSchema.safeParse({ dx: 1, dy: 0, ticks: 3, ease: 'in', returnTicks: -1 }).success).toBe(false);
+  });
+  it('bounds offsets, times and shake by TWEEN_LIMITS (a data file cannot fling a model off the grid or hold a slot for ever)', () => {
+    const ok = { dx: 0, dy: 0, ticks: 3, ease: 'linear' as const };
+    const L = TWEEN_LIMITS;
+    expect(TweenPresetSchema.safeParse({ ...ok, dx: L.maxDx, dy: -L.maxDy, ticks: L.maxTicks, returnTicks: L.maxTicks, shake: L.maxShake }).success).toBe(true);
+    for (const bad of [{ dx: L.maxDx + 1 }, { dx: -L.maxDx - 1 }, { dy: L.maxDy + 1 }, { dy: -L.maxDy - 1 }, { ticks: L.maxTicks + 1 }, { returnTicks: L.maxTicks + 1 }, { shake: L.maxShake + 0.5 }])
+      expect(TweenPresetSchema.safeParse({ ...ok, ...bad }).success, JSON.stringify(bad)).toBe(false);
   });
 });
 
