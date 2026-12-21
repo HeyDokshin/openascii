@@ -7,9 +7,16 @@
 import { expect, test } from '@playwright/test';
 import { boot, countOf, grid, waitForScreen, walkFloorAndReturn, watchFrames } from '../game';
 
+/**
+ * Fixed seeds: the walk takes whatever door the cursor starts on (an elite's or a cursed one too), and a hero who falls
+ * never reaches the stairs. On these floors both heroes do (each run three times in a row).
+ */
+const COMPANION_SEED = 1;
+const THORNWOOD_SEED = 1;
+
 test('a hero sworn to the lantern-archer: it joins once, its line is on the HUD, and the floor is walked to the summary', async ({ page }) => {
   test.setTimeout(180_000);
-  await boot(page, '&delve=core:crypt&depth=1&companion=core:lantern_archer&turbo=4');
+  await boot(page, `&delve=core:crypt&depth=1&companion=core:lantern_archer&seed=${COMPANION_SEED}&turbo=4`);
   await waitForScreen(page, 'core:delve');
   // The HUD's companion line: its name cut to its cells ("Sworn Lantern…"), then its life bar.
   const line = await watchFrames(page, /Sworn Lantern/);
@@ -24,7 +31,7 @@ test('a hero sworn to the lantern-archer: it joins once, its line is on the HUD,
 
 test('Thornwood Barrow: its name is on the HUD, its foes fall, and its first floor is walked to the summary', async ({ page }) => {
   test.setTimeout(180_000);
-  await boot(page, '&delve=core:thornwood_barrow&depth=1&level=12&turbo=4');
+  await boot(page, `&delve=core:thornwood_barrow&depth=1&level=12&seed=${THORNWOOD_SEED}&turbo=4`);
   await waitForScreen(page, 'core:delve');
   const named = await watchFrames(page, /Thornwood Barrow/);
   await expect.poll(named, { message: 'the dungeon\'s name on the HUD' }).toBe(true);

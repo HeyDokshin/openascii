@@ -16,6 +16,8 @@ const SETTLE_TICKS = TICK_HZ;
 const HITS_WITHOUT_AUTO = 20;
 /** Tries to press a delve key while the delve is walked (a press at a fork, or the tick a fork opens, does nothing). */
 const KEY_TRIES = 10;
+/** The auto-use delve's seed: the hexwright lives through its blows with auto off on this floor (an unseeded run may not). */
+const AUTO_SEED = 1;
 
 /** Keeps the delve going: at a fork (or the stairs) Enter takes the first door (or goes down). */
 async function playOn(page: Page): Promise<void> {
@@ -24,15 +26,20 @@ async function playOn(page: Page): Promise<void> {
 
 /** Presses `key` while the delve is walked until `event` has been sent `want` times in all; never presses again once it has. */
 async function pressUntil(page: Page, key: string, event: string, want: number): Promise<void> {
-  for (let i = 0; i < KEY_TRIES; i++) {
-    await playOn(page);
-    if ((await screen(page)) !== 'core:delve') continue;
+  // A press that seemed dropped may still land (a slow runner): the count is read before every press.
+  for (let i = 0; i < KEY_TRIES && (await countOf(page, event)) < want; i++) {
+    // At a fork, or as one opens: take its door and wait for the delve to be on top again.
+    await expect
+      .poll(async () => {
+        await playOn(page);
+        return screen(page);
+      })
+      .toBe('core:delve');
     await press(page, key);
     try {
       await expect.poll(() => countOf(page, event), { timeout: 2_000 }).toBeGreaterThanOrEqual(want);
-      break;
     } catch {
-      // The press came at a fork or as one opened, and was dropped: try again.
+      // The press came as a fork opened, and was dropped: try again.
     }
   }
   expect(await countOf(page, event)).toBe(want);
@@ -42,7 +49,7 @@ const ticks = (page: Page): Promise<number> => page.evaluate(() => window.__open
 
 test('auto-use: a new hero\'s skills cast themselves; T turns them off (blows go on, no skill lands) and on again', async ({ page }) => {
   test.setTimeout(90_000);
-  await boot(page, '&delve=core:crypt&depth=1&class=core:hexwright&turbo=4');
+  await boot(page, `&delve=core:crypt&depth=1&class=core:hexwright&seed=${AUTO_SEED}&turbo=4`);
   await waitForScreen(page, 'core:delve');
   // No key pressed: the skills cast themselves.
   await expect
