@@ -53,6 +53,23 @@ describe('the app runs the simulation at the speed mods set (api.time)', () => {
     }
   });
 
+  it('`turbo` (the debug `?turbo=N` for automated checks) runs N times as many 1/60 s steps a frame, the same ticks in the same order', () => {
+    const plain = probe();
+    const input = new InputMap(DEFAULT_BINDINGS);
+    const fast = createGame({ input, kv: null, account: newAccount(), seed: 1, turbo: 4 });
+    const fastApi = createModApi(fast.sim, fast.host, 'probe');
+    plain.api.time.setSpeed(3);
+    fastApi.time.setSpeed(3);
+    for (let i = 0; i < 10; i++) fast.frame(DT);
+    expect(fast.sim.tickCount).toBe(10 * 3 * 4);
+    for (let i = 0; i < 40; i++) plain.game.frame(DT);
+    expect(plain.game.sim.tickCount).toBe(10 * 3 * 4);
+    // A stalled frame still runs at most MAX_TICKS_PER_FRAME ticks a step it catches up, times the turbo.
+    const before = fast.sim.tickCount;
+    fast.frame(10);
+    expect(fast.sim.tickCount - before).toBeLessThanOrEqual(MAX_TICKS_PER_FRAME * 4);
+  });
+
   it('a press made in a frame that runs no tick lands on the next tick, exactly once', () => {
     const p = probe();
     p.api.time.setSpeed(1);

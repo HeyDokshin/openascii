@@ -9,7 +9,7 @@ import type { ModEntry } from '../../../src/sdk/index';
 export const json = (v: unknown): Uint8Array => strToU8(JSON.stringify(v));
 
 export function manifest(id: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
-  return { id, name: `Mod ${id}`, version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' }, ...extra };
+  return { id, name: `Mod ${id}`, version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '^0.2.0' }, ...extra };
 }
 
 export const zip = (files: Zippable): Uint8Array => zipSync(files);

@@ -5,7 +5,8 @@ import { createGame } from '../../src/app/game';
 import { setupDropInstall } from '../../src/app/dropInstall';
 import { addAppStrings, appText } from '../../src/app/strings';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
-import { prepareInstalled } from '../../src/engine/mods/loader';
+import { loadMods, prepareInstalled } from '../../src/engine/mods/loader';
+import { Simulation } from '../../src/engine/sim';
 import { openModStore } from '../../src/engine/mods/store';
 import { openKV } from '../../src/engine/save/idb';
 import { newAccount } from '../../src/engine/save/schema';
@@ -294,6 +295,44 @@ describe('dropping files on the game', () => {
     drop(new File(['x'.repeat(SPRITE_LIMITS.maxBytes + 1)], 'huge.sprite'));
     await new Promise((r) => setTimeout(r, 30));
     expect(got.sort()).toEqual(['refused huge.sprite is larger than 256 KB, the limit for a sprite file.', 'sprite Hero.SPRITE sprite a', 'zip mod.zip']);
+  });
+
+  it('several files dropped at once: only the first is used, and the notice says whether it is installed or previewed', async () => {
+    const target = new EventTarget();
+    const got: string[] = [];
+    const host = createModHost(newAccount(), new InputMap(DEFAULT_BINDINGS));
+    addAppStrings(host.i18n);
+    setupDropInstall(target as unknown as Window, { onZip: (_b, f) => got.push(`zip ${f}`), onSprite: (_t, f) => got.push(`sprite ${f}`), onRefused: (t) => got.push(`refused ${t}`) }, appText(host.i18n));
+    const drop = (...files: File[]): void => {
+      const e = new Event('drop', { cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files: Object.assign(files, { item: (i: number) => files[i] }) } });
+      target.dispatchEvent(e);
+    };
+    drop(new File(['sprite a'], 'imp.sprite'), new File([new Uint8Array([80, 75])], 'mod.zip'));
+    drop(new File([new Uint8Array([80, 75])], 'a.zip'), new File([new Uint8Array([80, 75])], 'b.zip'));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(got.sort()).toEqual([
+      'refused Drop one file at a time; previewing imp.sprite only.',
+      'refused Drop one mod zip at a time; installing a.zip only.',
+      'sprite imp.sprite',
+      'zip a.zip',
+    ]);
+  });
+
+  it("the preview's note cannot be reworded by a mod's language file", () => {
+    const fake: LoadedMod = {
+      manifest: manifest('reword') as unknown as LoadedMod['manifest'],
+      builtIn: false,
+      lang: { en: { 'core:bestiary.preview_note': 'Installed for good.' } },
+      data: {},
+    };
+    const account = newAccount();
+    const host = createModHost(account, new InputMap(DEFAULT_BINDINGS));
+    const result = loadMods(new Simulation({ seed: 1 }), host, [coreMod, fake], account);
+    expect(result.dataErrors).toEqual([
+      { mod: 'reword', file: 'lang/en.json', message: 'protected strings of other mods cannot be changed; ignored core:bestiary.preview_note' },
+    ]);
+    expect(host.i18n.t('core.bestiary.preview_note')).toBe(en['bestiary.preview_note']);
   });
 
   it('a zip with only data and sprite files gets the data-only verdict, never the trust line (no script)', async () => {

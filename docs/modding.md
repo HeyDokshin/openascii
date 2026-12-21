@@ -191,7 +191,7 @@ event swing
 - **Palettes** can also be data: `data/palettes/<file>.json` entries `{ "id": "ash", "roles": { "body": "#808080" } }`
   give colours by role name, so one model serves several creatures.
 - **The Bestiary** (main menu) lists every loaded model and plays its actions: ↑/↓ model, ←/→ action, P
-  palette, M mirror, E effect, O attachment points, Enter pause, `.` one frame. It shows the size, frame
+  palette, M mirror, F effect, O attachment points, Enter pause, `.` one frame. It shows the size, frame
   n/N, the events of the frame and the problems of the file. **Dropping a single `.sprite` file** on the game
   window opens it there as a preview (with its problems and their lines) without installing or keeping it.
   With the dev server running, saving one of core's sprite files updates the Bestiary at once.

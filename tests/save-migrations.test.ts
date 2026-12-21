@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { SaveError, decode, encode, type Versioned } from '../src/engine/save/codec';
-import { AccountSaveDef, MIGRATED_CLASS_ID, SlotExportDef, createSlot, newAccount } from '../src/engine/save/schema';
+import { AccountSaveDef, MIGRATED_CLASS_ID, SlotExportDef, createSlot, exportSlot, newAccount } from '../src/engine/save/schema';
+import coreManifest from '../src/mods/core/mod.json';
+import { bootCore } from './core/boot';
 import { HeroSaveDef, MIGRATED_GOLD_CAP, PURSE_MAX, newHero, type ItemInstance } from '../src/mods/core/game/hero';
 import { ParkedItemDef, StoredItemDef, type ParkedItem } from '../src/mods/core/game/parking';
 import { DEFAULT_BINDINGS, InputMap } from '../src/engine/input';
@@ -372,6 +374,22 @@ describe('SlotExportDef (exported character files)', () => {
   it('a runner-era export (version 1) reads as a migrated character', () => {
     const v1 = { slot: { ...runnerSlot('Rook', 'core:wanderer', 77), parkedNodes: [] }, writtenWith: { core: '0.1.3' } };
     expect(decode(SlotExportDef, { v: 1, data: v1 })).toEqual({ slot: migratedSlot('Rook', 77), writtenWith: { core: '0.1.3' } });
+  });
+
+  it("an export written before core's 0.2.0 (the lane runner's and the crawler's first builds were 0.1.x) imports with no warning, hero and all", () => {
+    expect(coreManifest.version).toBe('0.2.0');
+    const old = newAccount();
+    createSlot(old, 0, 'Ada', 'core:warden' as Id);
+    old.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), gold: 50, level: 3 });
+    old.writtenWith = { core: '0.1.3' };
+    const file = exportSlot(old, 0);
+    expect(JSON.parse(file)).toMatchObject({ v: 2, data: { writtenWith: { core: '0.1.3' } } });
+
+    const b = bootCore(1);
+    expect(b.host.mods.find((m) => m.id === 'core')?.version).toBe('0.2.0');
+    const api = createModApi(b.sim, b.host, 'tests');
+    expect(api.account.importSlot(1, file)).toEqual([]);
+    expect(decode(HeroSaveDef, b.account.slots[1]!.hero)).toEqual({ ...newHero(), gold: 50, level: 3 });
   });
 
   it.each([null, 'x', { slot: 5, writtenWith: {} }])('a broken version 1 export %j is a SaveError(schema)', (data) => {

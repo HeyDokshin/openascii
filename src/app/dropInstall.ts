@@ -33,9 +33,10 @@ export function setupDropInstall(target: Window, on: DropHandlers, text: AppText
     const files = e.dataTransfer!.files;
     const file = files[0];
     if (file === undefined) return;
-    if (files.length > 1) on.onRefused(text('install.one_at_a_time', { file: file.name }));
     const failed = (err: unknown): void => on.onRefused(text('install.read_failed', { file: file.name, why: err instanceof Error ? err.message : String(err) }));
-    if (SPRITE_FILE.test(file.name)) {
+    const sprite = SPRITE_FILE.test(file.name);
+    if (files.length > 1) on.onRefused(text(sprite ? 'install.one_sprite_at_a_time' : 'install.one_at_a_time', { file: file.name }));
+    if (sprite) {
       if (file.size > SPRITE_LIMITS.maxBytes) {
         on.onRefused(text('install.sprite_too_large', { file: file.name, kb: SPRITE_LIMITS.maxBytes / KB }));
         return;

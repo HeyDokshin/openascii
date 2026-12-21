@@ -3,11 +3,17 @@
 import { CanvasTexture, NearestFilter, NoColorSpace, type Texture } from 'three';
 import { blockElementRects, type BlockRect, type ShadePattern } from './blockElements';
 import { boxDrawingRects } from './boxDrawing';
+import { GlyphSlots } from './glyphSlots';
 
 export interface GlyphAtlas {
   readonly texture: Texture;
-  /** Atlas slot for a code point; rasterises it on first use. Unknown or atlas full → slot of '?'. */
-  indexOf(codePoint: number): number;
+  /**
+   * Atlas slot for a code point shown by one more grid cell; rasterises it when it is new in its slot. Unknown, or
+   * every shared slot shown on screen now → slot of '?'. See `GlyphSlots`.
+   */
+  acquire(codePoint: number): number;
+  /** A cell that showed `slot` shows something else now (its slot may be reused once no cell shows it). */
+  release(slot: number): void;
   /** Slots per atlas row / column. */
   readonly cols: number;
   readonly rows: number;
@@ -17,20 +23,15 @@ export interface GlyphAtlas {
 }
 
 const ATLAS_COLS = 16;
-/** 512 slots: printable ASCII, box drawing and block elements, the symbols in use, and a second alphabet (e.g. Cyrillic for `ru`) with room for mods. */
+/**
+ * 512 slots: printable ASCII, then shared slots for box drawing and block elements, the symbols in use and a second
+ * alphabet (e.g. Cyrillic for `ru`), reused as glyphs leave the screen (`GlyphSlots`).
+ */
 const ATLAS_ROWS = 32;
 const FIRST_PRINTABLE = 32;
 const LAST_PRINTABLE = 126;
-const QUESTION_SLOT = '?'.charCodeAt(0) - FIRST_PRINTABLE;
 /** Line height relative to the font size. */
 const LINE_HEIGHT = 1.25;
-
-function isRenderable(cp: number): boolean {
-  if (!Number.isInteger(cp) || cp < FIRST_PRINTABLE || cp > 0x10ffff) return false;
-  if (cp >= 0x7f && cp < 0xa0) return false; // C1 controls and DEL
-  if (cp >= 0xd800 && cp <= 0xdfff) return false; // lone surrogates
-  return true;
-}
 
 /** Draws a Block Element with pixel-aligned rects (no font involved), so adjacent cells join seamlessly. */
 function drawBlock(
@@ -122,21 +123,16 @@ export async function buildAtlas(fontFamily: string, cellPx: number): Promise<Gl
 
   for (let cp = FIRST_PRINTABLE; cp <= LAST_PRINTABLE; cp++) rasterise(cp - FIRST_PRINTABLE, cp);
 
-  const extra = new Map<number, number>();
-  let nextSlot = LAST_PRINTABLE - FIRST_PRINTABLE + 1;
-  const capacity = ATLAS_COLS * ATLAS_ROWS;
-
-  const indexOf = (cp: number): number => {
-    if (cp >= FIRST_PRINTABLE && cp <= LAST_PRINTABLE) return cp - FIRST_PRINTABLE;
-    const known = extra.get(cp);
-    if (known !== undefined) return known;
-    if (!isRenderable(cp) || nextSlot >= capacity) return QUESTION_SLOT;
-    const slot = nextSlot++;
-    rasterise(slot, cp);
-    extra.set(cp, slot);
-    texture.needsUpdate = true;
-    return slot;
+  const slots = new GlyphSlots(ATLAS_COLS * ATLAS_ROWS);
+  const acquire = (cp: number): number => {
+    const g = slots.acquire(cp);
+    if (g.fresh) {
+      rasterise(g.slot, cp);
+      texture.needsUpdate = true;
+    }
+    return g.slot;
   };
+  const release = (slot: number): void => slots.release(slot);
 
-  return { texture, indexOf, cols: ATLAS_COLS, rows: ATLAS_ROWS, cellWidth, cellHeight };
+  return { texture, acquire, release, cols: ATLAS_COLS, rows: ATLAS_ROWS, cellWidth, cellHeight };
 }

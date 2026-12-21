@@ -3,7 +3,7 @@
   "name": "Example Pack: Lantern Moth",
   "version": "1.0.0",
   "sdk": "^0.1.0",
-  "dependencies": { "core": "^0.1.0" },
+  "dependencies": { "core": "^0.2.0" },
   "description": "A worked example for mod authors: a creature model drawn as a .sprite file with two palettes, a third palette as data, and a main-menu page that shows it, with a setting for its colours and a saved count of visits.",
   "author": "OpenASCII"
 }

@@ -5,8 +5,10 @@
  * `?uidemo` shows the widgets, `?pattern` draws the renderer test pattern; with `?debug`, `?delve=<dungeon>&depth=N&seed=S`
  * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0) starts a delve at once for a
  * throwaway character that is never saved (a deep depth with `level` reaches a boss:
- * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given. Outside production builds, or with `?debug`, `window.__openascii` exposes
- * read-only state (backend, screen, ticks, grid text) for the end-to-end tests.
+ * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given; `seed=S` alone fixes the game's
+ * seed, and `turbo=N` (1..16) runs N times the simulation time each frame (the same ticks, sooner). Outside production
+ * builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen, ticks, grid text) for the
+ * end-to-end tests.
  */
 
 import { z } from 'zod';
@@ -68,6 +70,8 @@ function backendPref(account: AccountSave | null): BackendPref {
 /** The storage and the stored account; a store that cannot be opened (or read) means nothing is saved. */
 /** `?delve`: the class of the throwaway character, its name, the delve's depth when none is given, and its levels. */
 const DEV_DELVE = Object.freeze({ classId: 'core:warden', name: 'Tester', depth: 1, maxLevel: 99 });
+/** `?debug&turbo=N`: the most simulation time a frame may run over (see `GameOptions.turbo`). */
+const MAX_TURBO = 16;
 
 /** `?debug&delve=…`: an account that is never stored, with one character of `?class=` (default a Warden), active. */
 function devDelveAccount(): AccountSave {
@@ -239,6 +243,7 @@ async function boot(): Promise<void> {
           reload: () => location.reload(),
           files: browserFiles(document),
           noMods,
+          turbo: debug ? Math.min(MAX_TURBO, Math.max(1, intParam('turbo', 1))) : 1,
         });
   if (game !== null && devDelve !== null) {
     game.host.stack?.push('core:hub' as Id);

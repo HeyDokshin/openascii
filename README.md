@@ -39,7 +39,7 @@ throwaway character that is never saved (`class=<id>` picks its class; e.g. `?de
 | Esc | back; pause during a delve |
 | Tab | game speed during a delve (1×, 2×, 3×) |
 | Del / X, E, I | delete, export and import a character (Characters screen) |
-| P, M, E, ., O | palette, mirror, effect, step and points in the Bestiary's sprite preview |
+| P, M, F, ., O | palette, mirror, effect, step and points in the Bestiary's sprite preview |
 
 Keys can be rebound in Settings → Controls.
 

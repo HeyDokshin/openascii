@@ -121,6 +121,12 @@ export interface GameOptions {
    * `installed` prepared without an account, so no script was imported. The account is not changed.
    */
   noMods?: boolean;
+  /**
+   * Debug only (`?debug&turbo=N`): each frame runs the simulation's time N times over (N × the 1/60 s steps, and N ×
+   * `MAX_TICKS_PER_FRAME` at most), so automated checks get through a delve faster. The ticks and their order are
+   * the same; only how many a rendered frame runs changes. Default 1.
+   */
+  turbo?: number;
 }
 
 export interface Game {
@@ -264,11 +270,13 @@ export function createGame(opts: GameOptions): Game {
     stack.push(SAVE_ERROR);
   }
 
-  /** Ticks run in the frame in progress (bounded by `MAX_TICKS_PER_FRAME`). */
+  const turbo = opts.turbo ?? 1;
+  const maxTicks = MAX_TICKS_PER_FRAME * turbo;
+  /** Ticks run in the frame in progress (bounded by `MAX_TICKS_PER_FRAME`, times the turbo). */
   let frameTicks = 0;
   const loop = new FixedLoop(() => {
     // The speed is read before every tick: a system that stops the simulation stops the rest of the frame.
-    for (let k = 0; k < host.speed && frameTicks < MAX_TICKS_PER_FRAME; k++) {
+    for (let k = 0; k < host.speed && frameTicks < maxTicks; k++) {
       sim.tick();
       input.endTick();
       frameTicks++;
@@ -303,7 +311,7 @@ export function createGame(opts: GameOptions): Game {
       frameTicks = 0;
       try {
         stack.update(dt);
-        loop.advance(dt);
+        for (let k = 0; k < turbo; k++) loop.advance(dt);
       } catch (err) {
         error = { err };
       } finally {

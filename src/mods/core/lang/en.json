@@ -123,7 +123,7 @@
   "bestiary.preview_title": "Sprite preview: {file}",
   "bestiary.preview_note": "Preview only: nothing is installed or kept.",
   "bestiary.hint": "↑/↓ model   ←/→ action   Enter pause   . next frame   Esc back",
-  "bestiary.hint_keys": "P palette   M mirror   E effect   O attachment points",
+  "bestiary.hint_keys": "P palette   M mirror   F effect   O attachment points",
   "bestiary.empty": "No sprite models are loaded.",
   "bestiary.size": "{w}×{h}, anchor {col},{row}",
   "bestiary.action": "Action {name} ({n}/{count}), {fps} fps, {mode}",

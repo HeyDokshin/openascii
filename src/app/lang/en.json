@@ -28,5 +28,6 @@
   "destroy_listener": "entity-destroyed listener",
   "mod_unloaded_destroy": "its entity-destroyed listener threw: {why} (unloaded until the game reloads)",
   "renderer_failed": "The graphics device was lost and could not be restarted: {why}. Reload the page to try again.",
-  "install.sprite_too_large": "{file} is larger than {kb} KB, the limit for a sprite file."
+  "install.sprite_too_large": "{file} is larger than {kb} KB, the limit for a sprite file.",
+  "install.one_sprite_at_a_time": "Drop one file at a time; previewing {file} only."
 }

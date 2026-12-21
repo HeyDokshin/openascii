@@ -10,7 +10,7 @@ afterEach(() => vi.restoreAllMocks());
 const WARDEN = 'core:warden' as Id;
 
 function testMod(id: string, entry: (api: ModApi) => void): LoadedMod {
-  return { manifest: { id, name: id[0]!.toUpperCase() + id.slice(1), version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } }, builtIn: false, data: {}, entry };
+  return { manifest: { id, name: id[0]!.toUpperCase() + id.slice(1), version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.2.0' } }, builtIn: false, data: {}, entry };
 }
 
 /** Boots like the app: core's title screen at the bottom, saves counted. */

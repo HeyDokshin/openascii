@@ -185,7 +185,8 @@ export class GridRenderer {
       const atlas = this.atlas;
       for (let k = 0; k < count; k++) {
         const i = this.dirty[k]!;
-        glyphs[i] = atlas.indexOf(grid.glyph[i]!);
+        atlas.release(glyphs[i]!);
+        glyphs[i] = atlas.acquire(grid.glyph[i]!);
         const f = grid.fg[i]!;
         const b = grid.bg[i]!;
         const j = i * 3;
@@ -253,6 +254,8 @@ export class GridRenderer {
     }
     const old = this.atlas;
     this.atlas = atlas;
+    // The cells' slots were the old atlas's: the full refresh below acquires every glyph in the new one.
+    (this.glyphAttr.array as Float32Array).fill(0);
     this.atlasNode.value = atlas.texture;
     old.texture.dispose();
     this.fullRefresh = true;

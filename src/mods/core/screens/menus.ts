@@ -36,7 +36,7 @@ export function registerMenus(c: Core): void {
   ui.screen('mod_install', modInstallScreen(c));
   // The install dialog's text (the script-trust warning above all) must not be changed by the mods it installs,
   // nor the Mods screen's status and kind labels.
-  for (const prefix of ['install.', 'mods.status_', 'mods.builtin', 'mods.script', 'mods.data']) c.api.lang.protect(prefix);
+  for (const prefix of ['install.', 'mods.status_', 'mods.builtin', 'mods.script', 'mods.data', 'bestiary.preview_note']) c.api.lang.protect(prefix);
   ui.screen('bestiary', bestiaryScreen(c));
   ui.screen('settings', settingsScreen(c));
   ui.screen('credits', creditsScreen(c));

@@ -132,7 +132,7 @@
   "bestiary.preview_title": "Просмотр спрайта: {file}",
   "bestiary.preview_note": "Только просмотр: ничего не устанавливается и не сохраняется.",
   "bestiary.hint": "↑/↓ модель   ←/→ действие   Enter пауза   . следующий кадр   Esc назад",
-  "bestiary.hint_keys": "P палитра   M отразить   E эффект   O точки крепления",
+  "bestiary.hint_keys": "P палитра   M отразить   F эффект   O точки крепления",
   "bestiary.empty": "Не загружено ни одной модели.",
   "bestiary.size": "{w}×{h}, опора {col},{row}",
   "bestiary.action": "Действие {name} ({n}/{count}), {fps} кадр/с, {mode}",

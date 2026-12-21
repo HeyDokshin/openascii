@@ -335,7 +335,7 @@ describe('Mods screen', () => {
     const b = await boot({ install: [FIXTURES['valid-data'](), FIXTURES['valid-script']()] });
     openMods(b);
     const text = b.text();
-    expect(text).toMatch(/OpenASCII Core +0\.1\.3 +loaded +built-in/);
+    expect(text).toMatch(/OpenASCII Core +0\.2\.0 +loaded +built-in/);
     expect(text).toMatch(/\[x\] Mod valid_data +1\.2\.0 +loaded +data/);
     expect(text).toMatch(/\[x\] Mod valid_script +1\.0\.0 +loaded +script/);
   });
@@ -400,7 +400,7 @@ describe('Mods screen', () => {
   it('without a mod manager it lists the loaded mods read-only', () => {
     const b = bootCore(1, [], 'core:mods' as Id);
     const text = b.screen();
-    expect(text).toMatch(/OpenASCII Core +0\.1\.3 +loaded +built-in/);
+    expect(text).toMatch(/OpenASCII Core +0\.2\.0 +loaded +built-in/);
     expect(text).not.toContain('Apply');
   });
 });
@@ -414,7 +414,7 @@ describe('a third-party system that throws', () => {
   it('unloads its mod, shows it on the notice line and the Mods screen; the simulation keeps going', async () => {
     let calls = 0;
     const flaky: LoadedMod = {
-      manifest: { id: 'flaky', name: 'Flaky', version: '0.3.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } },
+      manifest: { id: 'flaky', name: 'Flaky', version: '0.3.0', sdk: '^0.1.0', dependencies: { core: '^0.2.0' } },
       data: {},
       builtIn: false,
       entry(api) {
@@ -445,7 +445,7 @@ describe('a third-party system that throws', () => {
 describe('a mod removed this session whose system then throws', () => {
   it('is still unloaded (it is still running until the reload)', async () => {
     const gone: LoadedMod = {
-      manifest: { id: 'gone', name: 'Gone', version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } },
+      manifest: { id: 'gone', name: 'Gone', version: '0.1.0', sdk: '^0.1.0', dependencies: { core: '^0.2.0' } },
       data: {},
       builtIn: false,
       entry(api) {
@@ -471,7 +471,7 @@ describe('a third-party entity-destroyed listener that throws', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     let calls = 0;
     const bad: LoadedMod = {
-      manifest: { id: 'baddestroy', name: 'Mod baddestroy', version: '0.2.0', sdk: '^0.1.0', dependencies: { core: '^0.1.0' } },
+      manifest: { id: 'baddestroy', name: 'Mod baddestroy', version: '0.2.0', sdk: '^0.1.0', dependencies: { core: '^0.2.0' } },
       builtIn: false,
       data: {},
       entry(api) {

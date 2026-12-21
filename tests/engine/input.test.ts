@@ -33,6 +33,13 @@ describe('InputMap', () => {
     expect(m.held('up')).toBe(false);
   });
 
+  it('no key is bound by default to two actions, apart from Escape (back and pause)', () => {
+    const owners = new Map<string, string[]>();
+    for (const [action, codes] of Object.entries(DEFAULT_BINDINGS)) for (const code of codes) owners.set(code, [...(owners.get(code) ?? []), action]);
+    const shared = [...owners].filter(([, actions]) => actions.length > 1);
+    expect(shared).toEqual([['Escape', ['back', 'pause']]]);
+  });
+
   it('one code can drive several actions', () => {
     const m = new InputMap({ back: ['Escape'], pause: ['Escape'] });
     m.keyDown('Escape');
@@ -93,7 +100,7 @@ describe('InputMap', () => {
       import: ['KeyI'],
       sprite_palette: ['KeyP'],
       sprite_mirror: ['KeyM'],
-      sprite_effect: ['KeyE'],
+      sprite_effect: ['KeyF'],
       sprite_step: ['Period'],
       sprite_points: ['KeyO'],
     });

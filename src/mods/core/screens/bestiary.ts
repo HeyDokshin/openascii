@@ -3,7 +3,7 @@
  * id); the right pane plays the selected one at grid scale in its own scene, with its size, the action, frame n/N,
  * the events of the frame shown, the palette, facing, effect, attachment points (toggled) and the problems of its
  * file. ↑/↓ choose the model, ←/→ the action; `sprite_palette` (P) cycles the model's palettes then the `palettes`
- * entries, `sprite_mirror` (M) turns it, `sprite_effect` (E) cycles the `sprite_effects` entries, `sprite_points` (O)
+ * entries, `sprite_mirror` (M) turns it, `sprite_effect` (F) cycles the `sprite_effects` entries, `sprite_points` (O)
  * marks the attachment points; confirm pauses, `sprite_step` (.) advances one frame while paused; `back` closes.
  * A one-shot action holds its last frame for `HOLD_TICKS` and starts again; a timed effect restarts when it ends.
  *
