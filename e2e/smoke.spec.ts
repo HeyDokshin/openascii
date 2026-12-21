@@ -7,7 +7,7 @@
 
 import { expect, test } from '@playwright/test';
 import { FIXTURES } from '../tests/fixtures/mods/index';
-import { backend, boot, countOf, createCharacter, dropFile, grid, installAndReload, installScriptMod, leaveSummary, moveTo, openFromMenu, press, screen, waitForScreen, walkFloorAndReturn } from './game';
+import { backend, boot, countOf, createCharacter, dropFile, grid, installAndReload, installScriptMod, leaveSummary, moveTo, openFromMenu, press, screen, speedTo, waitForScreen, walkFloorAndReturn } from './game';
 
 const BACKENDS = ['webgpu', 'webgl2'];
 
@@ -87,8 +87,7 @@ test('from the hub the hero walks a crypt floor, fighting, taking doors at forks
   expect(walking).toContain('3•\\v Barrow Slam');
   expect(walking).toContain('Q•Potion ×2');
   // The speed key: 3×.
-  await press(page, 'Tab', 'Tab');
-  await expect.poll(() => grid(page)).toContain('Speed 3×');
+  await speedTo(page, '3×');
   // The fight is seen: the hero is hurt on the way.
   let hurt = false;
   await walkFloorAndReturn(page, (g) => {

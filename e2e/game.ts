@@ -30,6 +30,21 @@ export async function press(page: Page, ...keys: string[]): Promise<void> {
   }
 }
 
+/**
+ * Presses the delve's speed key until the HUD shows `want` (e.g. `3×`), one press at a time. Two presses of one key
+ * that reach the same simulation tick count once, and a frame that runs no tick (two frames back to back after a stall)
+ * lets them: so each press waits for the speed it gives before the next.
+ */
+export async function speedTo(page: Page, want: string): Promise<void> {
+  const speed = async (): Promise<string> => /Speed (\d+×)/.exec(await grid(page))?.[1] ?? '';
+  for (let i = 0; i < 6 && (await speed()) !== want; i++) {
+    const before = await speed();
+    await press(page, 'Tab');
+    await expect.poll(speed).not.toBe(before);
+  }
+  expect(await speed()).toBe(want);
+}
+
 /** Types text into the game's text channel (e.g. a character's name). */
 export async function type(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
