@@ -105,6 +105,22 @@ describe('the Mentor', () => {
     expect(m.saved().tree).toEqual({ 'core:warden_whetstone': 1 });
   });
 
+  it('a tap off the hint row spends nothing (neither on the selected node nor on another), now or on the next frame; a tap on the hint row takes the rank', () => {
+    const m = mentor({ level: 2, gold: 0 });
+    m.go('right');
+    const before = structuredClone(m.saved().tree);
+    // On another node, on the selected one and on the empty canvas.
+    for (const [col, row] of [[10, 4], [40, 12], [60, 20]] as const) {
+      m.input.tap(col, row);
+      m.frame(2);
+    }
+    expect(m.saved().tree).toEqual(before);
+    expect(m.stack.top()).toBe('core:mentor');
+    m.input.tap(10, 27);
+    m.frame();
+    expect(m.saved().tree).toEqual({ 'core:warden_whetstone': 1 });
+  });
+
   it('X refunds a rank for gold (by the hero’s level); not without the gold, not a rank a taken node needs', () => {
     const m = mentor({ level: 4, gold: 30, tree: { ['core:warden_whetstone' as Id]: 1, ['core:warden_grip' as Id]: 1 } });
     m.go('right', 'delete');

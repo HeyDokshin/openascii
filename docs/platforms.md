@@ -33,7 +33,10 @@ Touch plays the same game as the keys: it is mapped to the same actions (`src/ap
 
 - A **tap** inside the grid is a tap on that cell: menus that list rows (main menu, Characters, class select, pause,
   the fork, stairs and feature choices, the Portal, the mod install dialog) move their cursor there and act. A tap no
-  screen reads is one Enter (`confirm`) on the next frame. A tap in a letterbox presses the arrow toward that side.
+  screen reads is one Enter (`confirm`) on the next frame, except where an Enter would commit something the player
+  did not point at: a tap off the options of a fork, the stairs, a feature or the pause screen, or anywhere in a delve,
+  does nothing; on the Mentor, the bag, the shops and the stash only a tap on the hint row (the frame's last line) is
+  Enter, and any other tap does nothing. A tap in a letterbox presses the arrow toward that side.
 - A **swipe** (30 CSS px or more) presses the arrow of its direction; a **long press** (450 ms, barely moving) is Esc
   (`back`), never also a tap.
 - In a delve, the **touch strip** (`#touch-strip`) shows the three skills by their icons, potion, speed, bag, pause and

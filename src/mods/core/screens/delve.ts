@@ -80,18 +80,20 @@ export function delveScreen(c: Core): Omit<Screen, 'id'> {
         sc.stack.pop();
         return;
       }
+      // Touch with no room for the strip beside the grid: the HUD shows its buttons on the hint row, and a tap there
+      // presses one. Any other tap is swallowed: as a confirm it would act on a screen opened over the delve now.
+      const touch = c.api.ui.touch();
+      if (touch.active && !touch.stripPlaced) {
+        const i = tappedSpan(sc.input, TOUCH_ROW, 1, spans.starts, spans.widths);
+        if (i >= 0) sc.input.press(actions[i]!);
+      }
+      sc.input.consumeTap();
       // A choice is pending and no tick runs until it is made: if its screen went away, it comes back.
       if (choosing(s) && !ctx.choiceOpen) {
         ctx.choiceOpen = true;
         cover();
         sc.stack.push(FORK_SCREEN);
         return;
-      }
-      // Touch with no room for the strip beside the grid: the HUD shows its buttons on the hint row, and a tap there presses one.
-      const touch = c.api.ui.touch();
-      if (touch.active && !touch.stripPlaced) {
-        const i = tappedSpan(sc.input, TOUCH_ROW, 1, spans.starts, spans.widths);
-        if (i >= 0) sc.input.press(actions[i]!);
       }
       if (sc.input.pressed('pause')) {
         cover();

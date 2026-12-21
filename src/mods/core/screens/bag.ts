@@ -52,7 +52,8 @@ import {
 import { loadSlotHero } from '../hub/heroSlot';
 import { LOOK } from '../look';
 import { contentText, t, textRevision, type CoreKey } from '../strings';
-import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, hintRow } from './frame';
+import { swallowTap } from './taps';
 import { itemDetail, pushWrapped, type PaneLine } from './itemDetail';
 import { itemName, modText, rarityFg } from './itemText';
 import { codes, ellipsize, highlight, put } from './text';
@@ -411,6 +412,8 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     update(sc) {
       const input = sc.input;
       input.consumeText();
+      // A tap acts only on the hint row; anywhere else it does nothing (never on the item under the cursor).
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
       if (choosing >= 0) {
         if (input.pressed('back')) {
           choosing = -1;
@@ -419,7 +422,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
         }
         if (input.pressed('up')) chooseAffix(-1);
         if (input.pressed('down')) chooseAffix(1);
-        if (input.pressed('confirm')) act();
+        if (hintTap || input.pressed('confirm')) act();
         return;
       }
       if (input.pressed('back') || input.pressed('bag')) {
@@ -435,7 +438,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
       if (input.pressed('down')) move(0, 1);
       if (input.pressed('left')) move(-1, 0);
       if (input.pressed('right')) move(1, 0);
-      if (input.pressed('confirm')) {
+      if (hintTap || input.pressed('confirm')) {
         if (service === null) {
           dropping = -1;
           message = '';

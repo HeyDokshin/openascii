@@ -46,6 +46,8 @@ export function pauseScreen(c: Core): Omit<Screen, 'id'> {
       }
       const g = c.api.world.grid;
       const tapped = tappedRow(input, ((g.cols - BOX.w) >> 1) + 2, ((g.rows - BOX.h) >> 1) + 2, BOX.w - 4, n);
+      // A tap off the options does nothing (it must not become a confirm that takes the option under the cursor).
+      input.consumeTap();
       if (tapped >= 0) selected = tapped;
       else if (!input.pressed('confirm')) return;
       sc.stack.pop();

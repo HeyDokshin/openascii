@@ -47,7 +47,8 @@ import {
 import { castOf, isRecord } from '../game/skillParams';
 import { slotClassSkills } from '../game/skills';
 import { xpForLevel } from '../game/xp';
-import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from '../screens/frame';
+import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame, hintRow } from '../screens/frame';
+import { swallowTap } from '../screens/taps';
 import { modText } from '../screens/itemText';
 import { codes, ellipsize, highlight, put, wrap, wrapRows } from '../screens/text';
 import { contentText, t, textRevision, type CoreKey } from '../strings';
@@ -542,6 +543,8 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
         ctx.stack.pop();
         return;
       }
+      // A tap takes a rank only on the hint row; anywhere else it does nothing (never a rank of the node under the cursor).
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
       if (hero === null) return;
       scene?.step(rng, onEvent);
       const d = drawn[selected];
@@ -556,7 +559,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
         selected = moved;
         buildPane();
       }
-      if (input.pressed('confirm')) take();
+      if (hintTap || input.pressed('confirm')) take();
       else if (input.pressed('delete')) refund();
       else if (input.pressed(AUTO_ACTION)) toggleAuto();
       else if (input.pressed(POTION_ACTION)) togglePotion();

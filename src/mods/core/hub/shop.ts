@@ -40,7 +40,8 @@ import {
 } from '../game/vendors';
 import { LOOK } from '../look';
 import { BAG_SCREEN } from '../screens/ids';
-import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, hintRow } from '../screens/frame';
+import { swallowTap } from '../screens/taps';
 import { itemDetail, pushWrapped, type PaneLine } from '../screens/itemDetail';
 import { itemName, modText, rarityFg } from '../screens/itemText';
 import { codes, ellipsize, highlight, put } from '../screens/text';
@@ -356,6 +357,8 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     update(sc) {
       const input = sc.input;
       input.consumeText();
+      // A tap buys only on the hint row; anywhere else it does nothing (never the ware under the cursor).
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
       if (input.pressed('back')) {
         sc.stack.pop();
         return;
@@ -368,7 +371,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
         pending = -1;
         dirty = true;
       }
-      if (input.pressed('confirm')) act(sc);
+      if (hintTap || input.pressed('confirm')) act(sc);
     },
     draw(_sc, g) {
       if (hero === null) return;

@@ -18,7 +18,8 @@ import { writeHero } from '../delve/flow';
 import { BAG_SIZE, type HeroSave, type ItemInstance } from '../game/hero';
 import type { ItemBase } from '../game/items';
 import { STASH_SIZE, fromStash, stashItems, toStash } from '../game/stash';
-import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, drawFrame } from '../screens/frame';
+import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, drawFrame, hintRow } from '../screens/frame';
+import { swallowTap } from '../screens/taps';
 import { itemDetail, type PaneLine } from '../screens/itemDetail';
 import { itemName, rarityFg } from '../screens/itemText';
 import { codes, ellipsize, highlight, put } from '../screens/text';
@@ -153,6 +154,8 @@ export function stashScreen(c: Core): Omit<Screen, 'id'> {
     update(ctx) {
       const input = ctx.input;
       input.consumeText();
+      // A tap moves an item only on the hint row; anywhere else it does nothing (never the item under the cursor).
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
       if (input.pressed('back')) {
         ctx.stack.pop();
         return;
@@ -161,7 +164,7 @@ export function stashScreen(c: Core): Omit<Screen, 'id'> {
       if (input.pressed('down')) move(0, 1);
       if (input.pressed('left')) move(-1, 0);
       if (input.pressed('right')) move(1, 0);
-      if (input.pressed('confirm')) act();
+      if (hintTap || input.pressed('confirm')) act();
     },
     draw(_ctx, g) {
       if (hero === null) return;

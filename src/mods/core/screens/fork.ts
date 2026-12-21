@@ -125,6 +125,8 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       if (input.pressed('left') || input.pressed('up')) ctx.choiceCursor = (ctx.choiceCursor + n - 1) % n;
       if (input.pressed('right') || input.pressed('down')) ctx.choiceCursor = (ctx.choiceCursor + 1) % n;
       const tapped = tappedSpan(input, FORK_BOXES[mode].y + 2, 1, starts, widths);
+      // A tap off the options does nothing (it must not become a confirm that takes the option under the cursor).
+      input.consumeTap();
       if (tapped >= 0) ctx.choiceCursor = tapped;
       else if (!input.pressed('confirm')) return;
       const choice = ctx.choiceCursor;

@@ -35,6 +35,16 @@ export function tappedSpan(input: InputMap, y: number, h: number, starts: readon
   return -1;
 }
 
+/**
+ * For screens whose rows take no tap: this frame's tap is swallowed (it never becomes a `confirm`, which would act on
+ * whatever the cursor is on); returns whether it fell on row `hintY` (the frame's hint row), which a screen takes as its
+ * confirm, an explicit place to tap.
+ */
+export function swallowTap(input: InputMap, hintY: number): boolean {
+  const tap = input.consumeTap();
+  return tap !== null && tap.row === hintY;
+}
+
 /** Whether this frame's tap fell in the box at (`x`, `y`) of `w × h` cells; it is consumed when it did. */
 export function tappedIn(input: InputMap, x: number, y: number, w: number, h: number): boolean {
   const tap = input.peekTap();

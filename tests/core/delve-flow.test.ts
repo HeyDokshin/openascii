@@ -447,6 +447,57 @@ describe('touch in a delve', () => {
     expect(d.events.filter(([t]) => t === 'core:door_chosen').at(-1)).toEqual(['core:door_chosen', { door: 1 }]);
   });
 
+  it('a tap off the fork\'s options (or on the hint row\'s buttons) leaves the fork open and takes no door', () => {
+    const d = boot({ seed: 4, enter: false });
+    d.host.touch = fakeTouch(false);
+    for (let i = 0; i < 2; i++) {
+      d.press('confirm');
+      d.frame();
+    }
+    let s = d.untilChoice();
+    while (s.phase !== 'fork') {
+      d.choose(0);
+      s = d.untilChoice();
+    }
+    const chosen = d.events.filter(([t]) => t === 'core:door_chosen').length;
+    for (const [col, row] of [[40, 15], [3, FORK_BOXES.fork.y + 2], [40, TOUCH_ROW], [5, TOUCH_ROW]] as const) {
+      d.input.tap(col, row);
+      d.frame(2);
+    }
+    expect(d.stack.top()).toBe('core:fork');
+    expect(d.events.filter(([t]) => t === 'core:door_chosen')).toHaveLength(chosen);
+  });
+
+  it('the tap of the frame the fork opens on is swallowed: the fork does not take a door with it', () => {
+    const d = boot({ seed: 4 });
+    const s = d.untilChoice();
+    const chosen = d.events.filter(([t]) => t === 'core:door_chosen').length;
+    d.stack.pop();
+    expect(d.stack.top()).toBe('core:delve');
+    d.input.tap(40, 15);
+    d.frame();
+    expect(d.stack.top()).toBe('core:fork');
+    d.frame(2);
+    expect(d.stack.top()).toBe('core:fork');
+    expect(d.state()!.phase).toBe(s.phase);
+    expect(d.events.filter(([t]) => t === 'core:door_chosen')).toHaveLength(chosen);
+  });
+
+  it('on the pause screen with the cursor on Abandon, a tap off the options does nothing', () => {
+    const d = boot();
+    d.press('pause');
+    d.frame();
+    d.press('down');
+    d.frame();
+    expect(d.screen()).toMatch(/> Abandon delve/);
+    for (const [col, row] of [[5, 5], [40, 25]] as const) {
+      d.input.tap(col, row);
+      d.frame(2);
+    }
+    expect(d.stack.top()).toBe('core:pause');
+    expect(d.events.some(([t]) => t === 'core:delve_end')).toBe(false);
+  });
+
   it('sets the strip on enter (skills, potion, speed, bag, pause, auto) and removes it when the delve screen exits', () => {
     const d = boot({ enter: false });
     const touch = fakeTouch(true);
