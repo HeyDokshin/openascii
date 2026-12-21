@@ -514,6 +514,18 @@ export interface ModApi {
     replace(id: Id, params?: unknown): boolean;
     /** Id of the screen on top of the stack; undefined when there is no stack or it is empty. */
     top(): Id | undefined;
+    /**
+     * The on-screen buttons the app shows in a letterbox beside the grid while the screen on top now stays on top and
+     * the player plays by touch (each presses its action, as its key would); null removes them. Core's delve sets them.
+     * Does nothing where the app has no touch (tests, headless runs).
+     */
+    touchStrip(buttons: readonly TouchButton[] | null): void;
+    /**
+     * Touch as the app sees it now: `active` once the player touched the game this session, `stripPlaced` while a
+     * letterbox has room for the strip (when it has none, a screen may draw its buttons itself). Both false without
+     * touch. The object is reused: read it at once.
+     */
+    touch(): TouchState;
   };
   /** Getter reads current values; the schema is shown in Settings. */
   config: { define<T>(schema: z.ZodType<T>): () => T };
@@ -607,6 +619,26 @@ export interface MenuEntry {
   enabled?: () => boolean;
 }
 
+/** A button of the touch strip (`api.ui.touchStrip`): the action it presses (as its key would) and its text. */
+export interface TouchButton {
+  action: string;
+  label: string;
+}
+
+/** `api.ui.touch()`: whether the player has touched the game, and whether the app shows the strip beside the grid. */
+export interface TouchState {
+  readonly active: boolean;
+  readonly stripPlaced: boolean;
+}
+
+/** Touch, as the app provides it (`api.ui.touchStrip`, `api.ui.touch`). */
+export interface HostTouch {
+  /** Sets the strip (null removes it); it is shown only while `owner` (the screen on top when it was set) is on top. */
+  setStrip(buttons: readonly TouchButton[] | null, owner: Id | undefined): void;
+  active(): boolean;
+  stripPlaced(): boolean;
+}
+
 /** The player's files, as the app provides them (`api.files`). */
 export interface HostFiles {
   save(name: string, text: string): void;
@@ -633,6 +665,8 @@ export interface ModHost {
   manager?: ModManager;
   /** The player's files (`api.files`). */
   files?: HostFiles;
+  /** Touch input and the touch strip (`api.ui.touchStrip`, `api.ui.touch`); absent or null without touch (tests, headless). */
+  touch?: HostTouch | null;
   /** Simulation ticks per 1/60 s step (`api.time`); 0 runs none. */
   speed: number;
   /** Default: console. */
@@ -811,6 +845,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
   let configDefined = false;
   let saveDefined = false;
   let warnedNoStack = false;
+  const touchState = { active: false, stripPlaced: false };
   const stack = (): ScreenStack | undefined => {
     if (host.stack === undefined && !warnedNoStack) {
       warnedNoStack = true;
@@ -921,6 +956,15 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         return st !== undefined;
       },
       top: () => stack()?.top(),
+      touchStrip(buttons) {
+        host.touch?.setStrip(buttons, host.stack?.top());
+      },
+      touch() {
+        const t = host.touch;
+        touchState.active = t?.active() ?? false;
+        touchState.stripPlaced = t?.stripPlaced() ?? false;
+        return touchState;
+      },
     },
     config: {
       define<T>(schema: z.ZodType<T>) {

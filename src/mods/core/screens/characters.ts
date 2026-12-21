@@ -3,7 +3,9 @@
  * for free ones). Arrows move between cards. Enter on an occupied card makes it the active character;
  * on a free card it asks for a name (typed through the input's text channel: Backspace edits, Enter
  * confirms, Escape cancels), then opens `core:class_select`, which creates the character there and enters its hub.
- * Delete / X asks "Delete <name>? This cannot be undone." with Keep focused; only Delete deletes.
+ * Delete / X asks "Delete <name>? This cannot be undone." with Keep focused; only Delete deletes. A tap on a card
+ * selects it as Enter would; a tap on the name dialog takes the name typed, or a default name when none was (a touch
+ * screen has no keys); a tap on Keep or Delete takes it.
  * E exports the highlighted character to a file (`api.files.save`); I on a free card asks for such a
  * file (`api.files.open`) and imports it there. A character whose class is not loaded says it cannot play.
  */
@@ -14,6 +16,7 @@ import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, HINT_FG, LABEL
 import { localized, t } from '../strings';
 import { CLASS_SELECT_SCREEN } from './ids';
 import { className, heroLine } from './slot';
+import { tappedIn, tappedSpan } from './taps';
 import { blank, codes, highlight, put, putCentered } from './text';
 
 const COLS = 2;
@@ -24,6 +27,10 @@ const CARD_H = 7;
 const CARD_GAP = 1;
 const MODAL_W = 46;
 const MODAL_H = 8;
+/** The delete question's options: the first one's text from this column of the modal, each this far from the last; a tap on one counts from `OPTION_PAD` cells before its text. */
+const OPTION_X = 12;
+const OPTION_STEP = 16;
+const OPTION_PAD = 3;
 const CURSOR_FG = 0xffffff;
 const CURSOR = '_'.codePointAt(0)!;
 const EXPORT_PREFIX = 'openascii-';
@@ -38,6 +45,9 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 /** The file a character is exported to: `openascii-<name in lower case, words joined by "-">.json`. */
 export const exportFileName = (name: string): string =>
   `${EXPORT_PREFIX}${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || EXPORT_FALLBACK}.json`;
+
+const cardX = (i: number): number => CARD_X[i % COLS]!;
+const cardY = (i: number): number => CARD_Y + Math.floor(i / COLS) * (CARD_H + CARD_GAP);
 
 interface Card {
   lines: number[][];
@@ -55,6 +65,13 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
     warning: codes(t(c, 'chars.delete_warning'), MODAL_W - 4),
     options: [codes(t(c, 'chars.keep'), 10), codes(t(c, 'chars.delete'), 10)],
   }));
+  const grid = c.api.world.grid;
+  const modalX = (): number => Math.floor((grid.cols - MODAL_W) / 2);
+  const modalY = (): number => Math.floor((grid.rows - MODAL_H) / 2);
+  /** Where a tap takes each delete option (one per option: Keep, Delete). */
+  const optionStarts = [0, 0];
+  const optionWidths = [OPTION_STEP - 2, OPTION_STEP - 2];
+  for (let o = 0; o < optionStarts.length; o++) optionStarts[o] = modalX() + OPTION_X + o * OPTION_STEP - OPTION_PAD;
   let cards: Card[] = [];
   let cursor = 0;
   let mode: Mode = 'browse';
@@ -174,7 +191,9 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
           mode = 'browse';
           return;
         }
-        const done = typeName(text);
+        // A tap on the dialog takes the name typed, or a default one when none was (a touch screen has no keys).
+        const tapped = tappedIn(input, modalX(), modalY(), MODAL_W, MODAL_H);
+        const done = typeName(text) ?? (tapped ? name.trim() || t(c, 'chars.default_name') : null);
         if (done !== null) {
           mode = 'browse';
           ctx.stack.push(CLASS_SELECT_SCREEN, { slot: cursor, name: done });
@@ -182,9 +201,11 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
         return;
       }
       if (mode === 'confirm') {
+        const tapped = tappedSpan(input, modalY() + 5, 1, optionStarts, optionWidths);
+        if (tapped >= 0) choice = tapped;
         if (input.pressed('back')) mode = 'browse';
         else if (input.pressed('left') || input.pressed('right') || input.pressed('up') || input.pressed('down')) choice = 1 - choice;
-        else if (input.pressed('confirm')) {
+        else if (tapped >= 0 || input.pressed('confirm')) {
           if (choice === 1 && slots[cursor] !== null) {
             c.api.account.deleteSlot(cursor);
             c.api.account.requestSave();
@@ -202,8 +223,15 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
       if (input.pressed('right')) moveCursor(1, 0);
       if (input.pressed('up')) moveCursor(0, -1);
       if (input.pressed('down')) moveCursor(0, 1);
+      // A tap on a card selects it, as confirm on it would.
+      let tapped = false;
+      for (let i = 0; i < SLOT_COUNT && !tapped; i++) {
+        if (!tappedIn(input, cardX(i), cardY(i), CARD_W, CARD_H)) continue;
+        cursor = i;
+        tapped = true;
+      }
       const slot = slots[cursor] ?? null;
-      if (input.pressed('confirm')) {
+      if (tapped || input.pressed('confirm')) {
         if (slot === null) {
           mode = 'name';
           setName('');
@@ -231,8 +259,8 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
       drawFrame(g, title, hint);
       const activeIndex = c.api.account.activeSlotIndex();
       for (let i = 0; i < cards.length; i++) {
-        const x = CARD_X[i % COLS]!;
-        const y = CARD_Y + Math.floor(i / COLS) * (CARD_H + CARD_GAP);
+        const x = cardX(i);
+        const y = cardY(i);
         const sel = i === cursor;
         box(g, x, y, CARD_W, CARD_H, undefined, sel ? ACCENT_FG : FRAME_FG);
         const card = cards[i]!;
@@ -244,8 +272,8 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
         }
       }
       if (mode === 'browse') return;
-      const x = Math.floor((g.cols - MODAL_W) / 2);
-      const y = Math.floor((g.rows - MODAL_H) / 2);
+      const x = modalX();
+      const y = modalY();
       blank(g, x, y, MODAL_W, MODAL_H);
       if (mode === 'name') {
         box(g, x, y, MODAL_W, MODAL_H, undefined, ACCENT_FG);
@@ -260,11 +288,11 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
       putCentered(g, x, MODAL_W, y + 2, question, TEXT_FG);
       putCentered(g, x, MODAL_W, y + 3, question2, TEXT_FG);
       for (let o = 0; o < options.length; o++) {
-        const ox = x + 12 + o * 16;
+        const ox = x + OPTION_X + o * OPTION_STEP;
         const sel = o === choice;
         if (sel) g.set(ox - 2, y + 5, MARKER, o === 1 ? BAD_FG : ACCENT_FG);
         put(g, ox, y + 5, options[o]!, sel ? (o === 1 ? BAD_FG : ACCENT_FG) : LABEL_FG);
-        if (sel) highlight(g, ox - 3, y + 5, options[o]!.length + 5, CURSOR_BG);
+        if (sel) highlight(g, ox - OPTION_PAD, y + 5, options[o]!.length + 5, CURSOR_BG);
       }
     },
   };

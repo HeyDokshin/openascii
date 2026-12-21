@@ -514,3 +514,71 @@ describe('credits and mods', () => {
     expect(text).toMatch(/Extra\s+0\.1\.0\s+loaded/);
   });
 });
+
+describe('taps on the menus', () => {
+  /** The column and row of `label` on the screen. */
+  const where = (b: CoreBoot, label: string): { col: number; row: number } => {
+    const lines = b.screen().split('\n');
+    const row = lines.findIndex((l) => l.includes(label));
+    if (row < 0) throw new Error(`"${label}" is not on the screen`);
+    return { col: [...lines[row]!.slice(0, lines[row]!.indexOf(label))].length + 1, row };
+  };
+
+  it('a tap on the main menu\'s third row moves the cursor there and opens that entry', () => {
+    const b = boot();
+    toMenu(b);
+    const at = where(b, 'Mods');
+    b.input.tap(at.col, at.row);
+    b.frame();
+    expect(b.stack.top()).toBe('core:mods');
+  });
+
+  it('a tap on a disabled row does nothing and is consumed (no confirm follows)', () => {
+    const b = boot([testMod('extra', (api) => {
+      api.ui.screen('page', { update() {}, draw() {} });
+      api.ui.menuEntry({ label: 'Sealed', screen: 'extra:page' as Id, order: 15, enabled: () => false });
+    })]);
+    toMenu(b);
+    const at = where(b, 'Sealed');
+    b.input.tap(at.col, at.row);
+    b.frame(3);
+    expect(b.stack.top()).toBe('core:main_menu');
+    expect(b.screen()).toContain('> Play');
+  });
+
+  it('a tap off the rows is one confirm on the next frame: the highlighted entry opens', () => {
+    const b = boot();
+    toMenu(b);
+    b.input.tap(50, 25);
+    b.frame();
+    expect(b.stack.top()).toBe('core:main_menu');
+    b.frame();
+    expect(b.stack.top()).toBe('core:characters');
+  });
+
+  it('a tap on a character card makes it active; on a free card with an empty name a tap names it and goes on to the classes', () => {
+    const b = boot();
+    b.account.slots[0] = null;
+    createSlot(b.account, 1, 'Bram', WARDEN);
+    b.account.activeSlot = null;
+    toMenu(b);
+    open(b, 'Characters');
+    const bram = where(b, 'Bram');
+    b.input.tap(bram.col, bram.row);
+    b.frame();
+    expect(b.account.activeSlot).toBe(1);
+    const empty = where(b, 'empty');
+    b.input.tap(empty.col, empty.row);
+    b.frame();
+    expect(b.screen()).toContain('New character');
+    const box = where(b, 'New character');
+    b.input.tap(box.col, box.row + 2);
+    b.frame();
+    expect(b.stack.top()).toBe('core:class_select');
+    const warden = where(b, 'Warden');
+    b.input.tap(warden.col, warden.row);
+    b.frame();
+    expect(b.stack.top()).toBe('core:hub');
+    expect(b.account.slots.at(0)?.name).toBe('Wanderer');
+  });
+});

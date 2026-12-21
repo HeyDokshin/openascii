@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decode, encode } from '../../src/engine/save/codec';
 import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/schema';
 import type { DelveState } from '../../src/mods/core/delve/components';
-import { DELVE, FIGHTER, POS, UNIT, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
+import { DELVE, FIGHTER, POS, SKILLS, UNIT, type Fighter, type HeroSkills, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
-import { doorLabelRow } from '../../src/mods/core/delve/hud';
+import { TOUCH_ROW, doorLabelRow } from '../../src/mods/core/delve/hud';
 import { FORK_BOXES } from '../../src/mods/core/screens/fork';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
-import type { Id, LoadedMod } from '../../src/sdk/index';
-import { bootCore, type CoreBoot } from './boot';
+import type { HostTouch, Id, LoadedMod, TouchButton } from '../../src/sdk/index';
+import { bootCore, keysOnly, type CoreBoot } from './boot';
 
 const WARDEN = 'core:warden' as Id;
 const CRYPT = 'core:crypt' as Id;
@@ -413,6 +413,122 @@ describe('a portrait window', () => {
     e.untilChoice();
     e.sim.events.emit('host:orientation', { portrait: true });
     expect(e.stack.top()).toBe('core:fork');
+  });
+});
+
+describe('touch in a delve', () => {
+  /** A host's touch as the app gives it: touched once, the strip placed or not; every strip set is recorded. */
+  function fakeTouch(stripPlaced: boolean): HostTouch & { strips: (readonly TouchButton[] | null)[] } {
+    const strips: (readonly TouchButton[] | null)[] = [];
+    return { strips, setStrip: (b) => strips.push(b), active: () => true, stripPlaced: () => stripPlaced };
+  }
+
+  /** The column of `label` on row `row` of the screen (its first cell), or -1. */
+  const colOf = (d: Delve, row: number, label: string): number => {
+    const line = d.screen().split('\n')[row]!;
+    const i = line.indexOf(label);
+    return i < 0 ? -1 : [...line.slice(0, i)].length;
+  };
+
+  it('at a fork, a tap on the second option takes the second door', () => {
+    const d = boot({ seed: 4 });
+    let s = d.untilChoice();
+    while (s.phase !== 'fork') {
+      d.choose(0);
+      s = d.untilChoice();
+    }
+    expect(s.floor.rooms[s.room]!.doors.length).toBeGreaterThan(1);
+    const row = FORK_BOXES.fork.y + 2;
+    const col = colOf(d, row, '2 ');
+    expect(col).toBeGreaterThan(0);
+    d.input.tap(col + 2, row);
+    d.frame();
+    expect(d.stack.top()).toBe('core:delve');
+    expect(d.events.filter(([t]) => t === 'core:door_chosen').at(-1)).toEqual(['core:door_chosen', { door: 1 }]);
+  });
+
+  it('sets the strip on enter (skills, potion, speed, bag, pause, auto) and removes it when the delve screen exits', () => {
+    const d = boot({ enter: false });
+    const touch = fakeTouch(true);
+    d.host.touch = touch;
+    for (let i = 0; i < 2; i++) {
+      d.press('confirm');
+      d.frame();
+    }
+    expect(d.stack.top()).toBe('core:delve');
+    const strip = touch.strips.at(-1)!;
+    expect(strip.map((b) => b.action)).toEqual(['skill1', 'skill2', 'skill3', 'potion', 'speed', 'bag', 'pause', 'auto']);
+    expect(strip.every((b) => b.label.length > 0)).toBe(true);
+    // Another screen over it takes the strip away; back on top, it returns.
+    d.press('pause');
+    d.frame();
+    expect(touch.strips.at(-1)).toBeNull();
+    d.press('back');
+    d.frame();
+    expect(touch.strips.at(-1)).toEqual(strip);
+    endDelve(d.core, 'closed');
+    d.frame();
+    expect(d.stack.top()).not.toBe('core:delve');
+    expect(touch.strips.at(-1)).toBeNull();
+  });
+
+  it('with no strip placed, a tap on the potion on the hint row drinks the potion on the next tick, once', () => {
+    const d = boot({ account: account(keysOnly(newHero())), enter: false, mortal: true });
+    d.host.touch = fakeTouch(false);
+    for (let i = 0; i < 2; i++) {
+      d.press('confirm');
+      d.frame();
+    }
+    d.step();
+    const k = d.world.entities.component<HeroSkills>(SKILLS).get(delveContext(d.core).hero)!;
+    const hf = delveContext(d.core).fighters.get(delveContext(d.core).hero)!;
+    const charges = k.potions;
+    expect(charges).toBeGreaterThan(0);
+    const col = colOf(d, TOUCH_ROW, 'Potion');
+    expect(col).toBeGreaterThanOrEqual(0);
+    hf.life = hf.maxLife / 2;
+    d.input.tap(col + 1, TOUCH_ROW);
+    d.stack.update(1 / 60);
+    d.input.endFrame();
+    // The tap was read: no confirm follows it.
+    expect(d.input.pressed('confirm')).toBe(false);
+    d.step();
+    expect(k.potions).toBe(charges - 1);
+    hf.life = hf.maxLife / 2;
+    d.step(5);
+    expect(k.potions).toBe(charges - 1);
+    expect(k.potionRefusedAt).toBe(-Infinity);
+  });
+
+  it('a tap on the Portal\'s dungeon starts the delve there; a tap on Abandon in the pause screen abandons it', () => {
+    const d = boot({ enter: false });
+    d.press('confirm');
+    d.frame();
+    expect(d.stack.top()).toBe('core:portal');
+    const lines = d.screen().split('\n');
+    const row = lines.findIndex((l) => l.includes('Ashen Crypt'));
+    d.input.tap(10, row);
+    d.frame();
+    expect(d.stack.top()).toBe('core:delve');
+    expect(d.state()).toMatchObject({ dungeon: CRYPT, depth: 1 });
+    d.press('pause');
+    d.frame();
+    const pause = d.screen().split('\n');
+    const at = pause.findIndex((l) => l.includes('Abandon delve'));
+    d.input.tap(pause[at]!.indexOf('Abandon delve') + 2, at);
+    d.frame();
+    expect(d.events.at(-1)).toEqual(['core:delve_end', expect.objectContaining({ reason: 'closed' })]);
+  });
+
+  it('with the strip placed beside the grid, the hint row shows the keys and a tap there is no press', () => {
+    const d = boot({ enter: false });
+    d.host.touch = fakeTouch(true);
+    for (let i = 0; i < 2; i++) {
+      d.press('confirm');
+      d.frame();
+    }
+    expect(colOf(d, TOUCH_ROW, 'Potion')).toBe(-1);
+    expect(d.screen().split('\n')[TOUCH_ROW]).toContain('potion');
   });
 });
 

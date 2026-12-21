@@ -1,6 +1,6 @@
 /**
  * `core:main_menu`: every mod's menu entries (`api.ui.menuEntries()`, disabled ones dimmed and skipped)
- * and a side panel with the active character. Confirm opens the highlighted entry's screen (one that
+ * and a side panel with the active character. Confirm (or a tap on an entry) opens the highlighted entry's screen (one that
  * cannot be opened is reported with a notice and the menu stays), `back`
  * returns to the title. `core:play` is the Play entry's screen: it opens the hub of the active character,
  * or Characters when there are none yet.
@@ -12,11 +12,14 @@ import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT
 import { localized, t } from '../strings';
 import { CHARACTERS_SCREEN, HUB_SCREEN } from './ids';
 import { className, heroLine } from './slot';
+import { tappedRow } from './taps';
 import { codes, highlight, put, wrap } from './text';
 
 const MENU_X = 6;
 const MENU_Y = 6;
 const MENU_W = 24;
+/** Entries stand every other row. */
+const ROW_STEP = 2;
 const PANEL_X = 38;
 const PANEL_Y = 4;
 const PANEL_W = 38;
@@ -99,7 +102,11 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
       }
       if (ctx.input.pressed('up')) move(-1);
       if (ctx.input.pressed('down')) move(1);
-      if (!ctx.input.pressed('confirm') || selected < 0) return;
+      // A tap on an entry opens it; on a disabled one it does nothing.
+      const tapped = tappedRow(ctx.input, MENU_X - 1, MENU_Y, MENU_W, entries.length, ROW_STEP);
+      if (tapped >= 0 && !enabled[tapped]) return;
+      if (tapped >= 0) selected = tapped;
+      else if (!ctx.input.pressed('confirm') || selected < 0) return;
       const entry = entries[selected]!;
       try {
         ctx.stack.push(entry.screen);
@@ -112,7 +119,7 @@ export function mainMenuScreen(c: Core): Omit<Screen, 'id'> {
       const { hint, panelTitle } = strings();
       drawFrame(g, title, hint);
       for (let i = 0; i < labels.length; i++) {
-        const y = MENU_Y + i * 2;
+        const y = MENU_Y + i * ROW_STEP;
         const on = enabled[i]!;
         if (i === selected) {
           g.set(MENU_X, y, MARKER, ACCENT_FG);

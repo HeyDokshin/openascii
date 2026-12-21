@@ -228,6 +228,22 @@ describe('createModApi', () => {
     expect(entered).toEqual(['base', 'over', 'other']);
   });
 
+  it('ui.touchStrip and ui.touch go to the app\'s touch; without one they do nothing and read as no touch', () => {
+    const { host, api } = setup();
+    const a = api('m');
+    expect(() => a.ui.touchStrip([{ action: 'potion', label: 'Potion' }])).not.toThrow();
+    expect(a.ui.touch()).toEqual({ active: false, stripPlaced: false });
+    const set: [unknown, unknown][] = [];
+    host.touch = { setStrip: (b, owner) => set.push([b, owner]), active: () => true, stripPlaced: () => false };
+    a.ui.screen('base', { update() {}, draw() {} });
+    host.stack = new ScreenStack(host.screens, { input: host.input, services: {} });
+    host.stack.push('m:base' as Id);
+    a.ui.touchStrip([{ action: 'potion', label: 'Potion' }]);
+    a.ui.touchStrip(null);
+    expect(set).toEqual([[[{ action: 'potion', label: 'Potion' }], 'm:base'], [null, 'm:base']]);
+    expect(a.ui.touch()).toEqual({ active: true, stripPlaced: false });
+  });
+
   it('exports the box widget for mod screens', () => {
     const g = new GridBuffer(10, 5);
     box(g, 0, 0, 4, 3);

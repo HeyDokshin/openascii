@@ -12,10 +12,12 @@
  * torchlight while it winds up, dim while it cools down (a bar beside it fills as it comes back), with "no mana"
  * beside it when the hero is short of its cost (or "full life" for a refused heal). A name too long for its room is
  * cut with an ellipsis. The potion's charges sit under the bars. A
- * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion.
+ * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion. The last panel row shows
+ * the keys, or, when the player plays by touch and the app has no room for its strip beside the grid, the strip's
+ * buttons (`touchSpans`: a tap there presses one; the delve screen reads it).
  */
 
-import { TICK_HZ, box, type GridBuffer, type Id } from '@openascii/sdk';
+import { TICK_HZ, box, type GridBuffer, type Id, type TouchButton } from '@openascii/sdk';
 import type { SkillDef } from '../game/defs';
 import type { Core } from '../core';
 import type { EnemyDef } from '../game/defs';
@@ -82,6 +84,18 @@ const PIP_OFF = '◇'.codePointAt(0)!;
 /** Blessings on the ceiling row: from this column, this far apart, each at most `w` cells. */
 const BLESSINGS = Object.freeze({ x: 1, gap: 2, w: 24 });
 
+/** The panel's hint row: the keys, or the touch buttons when the app has no room for its strip beside the grid. */
+export const TOUCH_ROW = PANEL.top + PANEL.h - 2;
+/** The touch buttons share the hint row from column `x`, `w` cells, evenly; each is drawn on `bg` with a cell of gap after it. */
+const TOUCH = Object.freeze({ x: 1, w: 78, gap: 1, bg: 0x2a2420 });
+
+/** Where touch button `i` of `n` stands on the hint row: its first column and its width (a tap there presses it). */
+export function touchSpans(n: number): { starts: number[]; widths: number[] } {
+  const w = Math.floor(TOUCH.w / Math.max(1, n));
+  const x0 = TOUCH.x + ((TOUCH.w - w * n) >> 1);
+  return { starts: Array.from({ length: n }, (_, i) => x0 + i * w), widths: Array.from({ length: n }, () => w) };
+}
+
 /** Cells a slot's name has after its key and its icon (`icon`: the skill's glyphs); one is kept free before the bar. */
 export const slotNameRoom = (icon: string): number => SLOT.label - 1 - KEY_W - Math.min(ICON_ROOM, [...icon].length + 1);
 
@@ -131,6 +145,8 @@ interface SlotLabel {
 
 export interface Hud {
   draw(g: GridBuffer, s: DelveState): void;
+  /** The touch buttons drawn over the hint row while touch is active and the app's strip has no room beside the grid. */
+  setTouchButtons(buttons: readonly TouchButton[]): void;
 }
 
 export function createHud(c: Core): Hud {
@@ -152,6 +168,11 @@ export function createHud(c: Core): Hud {
   const labels: SlotLabel[] = Array.from({ length: SKILL_SLOTS }, () => ({ def: null, id: null, revision: NaN, key: [], icon: [], name: [], color: LOOK.magic }));
   let left: number[] = [];
   let right: number[] = [];
+  /** The touch buttons' labels, centred in their spans (`touchSpans`). */
+  let touchLabels: number[][] = [];
+  let touchAt: number[] = [];
+  let touchStart: number[] = [];
+  let touchW: number[] = [];
   let lifeText: number[] = [];
   let manaText: number[] = [];
   let potion: number[] = [];
@@ -351,6 +372,13 @@ export function createHud(c: Core): Hud {
   };
 
   return {
+    setTouchButtons(buttons) {
+      const spans = touchSpans(buttons.length);
+      touchStart = spans.starts;
+      touchW = spans.widths;
+      touchLabels = buttons.map((b, i) => ellipsize(b.label, spans.widths[i]! - TOUCH.gap));
+      touchAt = buttons.map((_b, i) => spans.starts[i]! + ((spans.widths[i]! - TOUCH.gap - touchLabels[i]!.length) >> 1));
+    },
     draw(g, s) {
       const f = fixed();
       const stats = api.world.entities.alive(ctx.hero) ? api.world.stats(ctx.hero) : null;
@@ -453,7 +481,13 @@ export function createHud(c: Core): Hud {
       put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
       if (potionMark >= 0 && ctx.heroSave?.auto.potion === true) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
       if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
-      put(g, 2, PANEL.top + PANEL.h - 2, f.hint, LOOK.ash);
+      const touch = api.ui.touch();
+      if (!touch.active || touch.stripPlaced || touchLabels.length === 0) put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
+      else
+        for (let i = 0; i < touchLabels.length; i++) {
+          put(g, touchAt[i]!, TOUCH_ROW, touchLabels[i]!, LOOK.bone);
+          highlight(g, touchStart[i]!, TOUCH_ROW, touchW[i]! - TOUCH.gap, TOUCH.bg);
+        }
     },
   };
 }
