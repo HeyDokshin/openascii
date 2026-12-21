@@ -48,7 +48,7 @@ import { xpForLevel } from '../game/xp';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from '../screens/frame';
 import { modText } from '../screens/itemText';
 import { codes, ellipsize, highlight, put, wrap, wrapRows } from '../screens/text';
-import { contentText, t, type CoreKey } from '../strings';
+import { contentText, t, textRevision, type CoreKey } from '../strings';
 import { loadSlotHero } from './heroSlot';
 
 /** Layout on the 80×30 grid (the frame takes rows 0..28, its hint row 27). */
@@ -367,7 +367,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
 
   /** Everything that follows the hero and the language: header, tokens, lines, pane, keys, hints. */
   const build = (): void => {
-    revision = api.lang.revision();
+    revision = textRevision(c);
     const h = hero;
     if (h === null || tree === null || cls === undefined) return;
     const cfg = delveContext(c).config().progression;
@@ -530,7 +530,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     },
     draw(_ctx, g: GridBuffer) {
       if (hero === null) return;
-      if (api.lang.revision() !== revision) build();
+      if (textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       put(g, 2, L.hint2Y, hint2, LABEL_FG);
       put(g, L.headerX, L.headerY, header, ACCENT_FG);

@@ -3,22 +3,33 @@
 import type { I18nVars, Id } from '@openascii/sdk';
 import type en from './lang/en.json';
 import type { Core } from './core';
+import { keyVars, keysRevision } from './screens/keys';
 
 /** A key of core's UI strings (`lang/<locale>.json`; `en` has every key). */
 export type CoreKey = keyof typeof en;
 
-/** Core's UI string `key` in the player's language, with `{name}` placeholders filled from `vars`. */
-export const t = (c: Core, key: CoreKey, vars?: I18nVars): string => c.api.t(key, vars);
+/**
+ * Core's UI string `key` in the player's language, with `{name}` placeholders filled from `vars`, and `{k_<action>}`
+ * ones with the label of that action's key now (`screens/keys.ts`).
+ */
+export const t = (c: Core, key: CoreKey, vars?: I18nVars): string => c.api.t(key, vars === undefined ? keyVars(c) : { ...keyVars(c), ...vars });
+
+/**
+ * Changes whenever text built with `t` may read differently: the language or the loaded strings changed
+ * (`api.lang.revision()`), or a key was rebound (`keysRevision()`). Both only grow, so their sum changes with either.
+ */
+export const textRevision = (c: Core): number => c.api.lang.revision() + keysRevision();
 
 /**
  * A value built from translated text (e.g. pre-split code points), built on first use and again only
- * after the language or the loaded strings change: call the getter from `update`/`draw`, it does not allocate.
+ * after the language, the loaded strings or a key binding change (`textRevision`): call the getter from
+ * `update`/`draw`, it does not allocate.
  */
 export function localized<T>(c: Core, build: () => T): () => T {
   let revision = NaN;
   let value: T;
   return () => {
-    const r = c.api.lang.revision();
+    const r = textRevision(c);
     if (r !== revision) {
       revision = r;
       value = build();

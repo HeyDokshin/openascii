@@ -1980,6 +1980,10 @@ among every locale some loaded mod has strings for; the picker shows each langua
   player's language when the entry's mod has the string `<kind>.<name>.<field>`, e.g. core's own
   `"classes.warden.name"` in its `lang/ru.json`. This is core's convention for its screens, not an SDK
   function: other mods' screens can follow it with `api.lang.find('<ns>:<kind>.<name>.<field>')`.
+- **Key names.** Core's hints and messages name keys as the player bound them: a `{k_<action>}` placeholder in
+  one of core's strings (`"{k_confirm} again sells {item}"`) is the label of that action's keys now (the shortest
+  key name, e.g. `X` for `delete`), so a language file rewording core's text keeps them. Core's screens rebuild
+  such text after a rebind in Settings. A mod's own screens can read `api.settings.bindings()` the same way.
 - Text drawn every frame should be cached and rebuilt only when `api.lang.revision()` changes.
 
 ## Saved data

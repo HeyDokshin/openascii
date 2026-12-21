@@ -43,9 +43,8 @@ import { BAG_SCREEN } from '../screens/ids';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
 import { itemDetail, pushWrapped, type PaneLine } from '../screens/itemDetail';
 import { itemName, modText, rarityFg } from '../screens/itemText';
-import { keyVars, keysRevision } from '../screens/keys';
 import { codes, ellipsize, highlight, put } from '../screens/text';
-import { contentText, t, type CoreKey } from '../strings';
+import { contentText, t, textRevision, type CoreKey } from '../strings';
 import { loadSlotHero } from './heroSlot';
 
 const L = Object.freeze({
@@ -111,7 +110,6 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
   let pending = -1;
   let dirty = true;
   let revision = NaN;
-  let keys = NaN;
   let title: number[] = [];
   let hint: number[] = [];
   let purse: number[] = [];
@@ -206,7 +204,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     const push = (text: string, fg: number): void => pushWrapped(out, text, fg, L.rightW, room);
     if (r.kind === 'potion') push(t(c, `shop.desc.${r.svc.field}` as CoreKey), TEXT_FG);
     else if (r.kind === 'marked')
-      push(t(c, `shop.desc.${r.svc.type}_marked` as CoreKey, { ...keyVars(c), share: r.svc.type === 'sell' ? percent(r.svc.share) : 0 }), TEXT_FG);
+      push(t(c, `shop.desc.${r.svc.type}_marked` as CoreKey, { share: r.svc.type === 'sell' ? percent(r.svc.share) : 0 }), TEXT_FG);
     else if (r.kind === 'tonic') {
       out.push({ text: ellipsize(named('tonics', r.id, r.def.name), L.rightW), fg: LOOK.moss });
       if (r.def.desc !== '') push(contentText(c, 'tonics', r.id, 'desc', r.def.desc), LOOK.ash);
@@ -222,8 +220,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
   };
 
   const build = (): void => {
-    revision = api.lang.revision();
-    keys = keysRevision();
+    revision = textRevision(c);
     dirty = false;
     const h = hero;
     const v = vendor;
@@ -310,7 +307,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     if (pending !== selected) {
       pending = selected;
       const price = svc.type === 'sell' ? money(markedValue(h, svc.share)) : '';
-      say(t(c, svc.type === 'sell' ? 'vendor.confirm_sell_marked' : 'vendor.confirm_salvage_marked', { ...keyVars(c), n, price }));
+      say(t(c, svc.type === 'sell' ? 'vendor.confirm_sell_marked' : 'vendor.confirm_salvage_marked', { n, price }));
       return;
     }
     pending = -1;
@@ -375,7 +372,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     },
     draw(_sc, g) {
       if (hero === null) return;
-      if (dirty || api.lang.revision() !== revision || keysRevision() !== keys) build();
+      if (dirty || textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       for (let y = 1; y < L.messageY; y++) g.set(L.sepX, y, SEP, FRAME_FG);
       put(g, L.left, L.purseY, purse, ACCENT_FG);

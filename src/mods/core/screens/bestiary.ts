@@ -37,7 +37,7 @@ import {
 } from '@openascii/sdk';
 import type { Core } from '../core';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, HINT_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
-import { localized, t } from '../strings';
+import { localized, t, textRevision } from '../strings';
 import { codes, highlight, put, wrap } from './text';
 
 const LIST_X = 2;
@@ -267,7 +267,7 @@ export function bestiaryScreen(c: Core, opts: BestiaryOptions = {}): Omit<Screen
   /** Re-reads the model list (models loaded, updated or removed; or the language changed), keeping the selection. */
   const refresh = (): void => {
     spriteRevision = api.sprites.revision();
-    langRevision = api.lang.revision();
+    langRevision = textRevision(c);
     if (preview === null) {
       const keep = entries[selected]?.id;
       const ids = [...api.world.registries.ids('sprites')].sort();
@@ -358,7 +358,7 @@ export function bestiaryScreen(c: Core, opts: BestiaryOptions = {}): Omit<Screen
         ctx.stack.pop();
         return;
       }
-      if (api.sprites.revision() !== spriteRevision || api.lang.revision() !== langRevision) refresh();
+      if (api.sprites.revision() !== spriteRevision || textRevision(c) !== langRevision) refresh();
       if (current() === undefined) return;
       if (input.pressed('up')) move(-1);
       if (input.pressed('down')) move(1);

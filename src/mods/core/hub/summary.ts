@@ -21,7 +21,7 @@ import type { MaterialDef } from '../game/items';
 import { LOOK } from '../look';
 import { ACCENT_FG, BAD_FG, GOOD_FG, TEXT_FG, drawFrame } from '../screens/frame';
 import { codes, ellipsize, put, wrap } from '../screens/text';
-import { contentText, t } from '../strings';
+import { contentText, t, textRevision } from '../strings';
 
 /** Seconds after it opens during which no key closes it. */
 export const SUMMARY_GUARD = 0.75;
@@ -48,7 +48,7 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
   const named = (kind: string, id: Id, fallback: string | undefined): string => (fallback === undefined ? id : contentText(c, kind, id, 'name', fallback));
 
   const build = (): void => {
-    revision = api.lang.revision();
+    revision = textRevision(c);
     const e = end;
     if (e === null) return;
     const dungeon = named('dungeons', e.dungeon, regs.get<DungeonDef>('dungeons', e.dungeon)?.name);
@@ -101,7 +101,7 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
     },
     draw(_ctx, g) {
       if (end === null) return;
-      if (api.lang.revision() !== revision) build();
+      if (textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       for (let i = 0; i < lines.length; i++) put(g, L.x, L.y + i, lines[i]!.text, lines[i]!.fg);
     },

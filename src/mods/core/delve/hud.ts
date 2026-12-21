@@ -28,7 +28,8 @@ import { STATS } from '../game/stats';
 import { LOOK } from '../look';
 import { MARKER } from '../screens/frame';
 import { clearCells, codes, ellipsize, highlight, put } from '../screens/text';
-import { contentText, localized, t } from '../strings';
+import { contentText, localized, t, textRevision } from '../strings';
+import { keyOf } from '../screens/keys';
 import { SCENE_ROWS } from './backdrop';
 import { chosenSpeed, delveContext } from './context';
 import { SKILLS, type DelveState, type HeroSkills, type SkillSlot } from './components';
@@ -137,7 +138,8 @@ export function createHud(c: Core): Hud {
     mana: codes(t(c, 'delve.mana'), BAR.x - 2),
     hint: codes(t(c, 'delve.hint'), TOP_W),
     skills: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(t(c, 'delve.skill_empty', { n: i + 1 }), SLOT.label)),
-    keys: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(`${i + 1} `, KEY_W)),
+    // Each slot's key as bound now (`skill1`…): a longer name than fits is cut.
+    keys: Array.from({ length: SKILL_SLOTS }, (_, i) => codes(`${keyOf(c, `skill${i + 1}`)} `, KEY_W)),
     noMana: codes(t(c, 'delve.no_mana'), SLOT.bar),
     fullLife: codes(t(c, 'delve.full_life'), SLOT.bar),
     doors: Object.fromEntries(ROOM_KINDS.map((k) => [k, codes(t(c, `door.${k}`), LABEL_W - 2)])) as Record<RoomKind, number[]>,
@@ -168,7 +170,7 @@ export function createHud(c: Core): Hud {
   let bossFor = '';
   let bossRevision = NaN;
   const bossTexts = (id: Id): void => {
-    const rev = api.lang.revision();
+    const rev = textRevision(c);
     if (bossFor === id && bossRevision === rev) return;
     bossFor = id;
     bossRevision = rev;
@@ -209,7 +211,7 @@ export function createHud(c: Core): Hud {
   const blessingTexts = ctx.blessings.map(() => ({ feature: '', secs: NaN, revision: NaN, text: [] as number[] }));
 
   const featureLabel = (id: Id): number[] => {
-    const rev = api.lang.revision();
+    const rev = textRevision(c);
     if (featureFor === id && featureRevision === rev) return featureName;
     featureFor = id;
     featureRevision = rev;
@@ -219,7 +221,7 @@ export function createHud(c: Core): Hud {
   };
 
   const eliteLabel = (e: number): number[] => {
-    const rev = api.lang.revision();
+    const rev = textRevision(c);
     if (eliteFor === e && eliteRevision === rev) return eliteName;
     eliteFor = e;
     eliteRevision = rev;
@@ -241,7 +243,7 @@ export function createHud(c: Core): Hud {
     const b = ctx.blessings[i]!;
     const cache = blessingTexts[i]!;
     const secs = b.ticks < 0 ? -1 : Math.ceil(b.ticks / TICK_HZ);
-    const rev = api.lang.revision();
+    const rev = textRevision(c);
     if (cache.feature === b.feature && cache.secs === secs && cache.revision === rev) return cache.text;
     cache.feature = b.feature;
     cache.secs = secs;
@@ -254,7 +256,7 @@ export function createHud(c: Core): Hud {
 
   /** The top line's texts: made again only when the dungeon, depth, room, gold, speed or the language changed. */
   const rebuildTop = (s: DelveState, speed: number): void => {
-    last.revision = api.lang.revision();
+    last.revision = textRevision(c);
     last.dungeon = s.dungeon;
     last.depth = s.depth;
     last.step = s.step;
@@ -286,7 +288,7 @@ export function createHud(c: Core): Hud {
   /** Slot `i`'s label, made again only when its skill entry or the language changed. */
   const labelOf = (i: number, slot: SkillSlot): SlotLabel => {
     const l = labels[i]!;
-    const rev = api.lang.revision();
+    const rev = textRevision(c);
     if (l.def === slot.def && l.id === slot.id && l.revision === rev) return l;
     l.def = slot.def;
     l.id = slot.id;
@@ -349,7 +351,7 @@ export function createHud(c: Core): Hud {
       const mana = Math.floor(k?.mana ?? 0);
       const charges = k?.potions ?? 0;
       const speed = chosenSpeed(ctx);
-      const revised = last.revision !== api.lang.revision();
+      const revised = last.revision !== textRevision(c);
       if (
         revised ||
         last.dungeon !== s.dungeon ||
@@ -370,9 +372,9 @@ export function createHud(c: Core): Hud {
 
       // Labels over the doors (or the stairs) of the room ahead.
       const doors = s.floor.rooms[s.room]?.doors ?? NO_DOORS;
-      if (labelsFor !== s.room + s.step * 1000 || labelsRevision !== api.lang.revision()) {
+      if (labelsFor !== s.room + s.step * 1000 || labelsRevision !== textRevision(c)) {
         labelsFor = s.room + s.step * 1000;
-        labelsRevision = api.lang.revision();
+        labelsRevision = textRevision(c);
         doorLabels = doors.length > 1 ? doors.map((d, i) => [...codes(`${i + 1} `, 2), ...f.doors[d.label]]) : [];
       }
       const y = doorLabelRow(0);

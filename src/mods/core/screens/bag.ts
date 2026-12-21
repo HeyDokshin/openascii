@@ -51,11 +51,10 @@ import {
 } from '../game/vendors';
 import { loadSlotHero } from '../hub/heroSlot';
 import { LOOK } from '../look';
-import { contentText, t, type CoreKey } from '../strings';
+import { contentText, t, textRevision, type CoreKey } from '../strings';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from './frame';
 import { itemDetail, pushWrapped, type PaneLine } from './itemDetail';
 import { itemName, modText, rarityFg } from './itemText';
-import { keyVars, keysRevision } from './keys';
 import { codes, ellipsize, highlight, put } from './text';
 
 /** Layout on the 80×30 grid (the frame takes rows 0..28, its hint row 27). */
@@ -121,7 +120,6 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
   let dropping = -1;
   let message = '';
   let revision = NaN;
-  let keys = NaN;
   let dirty = true;
   /** The vendor's service this bag does, if any; and, choosing a reroll, the affix chosen (-1: not choosing). */
   let vendorId = '' as Id;
@@ -186,14 +184,13 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
   };
 
   const build = (): void => {
-    revision = api.lang.revision();
-    keys = keysRevision();
+    revision = textRevision(c);
     dirty = false;
     const h = hero;
     if (h === null) return;
     if (service === null) {
       title = codes(` ${t(c, 'bag.title', { name })} `, L.titleW);
-      hint = ellipsize(t(c, 'bag.hint', keyVars(c)), L.titleW);
+      hint = ellipsize(t(c, 'bag.hint'), L.titleW);
     } else {
       title = ellipsize(` ${t(c, 'bag.service_title', { vendor: vendorName(), service: t(c, `svc.${service.type}` as CoreKey) })} `, L.titleW);
       hint = ellipsize(t(c, 'bag.hint_service', { action: t(c, `svc.act.${service.type}` as CoreKey) }), L.titleW);
@@ -333,7 +330,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     const label = itemName(c, it);
     if (dropping !== selected) {
       dropping = selected;
-      say(t(c, 'bag.confirm_drop', { ...keyVars(c), item: label }));
+      say(t(c, 'bag.confirm_drop', { item: label }));
       return;
     }
     dropping = -1;
@@ -451,7 +448,7 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     },
     draw(_sc, g) {
       if (hero === null) return;
-      if (dirty || api.lang.revision() !== revision || keysRevision() !== keys) build();
+      if (dirty || textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       for (let y = 1; y < L.messageY; y++) g.set(L.sepX, y, SEP, FRAME_FG);
       put(g, L.left, L.wornY, wornLabel, LABEL_FG);

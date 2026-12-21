@@ -22,7 +22,7 @@ import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, drawFrame } f
 import { itemDetail, type PaneLine } from '../screens/itemDetail';
 import { itemName, rarityFg } from '../screens/itemText';
 import { codes, ellipsize, highlight, put } from '../screens/text';
-import { t, type CoreKey } from '../strings';
+import { t, textRevision, type CoreKey } from '../strings';
 import { loadSlotHero } from './heroSlot';
 
 const L = Object.freeze({
@@ -83,7 +83,7 @@ export function stashScreen(c: Core): Omit<Screen, 'id'> {
   const itemAt = (i: number): ItemInstance | null => (hero === null ? null : i < BAG_SIZE ? (hero.bag[i] ?? null) : (stash[i - BAG_SIZE] ?? null));
 
   const build = (): void => {
-    revision = api.lang.revision();
+    revision = textRevision(c);
     dirty = false;
     const h = hero;
     if (h === null) return;
@@ -165,7 +165,7 @@ export function stashScreen(c: Core): Omit<Screen, 'id'> {
     },
     draw(_ctx, g) {
       if (hero === null) return;
-      if (dirty || api.lang.revision() !== revision) build();
+      if (dirty || textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       for (let y = 1; y < L.messageY; y++) g.set(L.sepX, y, SEP, FRAME_FG);
       put(g, L.left, L.bagLabelY, bagLabel, LABEL_FG);

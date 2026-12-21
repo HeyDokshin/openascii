@@ -36,7 +36,7 @@ import { LOOK } from '../look';
 import { BAG_SCREEN, PORTAL_SCREEN, SUMMARY_SCREEN } from '../screens/ids';
 import { ACCENT_FG, CURSOR_BG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from '../screens/frame';
 import { ellipsize, put } from '../screens/text';
-import { contentText, t } from '../strings';
+import { contentText, t, textRevision } from '../strings';
 import { loadSlotHero } from './heroSlot';
 import { TOWN_LAYOUT, TOWN_ROWS, TownBackdrop, layoutPosts, torchSpots, type PostSpot } from './town';
 
@@ -100,7 +100,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
 
   /** The text of the hub, built on enter and again only after the language changes. */
   const build = (): void => {
-    revision = api.lang.revision();
+    revision = textRevision(c);
     if (cls === undefined || hero === null) return;
     const className = contentText(c, 'classes', classId, 'name', cls.name);
     title = ellipsize(` ${t(c, 'hub.title', { name, class: className, level: hero.level })} `, TITLE_W);
@@ -294,7 +294,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
     },
     draw(_ctx, g) {
       if (hero === null) return;
-      if (api.lang.revision() !== revision) build();
+      if (textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       put(g, INFO_X, INFO_Y, progress, TEXT_FG);
       const bx = INFO_X + progress.length + XP_BAR.gap;

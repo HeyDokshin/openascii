@@ -797,3 +797,37 @@ describe('the bag: marking junk', () => {
     expect(t.text()).toContain('Only items in the bag can be marked as junk.');
   });
 });
+
+describe('key labels follow the bindings', () => {
+  it('hints, messages and the HUD name the keys as bound now, also after a rebind while a screen is open', async () => {
+    const { bindingsChanged } = await import('../../src/mods/core/screens/keys');
+    const t = town({ bag: bagOf(blade()) });
+    expect(t.text()).toContain('B bag');
+    // As the Settings screen does: rebind, then say the bindings changed.
+    t.core.api.settings.rebind('bag', ['KeyG']);
+    t.core.api.settings.rebind('delete', ['KeyK']);
+    bindingsChanged();
+    t.frame();
+    expect(t.text()).toContain('G bag');
+    t.input.keyDown('KeyG');
+    t.frame();
+    t.input.keyUp('KeyG');
+    t.frame();
+    expect(t.stack.top()).toBe('core:bag');
+    expect(t.text()).toContain('K throw away');
+    expect(t.text()).toContain('G, Esc close');
+    t.go('back');
+    // The delve's HUD: the skill keys and the potion's.
+    t.core.api.settings.rebind('skill1', ['KeyZ']);
+    t.core.api.settings.rebind('potion', ['KeyV']);
+    bindingsChanged();
+    t.sim.events.emit('core:start_delve', { dungeon: 'core:crypt', depth: 1, seed: 3 });
+    expect(t.stack.top()).toBe('core:delve');
+    t.step();
+    t.frame();
+    const text = t.text();
+    expect(text).toContain('Z 2 3 skills');
+    expect(text).toContain('V Potion');
+    expect(text).toMatch(/│ Life .* Z \S+ Gate Sweep/);
+  });
+});

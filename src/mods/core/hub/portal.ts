@@ -18,7 +18,7 @@ import type { HeroSave } from '../game/hero';
 import { portalDungeons, startDepths, type PortalDungeon } from '../game/portal';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame } from '../screens/frame';
 import { ellipsize, highlight, put } from '../screens/text';
-import { contentText, t } from '../strings';
+import { contentText, t, textRevision } from '../strings';
 import { loadSlotHero } from './heroSlot';
 
 const L = Object.freeze({ titleW: 76, x: 3, headY: 3, listY: 5, nameX: 5, nameW: 26, infoX: 33, infoW: 44, maxRows: 12, gap: 2, rowW: 74 });
@@ -52,7 +52,7 @@ export function portalScreen(c: Core): Omit<Screen, 'id'> {
   const dungeonName = (id: Id, def: DungeonDef | undefined): string => (def === undefined ? id : contentText(c, 'dungeons', id, 'name', def.name));
 
   const build = (): void => {
-    revision = api.lang.revision();
+    revision = textRevision(c);
     const h = hero;
     if (h === null) return;
     title = ellipsize(` ${t(c, 'portal.title')} `, L.titleW);
@@ -150,7 +150,7 @@ export function portalScreen(c: Core): Omit<Screen, 'id'> {
     },
     draw(_ctx, g) {
       if (hero === null) return;
-      if (api.lang.revision() !== revision) build();
+      if (textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       put(g, L.x, L.headY, head, LABEL_FG);
       for (let i = 0; i < rows.length; i++) {

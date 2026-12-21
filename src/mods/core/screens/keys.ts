@@ -1,9 +1,9 @@
 /**
  * Key labels as screens show them, from the player's bindings (`api.settings.bindings()`): a hint or a message names
- * an action's key with a `{k_<action>}` placeholder (`{k_confirm}` → "Enter"), filled from `keyVars`. An action's
+ * an action's key with a `{k_<action>}` placeholder (`{k_confirm}` → "Enter"), which core's `t` fills from `keyVars`. An action's
  * label is the shortest name of its keys (the first on a tie): `delete` (Delete, X) shows "X", `up` (↑, W) "↑".
  * Screens build their text when it changes, not every frame: core's Settings bumps `keysRevision()` after a rebind,
- * and a screen holding text with key labels rebuilds it when that changes (as when `api.lang.revision()` does).
+ * and screens rebuild their text when `textRevision` (`strings.ts`: the language's revision and this one) changes.
  */
 
 import type { Core } from '../core';
@@ -59,11 +59,19 @@ export function bindingsChanged(): void {
   revision++;
 }
 
-/** `{ k_<action>: label }` for every bound action, for `t(c, key, { ...keyVars(c), … })`. A new object. */
-export function keyVars(c: Core): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [action, codes] of Object.entries(c.api.settings.bindings())) out[`${PREFIX}${action}`] = keyLabel(codes);
-  return out;
+const cache = new WeakMap<object, { revision: number; vars: Readonly<Record<string, string>> }>();
+
+/**
+ * `{ k_<action>: label }` for every bound action (core's `t` fills them in every string). Built once per
+ * `keysRevision()` and shared: do not change it.
+ */
+export function keyVars(c: Core): Readonly<Record<string, string>> {
+  const hit = cache.get(c.api);
+  if (hit !== undefined && hit.revision === revision) return hit.vars;
+  const vars: Record<string, string> = {};
+  for (const [action, codes] of Object.entries(c.api.settings.bindings())) vars[`${PREFIX}${action}`] = keyLabel(codes);
+  cache.set(c.api, { revision, vars });
+  return vars;
 }
 
 /** The label of `action`'s keys now. */
