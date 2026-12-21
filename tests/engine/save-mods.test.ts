@@ -191,7 +191,7 @@ describe('a save written with mod x, loaded without it, then with x again', () =
     b.game.host.stack!.push('core:hub' as Id); // nor does the hub itself
     b.game.frame(DT);
     expect(b.game.screen()).toBe('core:main_menu');
-    expect(b.game.noticeText()).toContain('Bo cannot play');
+    expect(b.game.noticeLog().at(-1)).toContain('Bo cannot play'); // queued behind the boot's own notice
     b.press('confirm');
     expect(b.game.screen()).toBe('core:characters');
     expect(b.text()).toMatch(/Cannot play: class not loaded/);
