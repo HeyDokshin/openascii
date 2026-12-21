@@ -16,9 +16,22 @@ import { attribute, float, floor, mix, mod, texture, uv, vec2, vec4 } from 'thre
 import type { GridBuffer } from '../engine/grid';
 import { buildAtlas, type GlyphAtlas } from './atlas';
 import { pickBackend, type Backend, type BackendCaps, type BackendPref } from './backend';
+import { cellAt, fitGrid, type GridFit } from './fit';
 import fontUrl from '../assets/font/dejavu-sans-mono-400-normal.woff2?inline';
 
 export const FONT_FAMILY = 'OpenASCII Mono';
+/** Where the grid is drawn in the canvas, in device pixels (`GridRenderer.layout`). */
+export interface GridLayout {
+  fit: GridFit;
+  /** One cell at scale 1 (the atlas's cell). */
+  cellW: number;
+  cellH: number;
+  dpr: number;
+  /** The canvas's backing store. */
+  viewW: number;
+  viewH: number;
+}
+
 /** Font size in CSS pixels at integer scale 1; the atlas is rasterised at this times devicePixelRatio. */
 const BASE_FONT_PX = 16;
 const INV_255 = 1 / 255;
@@ -106,6 +119,7 @@ export class GridRenderer {
   private readonly dirty: Uint32Array;
   private ready = true;
   private disposed = false;
+  private readonly current: GridLayout = { fit: { scale: 1, offX: 0, offY: 0 }, cellW: 1, cellH: 1, dpr: 1, viewW: 1, viewH: 1 };
   private fullRefresh = true;
 
   private constructor(
@@ -204,7 +218,10 @@ export class GridRenderer {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Fits the canvas backing store to its CSS size and re-centres the grid at an integer scale. */
+  /**
+   * Fits the canvas backing store to its CSS size and the grid into it (`fitGrid`: the largest scale that fits, an
+   * integer one when it keeps the set share, centred); a changed device pixel ratio rebuilds the atlas at it.
+   */
   resize(): void {
     if (this.disposed) return;
     const dpr = window.devicePixelRatio || 1;
@@ -221,19 +238,37 @@ export class GridRenderer {
 
     const cellW = this.atlas.cellWidth;
     const cellH = this.atlas.cellHeight;
-    const gridW = this.grid.cols * cellW;
-    const gridH = this.grid.rows * cellH;
-    const fit = Math.min(w / gridW, h / gridH);
-    const scale = fit >= 1 ? Math.floor(fit) : fit;
-    const offX = Math.floor((w - gridW * scale) / 2);
-    const offY = Math.floor((h - gridH * scale) / 2);
+    const fit = fitGrid(w, h, this.grid.cols * cellW, this.grid.rows * cellH);
+    const l = this.current;
+    l.fit = fit;
+    l.cellW = cellW;
+    l.cellH = cellH;
+    l.dpr = dpr;
+    l.viewW = w;
+    l.viewH = h;
 
-    this.mesh.scale.set(cellW * scale, cellH * scale, 1);
-    this.camera.left = -offX;
-    this.camera.right = w - offX;
-    this.camera.top = offY;
-    this.camera.bottom = offY - h;
+    this.mesh.scale.set(cellW * fit.scale, cellH * fit.scale, 1);
+    this.camera.left = -fit.offX;
+    this.camera.right = w - fit.offX;
+    this.camera.top = fit.offY;
+    this.camera.bottom = fit.offY - h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Where the grid is drawn, as of the last `resize` (device pixels); a copy. */
+  layout(): GridLayout {
+    const l = this.current;
+    return { fit: { ...l.fit }, cellW: l.cellW, cellH: l.cellH, dpr: l.dpr, viewW: l.viewW, viewH: l.viewH };
+  }
+
+  /** The grid cell under a point of the page (client CSS pixels, as pointer events give them); null off the grid. */
+  cellAt(clientX: number, clientY: number): { col: number; row: number } | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const l = this.current;
+    const px = ((clientX - rect.left) * l.viewW) / rect.width;
+    const py = ((clientY - rect.top) * l.viewH) / rect.height;
+    return cellAt(l.fit, l.cellW, l.cellH, this.grid.cols, this.grid.rows, px, py);
   }
 
   dispose(): void {
