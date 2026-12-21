@@ -361,6 +361,7 @@
   "mentor.why_none": "There is no rank to refund.",
   "mentor.why_required": "A node you have taken needs it.",
   "mentor.why_gold": "A refund costs {gold} gold.",
+  "mentor.refund_sworn": "A sworn companion cannot be given back.",
   "mentor.why_no_skill": "This node teaches no skill.",
   "mentor.why_not_known": "Learn {skill} first.",
   "effect.restore": "restore",

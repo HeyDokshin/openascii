@@ -289,6 +289,7 @@ of this guide marked with its file is checked against these files by `tests/docs
 | `data/tonics/wick_oil.json` | a tonic the Alchemist sells (it joins `#core:tonics`) |
 | `data/skills/flare.json`, `data/skill_trees/warden.json` | a Warden skill and the tree node that teaches it |
 | `data/vendors/lamplighter.json` | a post in the town, selling the lamp |
+| `data/companions/moth_familiar.json` | a companion a hero may swear to (the pack adds no tree node for it) |
 | `main.js` | the script: the skill's effect, a setting, a saved tally of moths slain, and the Lamplighter's screen |
 | `lang/en.json`, `lang/ru.json` | every name and line, in English and Russian |
 
@@ -1131,6 +1132,18 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   carries at most `TONIC_SLOTS` (2), each once; they are drunk when the next delve starts (stat source
   `core:tonic`, gone when it ends). A tonic of a mod that is not loaded waits, untouched. Core ships
   `core:marrow_draught`, `core:cinder_tincture` and `core:magpie_cordial`.
+- **`companions`**: a second fighter a hero swears to (the game controls it): `name`, `desc`, `sprite`, optional `palette`,
+  `life`, optional `armour` and `resist`, an `attack` (melee, a `projectile` or a `hazard`, as an enemy's, its `damage`
+  the number at hero level 1), `hitEmitter`, and `growth` (`life` and `damage`: the share added per hero level above 1).
+  `ranks` has three lines the hero buys with Oath Marks (`core:oath_mark`): `vigour` (life) and `arms` (damage), each
+  `{ max, perRank, cost }`, and `ability`, `{ max, cost }`; a rank costs `ceil(base × growth^rank)` marks (`cost` is
+  `{ base, growth }`). `ability` is its own skill: `name`, `desc`, `cooldown`, `reach` (columns to the nearest foe within
+  which the game casts it), `effects` (as a skill's, bounded the same) and `perRank` (added to the named numeric params
+  of the effects per ability rank above 1). Numbers are bounded by the schema (`COMPANION_LIMITS` in
+  `src/mods/core/game/companion.ts`). A tree node swears the hero to one with `grants: { companion: <id> }`; the sworn
+  node is permanent (the Mentor will not refund it) and a hero keeps its companion's ranks even when the entry is not
+  loaded or its caps were lowered (they are clamped in use, never rewritten). Core ships `core:shieldbearer` (the
+  hexwright's) and `core:lantern_archer` (the warden's).
 
 **Items.** An item is stored as ids plus what was rolled for it: its base, item level, rarity, a unique's id, its
 affixes' ids and rolled values, its upgrade level and, in the bag only, `junk: true` when the player marked it as junk
@@ -1155,7 +1168,7 @@ nouns and genitive phrases).
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 7): level, experience
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 9): level, experience
 (toward the next level), gold, materials, tree ranks (`tree`, node id → rank), the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
@@ -1163,7 +1176,7 @@ plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), 
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves), and `bossKills`
 (boss id → times this hero slew it; version 4 added it, empty for older heroes); version 6 added `delves` (delves
 settled), `tonics` (tonics bought for the next delve) and `shop` (vendor id → the places of its stock bought since the
-last delve); version 7 lets a bag item carry a junk mark (none marked in older heroes). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
+last delve); version 7 lets a bag item carry a junk mark (none marked in older heroes); version 8 added `auto` (which skill slots and whether the potion use themselves; all on for older heroes); version 9 added `companion` (`{ id, vigour, arms, ability }`: the sworn companion's definition id, null until sworn, and the ranks bought; none for older heroes). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
 value that is not a finite number becomes 0, one out of range is clamped (a negative one to 0), and a material at 0
 is dropped. Gains past the top are clamped, and the summary and `delve_end` report what the purse took as `kept` and the rest
 as `lost`; a sale or a salvage that would pass it is refused (`purse_full`), so an item is never given up unpaid. `hero: null` is a
@@ -1921,6 +1934,36 @@ A tonic: joining `#core:tonics` puts it on the Alchemist's shelf; it lasts one d
 ]
 ```
 
+A companion: a fighter the hero swears to at a tree node (`grants: { companion }`; the pack adds no node, so core's
+heroes never meet this one). Its ranks are bought with Oath Marks.
+
+```json file=examples/mods/example-pack/data/companions/moth_familiar.json
+[
+  {
+    "id": "moth_familiar",
+    "name": "Lantern Familiar",
+    "desc": "A lantern moth that took the oath. It flutters at the hero's side and mends it with its glow.",
+    "sprite": "example_pack:lantern_moth",
+    "life": 30,
+    "attack": { "damage": 2, "type": "core:physical", "interval": 1.2, "range": 3, "windup": 0.3 },
+    "growth": { "life": 0.12, "damage": 0.08 },
+    "ranks": {
+      "vigour": { "max": 5, "perRank": 0.1, "cost": { "base": 2, "growth": 1.3 } },
+      "arms": { "max": 5, "perRank": 0.1, "cost": { "base": 2, "growth": 1.3 } },
+      "ability": { "max": 3, "cost": { "base": 4, "growth": 1.5 } }
+    },
+    "ability": {
+      "name": "Warm Glow",
+      "desc": "Mends the hero a little.",
+      "cooldown": 14,
+      "reach": 10,
+      "effects": [{ "effect": "core:heal", "params": { "share": 0.1 } }],
+      "perRank": { "share": 0.05 }
+    }
+  }
+]
+```
+
 ### Extension points
 
 Four places take a mod's own code, each a registry kind a script fills with `api.registries.add` (or
@@ -2533,6 +2576,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
     minLevel?: integer (>= 1, <= 200) = 1
     grants: {
       skill?: id
+      companion?: id
       mods?: ({
         stat: id
         op: "flat" | "add_pct"
@@ -2728,6 +2772,74 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
     op: "flat" | "add_pct" | "mul"
     value: number (>= -100000, <= 100000)
   })[] (at least 1)
+}
+```
+
+#### `companions` (core)
+
+```
+{
+  name: string (min length 1)
+  desc?: string = ""
+  sprite: id
+  palette?: string (min length 1)
+  life: number (>= 1, <= 10000000)
+  armour?: number (>= 0, <= 1000000)
+  resist?: { [key: string]: number }
+  attack: {
+    damage: number (>= 0, <= 1000000)
+    type: id
+    interval: number (>= 0.1, <= 30)
+    range: number (>= 0, <= 80)
+    windup: number (>= 0, <= 10)
+    projectile?: {
+      sprite: id
+      speed: number (>= 1, <= 120)
+    }
+    hazard?: {
+      warn: number (>= 0.016666666666666666, <= 10)
+      width: integer (>= 1, <= 30)
+    }
+    cast?: effect[]
+  }
+  hitEmitter?: id = "core:blood"
+  growth: {
+    life: number (>= 0, <= 1)
+    damage: number (>= 0, <= 1)
+  }
+  ranks: {
+    vigour: {
+      max: integer (>= 1, <= 20)
+      perRank: number (>= 0, <= 1)
+      cost: {
+        base: number (>= 1, <= 1000)
+        growth: number (>= 1, <= 3)
+      }
+    }
+    arms: {
+      max: integer (>= 1, <= 20)
+      perRank: number (>= 0, <= 1)
+      cost: {
+        base: number (>= 1, <= 1000)
+        growth: number (>= 1, <= 3)
+      }
+    }
+    ability: {
+      max: integer (>= 1, <= 20)
+      cost: {
+        base: number (>= 1, <= 1000)
+        growth: number (>= 1, <= 3)
+      }
+    }
+  }
+  ability: {
+    name: string (min length 1)
+    desc?: string = ""
+    cooldown: number (>= 0.1, <= 120)
+    reach: number (>= 0, <= 80)
+    effects: effect[] (at least 1)
+    perRank: { [key: string]: number (>= -10000, <= 10000) }
+  }
 }
 ```
 

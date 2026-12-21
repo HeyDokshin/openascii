@@ -430,6 +430,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     none: 'mentor.why_none',
     required: 'mentor.why_required',
     gold: 'mentor.why_gold',
+    sworn: 'mentor.refund_sworn',
   });
 
   const take = (): void => {

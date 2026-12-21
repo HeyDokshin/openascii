@@ -521,6 +521,7 @@
   "mentor.why_none": "Возвращать нечего.",
   "mentor.why_required": "Он нужен уже взятому узлу.",
   "mentor.why_gold": "Возврат стоит {gold} зол.",
+  "mentor.refund_sworn": "Принесённую клятву не вернуть.",
   "mentor.why_no_skill": "Этот узел не учит умению.",
   "mentor.why_not_known": "Сначала выучите: {skill}.",
   "effect.restore": "восстановление",

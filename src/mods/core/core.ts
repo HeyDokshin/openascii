@@ -6,6 +6,7 @@ import { defineDelveComponents } from './delve/components';
 import { createDelveContext } from './delve/context';
 import { AiHandlerSchema } from './delve/ai';
 import { BackdropDefSchema, ClassDefSchema, DamageTypeDefSchema, DungeonDefSchema, EnemyDefSchema, RoomDefSchema, SkillDefSchema } from './game/defs';
+import { CompanionDefSchema } from './game/companion';
 import { EnemyModifierDefSchema } from './game/elites';
 import { RoomFeatureDefSchema } from './game/features';
 import { AffixDefSchema, ItemBaseSchema, MaterialDefSchema, UniqueDefSchema } from './game/items';
@@ -48,6 +49,7 @@ export function createCore(api: ModApi): Core {
   api.registries.define('boss_moves', BossMoveHandlerSchema);
   api.registries.define('vendors', VendorDefSchema);
   api.registries.define('tonics', TonicDefSchema);
+  api.registries.define('companions', CompanionDefSchema);
   const core: Core = { api };
   defineDelveComponents(api.world.entities);
   createDelveContext(core, api.config.define(CoreConfigSchema));

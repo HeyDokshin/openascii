@@ -307,6 +307,17 @@ describe('ranks, refunds and points', () => {
     expect(poor.tree).toEqual({ 'core:tough': 1 });
   });
 
+  it('the sworn node (grants a companion) is permanent: refunding it is refused, and the grant stands on its own', () => {
+    const page = parseTree([node('mod:sworn', [5, 0], { max: 1, grants: { companion: 'core:shieldbearer' } })]);
+    const t = classTree(knightRegs({ 'mod:page': page }), KNIGHT);
+    expect(t.byId.has('mod:sworn' as Id)).toBe(true);
+    const h = hero({ level: 6, gold: 1000, tree: { ['mod:sworn' as Id]: 1 } });
+    expect(refundRank(h, t, 'mod:sworn' as Id, CFG)).toBe('sworn');
+    expect(h.tree).toEqual({ 'mod:sworn': 1 });
+    expect(h.gold).toBe(1000);
+    expect(refundRank(hero({ level: 6, gold: 1000 }), t, 'mod:sworn' as Id, CFG)).toBe('none');
+  });
+
   it('passives: a node’s modifiers times its rank, on one removable source; taking them away leaves the stats exactly as before', () => {
     const t = tree();
     const stats = new StatBlock(statRegistry());

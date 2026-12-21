@@ -413,6 +413,23 @@
             "life": 0.01
           }
         }
+      },
+      {
+        "id": "core:hexwright_sworn",
+        "name": "Sworn Companion",
+        "desc": "A shieldbearer of the old watch takes the oath and stands before the hexwright. Oath Marks, found in the barrows, make it stronger.",
+        "pos": [
+          5,
+          3
+        ],
+        "max": 1,
+        "requires": [
+          "core:hexwright_letters"
+        ],
+        "minLevel": 4,
+        "grants": {
+          "companion": "core:shieldbearer"
+        }
       }
     ]
   }

@@ -74,6 +74,8 @@ const StatModSchema = z
 const GrantsSchema = z
   .object({
     skill: IdSchema.optional(),
+    /** The `companions` entry the node swears to the hero (the first rank; see `game/companion.ts`). Permanent: the node is never refunded. */
+    companion: IdSchema.optional(),
     mods: z.array(StatModSchema).max(T.maxMods).optional(),
     onHit: z.array(EffectSpecSchema).max(T.maxEffects).optional(),
     onKill: z.array(EffectSpecSchema).max(T.maxEffects).optional(),
@@ -81,8 +83,8 @@ const GrantsSchema = z
     perRank: z.record(z.string(), z.number().finite().min(-SKILL_LIMITS.maxBuff).max(SKILL_LIMITS.maxBuff)).optional(),
   })
   .superRefine((g, ctx) => {
-    if (g.skill === undefined && (g.mods?.length ?? 0) === 0 && (g.onHit?.length ?? 0) === 0 && (g.onKill?.length ?? 0) === 0)
-      ctx.addIssue({ code: 'custom', message: 'grants nothing (a skill, mods, onHit or onKill)' });
+    if (g.skill === undefined && g.companion === undefined && (g.mods?.length ?? 0) === 0 && (g.onHit?.length ?? 0) === 0 && (g.onKill?.length ?? 0) === 0)
+      ctx.addIssue({ code: 'custom', message: 'grants nothing (a skill, a companion, mods, onHit or onKill)' });
     const effects = [...(g.onHit ?? []), ...(g.onKill ?? [])];
     for (const key of Object.keys(g.perRank ?? {}))
       if (!hasNumericParam(effects, key)) ctx.addIssue({ code: 'custom', path: ['perRank', key], message: 'names no numeric param of its onHit or onKill effects' });
@@ -328,8 +330,8 @@ export function rankUp(h: HeroSave, tree: ClassTree, id: Id, cfg: ProgressionCon
 /** Gold one refunded rank costs now. */
 export const respecCost = (h: HeroSave, cfg: ProgressionConfig): number => Math.max(0, Math.round(cfg.refundGoldPerLevel * h.level));
 
-/** Why a rank cannot be refunded: no such node, no rank, a taken node requires it, too little gold. */
-export type RefundRefusal = 'unknown' | 'none' | 'required' | 'gold';
+/** Why a rank cannot be refunded: no such node, no rank, a taken node requires it, too little gold, or it is the sworn node (permanent). */
+export type RefundRefusal = 'unknown' | 'none' | 'required' | 'gold' | 'sworn';
 
 /** Lowers node `id` by one rank, its rank cleared at 0; a learnt skill forgotten leaves its slots. */
 function lower(h: HeroSave, tree: ClassTree, id: Id): void {
@@ -348,6 +350,7 @@ export function refundRank(h: HeroSave, tree: ClassTree, id: Id, cfg: Progressio
   if (!tree.byId.has(id)) return 'unknown';
   const r = rankOf(h, id);
   if (r === 0) return 'none';
+  if (tree.byId.get(id)!.grants.companion !== undefined) return 'sworn';
   if (r === 1 && tree.dependents.get(id)!.some((d) => rankOf(h, d) > 0)) return 'required';
   const cost = respecCost(h, cfg);
   if (h.gold < cost) return 'gold';

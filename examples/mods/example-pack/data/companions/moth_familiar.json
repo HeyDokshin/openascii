@@ -1,0 +1,24 @@
+[
+  {
+    "id": "moth_familiar",
+    "name": "Lantern Familiar",
+    "desc": "A lantern moth that took the oath. It flutters at the hero's side and mends it with its glow.",
+    "sprite": "example_pack:lantern_moth",
+    "life": 30,
+    "attack": { "damage": 2, "type": "core:physical", "interval": 1.2, "range": 3, "windup": 0.3 },
+    "growth": { "life": 0.12, "damage": 0.08 },
+    "ranks": {
+      "vigour": { "max": 5, "perRank": 0.1, "cost": { "base": 2, "growth": 1.3 } },
+      "arms": { "max": 5, "perRank": 0.1, "cost": { "base": 2, "growth": 1.3 } },
+      "ability": { "max": 3, "cost": { "base": 4, "growth": 1.5 } }
+    },
+    "ability": {
+      "name": "Warm Glow",
+      "desc": "Mends the hero a little.",
+      "cooldown": 14,
+      "reach": 10,
+      "effects": [{ "effect": "core:heal", "params": { "share": 0.1 } }],
+      "perRank": { "share": 0.05 }
+    }
+  }
+]
