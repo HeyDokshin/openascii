@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIT, cellAt, fitGrid, isPortrait } from '../../src/render/fit';
+import { FIT, STRIP, cellAt, fitGrid, isPortrait, stripPlace } from '../../src/render/fit';
 
 /** The 80×30 grid at cells of 10×20 device px. */
 const COLS = 80;
@@ -90,5 +90,52 @@ describe('isPortrait', () => {
     expect(isPortrait(390, 844)).toBe(true);
     expect(isPortrait(844, 390)).toBe(false);
     expect(isPortrait(500, 500)).toBe(false);
+  });
+});
+
+describe('stripPlace', () => {
+  /** The place for a view of `w × h` device px and cells of `cw × ch`, the grid fitted as the renderer fits it. */
+  const placeFor = (w: number, h: number, cw: number, ch: number) => stripPlace(fitGrid(w, h, COLS * cw, ROWS * ch), w, h, COLS, ROWS, cw, ch);
+
+  it('a landscape phone (844×390 CSS px at DPR 3): a column in the right letterbox, the full height', () => {
+    const fit = fitGrid(2532, 1170, COLS * 29, ROWS * 60);
+    const p = placeFor(2532, 1170, 29, 60);
+    expect(p.where).toBe('side');
+    expect(p.x).toBe(fit.offX + Math.round(COLS * 29 * fit.scale));
+    expect(p.y).toBe(0);
+    expect(p.w).toBe(2532 - p.x);
+    expect(p.w).toBeGreaterThanOrEqual(STRIP.sideCols * 29 * fit.scale);
+    expect(p.h).toBe(1170);
+  });
+
+  it('a window nearly square: a row across the bottom letterbox, the full width', () => {
+    const fit = fitGrid(1200, 1100, GRID_W, GRID_H);
+    const p = placeFor(1200, 1100, CELL_W, CELL_H);
+    expect(p.where).toBe('bottom');
+    expect(p.y).toBe(fit.offY + Math.round(GRID_H * fit.scale));
+    expect(p.x).toBe(0);
+    expect(p.w).toBe(1200);
+    expect(p.h).toBe(1100 - p.y);
+    expect(p.h).toBeGreaterThanOrEqual(STRIP.bottomRows * CELL_H * fit.scale);
+  });
+
+  it('a tablet turned landscape (1366×1024 CSS px at DPR 2) leaves no letterbox wide enough: over the grid', () => {
+    expect(placeFor(2732, 2048, 20, 40)).toEqual({ where: 'grid', x: 0, y: 0, w: 0, h: 0 });
+  });
+
+  it('a window exactly the grid\'s aspect: over the grid, zero-size', () => {
+    expect(placeFor(1600, 1200, CELL_W, CELL_H)).toEqual({ where: 'grid', x: 0, y: 0, w: 0, h: 0 });
+  });
+
+  it('a letterbox just short of the rule is not used', () => {
+    // A right letterbox of 7 cells, none below.
+    const w = GRID_W + 14 * CELL_W;
+    expect(placeFor(w, GRID_H, CELL_W, CELL_H).where).toBe('grid');
+    expect(placeFor(GRID_W + 16 * CELL_W, GRID_H, CELL_W, CELL_H).where).toBe('side');
+  });
+
+  it('a degenerate view is over the grid, never NaN', () => {
+    const p = placeFor(Number.NaN, 0, CELL_W, CELL_H);
+    expect(Number.isFinite(p.x + p.y + p.w + p.h)).toBe(true);
   });
 });

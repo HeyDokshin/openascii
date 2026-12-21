@@ -4,6 +4,10 @@
  * (`pressed`, cleared by `endFrame` once per rendered frame) for screens, and the tick channel
  * (`pressedTick`, cleared by `endTick` after each simulation tick) for systems. A frame may run zero
  * or several ticks, so neither channel can stand in for the other.
+ *
+ * Touch reaches the same channels: `press` is one press of an action on both (a touch button, a swipe) with nothing
+ * held, and `tap` puts a grid cell on the frame channel for a screen to read (`consumeTap`). A tap no screen read in its
+ * frame becomes one `confirm` on the next frame (the frame channel only: it never reaches a tick).
  */
 
 export type Action = string;
@@ -43,6 +47,9 @@ export class InputMap {
   private readonly tickEdge = new Set<Action>();
   private text = '';
   private lastKey: string | null = null;
+  /** The frame's tap (the latest wins), kept in one object; `hasTap` says whether it is unread. */
+  private readonly tapCell = { col: 0, row: 0 };
+  private hasTap = false;
 
   constructor(bindings: Record<Action, string[]>) {
     for (const [a, codes] of Object.entries(bindings)) this.bindingMap.set(a, [...codes]);
@@ -80,6 +87,31 @@ export class InputMap {
     return (this.heldCount.get(a) ?? 0) > 0;
   }
 
+  /** One press of `a` on both channels (a touch button, a swipe): `pressed` until `endFrame`, `pressedTick` until `endTick`; nothing is held. */
+  press(a: Action): void {
+    this.edge.add(a);
+    this.tickEdge.add(a);
+  }
+
+  /** A tap on grid cell (`col`, `row`) for the frame channel; a later tap in the same frame replaces it. */
+  tap(col: number, row: number): void {
+    this.tapCell.col = col;
+    this.tapCell.row = row;
+    this.hasTap = true;
+  }
+
+  /** The unread tap of this frame (the object is reused: read it at once), left unread; null when there is none. */
+  peekTap(): { readonly col: number; readonly row: number } | null {
+    return this.hasTap ? this.tapCell : null;
+  }
+
+  /** The unread tap of this frame, now read (the object is reused: read it at once); null when there is none. */
+  consumeTap(): { readonly col: number; readonly row: number } | null {
+    if (!this.hasTap) return null;
+    this.hasTap = false;
+    return this.tapCell;
+  }
+
   /** Frame channel, for screens: true only between the keyDown that started the action and the next `endFrame`. */
   pressed(a: Action): boolean {
     return this.edge.has(a);
@@ -90,11 +122,14 @@ export class InputMap {
     return this.tickEdge.has(a);
   }
 
-  /** Ends a rendered frame: clears the frame channel, the text typed and the last key. */
+  /** Ends a rendered frame: clears the frame channel, the text typed and the last key; a tap nobody read becomes `confirm` for the next frame. */
   endFrame(): void {
     this.edge.clear();
     this.text = '';
     this.lastKey = null;
+    if (!this.hasTap) return;
+    this.hasTap = false;
+    this.edge.add('confirm');
   }
 
   /** Ends a simulation tick: clears the tick channel. */
@@ -144,6 +179,7 @@ export class InputMap {
     this.tickEdge.clear();
     this.text = '';
     this.lastKey = null;
+    this.hasTap = false;
   }
 
   /** Rebuilds the code index; held counts are recomputed from the keys still down under the new bindings. */
