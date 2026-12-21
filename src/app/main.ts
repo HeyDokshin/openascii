@@ -41,7 +41,7 @@ export interface DebugHook {
   tick(): number;
   /** The notice line's text ('' when none is shown). */
   noticeLine(): string;
-  /** Every notice shown lately, oldest first (a later notice hides an earlier one on screen). */
+  /** Every notice sent lately, oldest first (the notice line shows them in turn). */
   notices(): string[];
   /** The grid's glyphs as text, one line per row, as last drawn. */
   text(): string;

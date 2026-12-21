@@ -629,7 +629,7 @@ describe('when things meet on one tick', () => {
     f.step();
     expect(f.ofType('core:boss_killed')).toMatchObject([{ won: false, first: true }]);
     expect(f.ofType('core:loot_dropped')).toEqual([]);
-    expect((f.ofType('host:notice') as { text: string }[]).map((n) => n.text)).toContain('The hero and Keeper of the Lair fell together: its experience is kept, its spoils are lost.');
+    expect((f.ofType('host:notice') as { text: string }[]).map((n) => n.text)).toContain('The hero and Keeper of the Lair fell together: experience kept, spoils lost.');
     f.until(() => f.ofType('core:delve_end').length > 0);
     const [end] = f.ofType('core:delve_end') as { reason: string; kept: { xp: number } }[];
     expect(end!.reason).toBe('died');

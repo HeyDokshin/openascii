@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NoticeLine, createGame, saveQueue, type Game } from '../../src/app/game';
+import { NOTICE_TIMES, NoticeLine, createGame, saveQueue, type Game } from '../../src/app/game';
+import { GridBuffer } from '../../src/engine/grid';
 import { APP_STRINGS, type AppKey } from '../../src/app/strings';
 import { SaveError, decode } from '../../src/engine/save/codec';
 import { ACCOUNT_KEY, loadAccount, openKV, type KV } from '../../src/engine/save/idb';
@@ -38,7 +39,8 @@ describe('createGame', () => {
     game.frame(DT);
     expect(game.screen()).toBe('core:title');
     game.sim.events.emit('host:notice', { by: 'x', text: 'Hello there' });
-    game.frame(DT);
+    // Without storage the boot's own notice is shown first; this one follows it.
+    for (let i = 0; i < 60 * 10 && game.noticeText() !== 'Hello there'; i++) game.frame(DT);
     expect(bottomRow(game)).toContain('Hello there');
     expect(game.noticeText()).toBe('Hello there');
     for (let i = 0; i < 10; i++) game.frame(1);
@@ -157,7 +159,7 @@ describe('a screen that keeps throwing', () => {
     game.host.screens.add('tests:boom' as Id, { id: 'tests:boom' as Id, ...boom }, 'tests');
     game.host.stack!.push('tests:boom' as Id);
     expect(() => game.frame(DT)).not.toThrow();
-    expect(game.noticeText()).toContain('boom');
+    expect(game.noticeLog().at(-1)).toContain('boom');
     for (let i = 0; i < 5; i++) game.frame(DT);
     expect(game.screen()).toBe('core:main_menu');
     expect(errors).toHaveBeenCalled();
@@ -304,14 +306,39 @@ describe('saveQueue', () => {
 });
 
 describe('NoticeLine', () => {
-  it('logs every notice shown, oldest first, keeping the latest 50 (a later notice hides an earlier one on screen)', () => {
+  it('logs every notice shown, oldest first, keeping the latest 50', () => {
     const line = new NoticeLine();
     line.show('one');
     line.show('two');
-    expect(line.current()).toBe('two');
     expect(line.log).toEqual(['one', 'two']);
     for (let i = 0; i < 60; i++) line.show(`n${i}`);
     expect(line.log).toHaveLength(50);
     expect(line.log[49]).toBe('n59');
+  });
+
+  it('queues notices: each is shown in turn, shorter while others wait; the last one stays its full time', () => {
+    const line = new NoticeLine();
+    const g = new GridBuffer();
+    line.show('one');
+    line.show('two');
+    line.show('three');
+    line.show('two'); // already waiting: not queued twice
+    const seen: string[] = [];
+    let frames = 0;
+    for (; frames < 60 * 20 && line.current() !== ''; frames++) {
+      line.draw(g, DT);
+      if (seen.at(-1) !== line.current()) seen.push(line.current());
+    }
+    expect(seen).toEqual(['one', 'two', 'three', '']);
+    expect(frames * DT).toBeGreaterThan(2 * NOTICE_TIMES.queued + NOTICE_TIMES.alone - 0.1);
+    expect(frames * DT).toBeLessThan(3 * NOTICE_TIMES.alone);
+  });
+
+  it('a notice longer than the row ends in an ellipsis in the last cell', () => {
+    const line = new NoticeLine();
+    const g = new GridBuffer();
+    line.show('x'.repeat(200));
+    line.draw(g, DT);
+    expect(String.fromCodePoint(g.glyph[g.rows * g.cols - 1]!)).toBe('…');
   });
 });

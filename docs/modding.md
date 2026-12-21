@@ -807,7 +807,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `ui.screen(name, screen)` | a screen: `{ update(ctx, dt), draw(ctx, grid), enter?(ctx, params), exit?(ctx), resume?(ctx), opaque? }` |
 | `ui.menuEntry({ label, screen, order, enabled? })` | a main-menu entry opening `screen` |
 | `ui.menuEntries()` | every mod's menu entries, sorted |
-| `ui.notice(text)` | a short message on the game's notice line |
+| `ui.notice(text)` | a short message on the game's notice line (one row: keep it under 78 characters; notices sent together are shown in turn) |
 | `ui.push(id, params?)`, `ui.pop()`, `ui.replace(id, params?)` | act on the screen stack |
 | `config.define(schema)` | the mod's settings (once); returns a getter of the current values |
 | `save.define(def, initial)` | the mod's saved section (once); returns `{ get(), set(v) }` |

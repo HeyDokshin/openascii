@@ -2,7 +2,7 @@
  * The game as the player boots it: the stored account, the mods, the screen stack from core's title,
  * the fixed-tick simulation (60 Hz steps, each running as many ticks as the game speed mods set with
  * `api.time.setSpeed`; speed 0, the default, runs none: menus and the hub do not tick), saves on request, and a
- * notice line on the bottom grid row. DOM-free apart from the storage it is handed.
+ * notice line on the bottom grid row (notices are shown in turn). DOM-free apart from the storage it is handed.
  *
  * Input: screens read the frame channel (`pressed`, cleared after each frame), systems the tick channel
  * (`pressedTick`, cleared after each tick). A press made in a frame that runs no tick waits for the next tick; one
@@ -29,7 +29,11 @@ const MAIN_MENU = 'core:main_menu' as Id;
 /** Consecutive failing frames after which the screen on top is removed. */
 const MAX_SCREEN_FAILURES = 3;
 const SAVE_ERROR = 'app:save_error' as Id;
-const NOTICE_SECONDS = 6;
+/** Seconds a notice is shown: alone, and while others wait behind it. */
+export const NOTICE_TIMES = Object.freeze({ alone: 6, queued: 2.5 });
+/** Most notices waiting; beyond it the oldest waiting one is dropped (it stays in the log). */
+const NOTICE_QUEUE = 16;
+const ELLIPSIS = 0x2026;
 const NOTICE_FG = 0xffcc33;
 const NOTICE_BG = 0x202020;
 const SPACE = 32;
@@ -42,30 +46,56 @@ export const MAX_TICKS_PER_FRAME = 15;
 /** How many of the latest notices `NoticeLine.log` keeps. */
 const NOTICE_LOG = 50;
 
-/** One message on the grid's bottom row for a few seconds; drawing does not allocate. */
+const sameText = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
+
+/**
+ * Messages on the grid's bottom row, one at a time: each is shown in turn (`NOTICE_TIMES.alone` seconds, or
+ * `NOTICE_TIMES.queued` while others wait), so several sent at once are all read. A notice already shown or waiting is
+ * not queued again (one shown again stays longer). Text past the row ends in an ellipsis. Drawing does not allocate.
+ */
 export class NoticeLine {
-  private cps: number[] = [];
-  private left = 0;
-  /** The latest notices shown, oldest first (for automated checks: a later one hides an earlier one on screen). */
+  private cps: number[] | null = null;
+  private shown = 0;
+  private readonly waiting: number[][] = [];
+  /** The latest notices sent, oldest first (for automated checks). */
   readonly log: string[] = [];
 
   show(text: string): void {
-    this.cps = [...` ${text}`].map((ch) => ch.codePointAt(0)!);
-    this.left = NOTICE_SECONDS;
     this.log.push(text);
     if (this.log.length > NOTICE_LOG) this.log.shift();
+    const cps = [...` ${text}`].map((ch) => ch.codePointAt(0)!);
+    if (this.cps === null) {
+      this.cps = cps;
+      this.shown = 0;
+    } else if (sameText(this.cps, cps)) this.shown = 0;
+    else if (!this.waiting.some((w) => sameText(w, cps))) {
+      this.waiting.push(cps);
+      if (this.waiting.length > NOTICE_QUEUE) this.waiting.shift();
+    }
   }
 
   /** The message shown now, or '' (for automated checks). */
   current(): string {
-    return this.left > 0 ? String.fromCodePoint(...this.cps).trim() : '';
+    return this.cps === null ? '' : String.fromCodePoint(...this.cps).trim();
+  }
+
+  /** How many notices wait behind the one shown. */
+  pending(): number {
+    return this.waiting.length;
   }
 
   draw(g: GridBuffer, dt: number): void {
-    if (this.left <= 0) return;
-    this.left -= dt;
+    if (this.cps === null) return;
+    this.shown += dt;
+    if (this.shown > (this.waiting.length > 0 ? NOTICE_TIMES.queued : NOTICE_TIMES.alone)) {
+      this.cps = this.waiting.shift() ?? null;
+      this.shown = 0;
+      if (this.cps === null) return;
+    }
+    const cps = this.cps;
     const y = g.rows - 1;
-    for (let x = 0; x < g.cols; x++) g.set(x, y, this.cps[x] ?? SPACE, NOTICE_FG, NOTICE_BG);
+    const last = g.cols - 1;
+    for (let x = 0; x < g.cols; x++) g.set(x, y, x === last && cps.length > g.cols ? ELLIPSIS : (cps[x] ?? SPACE), NOTICE_FG, NOTICE_BG);
   }
 }
 
@@ -246,13 +276,12 @@ export function createGame(opts: GameOptions): Game {
     for (const d of result.dataErrors) console.error(`[app] mod "${d.mod}" ${d.file}: ${d.message}`);
     const fitted = reconcileAccount(account, host.mods, sim.registries);
     for (const w of fitted.warnings) console.warn(`[app] save: ${w}`);
-    const notes: string[] = [];
-    if (fitted.missingMods.length > 0) notes.push(text('not_loaded', { mods: fitted.missingMods.join(', ') }));
-    else if (fitted.warnings.length > 0) notes.push(fitted.warnings[0]!);
-    if (result.failed.length > 0) notes.push(text('mods_failed', { n: result.failed.length }));
-    if (corrupt !== null && account.mods.disabled.length > 0) notes.push(text('mods_disabled'));
-    if (opts.noMods === true && installed.mods.length > 0) notes.push(text('mods_off'));
-    if (notes.length > 0) notice(notes.join(' '));
+    // Each its own notice: the notice line shows them in turn.
+    if (fitted.missingMods.length > 0) notice(text('not_loaded', { mods: fitted.missingMods.join(', ') }));
+    else if (fitted.warnings.length > 0) notice(fitted.warnings[0]!);
+    if (result.failed.length > 0) notice(text('mods_failed', { n: result.failed.length }));
+    if (corrupt !== null && account.mods.disabled.length > 0) notice(text('mods_disabled'));
+    if (opts.noMods === true && installed.mods.length > 0) notice(text('mods_off'));
     if (stack.top() === undefined) stack.push(TITLE);
     else stack.replace(TITLE);
   };

@@ -162,7 +162,7 @@ describe('install dialog', () => {
     b.press('back');
     b.game.offerInstall(zip({ 'mod.json': json({ ...manifest('core'), dependencies: {} }) }), 'core.zip');
     text = b.text();
-    expect(text).toContain('is the id of a built-in mod');
+    expect(text).toContain("is a built-in mod's id");
     expect(text).not.toContain('Fake');
   });
 
@@ -307,7 +307,7 @@ describe('install dialog', () => {
     const b = await boot();
     b.game.offerInstall(zip({ 'mod.json': json({ ...manifest('core'), dependencies: {} }) }), 'core.zip');
     const text = b.text();
-    expect(text).toContain('is the id of a built-in mod');
+    expect(text).toContain("is a built-in mod's id");
     expect(text).toMatch(/> Close/);
     expect(text).not.toContain('Cancel');
     b.press('confirm');

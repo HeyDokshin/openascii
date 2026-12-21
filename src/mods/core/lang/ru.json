@@ -39,7 +39,7 @@
   "settings.reset": "Сбросить раздел",
   "settings.capture": "нажмите клавишу…",
   "settings.capture_hint": "Нажмите новую клавишу для действия или Esc для отмены.",
-  "settings.would_unbind": "{key} — единственная клавиша «{action}»; сначала дайте «{action}» другую.",
+  "settings.would_unbind": "{key} — единственная клавиша «{action}»; сначала дайте ему другую.",
   "settings.hint_sidebar": "↑/↓ раздел   Enter открыть   Esc назад",
   "settings.hint_rows": "↑/↓ поле   ←/→ изменить   Enter переключить / назначить   Esc разделы",
   "credits.title": "Титры",

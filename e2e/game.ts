@@ -78,7 +78,7 @@ export async function createCharacter(page: Page, name: string): Promise<void> {
   await expect.poll(() => grid(page)).toContain(name);
 }
 
-/** Every notice the game showed lately, oldest first (a later notice hides an earlier one on screen). */
+/** Every notice the game sent lately, oldest first (the notice line shows them in turn). */
 export const notices = (page: Page): Promise<string[]> => page.evaluate(() => window.__openascii!.notices());
 
 /** In the install dialog: Install, then Reload now; resolves once the reloaded game shows a screen. */
