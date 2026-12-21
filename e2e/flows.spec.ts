@@ -5,9 +5,17 @@
 
 import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { DEFAULT_BINDINGS } from '../src/engine/input';
+import { keyLabel } from '../src/mods/core/screens/keys';
 import { boot, createCharacter, dropFile, grid, moveTo, openFromMenu, press, waitForScreen } from './game';
 
-const RU = JSON.parse(readFileSync(new URL('../src/mods/core/lang/ru.json', import.meta.url), 'utf8')) as Record<string, string>;
+/** Core's Russian strings as shown with the default keys (`{k_<action>}` is the label of that action's keys). */
+const RU = Object.fromEntries(
+  Object.entries(JSON.parse(readFileSync(new URL('../src/mods/core/lang/ru.json', import.meta.url), 'utf8')) as Record<string, string>).map(([k, v]) => [
+    k,
+    v.replace(/\{k_(\w+)\}/g, (_, action: string) => keyLabel(DEFAULT_BINDINGS[action] ?? [])),
+  ]),
+);
 
 /** Box frame glyphs a line of text would overwrite if it ran past its box. */
 const FRAME = new Set(['│', '┌', '┐', '└', '┘']);
