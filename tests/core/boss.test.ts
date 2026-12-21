@@ -814,10 +814,10 @@ describe('the life bar', () => {
 });
 
 describe("core's bosses", () => {
-  it('every boss of both dungeons resolves: the depth-10 ones reuse the two models recoloured, are harder, and have a move their depth-5 one has not', () => {
+  it('every boss of every dungeon resolves: the depth-10 ones reuse their models recoloured, are harder, and have a move their depth-5 one has not', () => {
     const b = bootCore(1);
     const regs = b.world.registries;
-    for (const [dungeon, model] of [['core:crypt', 'core:gravelord'], ['core:sunken_mine', 'core:deep_maw']] as const) {
+    for (const [dungeon, model] of [['core:crypt', 'core:gravelord'], ['core:sunken_mine', 'core:deep_maw'], ['core:thornwood_barrow', 'core:thorn_regent']] as const) {
       const d = regs.get<{ bossEvery: number; bosses: Id[] }>('dungeons', dungeon)!;
       const five = regs.get<BossDef>('bosses', bossOfFloor(d, 5) as Id)!;
       const ten = regs.get<BossDef>('bosses', bossOfFloor(d, 10) as Id)!;
@@ -845,8 +845,33 @@ describe("core's bosses", () => {
     expect(hollow.palette).toBe('core:glacial');
   });
 
-  it.each(['core:gravelord', 'core:deep_maw'])("%s: its feet point (at rest) is the anchor, where it stands", (id) => {
+  it.each(['core:gravelord', 'core:deep_maw', 'core:thorn_regent'])("%s: its feet point (at rest) is the anchor, where it stands", (id) => {
     const model = bootCore(1).core.api.sprites.model(id as Id);
     expect(model.attach.get('feet')).toEqual(model.anchor);
+  });
+});
+
+describe("Thornwood Barrow's bosses", () => {
+  it.each(['core:thorn_regent', 'core:barrow_mother'])('%s loads with no data errors, enters, and each phase fires once, in order, on overkill', (id) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const def = bootCore(1).world.registries.get<BossDef>('bosses', id as Id)!;
+    expect(def.sprite).toBe('core:thorn_regent');
+    const f = bossFight(lair([], {}, [id]));
+    f.toEntrance();
+    const e = f.boss();
+    expect(f.ofType('core:boss_spawned')).toEqual([{ e, def: id }]);
+    expect(f.ctx.units.get(e)!.sprite!.model.name).toBe('thorn_regent');
+    // Its moves and summons run in its first phase, unharmed by the hero (immortal here).
+    f.step(60 * 20);
+    expect(f.ofType('core:boss_phase')).toEqual([]);
+    const b = f.fighter(e);
+    b.life = b.maxLife * 0.01;
+    f.step();
+    expect(f.ofType('core:boss_phase')).toEqual(def.phases.slice(1).map((_, i) => ({ e, def: id, index: i + 1 })));
+    expect(f.bossState().phase).toBe(def.phases.length - 1);
+    f.step(60 * 20);
+    expect(f.ofType('core:boss_phase')).toHaveLength(def.phases.length - 1);
+    expect(f.ofType(MOD_FAILED_EVENT)).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,485 @@
+# The Thorn Regent: a barrow-king long since turned to briar, crowned with thorns and antlers of dead
+# wood, hollow eyes, a mantle of moss over a trunk of bark, roots for feet, a thorned sceptre in his
+# right hand. Boss of the third dungeon. 12x8.
+# attack: lifts the sceptre, holds, sweeps it along the ground (hit on frame 4); cast: the crown and
+# eyes kindle and the barrow answers (hit on frame 4, event 'summon').
+sprite thorn_regent
+size 12 8
+anchor 6 7
+attach head 6 0
+attach feet 6 7
+attach hand 10 4
+
+palette default
+  b body   #8e7a58
+  s shade  #4a3e2c
+  c cloth  #6a7a44
+  d wood   #7a6444
+  w weapon #b8ac84
+  e eye    #d8c45a
+  g glow   #a8cc5a
+
+palette mother
+  b body   #aaa496
+  s shade  #56504a
+  c cloth  #6e5a6a
+  d wood   #8a8070
+  w weapon #d0c8b8
+  e eye    #e0809a
+  g glow   #c890b0
+
+palette bloom
+  b body   #8a5e48
+  s shade  #4a2e24
+  c cloth  #7a4a34
+  d wood   #7a503a
+  w weapon #c89070
+  e eye    #f07a4a
+  g glow   #e0883a
+
+action idle fps 2
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+--- art
+ \  ,^^^, /
+  \_(* *)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_\~/|##|\~/_
+--- colour
+ d  wwwww d
+  dddg gddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+
+action walk fps 4
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+event step
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+ /~/|##|\~\
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+ bsbbbbbbwb
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_\~/|##|\~/_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+event step
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+ \~/|##|\~/
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+ bsbbbbbbwb
+
+action attack fps 6 hit 4
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+--- art
+ \  ,^^^, /Y
+  \_(o o)_/|
+    \vvv/ =|
+ /%%\##/%%/
+ \%%|##|%%\
+  /%|##|%\
+ /%%|##|%%\
+_/~/|##|\~\_
+--- colour
+ d  wwwww dw
+  ddde edddw
+    bwwwb bw
+ bccbbbbccb
+ bccbbbbccb
+  bcbbbbcb
+ bccbbbbccb
+sbsbbbbbbwbs
+attach hand 10 2
+--- art
+ \  ,^^^, /Y
+  \_(* *)_/|
+    \vvv/ =|
+ /%%\##/%%/
+ \%%|##|%%\
+  /%|##|%\
+ /%%|##|%%\
+_/~/|##|\~\_
+--- colour
+ d  wwwww dw
+  dddg gdddw
+    bwwwb bw
+ bccbbbbccb
+ bccbbbbccb
+  bcbbbbcb
+ bccbbbbccb
+sbsbbbbbbwbs
+attach hand 10 2
+--- art
+ \  ,^^^, /
+  \_(* *)_/
+    \vvv/
+ /%%\##/%%\
+ \%%|##|%%\
+  /%|##|%\\
+ /%%|##|%==~
+_/~/|##|\~'_
+--- colour
+ d  wwwww d
+  dddg gddd
+    bwwwb
+ bccbbbbccb
+ bccbbbbccb
+  bcbbbbcbb
+ bccbbbbcwww
+sbsbbbbbbwgs
+attach hand 10 6
+event shake
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+
+action cast fps 5 hit 4
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+--- art
+*\  ,^^^, /*
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+gd  wwwww dg
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+--- art
+*\  ,^^^, /*
+' \_(* *)_/'
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+gd  wwwww dg
+g dddg gdddg
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+--- art
+'\  ,^^^, /'
+  \_(* *)_/
+    \,*,/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+gd  wwwww dg
+  dddg gddd
+    bwgwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+event summon
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+
+action hurt fps 6
+--- art
+\  ,^^^, /
+ \_(x x)_/
+   \vvv/  Y
+/%%\##/%%\|
+\%%|##|%%=|
+ /%|##|%\ |
+/%%|##|%%\|
+/~/|##|\~\_
+--- colour
+d  wwwww d
+ ddde eddd
+   bwwwb  w
+bccbbbbccbb
+bccbbbbccbb
+ bcbbbbcb b
+bccbbbbccbb
+bsbbbbbbsbs
+attach head 5 0
+attach feet 5 7
+attach hand 9 4
+--- art
+ \  ,^^^, /
+  \_(o o)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+_/~/|##|\~\_
+--- colour
+ d  wwwww d
+  ddde eddd
+    bwwwb  w
+ bccbbbbccbw
+ bccbbbbccbw
+  bcbbbbcb w
+ bccbbbbccbw
+sbsbbbbbbwbs
+
+action die fps 4
+--- art
+\  ,^^^, /
+ \_(x x)_/
+   \vvv/  Y
+/%%\##/%%\|
+\%%|##|%%=|
+ /%|##|%\ |
+/%%|##|%%\|
+/~/|##|\~\_
+--- colour
+d  wwwww d
+ ddde eddd
+   bwwwb  w
+bccbbbbccbb
+bccbbbbccbb
+ bcbbbbcb b
+bccbbbbccbb
+bsbbbbbbsbs
+attach head 5 0
+attach feet 5 7
+attach hand 9 4
+--- art
+
+ \  ,^^^, /
+  \_(x x)_/
+    \vvv/  Y
+ /%%\##/%%\|
+ \%%|##|%%=|
+  /%|##|%\ |
+ /%%|##|%%\|
+--- colour
+
+ d  wwwww d
+  bsbe ebsb
+    bbbbb  w
+ bccbbbbccbw
+ bccbbbbccww
+  bcbbbbcb w
+ bccbbbbccbw
+attach head 6 1
+attach hand 10 5
+--- art
+
+
+
+ \  ,^^^, /
+  \_(x x)_/
+    \vvv/  Y
+ /%%%##%%%\|
+_/~/%##%\~\_
+--- colour
+
+
+
+ b  bbbbb b
+  bsbe ebsb
+    bbbbb  w
+ bcccbbcccbw
+sbsbcbbcbwbs
+attach head 6 3
+attach hand 10 6
+--- art
+
+
+
+
+
+  \,^^^,/
+ /%(x x)%\ Y
+_/~%%##%%~\_
+--- colour
+
+
+
+
+
+  bbbbbbb
+ bcbe ebcb w
+sbsccbbccwbs
+attach head 5 6
+attach hand 10 6
+--- art
+
+
+
+
+
+
+   ,^^^,
+_/~%%(x x)%~
+--- colour
+
+
+
+
+
+
+   bbbbb
+sbsccbe ebcw
+attach head 7 7
+attach hand 10 7

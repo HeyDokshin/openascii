@@ -1,0 +1,201 @@
+# A briar hound: a lean hunting dog grown out of a barrow's bramble, a ridge of thorns down its back,
+# a bark-hard muzzle and one ember eye. It bites fast and often: the attack's hit is on frame 3 of 4.
+sprite briar_hound
+size 6 4
+anchor 3 3
+attach head 4 1
+attach feet 3 3
+
+palette default
+  b body   #8c7a54
+  s shade  #56492f
+  w weapon #c4b890
+  e eye    #d8763c
+
+palette withered
+  b body   #8a8476
+  s shade  #504c44
+  w weapon #c8c4b0
+  e eye    #c8a050
+
+action idle fps 3
+--- art
+    ^
+~^^(o>
+ %%%%
+ /\ /\
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+--- art
+    ^
+-^^(o=
+ %%%%
+ /\ /\
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+
+action walk fps 8
+--- art
+    ^
+~^^(o>
+ %%%%
+ /\ /\
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+event step
+--- art
+    ^
+~^^(o>
+ %%%%
+ /| /|
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+--- art
+    ^
+-^^(o>
+ %%%%
+ /\ /\
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+event step
+--- art
+    ^
+-^^(o>
+ %%%%
+ |\ |\
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+
+action attack fps 8 hit 3
+--- art
+
+~^^^_
+(%%%(o
+ /\ /\
+--- colour
+
+swwwb
+bbbbbe
+ ss ss
+attach head 5 2
+--- art
+     ^
+ ~^^(o
+  %%%<
+ /   \
+--- colour
+     w
+ swwbe
+  bbbw
+ s   s
+attach head 5 1
+--- art
+     ^
+ ~^^(o
+  %%%=
+ /   \
+--- colour
+     w
+ swwbe
+  bbbw
+ s   s
+attach head 5 1
+--- art
+    ^
+~^^(o>
+ %%%%
+ /\ /\
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+
+action hurt fps 8
+--- art
+   ^
+~^(x>
+ %%%
+/\ /\
+--- colour
+   w
+swbew
+ bbb
+ss ss
+attach head 3 1
+attach feet 2 3
+--- art
+    ^
+~^^(o>
+ %%%%
+ /\ /\
+--- colour
+    w
+swwbew
+ bbbb
+ ss ss
+
+action die fps 6
+--- art
+   ^
+~^(x>
+ %%%
+/\ /\
+--- colour
+   w
+swbew
+ bbb
+ss ss
+attach head 3 1
+attach feet 2 3
+--- art
+
+    ^
+~^^(x>
+ %%%%\
+--- colour
+
+    w
+swwbew
+ bbbbs
+attach head 4 2
+--- art
+
+
+~^^_
+_%%(x>
+--- colour
+
+
+swwb
+bbbbew
+attach head 4 3
+--- art
+
+
+
+_^%%x=
+--- colour
+
+
+
+bwbbew
+attach head 4 3

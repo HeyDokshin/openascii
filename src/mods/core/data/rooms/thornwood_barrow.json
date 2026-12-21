@@ -1,0 +1,261 @@
+[
+  {
+    "id": "thornwood_briar_path",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "fight",
+    "width": 150,
+    "packs": [
+      {
+        "enemies": "#core:thorn_beasts",
+        "count": [
+          2,
+          4
+        ],
+        "at": [
+          0.3,
+          1
+        ]
+      }
+    ],
+    "weight": 3
+  },
+  {
+    "id": "thornwood_overgrown_mound",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "fight",
+    "width": 180,
+    "packs": [
+      {
+        "enemies": "#core:brambles",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.3,
+          0.7
+        ]
+      },
+      {
+        "enemies": "#core:barrow_archers",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.7,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "thornwood_rat_warren",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "fight",
+    "width": 160,
+    "packs": [
+      {
+        "enemies": "#core:thicket_vermin",
+        "count": [
+          3,
+          5
+        ],
+        "at": [
+          0.3,
+          1
+        ]
+      }
+    ],
+    "weight": 2
+  },
+  {
+    "id": "thornwood_witch_ring",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "#core:thorn_beasts",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.6
+        ]
+      },
+      {
+        "enemies": "#core:thorn_witches",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "id": "thornwood_mossback_hollow",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "elite",
+    "width": 160,
+    "packs": [
+      {
+        "enemies": "#core:brambles",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.6
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      },
+      {
+        "enemies": "#core:mossbacks",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.6,
+          1
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "thornwood_hunting_clearing",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "elite",
+    "width": 210,
+    "packs": [
+      {
+        "enemies": "#core:thorn_beasts",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.6
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      },
+      {
+        "enemies": "#core:thorn_witches",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ],
+        "elite": [
+          1,
+          2
+        ]
+      }
+    ],
+    "minDepth": 4
+  },
+  {
+    "id": "thornwood_standing_stone",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "shrine",
+    "width": 90,
+    "feature": "core:blessing_shrine"
+  },
+  {
+    "id": "thornwood_grave_goods",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "treasure",
+    "width": 100,
+    "feature": "core:treasure_chest"
+  },
+  {
+    "id": "thornwood_bound_coffer",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "cursed",
+    "width": 110,
+    "feature": "core:cursed_chest",
+    "minDepth": 3,
+    "guardians": [
+      {
+        "enemies": "#core:thorn_beasts",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0,
+          0.3
+        ]
+      }
+    ]
+  },
+  {
+    "id": "thornwood_woodcutters_hearth",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "rest",
+    "width": 80,
+    "feature": "core:campfire"
+  },
+  {
+    "id": "thornwood_root_stair",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "stairs",
+    "width": 100,
+    "feature": "core:stairs_down"
+  },
+  {
+    "id": "thornwood_regents_glade",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "boss",
+    "width": 230
+  }
+]

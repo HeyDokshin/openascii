@@ -405,5 +405,95 @@
         ]
       }
     ]
+  },
+  {
+    "id": "foe_thornwood",
+    "chance": 0.5,
+    "rolls": [
+      1,
+      1
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 6,
+        "amount": [
+          3,
+          8
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 3,
+        "material": "core:bone_dust",
+        "amount": [
+          1,
+          2
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 1,
+        "material": "core:iron_scrap",
+        "amount": [
+          1,
+          1
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "ilvlBonus": 1
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "items": "#core:jewellery",
+        "ilvlBonus": 1
+      },
+      {
+        "type": "nothing",
+        "weight": 2
+      }
+    ]
+  },
+  {
+    "id": "boss_thornwood",
+    "rolls": [
+      2,
+      3
+    ],
+    "entries": [
+      {
+        "type": "gold",
+        "weight": 3,
+        "amount": [
+          50,
+          90
+        ]
+      },
+      {
+        "type": "material",
+        "weight": 2,
+        "material": "core:bone_dust",
+        "amount": [
+          4,
+          7
+        ]
+      },
+      {
+        "type": "item",
+        "weight": 1,
+        "items": "#core:jewellery",
+        "minRarity": "magic",
+        "ilvlBonus": 1
+      },
+      {
+        "type": "item",
+        "weight": 2,
+        "minRarity": "magic",
+        "ilvlBonus": 1
+      }
+    ]
   }
 ]

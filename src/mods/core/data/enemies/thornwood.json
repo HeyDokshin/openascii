@@ -1,0 +1,183 @@
+[
+  {
+    "id": "briar_hound",
+    "tags": [
+      "#core:thorn_beasts",
+      "#core:thornwood",
+      "#core:enemies"
+    ],
+    "name": "Briar Hound",
+    "sprite": "core:briar_hound",
+    "life": 34,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 3.6,
+      "type": "core:physical",
+      "interval": 0.8,
+      "range": 1,
+      "windup": 0.2
+    },
+    "speed": 14,
+    "xp": 6,
+    "resist": {
+      "core:poison": 0.3
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe_thornwood"
+  },
+  {
+    "id": "bramble_crawler",
+    "tags": [
+      "#core:brambles",
+      "#core:thornwood",
+      "#core:enemies"
+    ],
+    "name": "Bramble Crawler",
+    "sprite": "core:bramble_crawler",
+    "life": 66,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 5.5,
+      "type": "core:physical",
+      "interval": 1.9,
+      "range": 1,
+      "windup": 0.45,
+      "cast": [
+        {
+          "effect": "core:poison",
+          "params": {
+            "dps": 2,
+            "seconds": 3
+          }
+        }
+      ]
+    },
+    "speed": 5.4,
+    "xp": 9,
+    "resist": {
+      "core:poison": 0.75
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe_thornwood"
+  },
+  {
+    "id": "thorn_witch",
+    "tags": [
+      "#core:thorn_witches",
+      "#core:thornwood",
+      "#core:enemies"
+    ],
+    "name": "Thorn Witch",
+    "sprite": "core:thorn_witch",
+    "life": 54,
+    "ai": "core:caster",
+    "attack": {
+      "damage": 10,
+      "type": "core:poison",
+      "interval": 3.4,
+      "range": 30,
+      "windup": 0.7,
+      "hazard": {
+        "warn": 1.2,
+        "width": 6
+      }
+    },
+    "speed": 6.8,
+    "xp": 11,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "hitEmitter": "core:magic",
+    "loot": "core:foe_thornwood"
+  },
+  {
+    "id": "mossback",
+    "tags": [
+      "#core:mossbacks",
+      "#core:thornwood",
+      "#core:enemies"
+    ],
+    "name": "Mossback",
+    "sprite": "core:mossback",
+    "life": 124,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 16,
+      "type": "core:physical",
+      "interval": 2.9,
+      "range": 1,
+      "windup": 1.0
+    },
+    "speed": 5,
+    "xp": 16,
+    "armour": 35,
+    "hitEmitter": "core:dust",
+    "loot": "core:foe_thornwood"
+  },
+  {
+    "id": "thicket_rats",
+    "tags": [
+      "#core:thicket_vermin",
+      "#core:thornwood",
+      "#core:enemies"
+    ],
+    "name": "Thicket Rats",
+    "sprite": "core:rat_pack",
+    "palette": "core:moss",
+    "life": 30,
+    "ai": "core:melee",
+    "attack": {
+      "damage": 5,
+      "type": "core:physical",
+      "interval": 1.1,
+      "range": 1,
+      "windup": 0.25,
+      "cast": [
+        {
+          "effect": "core:poison",
+          "params": {
+            "dps": 1.5,
+            "seconds": 3
+          }
+        }
+      ]
+    },
+    "speed": 13,
+    "xp": 5,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "loot": "core:foe_thornwood"
+  },
+  {
+    "id": "barrow_archer",
+    "tags": [
+      "#core:barrow_archers",
+      "#core:thornwood",
+      "#core:enemies"
+    ],
+    "name": "Moss-Bound Archer",
+    "sprite": "core:skeleton_archer",
+    "palette": "core:moss",
+    "life": 50,
+    "ai": "core:ranged",
+    "attack": {
+      "damage": 11,
+      "type": "core:physical",
+      "interval": 2.8,
+      "range": 28,
+      "windup": 0.5,
+      "projectile": {
+        "sprite": "core:arrow",
+        "speed": 32
+      }
+    },
+    "speed": 8.1,
+    "xp": 10,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe_thornwood"
+  }
+]

@@ -1,0 +1,205 @@
+# A mossback: a hunched barrow-troll under a hump of turf and stones that has grown into its back,
+# a small head low in front, one huge arm. Slow and hard to hurt; it lifts its fist and brings it
+# down on the ground (the attack's hit on frame 3 of 4).
+sprite mossback
+size 6 4
+anchor 3 3
+attach head 4 2
+attach feet 3 3
+attach hand 5 1
+
+palette default
+  b body   #8a866a
+  a accent #7c8c4c
+  s shade  #4c4838
+  e eye    #d4a44a
+  w weapon #a6a28c
+
+palette stony
+  b body   #8a8a86
+  a accent #6e7462
+  s shade  #484846
+  e eye    #c8c070
+  w weapon #b0b0a8
+
+action idle fps 2
+--- art
+ ,^^,
+(%%%%\
+|##(o)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+--- art
+ .^^.
+(%%%%\
+|##(o)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+
+action walk fps 4
+--- art
+ ,^^,
+(%%%%\
+|##(o)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+event step
+--- art
+ ,^^,
+(%%%%\
+|##(o)
+  db
+--- colour
+ aaaa
+baaaab
+sbbbeb
+  ss
+--- art
+ ,^^,
+(%%%%\
+|##(o)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+event step
+--- art
+ ,^^,
+(%%%%\
+|##(o)
+ d b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s s
+
+action attack fps 5 hit 3
+--- art
+ ,^^,@
+(%%%%/
+|##(o)
+ d  b
+--- colour
+ aaaaw
+baaaab
+sbbbeb
+ s  s
+attach hand 5 0
+--- art
+ ,^^,@
+(%%%%|
+|##(o)
+ d  b
+--- colour
+ aaaaw
+baaaas
+sbbbeb
+ s  s
+attach hand 5 0
+--- art
+ ,^^,
+(%%%%\
+|##(o\
+ d  b@
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  sw
+attach hand 5 3
+event shake
+--- art
+ ,^^,
+(%%%%\
+|##(o)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+
+action hurt fps 6
+--- art
+ ,^^,
+(%%%%\
+|##(x)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+--- art
+ ,^^,
+(%%%%\
+|##(o)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+
+action die fps 4
+--- art
+ ,^^,
+(%%%%\
+|##(x)
+ d  b
+--- colour
+ aaaa
+baaaab
+sbbbeb
+ s  s
+--- art
+
+ ,^^,
+(%%%%\
+|##(x)
+--- colour
+
+ aaaa
+baaaab
+sbbbeb
+attach head 4 3
+attach hand 5 2
+--- art
+
+
+ ,^^,_
+(%%%(x
+--- colour
+
+
+ aaaas
+baaabe
+attach head 5 3
+attach hand 5 2
+--- art
+
+
+
+_%^%x_
+--- colour
+
+
+
+saaaes
+attach head 4 3
+attach hand 5 3

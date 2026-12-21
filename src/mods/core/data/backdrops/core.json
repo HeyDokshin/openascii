@@ -36,5 +36,27 @@
     },
     "torchEvery": 44,
     "beamEvery": 26
+  },
+  {
+    "id": "thornwood_trees",
+    "ceiling": "▀▚▀▘▝▀▚",
+    "wallMarks": "',.\"",
+    "wallDensity": 0.05,
+    "floor": "_",
+    "floorMarks": ",._'",
+    "floorMarkDensity": 0.2,
+    "groundMarks": ",.'\"",
+    "groundDensity": 0.07,
+    "colors": {
+      "ceiling": "#2e3826",
+      "wall": "#323a2a",
+      "floor": "#4c4a36",
+      "floorMark": "#3a3c2a",
+      "ground": "#2c3624",
+      "beam": "#3c3428",
+      "masonry": "#262a20"
+    },
+    "torchEvery": 0,
+    "beamEvery": 23
   }
 ]

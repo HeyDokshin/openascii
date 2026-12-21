@@ -1,0 +1,197 @@
+# A bramble crawler: a knot of living bramble the size of a sheep that scuttles on six woody legs, a
+# sac of sap under its thorns and two pale eyes at the front. It rears a thorn and stabs, and the sap
+# sickens (the attack's hit on frame 3 of 4).
+sprite bramble_crawler
+size 6 4
+anchor 3 3
+attach head 4 2
+attach feet 3 3
+
+palette default
+  b body   #86804e
+  s shade  #524c32
+  w weapon #bab08a
+  e eye    #d4cc5c
+  g glow   #a2c24e
+
+palette rotten
+  b body   #7e6a56
+  s shade  #4c3e34
+  w weapon #b4a08c
+  e eye    #d89060
+  g glow   #c08a4a
+
+action idle fps 3
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+/\/\/\
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+\/\/\/
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+
+action walk fps 8
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+/\/\/\
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+event step
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+|\|\|\
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+\/\/\/
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+event step
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+/|/|/|
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+
+action attack fps 8 hit 3
+--- art
+  ^ ^
+ {%%%/
+<%%oo
+/\/\/\
+--- colour
+  w w
+ bbbbs
+wbbee
+ssssss
+--- art
+  ^ ^/
+ {%%%/
+<%%oo
+/\/\/\
+--- colour
+  w ws
+ bbbbs
+wbbee
+ssssss
+--- art
+  ^ ^
+ {%%%}
+<%%oo>
+/\/\/*
+--- colour
+  w w
+ bbbbb
+wbbeew
+sssssg
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+/\/\/\
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+
+action hurt fps 8
+--- art
+  ^ ^
+ {%%%}
+<%%xx)
+/\/\/\
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+--- art
+  ^ ^
+ {%%%}
+<%%oo)
+/\/\/\
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+
+action die fps 6
+--- art
+  ^ ^
+ {%%%}
+<%%xx)
+/\/\/\
+--- colour
+  w w
+ bbbbb
+wbbeeb
+ssssss
+--- art
+
+  ^ ^
+ {%%%}
+<%xx%)
+--- colour
+
+  w w
+ bbbbb
+wbeebb
+attach head 3 3
+--- art
+
+
+  ^,^
+_%%xx_
+--- colour
+
+
+  wgw
+sbbees
+attach head 4 3
+--- art
+
+
+
+_,%%x_
+--- colour
+
+
+
+sgbbes
+attach head 4 3

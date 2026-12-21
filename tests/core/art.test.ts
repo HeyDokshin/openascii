@@ -31,8 +31,8 @@ import {
 import { bootCore } from './boot';
 
 const HEROES = ['warden', 'hexwright'];
-const ENEMIES = ['corpse', 'skeleton', 'skeleton_archer', 'bat_swarm', 'cultist', 'rat_pack', 'slime', 'ghost', 'brute', 'mimic'];
-const BOSSES: Record<string, [number, number]> = { gravelord: [12, 8], deep_maw: [14, 8] };
+const ENEMIES = ['corpse', 'skeleton', 'skeleton_archer', 'bat_swarm', 'cultist', 'rat_pack', 'slime', 'ghost', 'brute', 'mimic', 'briar_hound', 'bramble_crawler', 'thorn_witch', 'mossback'];
+const BOSSES: Record<string, [number, number]> = { gravelord: [12, 8], deep_maw: [14, 8], thorn_regent: [12, 8] };
 /** Allies the heroes' skills call (`core:summon`): creatures like the rest, never hurt for long but drawn to be. */
 const SUMMONS = ['shade', 'wisp'];
 /** The heroes' sworn companions (`companions`): creatures that both attack and cast (their ability). */
@@ -95,7 +95,7 @@ describe('core sprite files', () => {
     expect(b.core.api.sprites.problems()).toEqual([]);
     const ids = b.world.registries.ids('sprites');
     for (const name of artSet) expect(ids).toContain(`core:${name}`);
-    expect(b.world.registries.ids('palettes')).toEqual(['core:base', 'core:frost', 'core:glacial', 'core:plague', 'core:ember', 'core:gilded']);
+    expect(b.world.registries.ids('palettes')).toEqual(['core:base', 'core:frost', 'core:glacial', 'core:plague', 'core:ember', 'core:gilded', 'core:moss']);
     expect(b.world.registries.ids('emitters')).toEqual([
       'core:hit_spark',
       'core:blood',
