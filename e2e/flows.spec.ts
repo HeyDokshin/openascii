@@ -114,7 +114,8 @@ test('Russian is kept over a reload and the menus fit it', async ({ page }) => {
   await page.reload();
   await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
   await waitForScreen(page, 'core:title');
-  expect(await grid(page)).toContain(RU['title.press']!);
+  // The prompt blinks: it is looked for until it is in its shown half.
+  await expect.poll(() => grid(page)).toContain(RU['title.press']!);
   await press(page, 'Enter');
   await waitForScreen(page, 'core:main_menu');
   expectFits({ en: enMenu, ru: await grid(page) }, [

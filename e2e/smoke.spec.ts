@@ -21,6 +21,26 @@ test('boots to the title, then the main menu', async ({ page }) => {
   for (const entry of ['Play', 'Characters', 'Mods', 'Settings', 'Credits']) expect(text).toContain(entry);
 });
 
+test("the build's content security policy lets the game run and refuses connections out", async ({ page }) => {
+  const refused: string[] = [];
+  page.on('console', (m) => {
+    if (m.text().includes('Content Security Policy') || m.text().includes('Content-Security-Policy')) refused.push(m.text());
+  });
+  await boot(page);
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:main_menu');
+  // The game itself trips nothing: its script, its font and its styles are all allowed.
+  expect(refused).toEqual([]);
+  // A request out is refused before it leaves the page, as a mod's script would find.
+  const outcome = await page.evaluate(() =>
+    fetch('https://example.invalid/')
+      .then(() => 'sent')
+      .catch(() => 'refused'),
+  );
+  expect(outcome).toBe('refused');
+  expect(refused.length).toBeGreaterThan(0);
+});
+
 test('a new character lands in its hub, and Play returns to it', async ({ page }) => {
   await boot(page);
   await openFromMenu(page, 'Play', 'core:characters');

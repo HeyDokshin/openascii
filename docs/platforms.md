@@ -41,9 +41,10 @@ tested).
   (`src-tauri/` has no `capabilities/`) and `withGlobalTauri` is off, so the page has no native API. Mod
   scripts run in the page, so adding a capability or `withGlobalTauri` would give every installed mod
   native access: the CSP and the capabilities must be revisited before either is added;
-- `csp: null` (no content security policy is injected). Installed mods are trusted scripts imported from
-  Blob URLs after the player accepts the trust dialog, and the page is one inline script; a policy that
-  allows exactly that has not been written or tested in WKWebView yet;
+- `csp: null` in the Tauri config: Tauri injects no policy of its own. The page carries one itself, written into
+  `index.html` by the build (see `contentSecurityPolicy` in `vite.config.ts`): the game's one inline script by its
+  hash, mod scripts as `blob:` modules, no connections out. It is checked in Chromium and WebKit by the end-to-end
+  tests; it has not been seen running inside the macOS app's WKWebView;
 - unsigned and not notarised: signing is left to release time. To open an unsigned build, right-click the
   app → Open (or `xattr -dr com.apple.quarantine OpenASCII.app`).
 
@@ -59,6 +60,22 @@ work yet):
   as the `OpenASCII-macos-universal` artifact. This job only builds the app; launching the app is out of
   scope for this job.
 
+## Releases and the public build
+
+`.github/workflows/release.yml` runs on every push to `main`, which is every merged pull request, and by hand:
+
+- it type-checks, runs the unit tests and builds the game, then builds the macOS app (unsigned, universal);
+- it creates a GitHub release tagged `vX.Y.Z`, with notes listing the merged pull requests, holding
+  `OpenASCII-vX.Y.Z.html` (the whole game in one file), `OpenASCII-macos-universal.zip` and the example mods as zips
+  ready to drop on the game;
+- it publishes the same build to GitHub Pages.
+
+`X.Y` comes from `package.json`; `Z` is one above the highest patch already tagged for that `X.Y`
+(`scripts/next-version.mjs`). To start a new line of releases, change the version in `package.json`.
+
+GitHub Pages must be switched on once in the repository settings (Pages → Source → GitHub Actions). A Pages site is
+public even when the repository is private.
+
 **What runs only in CI.** The slow checks are kept out of the everyday runs (`vitest.config.ts` excludes `tests/ci/`,
 `playwright.config.ts` ignores `e2e/ci/`) and have their own configs (`vitest.ci.config.ts`,
 `playwright.ci.config.ts`):
@@ -67,7 +84,7 @@ work yet):
 | --- | --- |
 | `tests/ci/build.test.ts` | the build is one file, under 2560 KB and 840 KB gzipped, with no script or stylesheet loaded from outside it |
 | `e2e/ci/file.spec.ts` | the build opened from `file://` boots, a character can be created, nothing is read from disk but the page; from `file://` a dropped script mod is stored and its script imported after the reload (Chromium only) |
-| `e2e/ci/delve.spec.ts` | three floors of a delve with skills pressed, then home: deeper starting depths open in the Portal and the levels are kept |
+| `e2e/ci/delve.spec.ts` | two floors of a delve with skills pressed, then home: deeper starting depths open in the Portal and the levels are kept |
 | `e2e/ci/saves.spec.ts` | an account written by the lane-runner release loads: its characters are level-1 Wardens with their coins as gold, its missing mod listed, in Russian |
 
 ## End-to-end tests
