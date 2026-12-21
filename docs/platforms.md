@@ -48,7 +48,8 @@ Touch plays the same game as the keys: it is mapped to the same actions (`src/ap
   A window too close to the grid's shape for either (most tablets) shows the same buttons on the HUD's hint row
   instead. The strip appears after the first touch, only while the delve is on top.
 - A **portrait** window (taller than wide) shows "Turn your device to play" over the canvas (`#portrait-notice`) and
-  pauses a delve; turning back hides it, and the delve stays paused until the player resumes.
+  pauses a delve; turning back hides it, and the delve stays paused until the player resumes. Only the turn pauses:
+  a delve started while the window is already portrait is not paused, and runs on behind the notice.
 
 All of this is tested only in desktop Chromium's touch emulation (Playwright's `hasTouch`, and pointer events sent
 by the tests): see [What has NOT been verified](#what-has-not-been-verified).

@@ -330,7 +330,8 @@ Why:
   Thornwood's depth 3; pinned in `tests/core/dungeons.test.ts`) and its depths grow by 0.42, so depth 10 is 4.8
   times depth 1 instead of 6.4. That made the vault easy for the warden, so its fire was turned on the warden: the
   Tyrant's slams and the brute's blow burn (fire passes armour) and the Tyrant wears heavy armour. The hexwright,
-  who has no armour, is not hit harder by either.
+  who has little armour (none from its class: only its gear's and a tree node's 5 a rank), is not hit harder by
+  either.
 - **The Forgemaster** came down with the vault's creatures, keeping more life than the Tyrant.
 
 The companion's own numbers and every Oath Mark chance and cost are unchanged.

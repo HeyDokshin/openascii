@@ -357,6 +357,22 @@ describe('the Mentor', () => {
     expect(rows(m).join('\n')).not.toContain('Жизнь назад');
   });
 
+  it('taking the Sworn Companion node swears its companion at once: written with the hero, and named on the C line', () => {
+    const m = mentor({ level: 6, tree: { 'core:warden_whetstone': 1 } });
+    const cLine = (): string => rows(m).find((r) => /\bC  /.test(r))!;
+    expect(cLine()).toContain('Companion: none yet');
+    // The node stands at column 5, row 3 of the tree.
+    m.go('right', 'right', 'right', 'right', 'right', 'down', 'down', 'down');
+    expect(rows(m)[PANE_TITLE_ROW]!.slice(PANE_X, PANE_X + PANE_W)).toContain('Sworn Companion');
+    expect(m.saved().companion.id).toBeNull();
+    m.go('confirm');
+    expect(m.screen()).toContain('Sworn Companion: rank 1.');
+    expect(m.saved().tree['core:warden_sworn']).toBe(1);
+    expect(m.saved().companion.id).toBe('core:lantern_archer');
+    expect(cLine()).toContain('C  Sworn Lantern-Archer');
+    expect(cLine()).not.toContain('none yet');
+  });
+
   it('Esc returns to the hub, which shows what changed', () => {
     const m = mentor({ level: 2 });
     m.go('right', 'confirm', 'back');

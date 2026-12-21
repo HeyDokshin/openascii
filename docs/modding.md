@@ -1124,10 +1124,11 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
 - **`materials`**: crafting materials that drop: `name`, `icon` and `color`. Core ships `core:bone_dust`,
   `core:iron_scrap`, `core:ember_shard` and `core:oath_mark` (Oath Marks, rare, spent on a companion's ranks).
   Marks drop from their own tables (`MARK_LOOT` in `src/mods/core/delve/loot.ts`): every foe slain rolls
-  `core:marks_foe` (not a boss's summoned ones), every elite `core:marks_elite` too, and a boss `core:marks_boss` only
-  when the hero lived through the tick it fell; they roll with their own Rng, forked from the delve's seed, so no other
-  drop moves. A hero who falls keeps half of them, as of any material. Patch these tables to change how often marks
-  drop.
+  `core:marks_foe` (not a summoned one, and not the boss), every elite `core:marks_elite` too, and a boss
+  `core:marks_boss` (instead) only when the hero lived through the tick it fell; they roll with their own Rng, forked
+  from the delve's seed, so no other drop moves. A hero who falls loses `floor(n × deathLossShare)` of the `n` marks
+  found in the delve, as of any material (the share is core's setting, default half, rounded down: a single mark is
+  kept). Patch these tables to change how often marks drop.
 - **`loot_tables`**: what a slain enemy drops (its `loot` names a table or a tag of tables; every table in a tag
   rolls). `chance` (0..1) that it drops anything (grown per depth by `chancePerDepth`, default 0: `min(1, chance × (1 + chancePerDepth × (depth − 1)))`), `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
   (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
@@ -1353,10 +1354,10 @@ refused key blinks its slot in the HUD. Each slot and the potion also has an aut
 all on for a new hero): an auto slot casts by itself on a tick its key would be accepted and the cast is worth it (an
 attack with an enemy within its reach (a projectile's reach is `autoUse.projectileReach`, 30 columns), a heal below
 `autoUse.healBelow` of max life (0.5), a shield, buff or summon not already holding with an enemy within
-`autoUse.supportReach` (12 columns)), lower slots first and after any key of the tick (a slot whose key was pressed
-on that tick is not also cast by auto); the potion drinks itself below `autoUse.potionBelow` (0.35). A skill is judged by its
-effects (`autoProfile`, `wantsCast` and `wantsPotion` in `src/mods/core/game/autoUse.ts`, pure): with one of
-`core:damage_area`, `core:damage_target` or `core:projectile` it is an attack; of nothing but `core:heal` a heal;
+`autoUse.supportReach` (12 columns)), slot by slot, lower slots first: a slot whose key was pressed on that tick
+casts by its key (and is not also cast by auto), else its auto may cast it; the potion drinks itself below
+`autoUse.potionBelow` (0.35). A skill is judged by its effects (`autoProfile`, `wantsCast` and `wantsPotion` in
+`src/mods/core/game/autoUse.ts`, pure): with one of `core:damage_area`, `core:damage_target` or `core:projectile` it is an attack; of nothing but `core:heal` a heal;
 anything else (a mod's own effect too) is a support skill, which holds for its effects' longest `seconds` param. A
 skill none of whose effects is registered never uses itself; its key still tries it. The numbers are core's
 settings under `autoUse`, shown in Settings like any other. Auto never refuses, so an unusable slot never blinks. `auto` (T)
