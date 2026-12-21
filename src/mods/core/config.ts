@@ -6,6 +6,7 @@
 import { SPEED_LIMITS, z } from '@openascii/sdk';
 import { PROGRESSION_DEFAULTS as PD, XP_LIMITS } from './game/xp';
 import { ECONOMY_DEFAULTS as ED } from './game/vendors';
+import { AUTO_USE_DEFAULTS as AD } from './game/autoUse';
 
 /** A rarity's relative chance among drops (before `core:find_items`). */
 const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt);
@@ -70,6 +71,19 @@ export const CoreConfigSchema = z.object({
     .default({ ...BOSS_DEFAULTS }),
   /** Seconds after a potion before the next can be drunk (two presses never drink two by accident). */
   potionCooldown: z.number().min(0).max(30).default(1.5),
+  /**
+   * Skills and the potion that use themselves (`game/autoUse.ts`): a heal skill below `healBelow` of max life, the
+   * potion below `potionBelow`; a shield, buff or summon when an enemy is within `supportReach` columns; a projectile
+   * when one is within `projectileReach` (other attacks: their own range).
+   */
+  autoUse: z
+    .object({
+      healBelow: z.number().min(0).max(1).default(AD.healBelow),
+      potionBelow: z.number().min(0).max(1).default(AD.potionBelow),
+      supportReach: z.number().int().min(0).max(120).default(AD.supportReach),
+      projectileReach: z.number().int().min(0).max(120).default(AD.projectileReach),
+    })
+    .default({ ...AD }),
   /** Drops: each rarity's relative chance, and the share of gold added per depth below the first. */
   loot: z
     .object({

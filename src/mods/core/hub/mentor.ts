@@ -11,8 +11,10 @@
  * Keys: arrows move the cursor to the nearest node that way; `confirm` takes a rank (a point, `canRank`); `delete`
  * (X) refunds one (`refundRank`: `respecCost` gold, not the last rank of a node a taken node needs; a learnt skill that
  * is forgotten leaves its key); `skill1`–`skill3` (1–3) put the selected node's skill on that key (only a skill the
- * hero knows; one on another key moves and the two swap; on that key already: the key is emptied). Every change is
- * written to the slot and saved at once; the message line says what happened, or why not. `back` returns to the hub.
+ * hero knows; one on another key moves and the two swap; on that key already: the key is emptied); `auto` (T) turns
+ * the selected skill's auto-use on or off (only a skill on a key: its key's flag) and `potion` (Q) the potion's; the
+ * keys block marks what uses itself with "•" after the key. Every change is written to the slot and saved at once;
+ * the message line says what happened, or why not. `back` returns to the hub.
  *
  * Text is built when the screen opens, after every change and when the language changes; drawing builds no strings.
  * Names too long for their place end in a visible "…".
@@ -21,7 +23,7 @@
 import { box, type EffectSpec, type GridBuffer, type Id, type Screen, type ScreenCtx, type SpriteScene } from '@openascii/sdk';
 import type { Core } from '../core';
 import { delveContext } from '../delve/context';
-import { SKILL_ACTIONS } from '../delve/skills';
+import { AUTO_ACTION, POTION_ACTION, SKILL_ACTIONS } from '../delve/skills';
 import { writeHero } from '../delve/flow';
 import type { ClassDef, SkillDef } from '../game/defs';
 import { SKILL_SLOTS, type HeroSave } from '../game/hero';
@@ -49,6 +51,8 @@ import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT
 import { modText } from '../screens/itemText';
 import { codes, ellipsize, highlight, put, wrap, wrapRows } from '../screens/text';
 import { contentText, t, textRevision, type CoreKey } from '../strings';
+import { keyOf } from '../screens/keys';
+import { LOOK } from '../look';
 import { loadSlotHero } from './heroSlot';
 
 /** Layout on the 80×30 grid (the frame takes rows 0..28, its hint row 27). */
@@ -83,6 +87,9 @@ const L = Object.freeze({
   hint2Y: 26,
 });
 const PANE_TEXT_W = L.paneW - 4;
+/** Drawn after a key in the keys block when what is on it uses itself (as in the delve's HUD). */
+const AUTO_MARK = '•'.codePointAt(0)!;
+const SPACE = 0x20;
 const PANE_ROWS = L.paneH - 2;
 
 /** Glyphs of a node that teaches no skill, by what it grants. */
@@ -108,6 +115,8 @@ const STATE_FG: Readonly<Record<State, number>> = Object.freeze({ locked: DIM_FG
 interface Line {
   cps: number[];
   fg: number;
+  /** A keys-block line whose slot (or the potion) uses itself: marked after its key. */
+  auto?: boolean;
 }
 
 /** A node as drawn: its token and the nodes the arrows lead to from it (-1: none). */
@@ -357,8 +366,13 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       const sk = h.skillSlots[i] ?? null;
       const def = sk === null ? undefined : api.registries.get<SkillDef>('skills', sk);
       const label = sk === null ? t(c, 'mentor.key_empty') : def === undefined ? t(c, 'mentor.key_missing') : `${def.icon.padEnd(2)} ${skillName(sk)}`;
-      keys.push({ cps: ellipsize(`${i + 1}  ${label}`, L.keyW), fg: sk === null ? DIM_FG : def === undefined || !known.includes(sk) ? BAD_FG : TEXT_FG });
+      keys.push({
+        cps: ellipsize(`${i + 1}  ${label}`, L.keyW),
+        fg: sk === null ? DIM_FG : def === undefined || !known.includes(sk) ? BAD_FG : TEXT_FG,
+        auto: sk !== null && h.auto.skills[i] === true,
+      });
     }
+    keys.push({ cps: ellipsize(`${keyOf(c, POTION_ACTION)}  ${t(c, 'mentor.key_potion')}`, L.keyW), fg: TEXT_FG, auto: h.auto.potion });
   };
 
   const buildMessage = (): void => {
@@ -455,6 +469,29 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     changed(stored);
   };
 
+  /** Turns the auto-use of the key holding the selected node's skill on or off. */
+  const toggleAuto = (): void => {
+    const d = drawn[selected];
+    if (d === undefined || hero === null) return;
+    const sk = d.node.grants.skill;
+    const i = sk === undefined ? -1 : hero.skillSlots.indexOf(sk);
+    if (sk === undefined) say(t(c, 'mentor.why_no_skill'), BAD_FG);
+    else if (i < 0) say(t(c, 'mentor.auto_not_slotted', { skill: skillName(sk) }), BAD_FG);
+    else {
+      const on = !hero.auto.skills[i];
+      hero.auto.skills[i] = on;
+      say(t(c, on ? 'mentor.auto_on' : 'mentor.auto_off', { skill: skillName(sk), key: i + 1 }), on ? GOOD_FG : TEXT_FG);
+    }
+    changed(i >= 0);
+  };
+
+  const togglePotion = (): void => {
+    if (hero === null) return;
+    hero.auto.potion = !hero.auto.potion;
+    say(t(c, hero.auto.potion ? 'mentor.potion_auto_on' : 'mentor.potion_auto_off'), hero.auto.potion ? GOOD_FG : TEXT_FG);
+    changed(true);
+  };
+
   const leave = (ctx: ScreenCtx, why: string): void => {
     api.log.warn(`core:mentor: ${why}`);
     ctx.stack.pop();
@@ -521,6 +558,8 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       }
       if (input.pressed('confirm')) take();
       else if (input.pressed('delete')) refund();
+      else if (input.pressed(AUTO_ACTION)) toggleAuto();
+      else if (input.pressed(POTION_ACTION)) togglePotion();
       else
         for (let i = 0; i < SKILL_SLOTS; i++)
           if (input.pressed(SKILL_ACTIONS[i]!)) {
@@ -542,7 +581,11 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       }
       box(g, L.paneX, L.paneY, L.paneW, L.paneH, undefined, FRAME_FG);
       for (let i = 0; i < pane.length; i++) put(g, L.paneX + 2, L.paneY + 1 + i, pane[i]!.cps, pane[i]!.fg);
-      for (let i = 0; i < keys.length; i++) put(g, L.keysX, L.keysY + i, keys[i]!.cps, keys[i]!.fg);
+      for (let i = 0; i < keys.length; i++) {
+        const line = keys[i]!;
+        put(g, L.keysX, L.keysY + i, line.cps, line.fg);
+        if (line.auto === true && line.cps[1] === SPACE) g.set(L.keysX + 1, L.keysY + i, AUTO_MARK, LOOK.torch);
+      }
       for (let i = 0; i < message.length; i++) put(g, L.msgX, L.keysY + 1 + i, message[i]!.cps, message[i]!.fg);
       scene?.draw(g);
     },

@@ -132,6 +132,37 @@ describe('the Mentor', () => {
     expect(m.saved().skillSlots).toEqual(['core:iron_lance', 'core:gate_sweep', 'core:barrow_slam']);
   });
 
+  it('T turns the selected skill’s auto-use on its key on or off, written at once; Q the potion’s; the keys block marks them', () => {
+    const slots = ['core:gate_sweep' as Id, 'core:iron_lance' as Id, 'core:barrow_slam' as Id];
+    const m = mentor({ level: 6, tree: { ['core:warden_whetstone' as Id]: 1, ['core:warden_lance' as Id]: 1 }, skillSlots: slots, skillsSlotted: true });
+    expect(rows(m)[21]).toContain(' 1• ');
+    expect(rows(m)[24]).toContain(' Q• Potion');
+    // Down from Wider Sweep: Lancer's Oath (Iron Lance, on key 2).
+    m.go('down', 'auto');
+    expect(m.saved().auto).toEqual({ skills: [true, false, true], potion: true });
+    expect(m.screen()).toContain('Iron Lance on key 2 now waits for');
+    expect(rows(m)[22]).toContain(' 2  ');
+    m.go('auto');
+    expect(m.saved().auto.skills).toEqual([true, true, true]);
+    expect(m.screen()).toContain('Iron Lance on key 2 now casts by');
+    m.go('potion');
+    expect(m.saved().auto).toEqual({ skills: [true, true, true], potion: false });
+    expect(m.screen()).toContain('The potion now waits for its key.');
+    expect(rows(m)[24]).toContain(' Q  Potion');
+    m.go('potion');
+    expect(m.saved().auto.potion).toBe(true);
+  });
+
+  it('T on a skill on no key says so and changes nothing; on a passive node it says it teaches no skill', () => {
+    const m = mentor({ level: 6, tree: { ['core:warden_lance' as Id]: 1 }, skillSlots: ['core:gate_sweep' as Id, 'core:bulwark_oath' as Id, 'core:barrow_slam' as Id], skillsSlotted: true });
+    const stored = m.acc.slots[0]!.hero;
+    m.go('down', 'auto');
+    expect(m.screen()).toContain('Put Iron Lance on a key first.');
+    m.go('up', 'right', 'auto');
+    expect(m.screen()).toContain('This node teaches no skill.');
+    expect(m.acc.slots[0]!.hero).toBe(stored);
+  });
+
   it('the selected node’s description: its rank, cost, needs, level, text, and what it gives now and at the next rank', () => {
     const m = mentor({ level: 10, tree: { ['core:warden_hide' as Id]: 2 } });
     m.go('right', 'right', 'right');

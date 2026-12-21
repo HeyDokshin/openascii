@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_TICKS_PER_FRAME, createGame, type Game } from '../../src/app/game';
 import { MAX_CATCHUP_TICKS } from '../../src/engine/loop';
 import { createSlot, newAccount } from '../../src/engine/save/schema';
+import { encode } from '../../src/engine/save/codec';
+import { HeroSaveDef, newHero } from '../../src/mods/core/game/hero';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
 import { SPEED_LIMITS, createModApi, type ModApi } from '../../src/sdk/index';
 
@@ -163,9 +165,11 @@ interface DelveGame {
  * life is set to it at the start of every tick (a huge one keeps it alive through every fight), or once on the first
  * tick with `once`.
  */
-function delveGame(seed = 7, life?: { value: number; once?: boolean }): DelveGame {
+function delveGame(seed = 7, life?: { value: number; once?: boolean }, keysOnly = false): DelveGame {
   const account = newAccount();
   createSlot(account, 0, 'Ada', 'core:warden' as never);
+  // A hero played by keys alone: no skill and no potion uses itself.
+  if (keysOnly) account.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), auto: { skills: [false, false, false], potion: false } });
   const input = new InputMap(DEFAULT_BINDINGS);
   const game = createGame({ input, kv: null, account, seed });
   const tap = (a: string): void => {
@@ -275,7 +279,7 @@ describe('a delve at game speed', () => {
   it('a hero who falls falls the same at 1× and 3×, drawn or not: the same blows, the same death, one outcome', () => {
     const END = 60 * 60;
     const runs = RUNS.map(({ speed, draw }) => {
-      const r = delveGame(7, { value: 5, once: true });
+      const r = delveGame(7, { value: 5, once: true }, true);
       if (!draw) r.game.host.stack!.draw = () => {};
       createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
       play(r, END);
@@ -295,7 +299,7 @@ describe('a delve at game speed', () => {
     /** A frame starts 3 ticks after the last at 3× and 1 tick after at 1×: a press every 90 ticks from the first is seen by the same tick at either. */
     const SKILL_EVERY = 90;
     const runs = RUNS.map(({ speed, draw }) => {
-      const r = delveGame(7);
+      const r = delveGame(7, undefined, true);
       if (!draw) r.game.host.stack!.draw = () => {};
       createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
       let first = -1;
@@ -317,6 +321,25 @@ describe('a delve at game speed', () => {
     const upTo = (log: string[]) => log.filter((l) => Number(l.slice(0, l.indexOf(' '))) < END);
     expect(upTo(one!.log).filter((l) => l.includes('core:skill_cast')).length).toBeGreaterThan(3);
     expect(upTo(one!.log).filter((l) => l.includes('core:potion')).length).toBeGreaterThan(0);
+    for (const r of runs.slice(1)) {
+      expect(upTo(r.log)).toEqual(upTo(one!.log));
+      const ticks = [...one!.snapshots.keys()].filter((t) => t <= END);
+      for (const t of ticks) expect(r.snapshots.get(t), `tick ${t}`).toBe(one!.snapshots.get(t));
+    }
+  });
+
+  it('with every auto flag on and no key pressed, skills and the potion use themselves the same at 1× and 3×, drawn or not', () => {
+    const END = 60 * 80;
+    const runs = RUNS.map(({ speed, draw }) => {
+      const r = delveGame(7);
+      if (!draw) r.game.host.stack!.draw = () => {};
+      createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
+      play(r, END);
+      return r;
+    });
+    const [one] = runs;
+    const upTo = (log: string[]) => log.filter((l) => Number(l.slice(0, l.indexOf(' '))) < END);
+    expect(upTo(one!.log).filter((l) => l.includes('core:skill_cast')).length).toBeGreaterThan(3);
     for (const r of runs.slice(1)) {
       expect(upTo(r.log)).toEqual(upTo(one!.log));
       const ticks = [...one!.snapshots.keys()].filter((t) => t <= END);

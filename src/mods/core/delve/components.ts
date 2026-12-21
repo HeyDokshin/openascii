@@ -13,6 +13,7 @@
  */
 
 import type { EffectSpec, Id, SpriteInstance, WorldEntities } from '@openascii/sdk';
+import type { AutoProfile } from '../game/autoUse';
 import type { SkillDef } from '../game/defs';
 import { SKILL_SLOTS } from '../game/hero';
 import type { EnemyAttack } from '../game/defs';
@@ -156,6 +157,13 @@ export interface SkillSlot {
   effects: readonly EffectSpec[];
   /** Every effect of it is a heal: it is not cast at full life. */
   healOnly: boolean;
+  /**
+   * When it may use itself (`game/autoUse.ts`), from its effects whose handlers are loaded; null when it has none (no
+   * skill, or only unknown effects): such a slot never uses itself.
+   */
+  profile: AutoProfile | null;
+  /** Ticks its support effect still holds (its profile's `holdTicks` from when it last landed). */
+  hold: number;
   /** Ticks until it may be cast again, and the whole cooldown last started (for the HUD). */
   cooldown: number;
   cooldownTotal: number;
@@ -342,6 +350,8 @@ const resetSlot = (k: SkillSlot): void => {
   k.def = null;
   k.effects = NO_EFFECTS;
   k.healOnly = false;
+  k.profile = null;
+  k.hold = 0;
   k.cooldown = 0;
   k.cooldownTotal = 0;
   k.refusedAt = -Infinity;

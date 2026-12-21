@@ -42,6 +42,9 @@ const SKILLS_X = 44;
 const SLOT = Object.freeze({ label: 23, bar: 10 });
 /** Columns of a slot's key ("1 ") and of its icon's room (up to two glyphs and a space). */
 const KEY_W = 2;
+/** Drawn in the cell after a key (its slot's or the potion's) when that slot or the potion uses itself. */
+const AUTO_MARK = '•'.codePointAt(0)!;
+const SPACE = 0x20;
 const ICON_ROOM = 3;
 const ELLIPSIS = '…';
 const POTION_X = 2;
@@ -152,6 +155,8 @@ export function createHud(c: Core): Hud {
   let lifeText: number[] = [];
   let manaText: number[] = [];
   let potion: number[] = [];
+  /** The cell of the potion's text after its key (where its auto mark goes), or -1 when that cell is not blank. */
+  let potionMark = -1;
   /** "1 Fight", … per door of the room shown, rebuilt when the room changes. */
   let doorLabels: number[][] = [];
   let labelsFor = -1;
@@ -282,7 +287,12 @@ export function createHud(c: Core): Hud {
   };
   const rebuildPotion = (charges: number): void => {
     last.charges = charges;
-    potion = codes(t(c, 'delve.potion', { n: charges }), BAR.numbersX - POTION_X);
+    const text = t(c, 'delve.potion', { n: charges });
+    potion = codes(text, BAR.numbersX - POTION_X);
+    const key = keyOf(c, 'potion');
+    const at = text.indexOf(key);
+    potionMark = at < 0 ? -1 : [...text.slice(0, at)].length + [...key].length;
+    if (potion[potionMark] !== SPACE) potionMark = -1;
   };
 
   /** Slot `i`'s label, made again only when its skill entry or the language changed. */
@@ -322,6 +332,7 @@ export function createHud(c: Core): Hud {
     const short = k.mana < slot.def.cost;
     const ready = !cooling && !short;
     put(g, x, row, l.key, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
+    if (ctx.heroSave?.auto.skills[i] === true && l.key[KEY_W - 1] === SPACE) g.set(x + KEY_W - 1, row, AUTO_MARK, LOOK.torch);
     put(g, x + l.key.length, row, l.icon, ready || casting ? l.color : LOOK.stone);
     put(g, x + l.key.length + l.icon.length, row, l.name, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
     if (casting) highlight(g, x, row, SLOT.label, CASTING_BG);
@@ -440,6 +451,7 @@ export function createHud(c: Core): Hud {
       else for (let i = 0; i < f.skills.length; i++) put(g, SKILLS_X, row + i, f.skills[i]!, LOOK.stone);
       const potionRow = row + 2;
       put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
+      if (potionMark >= 0 && ctx.heroSave?.auto.potion === true) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
       if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
       put(g, 2, PANEL.top + PANEL.h - 2, f.hint, LOOK.ash);
     },

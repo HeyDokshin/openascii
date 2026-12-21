@@ -594,7 +594,8 @@ describe('the Portal', () => {
 
 describe('the summary of a delve', () => {
   const delve = (hero: Partial<HeroSave> = {}): Town => {
-    const t = town(hero);
+    // Played by keys: the deaths these tests set up are not undone by a potion that drinks itself.
+    const t = town({ auto: { skills: [false, false, false], potion: false }, ...hero });
     t.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
     expect(t.stack.top()).toBe('core:delve');
     return t;
@@ -827,7 +828,7 @@ describe('key labels follow the bindings', () => {
     t.frame();
     const text = t.text();
     expect(text).toContain('Z 2 3 skills');
-    expect(text).toContain('V Potion');
-    expect(text).toMatch(/│ Life .* Z \S+ Gate Sweep/);
+    expect(text).toContain('V•Potion');
+    expect(text).toMatch(/│ Life .* Z•\S+ Gate Sweep/);
   });
 });

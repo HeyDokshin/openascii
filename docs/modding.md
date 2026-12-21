@@ -881,7 +881,7 @@ Systems read key presses with `world.input.pressedTick(action)` (each press is s
 many a frame runs; a press made while the simulation is stopped is seen by none); screens read them with
 `ctx.input.pressed(action)` (once per frame). A frame can run zero or several ticks, so neither can stand in for
 the other. `held(action)` tells whether a key of the action is down. The actions are `up`, `down`, `left`,
-`right`, `confirm`, `back`, `pause`, `speed`, `skill1`, `skill2`, `skill3`, `potion`, `bag`, `junk`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
+`right`, `confirm`, `back`, `pause`, `speed`, `skill1`, `skill2`, `skill3`, `potion`, `auto`, `bag`, `junk`, `delete`, `export`, `import` and the Bestiary's `sprite_palette`,
 `sprite_mirror`, `sprite_effect`, `sprite_step`, `sprite_points`; the player can rebind them.
 
 Code that runs every tick or frame should not allocate: keep queries, arrays and translated text from the
@@ -1297,7 +1297,13 @@ when the hero has its cost in mana (exactly the cost is enough; mana regenerates
 waits), lands its effects, and only then spends its mana and starts its cooldown (less `core:cooldown_rate`). A skill of nothing but
 heals is refused at full life (the HUD says "full life"), as the potion is. A key
 pressed during another skill's wind-up is refused, never queued; of two keys on one tick the lower slot casts. A
-refused key blinks its slot in the HUD. Core's settings also hold `heroScreenX`,
+refused key blinks its slot in the HUD. Each slot and the potion also has an auto flag, saved with the hero (`auto`;
+all on for a new hero): an auto slot casts by itself on a tick its key would be accepted and the cast is worth it (an
+attack with an enemy within its reach, a heal below `autoUse.healBelow` of max life, a shield, buff or summon not
+already holding with an enemy within `autoUse.supportReach`), lower slots first and after any key of the tick; the
+potion drinks itself below `autoUse.potionBelow`. Auto never refuses, so an unusable slot never blinks. `auto` (T)
+turns every flag off (any on) or on (all off) and sends `core:auto_toggled`; the Mentor toggles one slot's (T) or the
+potion's (Q); the HUD marks auto slots with "•" after the key. Core's settings also hold `heroScreenX`,
 `walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `deathLossShare`, and for fights
 `meleeSlots` (how many enemies strike the hero at once up close; the rest queue behind), `queueGap` (columns between
 queued enemies), `maxEnemiesOnScreen` (the rest of a room wait and come in as others fall), `aggroRange`,
@@ -1346,6 +1352,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:hit` | `{ src, dst, amount, type, crit, blocked }` | a blow, projectile, hazard, skill or poison pulse struck `dst` (entities; for poison `src` is whoever hurt `dst` last; `amount` includes what a shield absorbed) |
 | `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
 | `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |
+| `core:auto_toggled` | `{ on }` | the delve's `auto` key turned every auto flag of the hero on (`on`) or off |
 | `core:killed` | `{ e, def, by, x, summoned, boss }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy (no xp, no drops); `boss`: it was a boss (its drops are the boss's own, never an enemy's table of the same id) |
 | `core:boss_spawned` | `{ e, def }` | boss `e` entered its room |
 | `core:boss_phase` | `{ e, def, index }` | boss `e` entered phase `index` (once each, in order) |
@@ -1358,7 +1365,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:pause`, `core:resume` | none | screens send them while open over the delve (the fork, pause, core's install dialog, the Bestiary): the delve holds until every `pause` has its `resume` |
 
 The payloads of `core:delve_start`, `core:room_entered`, `core:fork`, `core:door_chosen`, `core:floor_done`,
-`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast`, `core:potion` and the three `core:boss_*` events are
+`core:hit`, `core:killed`, `core:loot_dropped`, `core:loot_picked`, `core:hero_died`, `core:feature_used`, `core:skill_cast`, `core:potion`, `core:auto_toggled` and the three `core:boss_*` events are
 reused from one event to the next: copy what you keep.
 
 The host sends a few events of its own:
