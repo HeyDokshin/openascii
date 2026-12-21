@@ -841,7 +841,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `ui.menuEntry({ label, screen, order, enabled? })` | a main-menu entry opening `screen` |
 | `ui.menuEntries()` | every mod's menu entries, sorted |
 | `ui.notice(text)` | a short message on the game's notice line (one row: keep it under 78 characters; notices sent together are shown in turn) |
-| `ui.push(id, params?)`, `ui.pop()`, `ui.replace(id, params?)` | act on the screen stack |
+| `ui.push(id, params?)`, `ui.pop()`, `ui.replace(id, params?)`, `ui.top()` | act on the screen stack; the id of the screen on top |
 | `config.define(schema)` | the mod's settings (once); returns a getter of the current values |
 | `save.define(def, initial)` | the mod's saved section (once); returns `{ get(), set(v) }` |
 | `account.*` | the player's character slots (see [Saved data](#saved-data)) |
@@ -1375,6 +1375,7 @@ The host sends a few events of its own:
 | `host:notice` | `{ by, text }` | sent by `api.ui.notice` |
 | `host:save_requested` | `{ by }` | sent by `api.account.requestSave` |
 | `host:mod_failed` | `{ mod, reason }` | a mod failed and is unloaded for the session (`MOD_FAILED_EVENT`) |
+| `host:orientation` | `{ portrait }` | the window turned to portrait (taller than wide) or back; core pauses a delve on top when it turns to portrait |
 
 ## Worked examples: every kind
 

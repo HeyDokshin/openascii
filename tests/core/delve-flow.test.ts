@@ -380,6 +380,42 @@ describe('pause during a delve', () => {
   });
 });
 
+describe('a portrait window', () => {
+  it('pauses a delve on top: no tick runs until the player resumes; turning back does not resume', () => {
+    const d = boot();
+    expect(d.stack.top()).toBe('core:delve');
+    d.sim.events.emit('host:orientation', { portrait: true });
+    expect(d.stack.top()).toBe('core:pause');
+    expect(d.host.speed).toBe(0);
+    const depth = d.stack.depth();
+    const ticks = d.sim.tickCount;
+    d.frame(30);
+    expect(d.sim.tickCount).toBe(ticks);
+    // Still portrait, or portrait again: the pause screen is not stacked twice.
+    d.sim.events.emit('host:orientation', { portrait: true });
+    expect(d.stack.depth()).toBe(depth);
+    d.sim.events.emit('host:orientation', { portrait: false });
+    d.frame(30);
+    expect(d.stack.top()).toBe('core:pause');
+    expect(d.host.speed).toBe(0);
+    d.press('back');
+    d.frame();
+    expect(d.stack.top()).toBe('core:delve');
+    expect(d.host.speed).toBe(1);
+  });
+
+  it('pushes nothing in the hub, nor over a choice screen', () => {
+    const d = boot({ enter: false });
+    expect(d.stack.top()).toBe('core:hub');
+    d.sim.events.emit('host:orientation', { portrait: true });
+    expect(d.stack.top()).toBe('core:hub');
+    const e = boot();
+    e.untilChoice();
+    e.sim.events.emit('host:orientation', { portrait: true });
+    expect(e.stack.top()).toBe('core:fork');
+  });
+});
+
 describe('a save made mid-delve', () => {
   it('loads to the hub as if the hero had left at the last stairs: banked finds kept, later ones gone, no penalty', () => {
     const d = boot();

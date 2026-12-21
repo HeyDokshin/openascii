@@ -512,6 +512,8 @@ export interface ModApi {
     push(id: Id, params?: unknown): boolean;
     pop(): boolean;
     replace(id: Id, params?: unknown): boolean;
+    /** Id of the screen on top of the stack; undefined when there is no stack or it is empty. */
+    top(): Id | undefined;
   };
   /** Getter reads current values; the schema is shown in Settings. */
   config: { define<T>(schema: z.ZodType<T>): () => T };
@@ -918,6 +920,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         st?.replace(id, params);
         return st !== undefined;
       },
+      top: () => stack()?.top(),
     },
     config: {
       define<T>(schema: z.ZodType<T>) {

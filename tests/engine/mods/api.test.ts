@@ -202,7 +202,7 @@ describe('createModApi', () => {
     expect(host.menuEntries.map((e) => `${e.label}/${e.owner}`)).toEqual(['Play/core', 'Mod A/x', 'Mod B/y', 'Quit/core']);
   });
 
-  it('ui.push/pop/replace act on host.stack; without a stack they do nothing and warn once', () => {
+  it('ui.push/pop/replace/top act on host.stack; without a stack they do nothing and warn once', () => {
     const { host, logs, api } = setup();
     const a = api('m');
     const entered: string[] = [];
@@ -211,6 +211,7 @@ describe('createModApi', () => {
     a.ui.screen('over', screen('over'));
     a.ui.screen('other', screen('other'));
     expect(a.ui.push('m:base' as Id)).toBe(false);
+    expect(a.ui.top()).toBeUndefined();
     a.ui.pop();
     expect(a.ui.replace('m:over' as Id)).toBe(false);
     expect(entered).toEqual([]);
@@ -219,6 +220,7 @@ describe('createModApi', () => {
     expect(a.ui.push('m:base' as Id)).toBe(true);
     expect(a.ui.push('m:over' as Id, { n: 1 })).toBe(true);
     expect(host.stack.top()).toBe('m:over');
+    expect(a.ui.top()).toBe('m:over');
     expect(a.ui.replace('m:other' as Id)).toBe(true);
     expect(host.stack.top()).toBe('m:other');
     a.ui.pop();

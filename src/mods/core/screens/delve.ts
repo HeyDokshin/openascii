@@ -4,6 +4,8 @@
  * away without a choice is opened again (no tick runs while it is pending, so nothing else would). When the delve is over (or there is none) it closes,
  * returning to the hub under it; closed while a delve is still in progress (e.g. removed after failing), it ends the
  * delve as `closed`. A hero whose entity another mod destroyed ends the delve as `closed` too (`delveBroken`).
+ * The window turning to portrait (`host:orientation` `{ portrait: true }`) while it is on top opens the pause screen;
+ * turning back does nothing: the player resumes.
  */
 
 import type { Screen } from '@openascii/sdk';
@@ -12,12 +14,21 @@ import { SCENE_ROWS } from '../delve/backdrop';
 import { activeDelve, choosing, delveContext } from '../delve/context';
 import { delveBroken, endDelve } from '../delve/flow';
 import { createHud } from '../delve/hud';
-import { BAG_SCREEN, FORK_SCREEN, PAUSE_SCREEN } from './ids';
+import { BAG_SCREEN, DELVE_SCREEN, FORK_SCREEN, PAUSE_SCREEN } from './ids';
+
+/** `host:orientation`'s payload, as the app sends it. */
+interface Orientation {
+  portrait?: unknown;
+}
 
 export function delveScreen(c: Core): Omit<Screen, 'id'> {
   const ctx = delveContext(c);
   const hud = createHud(c);
   ctx.scene.clip = { x0: 0, y0: SCENE_ROWS.top, x1: c.api.world.grid.cols, y1: SCENE_ROWS.bottom };
+  c.api.events.on('host:orientation', (p) => {
+    if ((p as Orientation | undefined)?.portrait !== true) return;
+    if (c.api.ui.top() === DELVE_SCREEN && activeDelve(ctx) !== undefined) c.api.ui.push(PAUSE_SCREEN);
+  });
   return {
     update(sc) {
       const s = activeDelve(ctx);
