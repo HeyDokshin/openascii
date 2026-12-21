@@ -254,13 +254,13 @@ describe('the Cinder Vault', () => {
     }
   });
 
-  it("its depth 1 is about Thornwood Barrow's depth 4: mean life and blow per second within a fifth of it", () => {
+  it("its depth 1 is about Thornwood Barrow's depth 3: mean life and blow per second within a fifth of it", () => {
     const barrow = regs.get<DungeonDef>('dungeons', THORNWOOD)!;
     const mean = (list: readonly EnemyDef[], f: (e: EnemyDef) => number): number => list.reduce((s, e) => s + f(e), 0) / list.length;
     const here = enemies.map(([, e]) => e);
     const there = regs.resolve('enemies', '#core:thornwood' as Id).map((id) => regs.get<EnemyDef>('enemies', id)!);
-    const life = mean(here, (e) => e.life) / (mean(there, (e) => e.life) * depthScale(barrow.scaling.life, 4));
-    const dps = mean(here, (e) => e.attack.damage / e.attack.interval) / (mean(there, (e) => e.attack.damage / e.attack.interval) * depthScale(barrow.scaling.damage, 4));
+    const life = mean(here, (e) => e.life) / (mean(there, (e) => e.life) * depthScale(barrow.scaling.life, 3));
+    const dps = mean(here, (e) => e.attack.damage / e.attack.interval) / (mean(there, (e) => e.attack.damage / e.attack.interval) * depthScale(barrow.scaling.damage, 3));
     expect(life).toBeGreaterThan(0.8);
     expect(life).toBeLessThan(1.2);
     expect(dps).toBeGreaterThan(0.8);

@@ -7,9 +7,12 @@
  * its policy's reaction (`POLICIES`: `sharp` at once, `casual` after half a second to a second, `hands_off` never) —, takes the
  * door whose kind comes first in `doors` at every fork, takes the first option a room's feature offers, and at the
  * stairs goes down unless the potion is empty and its life is below `leaveBelow` (or it has finished `stopAfter`).
+ * Its hero's auto flags are all on with `auto` (the game then casts and drinks by its own rules) and all off without.
  * Between delves (`hubVisit`) it wears the item of the highest item level for every slot, sells the rest, buys the
- * smith's wares that beat what it wears, improves the potion with what gold is left, and ranks its class's tree
- * round-robin (the rankable node of the lowest rank first, in tree order).
+ * smith's wares that beat what it wears, improves the potion with what gold is left, ranks its class's tree
+ * round-robin (the rankable node of the lowest rank first, in tree order; the Sworn Companion node like any other),
+ * and buys companion ranks with Oath Marks: the cheapest affordable line first (ties: vigour, arms, ability), one
+ * rank per line a visit.
  *
  * No vitest import: `scripts/playtest.mjs` loads this module outside the test runner. Nothing here is a tuning number
  * of the game: the policy's thresholds are the bot's, and the game's numbers come from the loaded data and config.
@@ -30,13 +33,19 @@ import { endDelve } from '../../src/mods/core/delve/flow';
 import { POTION_ACTION, SKILL_ACTIONS } from '../../src/mods/core/delve/skills';
 import { EQUIP_SLOTS, HeroSaveDef, newHero, type HeroSave, type ItemInstance, type Rarity } from '../../src/mods/core/game/hero';
 import { equip, type ItemBase } from '../../src/mods/core/game/items';
+import { allAuto } from '../../src/mods/core/game/autoUse';
+import { COMPANION_LINES, OATH_MARK, buyRank, canBuyRank, rankCost, recruitFromTree, type CompanionDef, type CompanionLine } from '../../src/mods/core/game/companion';
 import { canRank, classTree, rankUp } from '../../src/mods/core/game/progression';
 import { improvePotion, potionCost, rollStock, sell, sellPrice, stockPrice, buyStock, type VendorDef } from '../../src/mods/core/game/vendors';
 import type { ClassDef, RoomKind } from '../../src/mods/core/game/defs';
 import { keysOnly } from './boot';
 
+export { newHero };
+
 export const CLASSES = ['core:warden', 'core:hexwright'] as const satisfies readonly Id[];
 export const CRYPT = 'core:crypt' as Id;
+/** The dungeons in the order they open: each by reaching depth 5 of the one before. */
+export const DUNGEON_CHAIN = ['core:crypt', 'core:sunken_mine', 'core:thornwood_barrow', 'core:cinder_vault'] as const satisfies readonly Id[];
 const SMITH = 'core:smith' as Id;
 const ALCHEMIST = 'core:alchemist' as Id;
 const CURSED_CHEST = 'core:cursed_chest' as Id;
@@ -65,6 +74,8 @@ export interface BotPolicy {
   doors: readonly RoomKind[];
   /** Return to the hub at the stairs of this depth (Infinity: never by depth). */
   stopAfter: number;
+  /** The hero's auto flags for the delve: all on (skills and the potion use themselves), or all off. */
+  auto: boolean;
 }
 
 /** The casual player's reaction, in seconds: half a second to a second before each key. */
@@ -81,17 +92,19 @@ const SHARP: Readonly<BotPolicy> = Object.freeze({
   skillRange: null,
   doors: Object.freeze(['treasure', 'fight', 'shrine', 'rest', 'elite', 'cursed'] as RoomKind[]),
   stopAfter: Infinity,
+  auto: false,
 });
 
 /**
  * The bot's players. `sharp` presses on the tick something becomes useful; `casual` (the reference for the balance
- * targets) reacts after `CASUAL_REACTION`; `hands_off` presses no skill and no potion, and only chooses (doors, stairs,
+ * targets) reacts after `CASUAL_REACTION`; both play with auto-use off, as measured before it existed. `hands_off`
+ * presses no skill and no potion and leaves them to auto-use (every flag on), and only chooses (doors, stairs,
  * features) as the others do.
  */
 export const POLICIES = Object.freeze({
   sharp: SHARP,
   casual: Object.freeze({ ...SHARP, reaction: CASUAL_REACTION }),
-  hands_off: Object.freeze({ ...SHARP, skills: false, potion: false }),
+  hands_off: Object.freeze({ ...SHARP, skills: false, potion: false, auto: true }),
 }) satisfies Readonly<Record<string, Readonly<BotPolicy>>>;
 export type PolicyName = keyof typeof POLICIES;
 /** The policy the balance targets are measured with. */
@@ -132,6 +145,8 @@ export interface DelveReport {
   bossFights: number;
   /** Keys pressed (skills and potion), and the ticks of reaction before each. */
   presses: number;
+  /** Skills the hero cast (`core:skill_cast`), pressed or used by themselves. */
+  casts: number;
   reactions: number[];
   /** Damage the hero took, by who dealt it (an enemy or boss id; 'hazard' or 'unknown' otherwise). */
   taken: Record<string, number>;
@@ -153,12 +168,14 @@ interface Booted {
   account: AccountSave;
 }
 
-/** A real Simulation with `core` loaded and one character (slot 0, class `cls`) holding `hero`; throws on any load problem. */
-export function bootHero(cls: Id, hero: HeroSave, simSeed = 1): Booted {
+/**
+ * A real Simulation with `core` loaded and one character (slot 0, class `cls`) holding `hero` with every auto flag on
+ * (`auto`) or off; throws on any load problem.
+ */
+export function bootHero(cls: Id, hero: HeroSave, simSeed = 1, auto = false): Booted {
   const account = newAccount();
   createSlot(account, 0, 'Bot', cls);
-  // The bot's players press keys, as measured so far: nothing uses itself.
-  account.slots[0]!.hero = encode(HeroSaveDef, keysOnly(hero));
+  account.slots[0]!.hero = encode(HeroSaveDef, auto ? { ...hero, auto: allAuto() } : keysOnly(hero));
   const input = new InputMap(DEFAULT_BINDINGS);
   const host = createModHost(account, input);
   const sim = new Simulation({ seed: simSeed });
@@ -268,9 +285,13 @@ export function playDelve(opts: DelveOptions): DelveReport {
   let waited = 0;
   let presses = 0;
   const reactions: number[] = [];
-  const b = bootHero(opts.cls, opts.hero);
+  const b = bootHero(opts.cls, opts.hero, 1, policy.auto);
   const api = b.core.api;
   const ctx = delveContext(b.core);
+  let casts = 0;
+  api.events.on('core:skill_cast', () => {
+    casts++;
+  });
   const floors: FloorReport[] = [];
   const roomIdle: number[] = [];
   const rooms: RoomKind[] = [];
@@ -382,7 +403,7 @@ export function playDelve(opts: DelveOptions): DelveReport {
   const finished = end as DelveEnd | null;
   if (finished === null) throw new Error(`delve seed ${opts.seed} did not end within ${MAX_DELVE_TICKS} ticks`);
   const hero = decode(HeroSaveDef, b.account.slots[0]!.hero);
-  return { end: finished, startDepth, deepest, floors, killer, diedIn, roomIdle, rooms, bosses: finished.bosses, bossKills, bossFights, presses, reactions, bossLevelUps, openedCursed, taken, ticks: finished.ticks, hero };
+  return { end: finished, startDepth, deepest, floors, killer, diedIn, roomIdle, rooms, bosses: finished.bosses, bossKills, bossFights, presses, casts, reactions, bossLevelUps, openedCursed, taken, ticks: finished.ticks, hero };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -437,6 +458,8 @@ export interface HubReport {
   earned: number;
   potions: number;
   ranks: number;
+  /** Companion ranks bought. */
+  companionRanks: number;
 }
 
 /** The bot's visit to the town between delves (see the module notes). Changes `hero`. */
@@ -446,7 +469,7 @@ export function hubVisit(cls: Id, hero: HeroSave): HubReport {
   const regs = api.world.registries;
   const cfg = delveContext(b.core).config();
   const ranged = regs.get<ClassDef>('classes', cls)?.attack.projectile !== undefined;
-  const report: HubReport = { sold: 0, bought: 0, soldBought: 0, spent: 0, earned: 0, potions: 0, ranks: 0 };
+  const report: HubReport = { sold: 0, bought: 0, soldBought: 0, spent: 0, earned: 0, potions: 0, ranks: 0, companionRanks: 0 };
   const bought = new Set<ItemInstance>();
   // Wear the best of the bag.
   for (let changed = true; changed; ) {
@@ -523,8 +546,48 @@ export function hubVisit(cls: Id, hero: HeroSave): HubReport {
     if (pick === undefined || rankUp(hero, tree, pick, cfg.progression) !== null) break;
     report.ranks++;
   }
+  // The companion: sworn once its node is taken (as the game does when the hero is loaded), then its ranks.
+  recruitFromTree(hero, tree);
+  const mate = hero.companion.id === null ? undefined : regs.get<CompanionDef>('companions', hero.companion.id);
+  const boughtLines = new Set<CompanionLine>();
+  for (;;) {
+    let line: CompanionLine | undefined;
+    let low = Infinity;
+    for (const l of COMPANION_LINES) {
+      if (boughtLines.has(l) || canBuyRank(hero, mate, l) !== null) continue;
+      const cost = rankCost(mate!, l, Math.floor(hero.companion[l]));
+      if (cost < low) {
+        low = cost;
+        line = l;
+      }
+    }
+    if (line === undefined || buyRank(hero, mate, line) !== null) break;
+    boughtLines.add(line);
+    report.companionRanks++;
+  }
   return report;
 }
+
+/** The companion the sworn node of `cls`'s tree grants (its definition), or undefined. */
+export function classCompanion(cls: Id): CompanionDef | undefined {
+  const regs = bootHero(cls, newHero()).core.api.world.registries;
+  for (const n of classTree(regs, cls).nodes) if (n.grants.companion !== undefined) return regs.get<CompanionDef>('companions', n.grants.companion);
+  return undefined;
+}
+
+/** Oath Marks every rank of every line of `def` costs together, from none. */
+export function allRanksCost(def: CompanionDef): number {
+  let total = 0;
+  for (const l of COMPANION_LINES) for (let r = 0; r < def.ranks[l].max; r++) total += rankCost(def, l, r);
+  return total;
+}
+
+/** Oath Marks a delve brought home. */
+export const keptMarks = (d: DelveReport): number => d.end.kept.materials[OATH_MARK] ?? 0;
+/** Oath Marks the hero holds. */
+export const marksOf = (h: HeroSave): number => h.materials[OATH_MARK] ?? 0;
+/** Companion ranks the hero holds, over the three lines. */
+const companionRanks = (h: HeroSave): number => h.companion.vigour + h.companion.arms + h.companion.ability;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Runs
@@ -536,50 +599,138 @@ export interface CampaignReport {
   bossDelve: number | null;
   levelAtKill: number | null;
   delves: DelveReport[];
+  /** The hub visits between delves (none after the delve the boss fell in: that one is `bossHub`). */
   hubs: HubReport[];
   /** The hero after each hub visit (copies). */
   heroes: HeroSave[];
   /** Gold earned per simulated hour of delving: gold found and kept plus what sales brought. */
   goldPerHour: number;
+  /** The hub visit after the delve the boss fell in, and the hero after it (null when it never fell). */
+  bossHub: HubReport | null;
+  afterBoss: HeroSave | null;
+  /** Whether the hero held a companion rank after `bossHub`: its first rank was affordable by then. */
+  firstRankAtBoss: boolean;
 }
 
+/** Seeds of the delves in one dungeon of a chain: `seed × SEED_STRIDE + dungeon × DUNGEON_SEED_STRIDE + delve`, apart for up to 250 delves a dungeon. */
+const SEED_STRIDE = 1009;
+const DUNGEON_SEED_STRIDE = 250;
+
 /**
- * A hero from level 1 replayed delve after delve: each starts at the deepest depth it has unlocked (at most
- * `bossDepth`), and a hub visit comes between delves. Stops when the boss of `bossDepth` falls, or after `maxDelves`.
+ * `hero` replayed delve after delve in `dungeon`: each starts at the deepest depth it has unlocked there (at most
+ * `bossDepth`), and a hub visit comes between delves and after the one the boss of `bossDepth` fell in. Stops when
+ * that boss falls, or after `maxDelves`. Delve `i` plays seed `seedBase + i`.
  */
-export function campaign(cls: Id, seed: number, maxDelves: number, bossDepth: number, policy: Partial<BotPolicy> = {}): CampaignReport {
-  let hero = newHero();
+export function dungeonCampaign(cls: Id, hero: HeroSave, dungeon: Id, seed: number, seedBase: number, maxDelves: number, bossDepth: number, policy: Partial<BotPolicy> = {}): CampaignReport {
   const delves: DelveReport[] = [];
   const hubs: HubReport[] = [];
   const heroes: HeroSave[] = [];
   let bossDelve: number | null = null;
   let levelAtKill: number | null = null;
+  let bossHub: HubReport | null = null;
+  let afterBoss: HeroSave | null = null;
   let gold = 0;
   let ticks = 0;
   for (let i = 0; i < maxDelves; i++) {
-    const depth = Math.min(bossDepth, hero.unlocked[CRYPT] ?? 1);
-    const r = playDelve({ cls, hero, depth, seed: seed * 1009 + i, policy: { ...policy, stopAfter: bossDepth } });
+    const depth = Math.min(bossDepth, hero.unlocked[dungeon] ?? 1);
+    const r = playDelve({ cls, hero, dungeon, depth, seed: seedBase + i, policy: { ...policy, stopAfter: bossDepth } });
     delves.push(r);
     gold += r.end.kept.gold;
     ticks += r.ticks;
-    hero = r.hero;
+    // The report keeps the hero as the delve left it; the hub changes a copy.
+    hero = structuredClone(r.hero);
     const kill = r.bossKills.find((k) => k.depth === bossDepth);
+    const hub = hubVisit(cls, hero);
+    gold += hub.earned;
     if (kill !== undefined) {
       levelAtKill = kill.level;
       bossDelve = i + 1;
+      bossHub = hub;
+      afterBoss = structuredClone(hero);
       break;
     }
-    const hub = hubVisit(cls, hero);
     hubs.push(hub);
     heroes.push(structuredClone(hero));
-    gold += hub.earned;
   }
-  return { cls, seed, bossDelve, levelAtKill, delves, hubs, heroes, goldPerHour: ticks === 0 ? 0 : gold / (ticks / TICKS_PER_SECOND / 3600) };
+  return {
+    cls,
+    seed,
+    bossDelve,
+    levelAtKill,
+    delves,
+    hubs,
+    heroes,
+    goldPerHour: ticks === 0 ? 0 : gold / (ticks / TICKS_PER_SECOND / 3600),
+    bossHub,
+    afterBoss,
+    firstRankAtBoss: afterBoss !== null && companionRanks(afterBoss) > 0,
+  };
 }
 
-/** A fresh level-1 hero, with nothing but its class, pushing on from depth 1 until it falls (or `maxDepth`'s stairs). */
-export function freshRun(cls: Id, seed: number, maxDepth: number, policy: Partial<BotPolicy> = {}): DelveReport {
-  return playDelve({ cls, hero: newHero(), depth: 1, seed, policy: { ...policy, pushOn: true, stopAfter: maxDepth } });
+/**
+ * A hero from level 1 replayed delve after delve in the crypt: each starts at the deepest depth it has unlocked (at
+ * most `bossDepth`), and a hub visit comes between delves. Stops when the boss of `bossDepth` falls (one more hub
+ * visit after it), or after `maxDelves`.
+ */
+export function campaign(cls: Id, seed: number, maxDelves: number, bossDepth: number, policy: Partial<BotPolicy> = {}): CampaignReport {
+  return dungeonCampaign(cls, newHero(), CRYPT, seed, seed * SEED_STRIDE, maxDelves, bossDepth, policy);
+}
+
+export interface ChainDungeon {
+  dungeon: Id;
+  /** Whether its first delve cleared depth 1. */
+  entryCleared: boolean;
+  /** The delve (from 1, in this dungeon) its depth-`bossDepth` boss first fell in, or null. */
+  bossDelve: number | null;
+  /** Oath Marks the hero held after that delve (0 when the boss never fell). */
+  marksAtFirstBoss: number;
+  /** Its delves, and the hero after the hub visit that followed its boss (null when it never fell). */
+  delves: DelveReport[];
+  afterBoss: HeroSave | null;
+  /** Gold found and kept plus sales per simulated hour in it. */
+  goldPerHour: number;
+}
+
+export interface ChainReport {
+  cls: Id;
+  seed: number;
+  perDungeon: ChainDungeon[];
+  /** Whether the hero held a companion rank after the hub visit that followed the crypt's boss. */
+  firstRankAtBoss: boolean;
+}
+
+/**
+ * A hero from level 1 through `DUNGEON_CHAIN`: the crypt as `campaign` plays it until its depth-`bossDepth` boss
+ * falls, then each next dungeon from depth 1, until that dungeon's boss falls (then the next) or `maxDelvesEach`
+ * delves pass in it (then the chain ends). The crypt's delves play the same seeds as `campaign`'s.
+ */
+export function chainCampaign(cls: Id, seed: number, maxDelvesEach: number, bossDepth: number, policy: Partial<BotPolicy> = {}): ChainReport {
+  let hero = newHero();
+  const perDungeon: ChainDungeon[] = [];
+  let firstRankAtBoss = false;
+  for (let k = 0; k < DUNGEON_CHAIN.length; k++) {
+    const dungeon = DUNGEON_CHAIN[k]!;
+    const run = dungeonCampaign(cls, hero, dungeon, seed, seed * SEED_STRIDE + k * DUNGEON_SEED_STRIDE, maxDelvesEach, bossDepth, policy);
+    const killed = run.bossDelve === null ? undefined : run.delves[run.bossDelve - 1];
+    perDungeon.push({
+      dungeon,
+      entryCleared: run.delves[0]?.floors.some((f) => f.depth === 1) ?? false,
+      bossDelve: run.bossDelve,
+      marksAtFirstBoss: killed === undefined ? 0 : marksOf(killed.hero),
+      delves: run.delves,
+      afterBoss: run.afterBoss,
+      goldPerHour: run.goldPerHour,
+    });
+    if (k === 0) firstRankAtBoss = run.firstRankAtBoss;
+    if (run.afterBoss === null) break;
+    hero = structuredClone(run.afterBoss);
+  }
+  return { cls, seed, perDungeon, firstRankAtBoss };
+}
+
+/** A fresh level-1 hero, with nothing but its class, pushing on from depth 1 of `dungeon` until it falls (or `maxDepth`'s stairs). */
+export function freshRun(cls: Id, seed: number, maxDepth: number, policy: Partial<BotPolicy> = {}, dungeon: Id = CRYPT): DelveReport {
+  return playDelve({ cls, hero: newHero(), dungeon, depth: 1, seed, policy: { ...policy, pushOn: true, stopAfter: maxDepth } });
 }
 
 /**
@@ -655,6 +806,9 @@ export interface Summary {
     bossLevelUps: number;
     bossFights: number;
     levelAtKill: number;
+    /** Oath Marks kept per delve (median), and the share of runs whose hero held a companion rank after the hub visit that followed the boss. */
+    marksPerDelve: number;
+    firstRankAffordableAtFirstBoss: number;
   };
   /** Cursed-chest trials: chests opened, and falls in their rooms. */
   cursed: { n: number; opened: number; died: number };
@@ -667,17 +821,22 @@ export interface Summary {
 }
 
 /** What the runs of one class measured. A campaign that never killed the boss counts as `maxDelves + 1` in the median. */
-export function summarize(fresh: readonly DelveReport[], runs: readonly CampaignReport[], bossDepth: number, cursed: readonly DelveReport[] = []): Summary {
-  const all = [...fresh, ...runs.flatMap((r) => r.delves)];
+/** Per depth, what the floors of these delves measured. */
+function depthRows(all: readonly DelveReport[]): DepthRow[] {
   const byDepth = new Map<number, FloorReport[]>();
   for (const d of all) for (const f of d.floors) (byDepth.get(f.depth) ?? byDepth.set(f.depth, []).get(f.depth)!).push(f);
-  const rows: DepthRow[] = [...byDepth.keys()]
+  return [...byDepth.keys()]
     .sort((a, b) => a - b)
     .map((depth) => {
       const fs = byDepth.get(depth)!;
       const secs = fs.map((f) => seconds(f.ticks));
       return { depth, floorSeconds: median(secs), p10: quantile(secs, 0.1), p90: quantile(secs, 0.9), level: mean(fs.map((f) => f.level)), gearIlvl: mean(fs.map((f) => f.gearIlvl)), life: mean(fs.map((f) => f.life)), floors: fs.length };
     });
+}
+
+export function summarize(fresh: readonly DelveReport[], runs: readonly CampaignReport[], bossDepth: number, cursed: readonly DelveReport[] = []): Summary {
+  const all = [...fresh, ...runs.flatMap((r) => r.delves)];
+  const rows = depthRows(all);
   const idle = all.flatMap((d) => d.roomIdle.map(seconds));
   const died = (d: DelveReport): boolean => d.end.reason === 'died';
   const maxDelves = Math.max(0, ...runs.map((r) => r.delves.length));
@@ -705,11 +864,110 @@ export function summarize(fresh: readonly DelveReport[], runs: readonly Campaign
       bossLevelUps: sum(all.map((d) => d.bossLevelUps)),
       bossFights: sum(all.map((d) => d.bossFights)),
       levelAtKill: mean(runs.flatMap((r) => (r.levelAtKill === null ? [] : [r.levelAtKill]))),
+      marksPerDelve: median(campaignDelves.map(keptMarks)),
+      firstRankAffordableAtFirstBoss: runs.length === 0 ? NaN : runs.filter((r) => r.firstRankAtBoss).length / runs.length,
     },
     cursed: { n: cursed.length, opened: cursed.filter((d) => d.openedCursed).length, died: cursed.filter((d) => died(d) && d.diedIn === 'cursed').length },
     byDepth: rows,
     toBossMinutes: sum(Array.from({ length: bossDepth }, (_, i) => rows.find((r) => r.depth === i + 1)?.floorSeconds ?? NaN)) / 60,
     idleMean: mean(idle),
     idleP90: quantile(idle, 0.9),
+  };
+}
+
+export interface ChainRow {
+  dungeon: Id;
+  /** Runs that entered it, and of all runs, those whose first delve in it cleared depth 1 (a run that never entered it counts as not). */
+  reached: number;
+  entryCleared: number;
+  /** The hero entering it (mean level and worn item level). */
+  entryLevel: number;
+  entryIlvl: number;
+  /** The delve its boss first fell in, median over all runs (never, or never entered: `maxDelvesEach + 1`). */
+  medianBossDelve: number;
+  noBoss: number;
+  /** Median seconds of its floors, and per depth. */
+  floorSeconds: number;
+  byDepth: DepthRow[];
+  /** Oath Marks kept per delve in it (median), and per simulated hour in it. */
+  marksPerDelve: number;
+  marksPerHour: number;
+  /** Marks held when its boss first fell (median over runs that killed it). */
+  marksAtFirstBoss: number;
+  delves: number;
+  deaths: number;
+  deathDepths: [string, number][];
+  killers: [string, number][];
+  /** Levels gained during its boss fights, over its boss fights. */
+  bossLevelUps: number;
+  bossFights: number;
+}
+
+export interface ChainSummary {
+  n: number;
+  rows: ChainRow[];
+  /** Oath Marks kept per delve over every delve of every run (median and mean), and per simulated hour of all of them. */
+  marksPerDelve: number;
+  marksMean: number;
+  marksPerHour: number;
+  /** Share of runs whose hero held a companion rank after the hub visit that followed the crypt's boss. */
+  firstRankAtBoss: number;
+  /** Delves played before the hub visit that bought the first companion rank (median over runs that bought one), and runs that bought none. */
+  delvesToFirstRank: number;
+  noRank: number;
+  /** Companion ranks held at the end of each run (median). */
+  ranksAtEnd: number;
+}
+
+/** What chained runs of one class measured. */
+export function summarizeChain(runs: readonly ChainReport[], maxDelvesEach: number): ChainSummary {
+  const hours = (ds: readonly DelveReport[]): number => sum(ds.map((d) => d.ticks)) / TICKS_PER_SECOND / 3600;
+  const perHour = (ds: readonly DelveReport[]): number => (ds.length === 0 ? NaN : sum(ds.map(keptMarks)) / hours(ds));
+  const rows: ChainRow[] = DUNGEON_CHAIN.map((dungeon, k) => {
+    const entries = runs.flatMap((r) => r.perDungeon.filter((d) => d.dungeon === dungeon));
+    const ds = entries.flatMap((e) => e.delves);
+    // The chain enters a dungeon past the boss of the one before, with the hero of that hub visit.
+    const entering = runs.flatMap((r) => (r.perDungeon[k] === undefined ? [] : [k === 0 ? newHero() : r.perDungeon[k - 1]!.afterBoss!]));
+    const killed = entries.filter((e) => e.bossDelve !== null);
+    return {
+      dungeon,
+      reached: entries.length,
+      entryCleared: entries.filter((e) => e.entryCleared).length,
+      entryLevel: mean(entering.map((h) => h.level)),
+      entryIlvl: mean(entering.map(gearIlvl)),
+      medianBossDelve: median(runs.map((r) => r.perDungeon[k]?.bossDelve ?? maxDelvesEach + 1)),
+      noBoss: runs.length - killed.length,
+      floorSeconds: median(ds.flatMap((d) => d.floors.map((f) => seconds(f.ticks)))),
+      byDepth: depthRows(ds),
+      marksPerDelve: median(ds.map(keptMarks)),
+      marksPerHour: perHour(ds),
+      marksAtFirstBoss: median(killed.map((e) => e.marksAtFirstBoss)),
+      delves: ds.length,
+      deaths: ds.filter((d) => d.end.reason === 'died').length,
+      deathDepths: tally(ds.filter((d) => d.end.reason === 'died').map((d) => `depth ${d.end.depth}`)),
+      killers: tally(ds.filter((d) => d.end.reason === 'died').map((d) => d.killer)),
+      bossLevelUps: sum(ds.map((d) => d.bossLevelUps)),
+      bossFights: sum(ds.map((d) => d.bossFights)),
+    };
+  });
+  const all = runs.flatMap((r) => r.perDungeon.flatMap((d) => d.delves));
+  const firstRank = runs.map((r) => r.perDungeon.flatMap((d) => d.delves).findIndex((d) => companionRanks(d.hero) > 0));
+  const last = (r: ChainReport): HeroSave | undefined => {
+    const e = r.perDungeon[r.perDungeon.length - 1];
+    return e?.afterBoss ?? e?.delves[e.delves.length - 1]?.hero;
+  };
+  return {
+    n: runs.length,
+    rows,
+    marksPerDelve: median(all.map(keptMarks)),
+    marksMean: mean(all.map(keptMarks)),
+    marksPerHour: perHour(all),
+    firstRankAtBoss: runs.length === 0 ? NaN : runs.filter((r) => r.firstRankAtBoss).length / runs.length,
+    delvesToFirstRank: median(firstRank.filter((i) => i >= 0)),
+    noRank: firstRank.filter((i) => i < 0).length,
+    ranksAtEnd: median(runs.map((r) => {
+      const h = last(r);
+      return h === undefined ? 0 : companionRanks(h);
+    })),
   };
 }

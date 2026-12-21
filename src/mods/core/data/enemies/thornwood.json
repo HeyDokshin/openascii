@@ -3,6 +3,7 @@
     "id": "briar_hound",
     "tags": [
       "#core:thorn_beasts",
+      "#core:thorn_brood",
       "#core:thornwood",
       "#core:enemies"
     ],
@@ -118,6 +119,7 @@
     "id": "thicket_rats",
     "tags": [
       "#core:thicket_vermin",
+      "#core:thorn_brood",
       "#core:thornwood",
       "#core:enemies"
     ],

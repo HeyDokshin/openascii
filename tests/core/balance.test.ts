@@ -5,9 +5,20 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CASUAL_REACTION, CLASSES, CRYPT, POLICIES, campaign, freshRun, gearIlvl, hubVisit, median, playDelve, summarize, type DelveReport } from './bot';
+import { CASUAL_REACTION, CLASSES, CRYPT, DUNGEON_CHAIN, POLICIES, bootHero, campaign, chainCampaign, freshRun, gearIlvl, hubVisit, median, playDelve, summarize, type DelveReport } from './bot';
+import type { BossDef } from '../../src/mods/core/game/bosses';
+import { OATH_MARK } from '../../src/mods/core/game/companion';
+import type { EnemyDef } from '../../src/mods/core/game/defs';
 import { newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
 import type { Id } from '../../src/sdk/index';
+
+/**
+ * Thornwood's bosses raise only its light beasts (`docs/balance.md`, "What was tuned in the second pass"): raising
+ * its mossbacks (124 life, armour 35) buried a slow-killing hero. A summoned enemy has at most this share of the
+ * dungeon's mean life and no armour, and at most `THORN_SUMMON_MAX` rise at a time.
+ */
+const THORN_SUMMON_LIFE_SHARE = 0.6;
+const THORN_SUMMON_MAX = 2;
 
 const item = (base: string, ilvl: number, rarity: ItemInstance['rarity'] = 'common'): ItemInstance => ({ base: base as Id, ilvl, rarity, affixes: [], upgrade: 0 });
 
@@ -56,6 +67,68 @@ describe('the balance bot', () => {
     expect(new Set(sharp.reactions)).toEqual(new Set([0]));
   });
 
+  it('auto-use: hands_off turns every auto flag on and presses nothing, yet its skills cast; casual and sharp turn them all off', () => {
+    expect(POLICIES.hands_off.auto).toBe(true);
+    expect(POLICIES.casual.auto).toBe(false);
+    expect(POLICIES.sharp.auto).toBe(false);
+    const off = playDelve({ cls: 'core:warden' as Id, hero: { ...newHero(), level: 12 }, seed: 2, policy: { ...POLICIES.hands_off, stopAfter: 1 } });
+    expect(off.presses).toBe(0);
+    expect(off.casts).toBeGreaterThan(0);
+    expect(off.hero.auto.skills.every((f) => f)).toBe(true);
+    expect(off.hero.auto.potion).toBe(true);
+    const casual = playDelve({ cls: 'core:warden' as Id, hero: { ...newHero(), level: 12 }, seed: 2, policy: { ...POLICIES.casual, stopAfter: 1 } });
+    expect(casual.hero.auto.skills.some((f) => f)).toBe(false);
+    expect(casual.hero.auto.potion).toBe(false);
+    // Every cast of a key-pressing player is one of its presses.
+    expect(casual.casts).toBeLessThanOrEqual(casual.presses);
+  });
+
+  it('in the hub: buys companion ranks with Oath Marks, the cheapest affordable line first, one rank per line a visit', () => {
+    const hero: HeroSave = newHero();
+    hero.companion.id = 'core:lantern_archer' as Id;
+    hero.materials[OATH_MARK] = 10;
+    const r = hubVisit('core:warden' as Id, hero);
+    // Vigour and arms both cost 3 (ties: vigour first); the ability's first rank costs 5, more than the 4 left.
+    expect(hero.companion).toEqual({ id: 'core:lantern_archer', vigour: 1, arms: 1, ability: 0 });
+    expect(hero.materials[OATH_MARK]).toBe(4);
+    expect(r.companionRanks).toBe(2);
+  });
+
+  it('in the hub: a hero who has taken the sworn node is sworn before ranks are bought', () => {
+    const hero: HeroSave = newHero();
+    hero.tree['core:warden_whetstone' as Id] = 1;
+    hero.tree['core:warden_sworn' as Id] = 1;
+    hero.materials[OATH_MARK] = 3;
+    hubVisit('core:warden' as Id, hero);
+    expect(hero.companion.id).toBe('core:lantern_archer');
+    expect(hero.companion.vigour).toBe(1);
+  });
+
+  it('a chained campaign: one entry per dungeon reached, in chain order, its fields consistent', () => {
+    const c = chainCampaign('core:warden' as Id, 1, 2, 5);
+    expect(c.cls).toBe('core:warden');
+    expect(c.seed).toBe(1);
+    expect(c.perDungeon.length).toBeGreaterThan(0);
+    c.perDungeon.forEach((d, i) => {
+      expect(d.dungeon).toBe(DUNGEON_CHAIN[i]);
+      expect(d.delves.length).toBeGreaterThan(0);
+      expect(d.delves.length).toBeLessThanOrEqual(2);
+      expect(d.delves.every((x) => x.end.dungeon === d.dungeon)).toBe(true);
+      expect(d.entryCleared).toBe(d.delves[0]!.floors.some((f) => f.depth === 1));
+      if (d.bossDelve === null) {
+        expect(d.marksAtFirstBoss).toBe(0);
+        // The chain goes on only past a boss that fell.
+        expect(i).toBe(c.perDungeon.length - 1);
+      } else {
+        expect(d.bossDelve).toBe(d.delves.length);
+        expect(d.marksAtFirstBoss).toBe(d.delves[d.bossDelve - 1]!.hero.materials[OATH_MARK] ?? 0);
+      }
+    });
+    // The crypt part is the campaign's.
+    const solo = campaign('core:warden' as Id, 1, 2, 5);
+    expect(c.perDungeon[0]!.delves.map((d) => d.ticks)).toEqual(solo.delves.map((d) => d.ticks));
+  });
+
   it('in the hub: wears the highest item level per slot, sells the rest, ranks the tree round-robin', () => {
     const hero: HeroSave = newHero();
     hero.level = 3;
@@ -95,6 +168,8 @@ describe('the balance bot', () => {
     expect(s.campaign.n).toBe(1);
     expect(s.byDepth[0]!.depth).toBe(1);
     expect(s.idleMean).toBeGreaterThan(0);
+    expect(s.campaign.marksPerDelve).toBeGreaterThanOrEqual(0);
+    expect(s.campaign.firstRankAffordableAtFirstBoss).toBe(c.bossDelve !== null && c.firstRankAtBoss ? 1 : 0);
   });
 
   it('the hub never sells what it has just bought, and buys only what it can wear', () => {
@@ -110,6 +185,27 @@ describe('the balance bot', () => {
     const a = freshRun('core:warden' as Id, 41, 1);
     const b = freshRun('core:warden' as Id, 41, 1);
     expect(a.ticks).toBe(b.ticks);
+  });
+
+  it("Thornwood's bosses summon only light beasts, two at a time", () => {
+    const regs = bootHero('core:warden' as Id, newHero()).core.api.world.registries;
+    const own = regs.resolve('enemies', '#core:thornwood' as Id).map((id) => regs.get<EnemyDef>('enemies', id)!);
+    const meanLife = own.reduce((t, e) => t + e.life, 0) / own.length;
+    for (const boss of ['core:thorn_regent', 'core:barrow_mother']) {
+      const def = regs.get<BossDef>('bosses', boss as Id)!;
+      const summons = def.phases.flatMap((p) => (p.summon === undefined ? [] : [p.summon]));
+      expect(summons.length, boss).toBeGreaterThan(0);
+      for (const sm of summons) {
+        expect(sm.count, boss).toBeLessThanOrEqual(THORN_SUMMON_MAX);
+        const raised = regs.resolve('enemies', sm.enemies);
+        expect(raised.length, `${boss} ${sm.enemies}`).toBeGreaterThan(0);
+        for (const id of raised) {
+          const e = regs.get<EnemyDef>('enemies', id)!;
+          expect(e.life, `${boss} raises ${id}`).toBeLessThanOrEqual(meanLife * THORN_SUMMON_LIFE_SHARE);
+          expect(e.armour ?? 0, `${boss} raises ${id}`).toBe(0);
+        }
+      }
+    }
   });
 
   it('median', () => {
