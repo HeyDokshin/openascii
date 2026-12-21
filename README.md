@@ -76,8 +76,8 @@ Dropping a single `.sprite` file opens it in the Bestiary as a preview.
 | --- | --- |
 | Browser, WebGL2 path | checked: the e2e suite passes in headless Chromium, served and from `file://` |
 | Browser, WebGPU path (Metal on macOS) | **not verified**: never run, no WebGPU adapter was available; only the backend choice is unit tested |
-| WebKit / Safari | configured in CI; no WebKit run has been seen yet |
-| macOS app (Tauri, universal binary) | **not verified**: never built or launched on a Mac; a CI job on `macos-latest` builds it, nothing launches it |
+| WebKit / Safari | the Playwright suite passes on WebKit in CI; never checked by eye in Safari |
+| macOS app (Tauri, universal binary) | built by CI on `macos-latest`; **never launched** on a Mac |
 
 macOS support is designed for but **not verified**. [docs/platforms.md](docs/platforms.md) describes each target,
 the tests, how the macOS app is built (`npm run tauri:build` on a Mac), and the manual checks still to be done on a
