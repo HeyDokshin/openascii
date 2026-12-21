@@ -384,3 +384,16 @@ describe('installed mods', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('disk on fire'));
   });
 });
+
+describe('a mod written for an older core', () => {
+  it('declaring core ^0.1.0 is refused against core 0.2.0, the reason naming both', async () => {
+    const { coreMod } = await import('../../../src/mods/core/index');
+    expect(coreMod.manifest.version).toBe('0.2.0');
+    const { sim, host, account } = setup();
+    const result = loadMods(sim, host, [coreMod, mod('elder', undefined, { dependencies: { core: '^0.1.0' } })], account);
+    const refused = result.failed.find((f) => f.id === 'elder');
+    expect(refused?.reason).toMatch(/0\.2\.0/);
+    expect(refused?.reason).toMatch(/\^0\.1\.0/);
+    expect(host.mods.map((m) => m.id)).toEqual(['core']);
+  });
+});
