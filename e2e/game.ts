@@ -32,24 +32,15 @@ export async function press(page: Page, ...keys: string[]): Promise<void> {
 
 /**
  * Presses the delve's speed key until the HUD shows `want` (e.g. `3×`), one press at a time, each waiting for the speed
- * it gives. The simulation stands still while a fork or a room's offer is up, and a press made then is dropped: at
- * `turbo` speeds the hero can be there before the first press. So a choice in the way is taken first (Enter, as
- * `walkFloorAndReturn` takes them), and a press that changed nothing is made again.
+ * it gives. For a delve at the game's own pace only: the simulation stands still while a fork or an offer is up and a
+ * press made then is dropped, and at `turbo` the hero is at the first fork before a slow runner has pressed anything.
  */
 export async function speedTo(page: Page, want: string): Promise<void> {
   const speed = async (): Promise<string> => /Speed (\d+×)/.exec(await grid(page))?.[1] ?? '';
-  for (let i = 0; i < 12 && (await speed()) !== want; i++) {
-    if ((await screen(page)) !== 'core:delve') {
-      await press(page, 'Enter');
-      await waitForScreen(page, 'core:delve');
-    }
+  for (let i = 0; i < 6 && (await speed()) !== want; i++) {
     const before = await speed();
     await press(page, 'Tab');
-    try {
-      await expect.poll(speed, { timeout: 1_000 }).not.toBe(before);
-    } catch {
-      // Dropped at a choice that opened under the press: the next turn takes the choice and presses again.
-    }
+    await expect.poll(speed).not.toBe(before);
   }
   expect(await speed()).toBe(want);
 }
