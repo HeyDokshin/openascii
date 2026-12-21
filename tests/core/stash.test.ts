@@ -1,6 +1,6 @@
 /**
  * The account's stash shared by every character (`game/stash.ts`): moving items between a hero's bag and the stash
- * never duplicates or loses one — across characters, with the save written (and read back) between the two steps,
+ * never duplicates or loses one — across characters, with the save written and read back between the two steps and after them,
  * when either side is full, and with entries of mods that are not loaded, which stay set aside.
  */
 
@@ -33,7 +33,7 @@ describe('the stash', () => {
     expect(STASH_SIZE).toBe(48);
   });
 
-  it('an item put in by one character and taken by another moves once, also with the account saved and read back between', () => {
+  it('an item put in by one character and taken by another moves once: the account is saved and read back between the two steps and after the second, and the item is found exactly once', () => {
     const a = newAccount();
     createSlot(a, 0, 'Ada', 'core:warden' as Id);
     createSlot(a, 1, 'Bo', 'core:hexwright' as Id);
@@ -55,6 +55,15 @@ describe('the stash', () => {
     // A second press on the emptied place does nothing.
     expect(fromStash(bo, 0, read)).toEqual({ ok: false, reason: 'empty' });
     expect(toStash(ada2, 2, read)).toEqual({ ok: false, reason: 'empty' });
+    // After the second step both characters are written and the account is read back again: one blade, in Bo's bag.
+    read.slots[0]!.hero = encode(HeroSaveDef, ada2);
+    read.slots[1]!.hero = encode(HeroSaveDef, bo);
+    const last = decode(AccountSaveDef, JSON.parse(JSON.stringify(encode(AccountSaveDef, read))));
+    const heroes = [decode(HeroSaveDef, last.slots[0]!.hero), decode(HeroSaveDef, last.slots[1]!.hero)];
+    expect(census(last, heroes)).toBe(before);
+    expect(last.stash).toEqual([]);
+    expect(heroes[0]!.bag.every((x) => x === null)).toBe(true);
+    expect(heroes[1]!.bag.filter((x) => x?.base === 't:blade')).toEqual([item('t:blade', 9)]);
   });
 
   it('a full stash refuses an item, and a full bag refuses one taken out; nothing moves', () => {

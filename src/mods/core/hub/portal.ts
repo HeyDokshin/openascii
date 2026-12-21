@@ -23,6 +23,12 @@ import { loadSlotHero } from './heroSlot';
 
 const L = Object.freeze({ titleW: 76, x: 3, headY: 3, listY: 5, nameX: 5, nameW: 26, infoX: 33, infoW: 44, maxRows: 12, gap: 2, rowW: 74 });
 
+/** The keys that move among the dungeons, and which way. */
+const DIRS = [
+  { key: 'up', dir: -1 },
+  { key: 'down', dir: 1 },
+] as const;
+
 interface Row {
   d: PortalDungeon;
   name: number[];
@@ -84,11 +90,6 @@ export function portalScreen(c: Core): Omit<Screen, 'id'> {
       bossLine = ellipsize(won > 0 ? t(c, 'portal.boss_won', { boss, n: won }) : t(c, 'portal.boss', { boss }), L.rowW);
     } else bossLine = ellipsize(t(c, 'portal.boss', { boss: t(c, 'portal.boss_any') }), L.rowW);
   };
-
-const DIRS = [
-    { key: 'up', dir: -1 },
-    { key: 'down', dir: 1 },
-  ] as const;
 
   /** Chooses row `i` (an open dungeon), starting from its deepest depth. */
   const choose = (i: number): void => {

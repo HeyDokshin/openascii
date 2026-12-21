@@ -58,7 +58,9 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
     const add = (text: string, fg: number): void => {
       for (const line of wrap(text, L.w)) if (lines.length < L.last - L.y) lines.push({ text: codes(line, L.w), fg });
     };
-    const gap = (): void => add('', TEXT_FG);
+    const gap = (): void => {
+      if (lines.length < L.last - L.y) lines.push({ text: [], fg: TEXT_FG });
+    };
     add(e.startDepth === e.depth ? t(c, 'summary.depth_one', { depth: e.depth }) : t(c, 'summary.depth', { from: e.startDepth, to: e.depth }), TEXT_FG);
     const seconds = Math.floor(e.ticks / TICK_HZ);
     add(t(c, 'summary.time', { time: `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${String(seconds % SECONDS_PER_MINUTE).padStart(2, '0')}` }), TEXT_FG);

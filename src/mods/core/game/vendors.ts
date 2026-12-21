@@ -18,10 +18,10 @@
  *
  * Every transaction checks everything first and then changes the hero at once: a refusal changes nothing, a second
  * press on what is gone is refused (`empty`, `sold_out`), a purchase into a full bag is refused before the gold is
- * taken, and a sale the purse cannot hold whole is refused (`purse_full`), so an item never goes for less than its
- * price. What is worn is never sold or salvaged (`worn`: take it off first); it can be upgraded and rerolled.
+ * taken, and a sale or a salvage the purse cannot hold whole is refused (`purse_full`), so an item never goes for less
+ * than its price or yield. What is worn is never sold or salvaged (`worn`: take it off first); it can be upgraded and rerolled.
  *
- * The stock (`rollStock`) is rolled from the hero's delve count and the vendor's id, at the item level of the deepest
+ * The stock (`rollStock`) is rolled from the hero's delve count, its slot and the vendor's id, at the item level of the deepest
  * depth the hero reached: the same on every reload, and anew after every delve (`settleDelve` counts it and forgets
  * what was bought, `HeroSave.shop`). Reloading cannot roll it again; only another delve does.
  */
@@ -197,6 +197,8 @@ const gain = (h: HeroSave, material: Id, n: number): void => {
 /** What the stock needs besides the vendor and the hero. */
 export interface StockCtx {
   regs: ItemRegs;
+  /** The character's slot: two characters with the same delve count are not offered the same wares. */
+  slot: number;
   rarityWeights: Readonly<Record<Rarity, number>>;
 }
 
@@ -208,7 +210,7 @@ export const deepest = (h: HeroSave): number => Math.max(1, ...Object.values(h.u
  * none, or the place was bought since the last delve). Rolled from the hero's delve count and the vendor's id.
  */
 export function rollStock(id: Id, s: StockDef, h: HeroSave, ctx: StockCtx): (ItemInstance | null)[] {
-  const rng = createRng(h.delves).fork(id);
+  const rng = createRng(h.delves).fork(id).fork(`slot${ctx.slot}`);
   const bought = h.shop[id] ?? [];
   const drops: Drop[] = [];
   const out: (ItemInstance | null)[] = [];
@@ -307,8 +309,14 @@ export function salvage(h: HeroSave, p: Place, svc: Extract<ServiceDef, { type: 
   if (p.kind === 'worn') return itemAt(h, p) === null ? no('empty') : no('worn');
   const it = itemAt(h, p);
   if (it === null) return no('empty');
+  const yields = salvageYield(it, svc);
+  // The purse must hold all of it: an item is never broken down for less than its yield.
+  for (const y of yields) {
+    const total = yields.reduce((n, o) => (o.material === y.material ? n + o.amount : n), h.materials[y.material] ?? 0);
+    if (total > PURSE_MAX) return no('purse_full');
+  }
   h.bag[p.cell] = null;
-  for (const y of salvageYield(it, svc)) gain(h, y.material, y.amount);
+  for (const y of yields) gain(h, y.material, y.amount);
   return OK;
 }
 

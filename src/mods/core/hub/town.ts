@@ -8,8 +8,12 @@
 import type { Backdrop, ClipRect, GridBuffer, Id } from '@openascii/sdk';
 import { BACKDROP, LOOK } from '../look';
 
-/** Rows of the town on the grid: the sky's top, the roofs' tops, the post's feet, the street, the hero's feet, the end (exclusive). */
-export const TOWN_ROWS = Object.freeze({ top: 6, roof: 9, posts: 18, street: 19, hero: 21, bottom: 22 });
+/**
+ * Rows of the town on the grid: the sky's top, the roofs' tops, the post's feet, the street (the row under the posts'
+ * feet), the hero's feet, the end (exclusive). A model is four rows tall by default, so the posts stand on rows 14–17
+ * and the hero on 18–21: the hero never shares a row with a post it stands by.
+ */
+export const TOWN_ROWS = Object.freeze({ top: 6, roof: 9, posts: 17, street: 18, hero: 21, bottom: 22 });
 
 /** Where posts stand: the first post's column, the columns between posts, and the town's margin past the last one. */
 export const TOWN_LAYOUT = Object.freeze({ first: 9, spacing: 13, margin: 7, houseHalf: 5, torchRise: 3 });

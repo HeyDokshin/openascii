@@ -138,4 +138,31 @@ describe('settleDelve and the hub', () => {
     expect(hero.gold).toBe(PURSE_MAX);
     expect(hero.materials[DUST]).toBe(PURSE_MAX);
   });
+
+  it('what the purse could not hold is reported as lost, not as kept (the outcome is what the hero got)', () => {
+    const hero = { ...newHero(), gold: PURSE_MAX - 5, materials: { [DUST]: PURSE_MAX } };
+    const out = settleDelve(hero, found(50, 0, { [DUST]: 3, [IRON]: 2 }, 1), 'left', 0.5);
+    expect(out.kept).toEqual(found(5, 0, { [IRON]: 2 }, 1));
+    expect(out.lost).toEqual(found(45, 0, { [DUST]: 3 }, 0));
+    expect(hero.gold).toBe(PURSE_MAX);
+    expect(hero.materials).toEqual({ [DUST]: PURSE_MAX, [IRON]: 2 });
+  });
+
+  it('the same after a death (the share lost first), and for gold banked at a checkpoint into a full purse', () => {
+    const hero = { ...newHero(), gold: PURSE_MAX - 10 };
+    bankCheckpoint(hero, CRYPT, 1, found(30));
+    // Only 10 fitted; that is what the checkpoint holds.
+    expect(hero.gold).toBe(PURSE_MAX);
+    expect(hero.checkpoint!.banked.gold).toBe(10);
+    // Closed there: 10 kept, the rest found since lost; nothing is lost twice.
+    const closed = { ...hero, checkpoint: structuredClone(hero.checkpoint) };
+    const c = settleDelve(closed, found(30), 'closed', 0.5);
+    expect(c.kept.gold).toBe(10);
+    expect(c.lost.gold).toBe(20);
+    // Dead after finding 40 in all: 20 would be lost by the rule, 20 kept of which none fits.
+    const d = settleDelve(hero, found(40), 'died', 0.5);
+    expect(d.kept.gold).toBe(10);
+    expect(d.lost.gold).toBe(30);
+    expect(hero.gold).toBe(PURSE_MAX);
+  });
 });

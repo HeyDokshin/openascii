@@ -44,18 +44,30 @@ function minus(a: Found, b: Found): Found {
   return { gold: Math.max(0, a.gold - b.gold), materials, items: Math.max(0, a.items - b.items), xp: Math.max(0, a.xp - b.xp) };
 }
 
+/** What the hero holds of one amount from this delve: `kept`, or, when more was added than fitted (`changed` < the gain), `banked + changed`. */
+const held1 = (kept: number, banked: number, changed: number): number => (kept > banked ? Math.max(0, banked + changed) : kept);
+
 /**
  * Changes the hero's gold and materials by `kept − banked` (what it should hold from this delve minus what it holds
  * already), never below zero nor above `PURSE_MAX` (a purse that full keeps no more). Experience is the hero's already.
+ * Returns the gold and materials the hero holds from this delve afterwards: `banked` plus what the hero's purse
+ * really changed by (the same as `kept` unless the cap held something back).
  */
-function applyDelta(hero: HeroSave, kept: Found, banked: Found): void {
+function applyDelta(hero: HeroSave, kept: Found, banked: Found): { gold: number; materials: Record<Id, number> } {
+  const before = hero.gold;
   hero.gold = Math.min(PURSE_MAX, Math.max(0, hero.gold + kept.gold - banked.gold));
+  const held: { gold: number; materials: Record<Id, number> } = { gold: held1(kept.gold, banked.gold, hero.gold - before), materials: {} };
   const ids = new Set([...Object.keys(kept.materials), ...Object.keys(banked.materials)] as Id[]);
   for (const id of ids) {
-    const n = (hero.materials[id] ?? 0) + (kept.materials[id] ?? 0) - (banked.materials[id] ?? 0);
+    const was = hero.materials[id] ?? 0;
+    const n = was + (kept.materials[id] ?? 0) - (banked.materials[id] ?? 0);
     if (n > 0) hero.materials[id] = Math.min(PURSE_MAX, n);
     else delete hero.materials[id];
+    const now = hero.materials[id] ?? 0;
+    const have = held1(kept.materials[id] ?? 0, banked.materials[id] ?? 0, now - was);
+    if (have > 0) held.materials[id] = have;
   }
+  return held;
 }
 
 const NOTHING: Found = Object.freeze({ gold: 0, materials: Object.freeze({}), items: 0, xp: 0 }) as Found;
@@ -66,8 +78,9 @@ const NOTHING: Found = Object.freeze({ gold: 0, materials: Object.freeze({}), it
  */
 export function bankCheckpoint(hero: HeroSave, dungeon: Id, depth: number, found: Found): void {
   const banked = hero.checkpoint?.banked ?? NOTHING;
-  applyDelta(hero, found, banked);
-  hero.checkpoint = { dungeon, depth, banked: copyFound(found) };
+  const held = applyDelta(hero, found, banked);
+  // The checkpoint holds what the hero really got (a full purse takes less than was found).
+  hero.checkpoint = { dungeon, depth, banked: { ...copyFound(found), gold: held.gold, materials: held.materials } };
 }
 
 /**
@@ -119,7 +132,19 @@ export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason
     }
     kept = minus(found, lost);
   }
-  if (reason !== 'closed') applyDelta(hero, kept, banked);
+  if (reason !== 'closed') {
+    // What a full purse could not take is not kept: it is reported as lost.
+    const held = applyDelta(hero, kept, banked);
+    lost.gold += kept.gold - held.gold;
+    kept.gold = held.gold;
+    for (const id of new Set([...Object.keys(kept.materials), ...Object.keys(held.materials)] as Id[])) {
+      const have = held.materials[id] ?? 0;
+      const short = (kept.materials[id] ?? 0) - have;
+      if (short > 0) lost.materials[id] = (lost.materials[id] ?? 0) + short;
+      if (have > 0) kept.materials[id] = have;
+      else delete kept.materials[id];
+    }
+  }
   hero.checkpoint = null;
   hero.delves++;
   hero.shop = {};

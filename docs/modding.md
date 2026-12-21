@@ -1085,8 +1085,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `salvage` (`yields`: rarity → `[{ material, amount }]`), `potion` (`field` `heal` or `charges`, `step` a rank,
   `max`, `gold` as `{ base, growth }`) and `tonics` (an id or tag of `tonics`). Numbers are bounded by the schema
   (`VENDOR_LIMITS` in `src/mods/core/game/vendors.ts`): no price can be negative or not a number. A mod's vendor whose
-  screen is missing or throws as it opens is not opened (the player is told, the mod reported as failed); the town
-  stays. Core ships `core:stash`, `core:smith`, `core:alchemist`, `core:campfire` (the bag), `core:mentor` and
+  screen is not registered is not opened: the player is told and the town stays, nothing more. A screen that throws as
+  it opens is closed again, the player is told, the town stays, and its mod is reported as failed (`host:mod_failed`). Core ships `core:stash`, `core:smith`, `core:alchemist`, `core:campfire` (the bag), `core:mentor` and
   `core:portal`; at most 12 posts stand.
 - **`tonics`**: a one-delve draught the Alchemist sells: `name`, `icon`, `desc`, `price` and stat `mods`. A hero
   carries at most `TONIC_SLOTS` (2), each once; they are drunk when the next delve starts (stat source
@@ -1124,8 +1124,8 @@ progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null 
 settled), `tonics` (tonics bought for the next delve) and `shop` (vendor id → the places of its stock bought since the
 last delve). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
 value that is not a finite number becomes 0, one out of range is clamped (a negative one to 0), and a material at 0
-is dropped. Gains past the top are clamped; a sale that would pass it is refused, so an item is never given up
-unpaid. `hero: null` is a
+is dropped. Gains past the top are clamped, and the summary and `delve_end` report what the purse took as `kept` and the rest
+as `lost`; a sale or a salvage that would pass it is refused (`purse_full`), so an item is never given up unpaid. `hero: null` is a
 character not played yet; core gives it a new hero when it is first opened. Its shape is part of core's version.
 Version 5 dropped stored skill points: a version-4 hero keeps its level (1 if not a whole number ≥ 1) and its
 experience is then levelled up by the default curve.
@@ -1171,7 +1171,8 @@ is back) it returns exactly as it was: to the slot it was worn in when that is f
 it), else to the first free bag cell, else it stays aside until there is room. The account's `stash` is fitted the
 same way: its entries (`StoredItemDef`, version 1: one item each) that cannot be read move untouched to
 `parkedStash` and come back with their mod. The player is told how many items were set aside, and apart from those
-how many cannot be read as stored (they stay aside: no mod brings them back), and how many came back. Kept
+how many cannot be read as stored (they stay aside: no mod brings them back), how many were set aside for want of
+room (a bag cell, or a place in the stash past its 48: told once, back when there is room), and how many came back. Kept
 items are untrusted too: their level and rolls are pulled into range and extra rolls dropped, an item worn in a slot
 that does not fit it (or an off-hand beside a two-handed weapon) goes to the bag, and a bag of the wrong length is
 made 24 cells long, what does not fit set aside from the bag until there is room — nothing is lost. Entries of
@@ -1189,7 +1190,9 @@ materials, unspent points and the tonics waiting for the next delve. Core's post
   the selected item between the bag and the stash; the hero and the stash change together and are saved in one write,
   so an item is in exactly one place whatever happens next. A full stash or bag refuses, saying why. An exported
   character carries its own slot only (hero, bag, worn and its `parked` items), never the stash: importing an older
-  copy of a character brings that copy's gear, like any backup, but nothing in the stash is copied.
+  copy of a character brings that copy's gear, like any backup, but nothing in the stash is copied. So an item moved
+  to the stash after the export exists twice once that export is imported again: in the stash and in the imported
+  character's bag or worn gear. Nothing removes the copy; take care, or empty the stash of it by hand.
 - **Smith** and **Alchemist** (`core:shop`, any vendor that is only data): the wares, then the potion's ranks, the
   tonics and the item services, each with its price; the selected ware is described and compared with what is worn.
   Item services open `core:bag` on the item to sell, upgrade, reroll (the affix is chosen first) or salvage. A worn
@@ -1197,7 +1200,7 @@ materials, unspent points and the tonics waiting for the next delve. Core's post
   salvaged only on a second Confirm. Every purchase is checked before anything changes (gold, materials, a free bag
   cell), then written and saved at once; a refusal changes nothing and says why. Prices come from the vendor's data
   and core's `economy` settings (an item's worth: (`valueBase` + `valuePerIlvl` × item level) × its rarity's factor;
-  upgrades add nothing to it). *Stock* is rolled from the hero's settled-delve count and the vendor's id, so reloading
+  upgrades add nothing to it). *Stock* is rolled from the hero's settled-delve count, its slot and the vendor's id (two characters are offered different wares), so reloading
   shows the same wares; a place bought stays sold (`shop` in the hero) until the next delve is settled (left, died or
   closed), which rolls new wares. An upgrade (up to +10) makes the item's own numbers (implicits and weapon damage)
   10% stronger a rank; affixes stay as rolled. A reroll replaces the chosen affix with another of its kind that fits
@@ -1212,7 +1215,7 @@ materials, unspent points and the tonics waiting for the next delve. Core's post
 `core:summary` opens over the town when a delve the player played ends: the dungeon and how it ended, the depths,
 the time, the foes slain, levels gained, bosses slain, and what was kept and lost, from `core:delve_end` (the same
 numbers the hero was settled with). For `SUMMARY_GUARD` (0.75 s) keys do nothing, so a key still held from the delve
-does not skip it; then Confirm or Esc returns to the town. A delve ended because the game was closed mid-floor is
+does not skip it; then Confirm or Esc returns to the town. It is shown once, and only for the character that delved. A delve ended because the game was closed mid-floor is
 settled when the hero is next loaded, without a summary.
 
 `core:bag` (the `bag` key, B by default, from the hub or the delve; listed in Settings → Controls) shows the worn

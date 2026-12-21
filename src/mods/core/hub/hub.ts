@@ -16,7 +16,8 @@
  * played yet gets a new hero, a runner-era one is migrated; a hero saved mid-delve ends that delve as closed; items of
  * mods that are not loaded are set aside, those whose mod is back return) and, when that changed what is stored, writes
  * it back and asks for a save. A character whose class is not loaded, or whose hero cannot be read, does not open the
- * hub: the player is told and the slot is left as it is. When a delve has just ended, its summary opens over the town.
+ * hub: the player is told and the slot is left as it is. When a delve has just ended, its summary opens over the town
+ * once, and only for the character the town showed (one taken in any other case, even a town that cannot open, is dropped).
  *
  * Text is built when the town opens, after the hero is read again and when the language changes; a frame builds none.
  */
@@ -76,6 +77,8 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
   let classId = '' as Id;
   let cls: ClassDef | undefined;
   let hero: HeroSave | null = null;
+  /** The slot the town last showed (a delve's summary belongs to its character only). */
+  let shownSlot: number | null = null;
   let selected = 0;
   /** The language revision the text below was built for. */
   let revision = NaN;
@@ -210,6 +213,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       leave(ctx, `the hero of "${name}" cannot be read; it is kept as stored`);
       return false;
     }
+    shownSlot = api.account.activeSlotIndex();
     build();
     dress();
     return true;
@@ -256,17 +260,19 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
 
   return {
     enter(ctx) {
+      // A summary left from a delve that ended with no town below belongs to no one here.
+      delveContext(c).lastEnd = null;
       setUpTown();
       load(ctx);
     },
     resume(ctx) {
-      if (!load(ctx)) return;
+      // Taken at once, whatever follows: a summary is shown once, and only over the character that delved.
       const d = delveContext(c);
       const end = d.lastEnd;
-      if (end !== null) {
-        d.lastEnd = null;
-        ctx.stack.push(SUMMARY_SCREEN, end);
-      }
+      d.lastEnd = null;
+      const theirs = end !== null && shownSlot !== null && api.account.activeSlotIndex() === shownSlot;
+      if (!load(ctx)) return;
+      if (end !== null && theirs) ctx.stack.push(SUMMARY_SCREEN, end);
     },
     update(ctx, dt) {
       const input = ctx.input;

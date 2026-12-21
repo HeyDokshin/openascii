@@ -13,6 +13,7 @@ import { STASH_SIZE, StoredItemDef } from '../../src/mods/core/game/parking';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { SUMMARY_GUARD } from '../../src/mods/core/hub/summary';
+import { TOWN_ROWS } from '../../src/mods/core/hub/town';
 import { DungeonDefSchema } from '../../src/mods/core/game/defs';
 import { portalDungeons, startDepths } from '../../src/mods/core/game/portal';
 import type { Id, LoadedMod } from '../../src/sdk/index';
@@ -143,6 +144,46 @@ describe('the town', () => {
       expect(text).toContain(lang === 'ru' ? 'Выберите подземелье и глубину' : 'Choose a dungeon and a depth');
       // The smith's model by its post.
       expect(text).toContain('(o=)');
+    }
+  });
+
+  it("the hero stands in the street below the posts: with it at any post, every post's own rows are the same as with it elsewhere", () => {
+    for (const lang of [undefined, 'ru'] as const) {
+      const names = lang === 'ru' ? POSTS_RU : POSTS_EN;
+      const t = town({}, lang === undefined ? {} : { lang });
+      /** Walks the hero to post `k` and stands it there; returns the screen rows. */
+      const standAt = (k: number): string[] => {
+        const n = names.length;
+        for (let i = 0; i < (k - t.at + n) % n; i++) t.go('right');
+        t.at = k;
+        t.frame(300);
+        return t.rows();
+      };
+      /** The cells of post `k`'s model (four rows, centred on its name). */
+      const cells = (rows: string[], k: number): string[] => {
+        const label = rows[TOWN_ROWS.bottom]!;
+        const mid = label.indexOf(names[k]!) + (names[k]!.length >> 1);
+        return rows.slice(TOWN_ROWS.posts - 3, TOWN_ROWS.posts + 1).map((r) => [...r].slice(mid - 3, mid + 3).join(''));
+      };
+      /** Every look the post has over a few seconds of its idle (it animates). */
+      const looks = (k: number): Set<string> => {
+        const seen = new Set<string>();
+        for (let i = 0; i < 180; i++) {
+          t.frame();
+          seen.add(cells(t.rows(), k).join('\n'));
+        }
+        return seen;
+      };
+      for (let k = 0; k < names.length; k++) {
+        const far = (k + 3) % names.length;
+        standAt(far);
+        const away = looks(k);
+        standAt(k);
+        const near = looks(k);
+        // The post is really there to be covered.
+        expect([...away].join('').trim().length).toBeGreaterThan(0);
+        for (const look of near) expect(away.has(look), `${names[k]} (${lang ?? 'en'}):\n${look}`).toBe(true);
+      }
     }
   });
 
@@ -364,6 +405,57 @@ describe('the Smith (the shop)', () => {
   });
 });
 
+describe('a long shop', () => {
+  /** A mod's vendor with the most the schema allows: eight wares, five tonics and the item services (more rows than the list shows). */
+  const bazaar = (): LoadedMod => ({
+    manifest: { id: 'hoard', name: 'Hoard', version: '1.0.0', sdk: '^0.1.0', dependencies: { core: '*' } },
+    builtIn: false,
+    data: {
+      'data/vendors/posts.json': [
+        {
+          id: 'bazaar',
+          name: 'Bazaar',
+          sprite: 'core:alchemist',
+          order: 25,
+          stock: { table: 'core:gear', size: 8 },
+          services: [
+            { type: 'potion', field: 'heal', step: 0.1, max: 1, gold: { base: 10, growth: 1 } },
+            { type: 'tonics', tonics: '#hoard:all' },
+            { type: 'sell', share: 0.25 },
+            { type: 'upgrade', gold: { base: 25, growth: 1.6 } },
+            { type: 'reroll', material: 'core:ember_shard', amount: 1, gold: 20 },
+            { type: 'salvage', yields: { common: [{ material: 'core:iron_scrap', amount: 1 }] } },
+          ],
+        },
+      ],
+      'data/tonics/all.json': [1, 2, 3, 4, 5].map((n) => ({ id: `brew${n}`, name: `Brew ${n}`, icon: '!', price: 10 * n, mods: [{ stat: 'core:life', op: 'add_pct', value: 0.01 }], tags: ['#hoard:all'] })),
+    },
+  });
+
+  it('scrolls to keep the chosen row in view, with a marker where rows are out of sight, and wraps from the first row to the last', () => {
+    const t = town({}, { mods: [bazaar()] });
+    // Stash, Smith, Bazaar (third), then the rest: from the Portal, right wraps to the Stash.
+    t.go('right', 'right', 'right', 'confirm');
+    expect(t.stack.top()).toBe('core:shop');
+    fits(t);
+    expect(t.text()).toContain('Wares');
+    expect(t.text()).toContain('▼');
+    expect(t.text()).not.toContain('▲');
+    // The last row is the last service: up from the first row wraps to it, and it is visible, with rows above out of sight.
+    t.go('up');
+    expect(t.text()).toContain('Salvage items');
+    expect(t.text()).toContain('▲');
+    expect(t.text()).not.toContain('▼');
+    expect(t.rows().some((r) => r.includes('> ') && r.includes('Salvage items'))).toBe(true);
+    // Every row can be reached and is drawn when chosen: walk down the list to the wrap.
+    t.go('down');
+    expect(t.text()).toContain('Wares');
+    expect(t.text()).not.toContain('▲');
+    for (let i = 0; i < 12; i++) t.go('down');
+    expect(t.text()).toContain('Brew');
+  });
+});
+
 describe('the Alchemist', () => {
   it('sells potion ranks and tonics; each is paid, written, and refused with the reason when it cannot be had; 80×30 in both languages', () => {
     for (const lang of [undefined, 'ru'] as const) {
@@ -441,6 +533,27 @@ describe('the Stash', () => {
     expect(f.account.stash.map((e) => decode(StoredItemDef, e))).toEqual([helm()]);
   });
 
+  it('tells the player once, in the stash\'s own words, that items past its size were set aside for want of room', () => {
+    for (const lang of [undefined, 'ru'] as const) {
+      const acc = newAccount();
+      createSlot(acc, 0, 'Ada', WARDEN);
+      acc.slots[0]!.hero = encode(HeroSaveDef, newHero());
+      acc.activeSlot = 0;
+      // A hand-edited save: two entries more than the stash holds.
+      for (let i = 0; i < STASH_SIZE + 2; i++) acc.stash.push(encode(StoredItemDef, blade({ ilvl: i + 1 })));
+      const t = town({}, { account: acc, ...(lang === undefined ? {} : { lang }) });
+      const told = (): string[] => t.events.filter(([e]) => e === 'host:notice').map(([, p]) => (p as { text: string }).text).filter((x) => x.includes(lang === 'ru' ? 'сундуке' : 'Stash items'));
+      expect(told()).toHaveLength(1);
+      expect(told()[0]).toContain('2');
+      expect(acc.stash).toHaveLength(STASH_SIZE);
+      expect(acc.parkedStash).toHaveLength(2);
+      // Back in the town again: not told twice.
+      openPost(t, 'Stash');
+      t.go('back');
+      expect(told()).toHaveLength(1);
+    }
+  });
+
   it('in Russian it fits 80×30', () => {
     const t = town({ bag: bagOf(unique()) }, { lang: 'ru' });
     openPost(t, 'Stash');
@@ -501,6 +614,14 @@ describe('the summary of a delve', () => {
     expect(text).toContain('Delve abandoned: Ashen Crypt');
     expect(text).toContain(`Foes slain ${end.kills}`);
     expect(text).toContain('Gold: 0 kept, 37 lost');
+    // A blank line sets the tallies apart from the facts above them, and the rule line from the tallies.
+    const rows = t.rows().map((r) => r.slice(1, -1).trim());
+    const kills = rows.findIndex((r) => r.startsWith('Foes slain'));
+    expect(rows[kills + 1]).toBe('');
+    expect(rows[kills + 2]).toMatch(/^Gold:/);
+    const xp = rows.findIndex((r) => r.startsWith('Experience:'));
+    expect(rows[xp + 1]).toBe('');
+    expect(rows[xp + 2]).toMatch(/^An abandoned delve/);
     const ticks = end.ticks as number;
     const time = `${Math.floor(ticks / 3600)}:${String(Math.floor(ticks / 60) % 60).padStart(2, '0')}`;
     expect(text).toContain(`Time ${time}`);
@@ -530,6 +651,70 @@ describe('the summary of a delve', () => {
     expect(text).toContain('Gold: 20 kept, 20 lost');
     // The rule wraps over two lines.
     expect(text.replace(/[│\s]+/g, ' ')).toContain('items and experience are kept');
+  });
+
+  it('a fall on the very tick the stairs are taken: one outcome, the fall, and the summary says so', () => {
+    const t = delve();
+    const s = delveContext(t.core);
+    const st = s.delves.get(s.delveQuery.ids[0]!)!;
+    st.found.gold = 40;
+    s.fighters.get(s.hero)!.life = 0;
+    t.step();
+    // The hero is falling; the stairs are taken in the same tick (as the room's flow does when the last foe dies).
+    endDelve(t.core, 'left');
+    t.frame();
+    expect(t.events.filter(([e]) => e === 'core:delve_end')).toHaveLength(1);
+    expect(t.stack.top()).toBe('core:summary');
+    const end = endOf(t) as { reason: string; lost: { gold: number } };
+    expect(end.reason).toBe('died');
+    expect(end.lost.gold).toBe(20);
+    const text = t.text();
+    expect(text).toContain('Fallen in the Ashen Crypt');
+    expect(text).not.toContain('Back from');
+    expect(text).toContain('Gold: 20 kept, 20 lost');
+    // Closing it returns to the town, and nothing is shown twice.
+    t.frame(Math.ceil(SUMMARY_GUARD * 60));
+    t.go('confirm');
+    expect(t.stack.top()).toBe('core:hub');
+    t.frame();
+    expect(t.stack.top()).toBe('core:hub');
+    expect(t.saved().gold).toBe(20);
+  });
+
+  it('a summary is shown once and only over its character: a town that could not open does not keep it for the next one', () => {
+    const acc = newAccount();
+    createSlot(acc, 0, 'Ada', WARDEN);
+    acc.slots[0]!.hero = encode(HeroSaveDef, newHero());
+    createSlot(acc, 1, 'Bo', 'core:hexwright' as Id);
+    acc.slots[1]!.hero = encode(HeroSaveDef, newHero());
+    acc.activeSlot = 0;
+    const t = town({}, { account: acc });
+    t.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
+    expect(t.stack.top()).toBe('core:delve');
+    endDelve(t.core, 'closed');
+    // Ada's save cannot be read as the town returns: it does not open.
+    acc.slots[0]!.hero = { broken: true } as never;
+    t.frame();
+    expect(t.stack.top()).not.toBe('core:summary');
+    expect(delveContext(t.core).lastEnd).toBeNull();
+    // Bo's town opens clean.
+    acc.activeSlot = 1;
+    t.stack.push('core:hub' as Id);
+    t.frame();
+    expect(t.stack.top()).toBe('core:hub');
+    t.frame();
+    expect(t.stack.top()).toBe('core:hub');
+  });
+
+  it('a summary left by a delve that ended with no town below is not shown over a town opened later', () => {
+    const t = town();
+    delveContext(t.core).lastEnd = { reason: 'left', dungeon: CRYPT, depth: 2, startDepth: 1, kept: { gold: 5, materials: {}, items: 0, xp: 0 }, lost: { gold: 0, materials: {}, items: 0, xp: 0 }, kills: 1, levels: 0, bosses: [], ticks: 60 };
+    t.go('back');
+    expect(t.stack.top()).toBe('core:title');
+    t.stack.push('core:hub' as Id);
+    t.frame();
+    expect(t.stack.top()).toBe('core:hub');
+    expect(delveContext(t.core).lastEnd).toBeNull();
   });
 
   it('in Russian it fits 80×30', () => {

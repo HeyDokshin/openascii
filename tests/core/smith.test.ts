@@ -59,7 +59,7 @@ const smith = (): VendorDef =>
   });
 const service = <T extends ServiceDef['type']>(def: VendorDef, type: T): Extract<ServiceDef, { type: T }> => def.services.find((s) => s.type === type) as Extract<ServiceDef, { type: T }>;
 
-const stockCtx = (r: ItemRegs): StockCtx => ({ regs: r, rarityWeights: { common: 100, magic: 30, rare: 8, unique: 1.5 } });
+const stockCtx = (r: ItemRegs, slot = 0): StockCtx => ({ regs: r, rarityWeights: { common: 100, magic: 30, rare: 8, unique: 1.5 }, slot });
 
 /** A hero with `gold` and the given bag cells. */
 const hero = (gold: number, ...items: ItemInstance[]): HeroSave => {
@@ -112,6 +112,16 @@ describe('the stock', () => {
     expect(rollStock(SMITH, def.stock!, h, stockCtx(r))).toEqual(a);
     settleDelve(h, newFound(), 'left', 0.5);
     expect(rollStock(SMITH, def.stock!, h, stockCtx(r))).not.toEqual(a);
+  });
+
+  it('differs between characters with the same delve count (the slot is part of the seed), and is the same for one slot', () => {
+    const r = regs();
+    const def = smith();
+    const h = newHero();
+    const a = rollStock(SMITH, def.stock!, h, stockCtx(r, 0));
+    expect(rollStock(SMITH, def.stock!, h, stockCtx(r, 1))).not.toEqual(a);
+    expect(rollStock(SMITH, def.stock!, h, stockCtx(r, 2))).not.toEqual(rollStock(SMITH, def.stock!, h, stockCtx(r, 1)));
+    expect(rollStock(SMITH, def.stock!, structuredClone(h), stockCtx(r, 1))).toEqual(rollStock(SMITH, def.stock!, h, stockCtx(r, 1)));
   });
 
   it('item levels follow the deepest depth the hero reached', () => {
@@ -298,13 +308,28 @@ describe('salvaging', () => {
     expect(h.materials[IRON]).toBe(2);
   });
 
-  it('does not take what is worn; a full purse of a material keeps it at PURSE_MAX', () => {
+  it('does not take what is worn', () => {
     const h = hero(0, unique());
     h.equipped.helm = magicHelm();
     expect(salvage(h, { kind: 'worn', slot: 'helm' }, sv)).toEqual({ ok: false, reason: 'worn' });
-    h.materials[EMBER] = PURSE_MAX - 1;
+    expect(h.equipped.helm).toEqual(magicHelm());
+  });
+
+  it('is refused, item kept, when the purse cannot hold all of what it gives (the item never goes for less than its yield); an exact fit is fine', () => {
+    const h = hero(0, unique());
+    h.materials[EMBER] = PURSE_MAX - 2;
+    expect(salvage(h, { kind: 'bag', cell: 0 }, sv)).toEqual({ ok: false, reason: 'purse_full' });
+    expect(h.bag[0]).toEqual(unique());
+    expect(h.materials[EMBER]).toBe(PURSE_MAX - 2);
+    h.materials[EMBER] = PURSE_MAX - 3;
     expect(salvage(h, { kind: 'bag', cell: 0 }, sv)).toEqual({ ok: true });
     expect(h.materials[EMBER]).toBe(PURSE_MAX);
+    // Two yields of the same material add up before the check.
+    const twice = { ...sv, yields: { common: [{ material: IRON, amount: 2 }, { material: IRON, amount: 2 }] } };
+    const g = hero(0, blade());
+    g.materials[IRON] = PURSE_MAX - 3;
+    expect(salvage(g, { kind: 'bag', cell: 0 }, twice)).toEqual({ ok: false, reason: 'purse_full' });
+    expect(g.bag[0]).toEqual(blade());
   });
 });
 

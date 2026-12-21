@@ -59,7 +59,11 @@ const L = Object.freeze({
   rightLast: 24,
   messageY: 25,
   messageW: 76,
+  /** Rows of the list that fit between its top and the message line. */
+  view: 20,
 });
+/** Shown at the list's right edge above and below it when rows are out of sight. */
+const MORE = Object.freeze({ above: '▲'.codePointAt(0)!, below: '▼'.codePointAt(0)! });
 const SEP = '│'.codePointAt(0)!;
 const PERCENT = 100;
 const ELLIPSIS = '…';
@@ -101,6 +105,11 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
   let hint: number[] = [];
   let purse: number[] = [];
   let drawn: Drawn[] = [];
+  /** Per drawn entry, its line in the whole list (a section after the first has a blank line before its heading), and the list's length in lines. */
+  let lineOf: number[] = [];
+  let lines = 0;
+  /** The first line of the list in view. */
+  let top = 0;
   let right: PaneLine[] = [];
   let messageText: number[] = [];
 
@@ -108,7 +117,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
   const named = (kind: string, id: Id, text: string | undefined): string => (text === undefined ? id : contentText(c, kind, id, 'name', text));
   const percent = (v: number): number => Math.round(v * PERCENT);
   const economy = () => ctx.config().economy;
-  const stockCtx = () => ({ regs, rarityWeights: ctx.config().loot.rarity });
+  const stockCtx = () => ({ regs, rarityWeights: ctx.config().loot.rarity, slot: slotIndex });
 
   /** The rows of the vendor's data. */
   const listRows = (v: VendorDef): Row[] => {
@@ -211,6 +220,21 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
       }
       drawn.push(look(h, r, i));
     });
+    lineOf = [];
+    lines = 0;
+    for (const d of drawn) {
+      if (d.row < 0 && lines > 0) lines++;
+      lineOf.push(lines++);
+    }
+    // Scroll just enough to show the chosen row (with its section's heading when it is the section's first).
+    const at = drawn.findIndex((d) => d.row === selected);
+    if (at >= 0) {
+      const line = lineOf[at]!;
+      const first = drawn[at - 1]?.row === -1 ? line - 1 : line;
+      if (first < top) top = first;
+      else if (line >= top + L.view) top = line - L.view + 1;
+    }
+    top = Math.max(0, Math.min(top, lines - L.view));
     right = describe(h, rows[selected]);
     messageText = codes(message, L.messageW);
   };
@@ -263,6 +287,7 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
       vendorId = ((params as { vendor?: Id } | undefined)?.vendor ?? '') as Id;
       vendor = regs.get<VendorDef>('vendors', vendorId) ?? null;
       selected = 0;
+      top = 0;
       message = '';
       if (!load()) {
         api.log.warn(`core:shop: no vendor "${vendorId}" or no hero to trade with`);
@@ -297,11 +322,13 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
       drawFrame(g, title, hint);
       for (let y = 1; y < L.messageY; y++) g.set(L.sepX, y, SEP, FRAME_FG);
       put(g, L.left, L.purseY, purse, ACCENT_FG);
-      let y = L.listY;
-      for (let i = 0; i < drawn.length && y < L.messageY - 1; i++, y++) {
+      if (top > 0) g.set(L.priceEnd, L.listY - 1, MORE.above, ACCENT_FG);
+      if (top + L.view < lines) g.set(L.priceEnd, L.listY + L.view, MORE.below, ACCENT_FG);
+      for (let i = 0; i < drawn.length; i++) {
         const d = drawn[i]!;
+        const y = L.listY + lineOf[i]! - top;
+        if (y < L.listY || y >= L.listY + L.view) continue;
         if (d.row < 0) {
-          if (i > 0) y++;
           put(g, L.left, y, d.text, d.fg);
           continue;
         }
