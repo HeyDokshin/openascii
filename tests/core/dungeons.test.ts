@@ -6,6 +6,8 @@
  * behaviours, met from depth 2 on: whole in data, art and names, and in rooms a hero of the depth plays to the door.
  */
 
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GridBuffer } from '../../src/engine/grid';
 import { DungeonBackdrop, SCENE_ROWS } from '../../src/mods/core/delve/backdrop';
@@ -444,6 +446,26 @@ describe("every dungeon's far and near layers", () => {
         }
       }
       expect(bare / views, id).toBeLessThan(0.05);
+    }
+  });
+});
+
+describe("core's data files", () => {
+  /** Keys written in a JSON text (strings are read whole, so a colon inside one is not taken for a key's). */
+  const keysWritten = (text: string): number => [...text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)].filter((m) => m[1] !== undefined).length;
+  /** Keys left in what was parsed from it. */
+  const keysRead = (v: unknown): number =>
+    typeof v !== 'object' || v === null ? 0 : (Array.isArray(v) ? 0 : Object.keys(v).length) + Object.values(v).reduce((n: number, x) => n + keysRead(x), 0);
+
+  it('write no key twice in one object (parsing keeps the last and drops the other without a word)', () => {
+    const twice = '{ "a": { "b": "x\\": y", "b": 2 } }';
+    expect([keysWritten(twice), keysRead(JSON.parse(twice))]).toEqual([3, 2]);
+    const root = 'src/mods/core';
+    const files = ['data', 'lang'].flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }).map((f) => join(root, dir, f))).filter((f) => f.endsWith('.json'));
+    expect(files.length).toBeGreaterThan(20);
+    for (const f of files) {
+      const text = readFileSync(f, 'utf8');
+      expect(keysWritten(text), f).toBe(keysRead(JSON.parse(text)));
     }
   });
 });
