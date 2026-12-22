@@ -1,0 +1,197 @@
+# A burr knot: a waist-high tangle of hooked runners and dead leaves that rolls along the barrow floor, one eye turning with
+# it. It draws its hooks in and springs open on whoever it reaches (hit on frame 3 of 4). Dying, it comes apart in two: what is
+# left of it is drawn by burr_knot_small.
+sprite burr_knot
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+
+palette default
+  b body   #9a9060
+  s shade  #66623e
+  w weapon #b8a878
+  e eye    #e0843c
+
+palette frosted
+  b body   #98a8a0
+  s shade  #5c6c68
+  w weapon #c0d0cc
+  e eye    #c8e8f0
+
+action idle fps 3
+--- art
+ ,\/,
+<(%o)>
+<(%%)>
+ '/\'
+--- colour
+ wwww
+wbsebw
+wbssbw
+ wwww
+--- art
+ ,/\,
+<(%o)>
+<(%%)>
+ '/\'
+--- colour
+ wwww
+wbsebw
+wbssbw
+ wwww
+
+action walk fps 8
+--- art
+ ,\/,
+<(%o)>
+<(%%)>
+ '/\'
+--- colour
+ wwww
+wbsebw
+wbssbw
+ wwww
+event step
+--- art
+ \/\/
+/(%%)\
+\(%o)/
+ /\/\
+--- colour
+ wwww
+wbssbw
+wbsebw
+ wwww
+--- art
+ ,\/,
+<(%%)>
+<(o%)>
+ '/\'
+--- colour
+ wwww
+wbssbw
+wbesbw
+ wwww
+event step
+--- art
+ \/\/
+/(o%)\
+\(%%)/
+ /\/\
+--- colour
+ wwww
+wbesbw
+wbssbw
+ wwww
+
+action attack fps 8 hit 3
+--- art
+
+ .--.
+<(%o)>
+ (%%)
+--- colour
+
+ bbbb
+wbsebw
+ bssb
+attach head 3 1
+--- art
+
+ ____
+((%o))
+(%%%%)
+--- colour
+
+ bbbb
+bbsebb
+bssssb
+attach head 3 1
+--- art
+\ \/ /
+-(%o)-
+-(%%)-
+/ /\ \
+--- colour
+w ww w
+wbsebw
+wbssbw
+w ww w
+--- art
+ ,\/,
+<(%o)>
+<(%%)>
+ '/\'
+--- colour
+ wwww
+wbsebw
+wbssbw
+ wwww
+
+action hurt fps 8
+--- art
+ ,\/,
+<(%x)>
+<(%%)>
+ '/\'
+--- colour
+ wwww
+wbsebw
+wbssbw
+ wwww
+--- art
+ ,\/,
+<(%o)>
+<(%%)>
+ '/\'
+--- colour
+ wwww
+wbsebw
+wbssbw
+ wwww
+
+action die fps 7
+--- art
+ ,\/,
+<(%x)>
+<(%%)>
+ '/\'
+--- colour
+ wwww
+wbsebw
+wbssbw
+ wwww
+--- art
+
+,\  /,
+<%)(x>
+'/  \'
+--- colour
+
+ww  ww
+wsbbew
+ww  ww
+attach head 3 2
+--- art
+
+
+,\  /,
+<%  %>
+--- colour
+
+
+ww  ww
+ws  sw
+attach head 1 3
+--- art
+
+
+
+,~  ~,
+--- colour
+
+
+
+ws  sw
+attach head 1 3

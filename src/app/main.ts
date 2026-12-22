@@ -6,9 +6,10 @@
  * (and `class=<id>`, default `core:warden`; `level=N`, default 1; `gold=N`, default 0; `companion=<id>`, sworn to none) starts a delve at once for a
  * throwaway character that is never saved, with the installed mods the player has enabled (a deep depth with `level` reaches a boss:
  * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given; `seed=S` alone fixes the game's
- * seed, and `turbo=N` (1..16) runs N times the simulation time each frame (the same ticks, sooner). Outside production
- * builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen, ticks, grid text, event counts, cell centres) for the
- * end-to-end tests.
+ * seed, and `turbo=N` (1..16) runs N times the simulation time each frame (the same ticks, sooner). With `?debug`,
+ * `countdowns=0` keeps every choice screen waiting for a key (core's countdown settings, overridden for this page and
+ * never stored). Outside production builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen,
+ * ticks, grid text, event counts, cell centres) for the end-to-end tests.
  */
 
 import './zodConfig';
@@ -31,7 +32,7 @@ import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
 import { setupDropInstall } from './dropInstall';
 import { browserFiles } from './files';
-import { createGame, type Game } from './game';
+import { NO_COUNTDOWNS, createGame, type Game } from './game';
 import { rendererNoticeRoute } from './rendererNotice';
 import { letterboxSide, setupTouch } from './touch';
 import { createTouchStrip, type TouchStrip } from './touchStrip';
@@ -98,7 +99,8 @@ function devDelveAccount(stored: AccountSave | SaveError): AccountSave {
   const gold = intParam('gold', 0);
   // `?companion=<id>`: the hero is sworn to it (an id that is not `namespace:name` is ignored).
   const companion = parseId(params.get('companion') ?? '') ? (params.get('companion') as Id) : null;
-  if (level > 1 || gold !== 0 || companion !== null) account.slots[0]!.hero = devHero(level, gold, companion);
+  // Always stored: a hero not played yet would be a new one, without the speeds and auto-use a dev hero owns.
+  account.slots[0]!.hero = devHero(level, gold, companion);
   // A `?lang=` that is not a locale is ignored (the default language), never a failed boot.
   const settings = DisplaySettingsSchema.safeParse({ language: params.get('lang') ?? undefined });
   if (params.has('lang') && settings.success) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, settings.data);
@@ -296,6 +298,7 @@ async function boot(): Promise<void> {
           reload: () => location.reload(),
           files: browserFiles(document),
           noMods,
+          ...(debug && params.get('countdowns') === '0' ? { configOverrides: NO_COUNTDOWNS } : {}),
           turbo: debug ? Math.min(MAX_TURBO, Math.max(1, intParam('turbo', 1))) : 1,
           ...(strip !== null ? { touch: strip } : {}),
         });

@@ -242,5 +242,84 @@
     ],
     "kind": "boss",
     "width": 220
+  },
+  {
+    "id": "crypt_open_graves",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "fight",
+    "width": 160,
+    "packs": [
+      {
+        "enemies": "core:grave_clutcher",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.25,
+          0.6
+        ]
+      },
+      {
+        "enemies": "#core:undead",
+        "count": [
+          1,
+          3
+        ],
+        "at": [
+          0.45,
+          1
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "crypt_pallbearers_walk",
+    "tags": [
+      "#core:crypt_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "core:lidbearer",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.3,
+          0.45
+        ]
+      },
+      {
+        "enemies": "#core:undead",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.45,
+          0.7
+        ]
+      },
+      {
+        "enemies": "#core:undead_archers",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ],
+    "weight": 2,
+    "minDepth": 2
   }
 ]

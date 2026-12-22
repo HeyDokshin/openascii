@@ -139,6 +139,102 @@ describe('SpriteScene — drawing order', () => {
   });
 });
 
+describe('SpriteScene — the front of the backdrop', () => {
+  /** 3×2, its middle cells see-through; and a floating text beside it. */
+  const RING = parse(['sprite ring', 'size 3 2', 'anchor 0 1', 'palette p', '  a body #aabbcc', 'action idle', '--- art', 'R R', 'R R'].join('\n'));
+  const CLIP: ClipRect = { x0: 2, y0: 1, x1: 30, y1: 11 };
+
+  it('drawFront comes last and knows what is taken', () => {
+    const s = scene();
+    s.clip = CLIP;
+    s.camX = 3;
+    const g = grid();
+    const seen: string[] = [];
+    let taken: ((col: number, row: number) => boolean) | null = null;
+    s.backdrop = {
+      draw: (b) => void seen.push(`draw ${at(b, 5, 5)}${at(b, 10, 4)}`),
+      drawFront(b, camX, clip, isTaken) {
+        seen.push(`front ${at(b, 5, 5)}${at(b, 10, 4)}`);
+        expect([camX, clip]).toEqual([3, CLIP]);
+        taken = isTaken;
+      },
+    };
+    place(s, RING, 8, 5);
+    s.particles.text('7!', 13, 4, 0xffffff, 10);
+    s.draw(g);
+    // The sprite and the number are there by the time the front is drawn, not when the back is.
+    expect(seen).toEqual(['draw ..', 'front R7']);
+    const cells: string[] = [];
+    for (let y = -2; y < 14; y++) for (let x = -2; x < 44; x++) if (taken!(x, y)) cells.push(`${x},${y}`);
+    expect(cells).toEqual(['5,4', '7,4', '10,4', '11,4', '5,5', '7,5']);
+  });
+
+  it('knows attachments and particles as taken too, and forgets them on the next draw', () => {
+    const s = scene();
+    s.clip = CLIP;
+    const taken: boolean[] = [];
+    s.backdrop = { draw() {}, drawFront: (_g, _c, _clip, isTaken) => void taken.push(isTaken(7, 5), isTaken(20, 6)) };
+    const base = place(s, BASE, 5, 5);
+    attach(base, 'hand', s.add(KNIFE, pal(KNIFE)));
+    const dust = EmitterDefSchema.parse({ glyphs: '*', speed: [0, 0], life: [2, 2] });
+    s.particles.emit(dust, 20, 6, new Rng(1));
+    s.draw(grid());
+    base.visible = false;
+    s.particles.clear();
+    s.draw(grid());
+    expect(taken).toEqual([true, true, false, false]);
+  });
+
+  it('a backdrop without it draws the same grid as before: the hook changes no cell by itself', () => {
+    const picture = (backdrop: Backdrop): GridBuffer => {
+      const s = scene();
+      s.clip = CLIP;
+      s.backdrop = backdrop;
+      place(s, RING, 8, 5);
+      s.particles.text('42', 13, 4, 0xffffff, 10);
+      const g = grid();
+      s.draw(g);
+      return g;
+    };
+    const draw = (g: GridBuffer): void => g.text(2, 5, '=========', 0x303030);
+    const without = picture({ draw });
+    const withHook = picture({ draw, drawFront() {} });
+    expect(row(without, 5).slice(0, 14)).toBe('..======R=R...');
+    expect([...withHook.glyph]).toEqual([...without.glyph]);
+    expect([...withHook.fg]).toEqual([...without.fg]);
+  });
+
+  it('a thousand draws hand over one and the same callback, on one mask; a larger viewport gets a larger one', () => {
+    const s = scene();
+    s.clip = CLIP;
+    const callbacks = new Set<unknown>();
+    let corner = false;
+    s.backdrop = {
+      draw() {},
+      drawFront(_g, _camX, _clip, taken) {
+        callbacks.add(taken);
+        corner = taken(39, 11);
+      },
+    };
+    place(s, RING, 8, 5);
+    const g = grid();
+    const made = vi.fn();
+    const Real = Uint8Array;
+    vi.stubGlobal('Uint8Array', class extends Real { constructor(n: number) { super(n); made(); } });
+    try {
+      for (let i = 0; i < 1000; i++) s.draw(g);
+      expect(made).toHaveBeenCalledTimes(1);
+      s.clip = { x0: 0, y0: 0, x1: 40, y1: 12 };
+      place(s, block('z', 'Z'), 39, 11);
+      s.draw(g);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(corner).toBe(true);
+    expect(callbacks.size).toBe(1);
+  });
+});
+
 describe('SpriteScene — camera', () => {
   it('subtracts camX from every position and clips to the viewport', () => {
     const s = scene();

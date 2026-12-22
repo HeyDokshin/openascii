@@ -2,20 +2,29 @@
  * Core's later dungeons as data: Thornwood Barrow's and the Cinder Vault's creatures and bosses resolve their models
  * and palettes with no stand-in, their rooms' packs name enemies that exist, their backdrops stay behind their
  * creatures, their numbers start where the dungeon before them is at depth 4, and a hero of either class (level 12 in
- * the barrow, 16 in the vault) walks the first floor to the stairs.
+ * the barrow, 16 in the vault) walks the first floor to the stairs. And the two schemers of each dungeon, on core's
+ * behaviours, met from depth 2 on: whole in data, art and names, and in rooms a hero of the depth plays to the door.
  */
 
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GridBuffer } from '../../src/engine/grid';
+import { DungeonBackdrop, SCENE_ROWS } from '../../src/mods/core/delve/backdrop';
+import { coreMod } from '../../src/mods/core/index';
 import { depthScale } from '../../src/mods/core/game/damage';
-import type { BackdropDef, DungeonDef, EnemyDef, RoomDef } from '../../src/mods/core/game/defs';
+import { BEHAVIOUR_AI, type BackdropDef, type DungeonDef, type EnemyDef, type Layer, type RoomDef } from '../../src/mods/core/game/defs';
+import { generateFloor } from '../../src/mods/core/game/generate';
 import type { BossDef } from '../../src/mods/core/game/bosses';
 import { newHero } from '../../src/mods/core/game/hero';
-import type { Id, SpriteModel } from '../../src/sdk/index';
+import { createRng, type Id, type SpriteModel } from '../../src/sdk/index';
+import { NEON_LIMIT, chroma } from '../../src/mods/core/look';
 import { bootCore } from './boot';
 import { CLASSES, playDelve } from './bot';
 
 afterEach(() => vi.restoreAllMocks());
 
+const CRYPT = 'core:crypt' as Id;
 const THORNWOOD = 'core:thornwood_barrow' as Id;
 const MINE = 'core:sunken_mine' as Id;
 const CINDER = 'core:cinder_vault' as Id;
@@ -85,7 +94,7 @@ describe('Thornwood Barrow', () => {
   });
 
   it("every room's packs and guardians resolve to at least one enemy", () => {
-    expect(rooms.length).toBe(12);
+    expect(rooms.length).toBe(14);
     for (const [id, room] of rooms) {
       for (const pack of [...(room.packs ?? []), ...(room.guardians ?? [])]) expect(regs.resolve('enemies', pack.enemies).length, `${id} ${pack.enemies}`).toBeGreaterThan(0);
     }
@@ -237,7 +246,7 @@ describe('the Cinder Vault', () => {
   });
 
   it("every room's packs and guardians resolve to at least one enemy", () => {
-    expect(rooms.length).toBe(12);
+    expect(rooms.length).toBe(14);
     for (const [id, room] of rooms) {
       for (const pack of [...(room.packs ?? []), ...(room.guardians ?? [])]) expect(regs.resolve('enemies', pack.enemies).length, `${id} ${pack.enemies}`).toBeGreaterThan(0);
     }
@@ -296,4 +305,177 @@ describe('the Cinder Vault', () => {
       }
     });
   }
+});
+
+/** The two enemies each dungeon keeps for its deeper floors, their behaviours, their loot, and the level of a hero who plays depth 2 there. */
+const SCHEMERS = [
+  { dungeon: 'core:crypt', tag: '#core:crypt_schemers', loot: ['core:foe', 'core:strong_foe'], level: 1, foes: { 'core:grave_clutcher': 'core:lurker', 'core:lidbearer': 'core:warder' } },
+  { dungeon: 'core:sunken_mine', tag: '#core:mine_schemers', loot: ['core:foe', 'core:strong_foe'], level: 8, foes: { 'core:shaft_tusker': 'core:charger', 'core:powder_wretch': 'core:bomber' } },
+  { dungeon: 'core:thornwood_barrow', tag: '#core:thornwood_schemers', loot: ['core:foe_thornwood'], level: 14, foes: { 'core:burr_knot': 'core:splitter', 'core:sap_tender': 'core:mender' } },
+  { dungeon: 'core:cinder_vault', tag: '#core:cinder_schemers', loot: ['core:foe_cinder'], level: 18, foes: { 'core:kiln_ram': 'core:charger', 'core:slag_bloat': 'core:bomber' } },
+] as const;
+
+describe('each dungeon has two new enemies on new behaviours', () => {
+  const b = bootCore(1);
+  const regs = b.world.registries;
+  const api = b.core.api;
+  const roomsOf = (d: string) => regs.resolve('rooms', regs.get<DungeonDef>('dungeons', d as Id)!.rooms).map((id) => [id, regs.get<RoomDef>('rooms', id)!] as const);
+  const packsOf = (room: RoomDef) => [...(room.packs ?? []), ...(room.guardians ?? [])];
+  const schemers = new Set<string>(SCHEMERS.flatMap((s) => Object.keys(s.foes)));
+  const newRooms = SCHEMERS.flatMap((s) => roomsOf(s.dungeon).filter(([, room]) => packsOf(room).some((p) => regs.resolve('enemies', p.enemies).some((e) => schemers.has(e)))).map(([id, room]) => ({ ...s, id, room })));
+
+  it('exactly the ones of the plan, all six behaviours among them', () => {
+    for (const s of SCHEMERS) {
+      const ids = regs.resolve('enemies', s.tag as Id);
+      expect(Object.fromEntries(ids.map((id) => [id, regs.get<EnemyDef>('enemies', id)!.ai])), s.dungeon).toEqual(s.foes);
+    }
+    expect(new Set(SCHEMERS.flatMap((s) => Object.values(s.foes)))).toEqual(new Set(Object.values(BEHAVIOUR_AI)));
+  });
+
+  it("each is drawn by its own model with no stand-in, brighter than its dungeon's backdrop, named in both languages, and drops its dungeon's loot", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const names = new Set<string>();
+    for (const s of SCHEMERS) {
+      const back = regs.get<BackdropDef>('backdrops', regs.get<DungeonDef>('dungeons', s.dungeon as Id)!.backdrop)!;
+      const brightest = Math.max(...Object.values(back.colors).map(brightness));
+      for (const id of Object.keys(s.foes) as Id[]) {
+        const e = regs.get<EnemyDef>('enemies', id)!;
+        expect(e.sprite, id).toBe(id);
+        const m = api.sprites.model(e.sprite);
+        expect(m.name, id).toBe(id.slice('core:'.length));
+        expect(brightness(bodyColor(m, api.sprites.palette(m, e.palette))) - brightest, `${id} body vs the backdrop`).toBeGreaterThan(40);
+        const ru = coreMod.lang!.ru![`enemies.${id.slice('core:'.length)}.name`];
+        expect(ru, id).toMatch(/[а-я]/);
+        names.add(e.name).add(ru!);
+        expect(s.loot as readonly string[], id).toContain(e.loot);
+        expect(regs.resolve('enemies', '#core:enemies' as Id), id).toContain(id);
+      }
+    }
+    expect(names.size).toBe(16);
+    const small = regs.get<EnemyDef>('enemies', 'core:burr_knot' as Id)!.behaviour!.split!.sprite!;
+    expect(small).toBe('core:burr_knot_small');
+    expect(regs.ids('sprites')).toContain(small);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('none of them is in a room of depth 1 or called by a boss', () => {
+    for (const s of SCHEMERS) for (const [id, room] of roomsOf(s.dungeon)) {
+      if ((room.minDepth ?? 1) >= 2) continue;
+      for (const p of packsOf(room)) for (const e of regs.resolve('enemies', p.enemies)) expect(schemers.has(e), `${id} ${e}`).toBe(false);
+    }
+    for (const id of regs.ids('bosses')) for (const p of regs.get<BossDef>('bosses', id)!.phases) {
+      for (const e of p.summon === undefined ? [] : regs.resolve('enemies', p.summon.enemies)) expect(schemers.has(e), `${id} ${e}`).toBe(false);
+    }
+  });
+
+  it('two fight rooms a dungeon bring one of them each with its old packs: a warder in front, a mender behind and alone, at most two bombers', () => {
+    expect(newRooms.length).toBe(8);
+    for (const s of SCHEMERS) {
+      const met = newRooms.filter((r) => r.dungeon === s.dungeon).map((r) => r.room.packs!.flatMap((p) => regs.resolve('enemies', p.enemies)).filter((e) => schemers.has(e)));
+      expect(met.map((m) => m.length), s.dungeon).toEqual([1, 1]);
+      expect(met.flat().sort(), s.dungeon).toEqual(Object.keys(s.foes).sort());
+    }
+    for (const { id, room } of newRooms) {
+      expect(room, id).toMatchObject({ kind: 'fight', minDepth: 2 });
+      expect([2, 3], id).toContain(room.weight);
+      expect(room.packs!.length, id).toBeGreaterThan(1);
+      const k = room.packs!.findIndex((p) => regs.resolve('enemies', p.enemies).some((e) => schemers.has(e)));
+      const pack = room.packs![k]!;
+      const others = room.packs!.filter((_, i) => i !== k);
+      const { ai } = regs.get<EnemyDef>('enemies', regs.resolve('enemies', pack.enemies)[0]!)!;
+      if (ai === BEHAVIOUR_AI.warder) for (const o of others) expect(pack.at[1], id).toBeLessThanOrEqual(o.at[0]);
+      if (ai === BEHAVIOUR_AI.mender) {
+        expect(pack.count, id).toEqual([1, 1]);
+        for (const o of others) expect(pack.at[0], id).toBeGreaterThanOrEqual(o.at[1]);
+      }
+      if (ai === BEHAVIOUR_AI.bomber) expect(pack.count[1], id).toBeLessThanOrEqual(2);
+    }
+  });
+
+  for (const cls of CLASSES) {
+    it(`a ${cls} of the depth's level plays a floor's first room to its door, whichever new one it is`, () => {
+      for (const { id, dungeon, level } of newRooms) {
+        const d = regs.get<DungeonDef>('dungeons', dungeon as Id)!;
+        const pool = roomsOf(dungeon);
+        let seed = 1;
+        while (generateFloor(d, 2, pool, createRng(seed)).rooms[0]!.def !== id) if (++seed > 500) throw new Error(`no floor starts in ${id}`);
+        const r = playDelve({ cls, hero: { ...newHero(), level }, dungeon: dungeon as Id, depth: 2, seed, policy: { stopAfter: 2 } });
+        expect(r.rooms.length, `${id}, seed ${seed}: killed by ${r.killer} in room ${r.rooms.length}`).toBeGreaterThan(1);
+      }
+    });
+  }
+});
+
+describe("every dungeon's far and near layers", () => {
+  const regs = bootCore(1).world.registries;
+  const backs = [CRYPT, MINE, THORNWOOD, CINDER].map((id) => [id, regs.get<BackdropDef>('backdrops', regs.get<DungeonDef>('dungeons', id)!.backdrop)!] as const);
+
+  it('all four have both, and all eight differ, in their motifs and in their colours', () => {
+    const layers = backs.flatMap(([, b]) => [b.far, b.near]).filter((l): l is Layer => l !== undefined);
+    expect(layers).toHaveLength(8);
+    expect(new Set(layers.map((l) => l.color)).size).toBe(8);
+    const motifs = layers.flatMap((l) => l.glyphs);
+    expect(new Set(motifs).size).toBe(motifs.length);
+  });
+
+  it('far is dimmer than the wall and slower than the camera; near is darker than the ground, faster and sparse; none is neon', () => {
+    for (const [id, { far, near, colors }] of backs) {
+      expect(brightness(far!.color), `${id} far`).toBeLessThan(brightness(colors.wall));
+      expect(brightness(near!.color), `${id} near`).toBeLessThan(brightness(colors.ground));
+      expect(near!.density, id).toBeLessThanOrEqual(0.35);
+      expect(far!.scroll, id).toBeLessThan(1);
+      expect(near!.scroll, id).toBeGreaterThan(1);
+      for (const l of [far!, near!]) expect(chroma(l.color), id).toBeLessThan(NEON_LIMIT);
+    }
+  });
+
+  it("no wall shows through the crypt's arches: every cell between an arch's outer edges is drawn (the bricks move at another pace)", () => {
+    const arches = backs[0]![1].far!.glyphs.filter((m) => m.includes('╧'));
+    expect(arches).toHaveLength(2);
+    for (const arch of arches) {
+      // Below the round tops an arch is as wide as its motif.
+      const rows = arch.split('\n').slice(2);
+      for (const row of rows) expect(row.trim(), arch).not.toContain(' ');
+    }
+  });
+
+  it('a view that does not move (a boss fight, its bar and blessings up) still has a foreground, in at least 19 of 20', () => {
+    const clip = { x0: 0, y0: SCENE_ROWS.top, x1: 80, y1: SCENE_ROWS.bottom };
+    const SPACE = 0x20;
+    for (const [id, def] of backs) {
+      const b = new DungeonBackdrop();
+      b.hudRow = () => true;
+      let bare = 0;
+      let views = 0;
+      for (let seed = 1; seed <= 50; seed++) {
+        b.use(def, seed * 7919);
+        for (let cam = 0; cam < 1000; cam += 100, views++) {
+          const g = new GridBuffer(80, 30);
+          b.drawFront(g, cam, clip, () => false);
+          if (g.glyph.every((c) => c === SPACE)) bare++;
+        }
+      }
+      expect(bare / views, id).toBeLessThan(0.05);
+    }
+  });
+});
+
+describe("core's data files", () => {
+  /** Keys written in a JSON text (strings are read whole, so a colon inside one is not taken for a key's). */
+  const keysWritten = (text: string): number => [...text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)].filter((m) => m[1] !== undefined).length;
+  /** Keys left in what was parsed from it. */
+  const keysRead = (v: unknown): number =>
+    typeof v !== 'object' || v === null ? 0 : (Array.isArray(v) ? 0 : Object.keys(v).length) + Object.values(v).reduce((n: number, x) => n + keysRead(x), 0);
+
+  it('write no key twice in one object (parsing keeps the last and drops the other without a word)', () => {
+    const twice = '{ "a": { "b": "x\\": y", "b": 2 } }';
+    expect([keysWritten(twice), keysRead(JSON.parse(twice))]).toEqual([3, 2]);
+    const root = 'src/mods/core';
+    const files = ['data', 'lang'].flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }).map((f) => join(root, dir, f))).filter((f) => f.endsWith('.json'));
+    expect(files.length).toBeGreaterThan(20);
+    for (const f of files) {
+      const text = readFileSync(f, 'utf8');
+      expect(keysWritten(text), f).toBe(keysRead(JSON.parse(text)));
+    }
+  });
 });

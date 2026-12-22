@@ -183,11 +183,12 @@ interface Delve extends CoreBoot {
   toFeature(): void;
 }
 
-function delve(mod: LoadedMod, o: { hero?: HeroSave; life?: number; extra?: LoadedMod[]; language?: string } = {}): Delve {
+function delve(mod: LoadedMod, o: { hero?: HeroSave; life?: number; extra?: LoadedMod[]; language?: string; countdown?: number } = {}): Delve {
   const acc = newAccount();
   createSlot(acc, 0, 'Ada', 'core:warden' as Id);
   acc.slots[0]!.hero = encode(HeroSaveDef, keysOnly(o.hero ?? newHero()));
-  const settings = o.language === undefined ? {} : { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: o.language } } };
+  const settings: Record<string, unknown> = o.countdown === undefined ? {} : { core: { fork: { seconds: o.countdown } } };
+  if (o.language !== undefined) settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language: o.language } };
   const b = bootCore(1, [mod, ...(o.extra ?? [])], 'core:title' as Id, settings, {}, acc);
   const events: [string, any, number][] = [];
   for (const type of ['core:feature_used', 'core:room_entered', 'core:room_cleared', 'core:delve_end', 'core:hero_died', 'core:killed', 'core:loot_dropped', 'core:loot_picked', 'core:hit', MOD_FAILED_EVENT])
@@ -441,6 +442,29 @@ describe('chests', () => {
     d.until(() => d.state()?.phase === 'stairs');
     expect(d.ofType('core:loot_dropped')).toEqual([]);
     expect(d.ofType('core:killed')).toEqual([]);
+  });
+
+  it('left alone, a shrine gives its first blessing after its countdown', () => {
+    const d = delve(vaultMod(SHRINE), { life: 1e9, countdown: 3 });
+    d.toFeature();
+    for (let i = 0; i < 179; i++) d.frame();
+    expect(d.stack.top()).toBe('core:fork');
+    d.frame();
+    expect(d.stack.top()).toBe('core:delve');
+    d.until(() => d.ofType('core:feature_used').length > 0);
+    expect(d.ofType('core:feature_used').map((p) => p.feature)).toEqual(['core:shrine_might']);
+  });
+
+  it('left alone, a cursed chest is passed by: it stays shut and no guardian wakes', () => {
+    const d = delve(vaultMod({ feature: 'core:cursed_chest', guardians: [{ enemies: '#vault:foes', count: [2, 2], at: [0, 0.1] }] }), { life: 1e9, countdown: 3 });
+    d.toFeature();
+    for (let i = 0; i < 180; i++) d.frame();
+    expect(d.stack.top()).toBe('core:delve');
+    expect(d.state()!.featureStep).toBe('done');
+    d.until(() => d.state()!.phase === 'stairs');
+    expect(d.ofType('core:feature_used')).toEqual([]);
+    expect(d.ofType('core:killed')).toEqual([]);
+    expect(monsters(d)).toEqual([]);
   });
 
   it('in Russian the cursed chest offer says too that its guardians are elites', () => {

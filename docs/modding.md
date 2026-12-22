@@ -626,7 +626,8 @@ that mirror, emoticon-free faces) are a good checklist; the example pack's tests
 **Core's models and their conventions.** Core ships the starter art in `src/mods/core/sprites/`: the heroes
 `warden` and `hexwright`; the enemies `corpse`, `skeleton`, `skeleton_archer`, `bat_swarm`, `cultist`, `rat_pack`,
 `slime`, `ghost`, `brute`, `mimic`, `briar_hound`, `bramble_crawler`, `thorn_witch`, `mossback`, `cinder_golem`, `slag_hurler`,
-`ember_adept` and `forge_mite`; the summoned allies `shade` and `wisp`; the companions `shieldbearer` and
+`ember_adept`, `forge_mite`, `grave_clutcher`, `lidbearer`, `shaft_tusker`, `powder_wretch`, `burr_knot` (what it splits into is
+`burr_knot_small`), `sap_tender`, `kiln_ram` and `slag_bloat`; the summoned allies `shade` and `wisp`; the companions `shieldbearer` and
 `lantern_archer` (creatures with both `attack` and `cast`: the cast is their ability); the bosses `gravelord` (12 × 8), `deep_maw` (14 × 8), `thorn_regent` (12 × 8) and `crucible_tyrant` (14 × 8); the hub's `smith`,
 `alchemist`, `mentor`, `stash_chest` and `portal`; the attachments `sword`, `staff`, `shield`, `bow`, `helm` and
 `aura_elite`; and `arrow`, `bolt`, `hazard_mark` (one column of a hazard's mark on the ground, laid across its
@@ -836,7 +837,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `effects.register(name, handler)` | an effect handler `(world, target, params, stacks) => void`, usable from any mod's data as `{ "effect": "<modId>:<name>", "params": … }` |
 | `effects.apply(target, specs, stacks?)` | runs `[{ effect, params }]` on an entity |
 | `sprites.model(id)`, `sprites.palette(model, id?)` | a model (unknown: a `?` block, warned once); its colours by role: the first palette, a palette of the model by name, or a `palettes` entry by id (shared array: do not change it) |
-| `sprites.scene(opts?)` | a new scene (`{ instances?, particles?, maxInstances? }`): `add(model, palette)` gives an instance (a hidden stand-in when the pool is full), `step(rng, onEvent)` each tick, `draw(grid)` |
+| `sprites.scene(opts?)` | a new scene (`{ instances?, particles?, maxInstances? }`): `add(model, palette)` gives an instance (a hidden stand-in when the pool is full), `step(rng, onEvent)` each tick, `draw(grid)`; its `backdrop` is `{ draw(grid, camX, clip), drawFront?(grid, camX, clip, taken) }`: `draw` behind every sprite, `drawFront` after the sprites and particles, where `taken(col, row)` says whether one of them wrote that cell this frame (leave those alone; it holds only during the call) |
 | `sprites.problems()`, `sprites.problemsOf(id)` | problems of the loaded sprite files, `{ file, line, message }`; those of the file a model is drawn from |
 | `sprites.preview(text, file)` | parses a `.sprite` text without registering it: `{ model, problems }` (`model` null when unreadable) |
 | `sprites.update(path, text)`, `sprites.revision()` | re-reads one of the mod's own sprite files (live editing); a number that changes whenever models change |
@@ -984,8 +985,11 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   entrance and in front of the doors), `actions` (`use`: the prop's action when used; `after`: the one it holds then),
   an `emitter` that bursts when it is used, and `seconds` the hero stands there (0..10). The hero stops in front of
   it; then it is used at once (`use`: a `feature_handlers` entry and its `params`), or the player is asked first
-  (`ask`: its `verb`, "Use" in the player's language when it has none, or Pass by; the cursor starts on Pass by, so a reflexive Enter does not use it), or chooses one of up to three other features it `offer`s (the chosen one's `use`
+  (`ask`: its `verb`, "Use" in the player's language when it has none, or Pass by; the cursor starts on the best
+  option: Pass by, so a reflexive Enter does not use it, unless the feature marks an option `auto: true`), or chooses one of up to three other features it `offer`s (the chosen one's `use`
   runs here). One with neither `use` nor `offer` is scenery (a stairs room's stairs are drawn with its feature).
+  `auto: true` marks the best option (`bestOffer` in `game/doors.ts`): the first marked option is it; with none marked
+  it is Pass by where the player is asked, and the first option otherwise.
   Core's handlers and their params (bounded by `FEATURE_LIMITS` in `src/mods/core/game/features.ts`, checked when
   the data loads): `core:bless` `{ mods?, seconds?, potions?, effects? }` (stat changes `{ stat, op, value }` on the
   hero for `seconds`, or for the rest of the delve without it; potion charges back, never above what the hero
@@ -1058,6 +1062,14 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   colours, and a torch every `torchEvery` columns (`torchPalette` recolours them). Every cell is picked from its
   world column and row, so the walls scroll with the corridor. Core ships `core:crypt_walls`,
   `core:mine_walls`, `core:thornwood_trees` and `core:cinder_halls`; a dungeon whose backdrop is not loaded is drawn plain, warned once.
+  Two optional layers give it depth: `far` (behind the wall's marks, torches and creatures) and `near` (in front of
+  the fight). Each has `glyphs` (1..8 motifs, each 1..6 lines of at most 12 cells joined with `\n`; a space is
+  see-through), `density` (the share, 0..1, of its places that hold a motif), a `color` (keep `far` dimmer than the
+  wall, `near` darker than the ground marks and sparse), `rows` (bands of screen rows `[first, last]`: a motif stands on the
+  last row of the first band tall enough for it, blank lines counted) and `scroll` (columns it moves for each the camera does).
+  `far` uses rows 3..17 and scrolls 0..1; `near` uses rows 1..2 and 20..23 and scrolls 1..3 (a delve shows rows up to 22; the panel begins
+  below). `near` never covers a creature, a particle, a number, the blessings or a boss's bar. With reduced
+  motion both move with the corridor. Without them a backdrop is drawn as it always was.
 - **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
   and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
   a type adds those two stats too.
@@ -1069,11 +1081,26 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `armour`, `resist` (damage type id → resistance as a share, e.g. `{ "core:poison": 0.5 }` halves poison; it is set
   on that type's `ns:resist_name` stat, capped like the hero's) and `hitEmitter`. Room packs name enemies by id or tag:
   core's tags are `#core:enemies`, `#core:undead`, `#core:undead_archers`, `#core:vermin`, `#core:oozes`,
-  `#core:bats`, `#core:miners` and `#core:cultists`. Life, damage and xp grow with depth by the dungeon's `scaling`.
+  `#core:bats`, `#core:miners` and `#core:cultists`, and, for the two of each dungeon that come from depth 2 on, `#core:crypt_schemers`,
+  `#core:mine_schemers`, `#core:thornwood_schemers` and `#core:cinder_schemers`. Life, damage and xp grow with depth by the dungeon's `scaling`.
 - **`ai`**: a function `(world, entity) => void` run each tick for every enemy whose `ai` names it, added by a script
   with `api.registries.add`. Before it runs, combat has written the enemy's `core:fighter` view of the line (`aggro`,
   `gapAhead`, `heroGap`, `queue`, `standOff`, `inLine`); it sets `advance` (step towards the hero) and `strike` (start
-  an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`; an enemy whose `ai` is not
+  an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`, and six that do more, with
+  numbers from the enemy's optional `behaviour`: `core:bomber` walks up, winds up its attack and falls, and wherever and
+  however it falls leaves a hazard (`burst`: `width`, `warn`, `damage` times its blow); `core:splitter` fights like
+  melee and leaves smaller ones of itself (`split`: `count`, their `life` and `damage` as shares of its own, their
+  `sprite`) that do not split and give no xp and no drops; `core:lurker` lies unseen and untouchable, in nobody's way,
+  until the hero is within `lurk.reach` (or nobody else is left and the hero stands still), then rises (its model's `cast`, if it has one) and fights like melee, its
+  first blow with `lurk.windup` and `lurk.damage` times its attack's; `core:charger` stands `charge.from` columns off
+  and, with nobody of its side between, plays its `cast` for `charge.windup`, rushes at `charge.speed` and strikes as it
+  arrives, then recovers for `charge.recover` (a stun, or someone stepping between, ends the rush with no blow);
+  `core:warder` fights like melee but takes the front from those it comes up behind, and while it lives a blow from the
+  hero's side on an enemy behind it loses `guard.share` (the largest of several, the blow still doing at least 1; never on
+  a warder or a boss, nor of poison); `core:mender` stands `mend.keep` columns off and every `mend.every` seconds gives the ally worst off (below
+  `mend.below` of its life, within `mend.range`, never a boss or another mender) `mend.share` of its maximum life after its attack's
+  wind-up, and once only menders are left in sight they all fight like melee and mend nobody. A boss whose phase names `core:bomber`, `core:charger`,
+  `core:warder` or `core:mender` fights like melee. An enemy whose `ai` is not
   loaded uses core's one for its role, warned once. An `ai` that throws unloads its mod (`host:mod_failed`) and its
   enemies fall back to core's. No `ai` can hold a room forever: an enemy standing beyond where the hero can reach
   from its last spot in the room is walked in whatever its `ai` says and whether or not it has noticed the hero, and a
@@ -1126,9 +1153,9 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   Marks drop from their own tables (`MARK_LOOT` in `src/mods/core/delve/loot.ts`): every foe slain rolls
   `core:marks_foe` (not a summoned one, and not the boss), every elite `core:marks_elite` too, and a boss
   `core:marks_boss` (instead) only when the hero lived through the tick it fell; they roll with their own Rng, forked
-  from the delve's seed, so no other drop moves. A hero who falls loses `floor(n × deathLossShare)` of the `n` marks
-  found in the delve, as of any material (the share is core's setting, default half, rounded down: a single mark is
-  kept). Patch these tables to change how often marks drop.
+  from the delve's seed, so no other drop moves. A hero who falls loses `floor(n × death.lossShare)` of the `n` marks
+  found in the delve, as of any material (the share is core's setting, default 0: a death takes nothing). Patch these
+  tables to change how often marks drop.
 - **`loot_tables`**: what a slain enemy drops (its `loot` names a table or a tag of tables; every table in a tag
   rolls). `chance` (0..1) that it drops anything (grown per depth by `chancePerDepth`, default 0: `min(1, chance × (1 + chancePerDepth × (depth − 1)))`), `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
   (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
@@ -1201,7 +1228,7 @@ nouns and genitive phrases).
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 9): level, experience
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 10): level, experience
 (toward the next level), gold, materials, tree ranks (`tree`, node id → rank), the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
@@ -1209,7 +1236,7 @@ plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), 
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves), and `bossKills`
 (boss id → times this hero slew it; version 4 added it, empty for older heroes); version 6 added `delves` (delves
 settled), `tonics` (tonics bought for the next delve) and `shop` (vendor id → the places of its stock bought since the
-last delve); version 7 lets a bag item carry a junk mark (none marked in older heroes); version 8 added `auto` (which skill slots and whether the potion use themselves; all on for older heroes); version 9 added `companion` (`{ id, vigour, arms, ability }`: the sworn companion's definition id, null until sworn, and the ranks bought; none for older heroes). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
+last delve); version 7 lets a bag item carry a junk mark (none marked in older heroes); version 8 added `auto` (which skill slots and whether the potion use themselves; all on for older heroes); version 9 added `companion` (`{ id, vigour, arms, ability }`: the sworn companion's definition id, null until sworn, and the ranks bought; none for older heroes); version 10 added `conveniences` (`{ speed2, speed3, autoUse }`, bought at the Mentor for the gold of core's `conveniences` settings; all owned by older heroes, none by a new one, whose auto flags are off). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
 value that is not a finite number becomes 0, one out of range is clamped (a negative one to 0), and a material at 0
 is dropped. Gains past the top are clamped, and the summary and `delve_end` report what the purse took as `kept` and the rest
 as `lost`; a sale or a salvage that would pass it is refused (`purse_full`), so an item is never given up unpaid. `hero: null` is a
@@ -1299,7 +1326,9 @@ materials, unspent points and the tonics waiting for the next delve. Core's post
   companion's sheet (`core:companion`): the sworn companion, its life and damage now, its ability, and its three lines
   of ranks (vigour, arms, the ability) with what the next rank gives and what it costs in Oath Marks; `confirm` buys
   one. A companion's text translates as other content: `companions.<name>.name`/`desc`, and its ability's
-  `companions.<name>.ability.name`/`ability.desc`.
+  `companions.<name>.ability.name`/`ability.desc`. `speed` (Tab by default) opens the sheet of what is learnt once for
+  gold (`core:training`, `src/mods/core/game/conveniences.ts`): Quick step (2×), Quicker step (3×, after Quick step)
+  and Trained hands (auto-use of the skills and the potion), at the prices of core's `conveniences` settings.
 - **Portal** (`core:portal`): the `dungeons` loaded, each with the deepest depth reached or what opens it (a dungeon
   of a mod that is not loaded is not listed); ↑/↓ chooses an open one, ←/→ the starting depth, 1 to the deepest
   reached (the deepest first; a boss floor names its boss and how often this hero slew it). Confirm starts the
@@ -1310,6 +1339,14 @@ the time, the foes slain, levels gained, bosses slain, and what was kept and los
 numbers the hero was settled with). For `SUMMARY_GUARD` (0.75 s) keys do nothing, so a key still held from the delve
 does not skip it; then Confirm or Esc returns to the town. It is shown once, and only for the character that delved. A delve ended because the game was closed mid-floor is
 settled when the hero is next loaded, without a summary.
+
+After a fall the hero goes back in by itself: the summary counts `death.retrySeconds` (5; 0: it waits for a key, as
+above) and then starts a new delve at depth 1. Its dungeon is the last one in the Portal's order that is open to the
+hero and names an `unlock`, or the one it fell in (`retryDungeon`, `src/mods/core/game/portal.ts`), so a dungeon that
+is open from the start, a mod's own included, is retried only by a hero who fell in it. Confirm goes in at once, Esc
+returns to the town instead (by touch: a tap on the hint row's "to the town", or a long press; a tap elsewhere goes
+in), other keys do nothing, and the count stands still while the window is portrait. A death
+takes nothing unless `death.lossShare` is above 0; only then does the summary say what a fall takes.
 
 `core:bag` (the `bag` key, B by default, from the hub or the delve; listed in Settings → Controls) shows the worn
 slots, the bag and the selected item: its name in its rarity's colour, its base numbers, its affixes with their
@@ -1340,8 +1377,8 @@ else it is lost with a notice saying so.
 
 `core:delve` is the delve being played: the hero walks right through the rooms of a floor on its own; at a fork
 `core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
-to the hub; `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
-game speeds of core's settings (`speeds`, default 1×, 2×, 3×); `skill1`–`skill3` (keys 1, 2, 3) cast the slotted
+to the hub (with the cursor on the best answer, which is taken by itself after `fork.seconds`); `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
+game speeds of core's settings (`speeds`, default 1×, 2×, 3×) that the hero owns (above 1× they are bought at the Mentor); `skill1`–`skill3` (keys 1, 2, 3) cast the slotted
 skills and `potion` (Q) drinks the potion; `bag` (B) opens the bag (`potion.heal` of max life; `potion.charges` per delve, at most one every
 `potionCooldown` seconds, refused at full life). A key does something only while the delve is walked: pressed while
 paused, at a fork or the stairs, or while the hero falls, it does nothing and is not kept for later. A skill starts
@@ -1351,7 +1388,8 @@ waits), lands its effects, and only then spends its mana and starts its cooldown
 heals is refused at full life (the HUD says "full life"), as the potion is. A key
 pressed during another skill's wind-up is refused, never queued; of two keys on one tick the lower slot casts. A
 refused key blinks its slot in the HUD. Each slot and the potion also has an auto flag, saved with the hero (`auto`;
-all on for a new hero): an auto slot casts by itself on a tick its key would be accepted and the cast is worth it (an
+all off for a new hero, until auto-use is bought at the Mentor, which turns them on): an auto slot casts by itself on a
+tick its key would be accepted and the cast is worth it (an
 attack with an enemy within its reach (a projectile's reach is `autoUse.projectileReach`, 30 columns), a heal below
 `autoUse.healBelow` of max life (0.5), a shield, buff or summon not already holding with an enemy within
 `autoUse.supportReach` (12 columns)), slot by slot, lower slots first: a slot whose key was pressed on that tick
@@ -1363,7 +1401,15 @@ skill none of whose effects is registered never uses itself; its key still tries
 settings under `autoUse`, shown in Settings like any other. Auto never refuses, so an unusable slot never blinks. `auto` (T)
 turns every flag off (any on) or on (all off) and sends `core:auto_toggled`; the Mentor toggles one slot's (T) or the
 potion's (Q); the HUD marks auto slots with "•" after the key. Core's settings also hold `heroScreenX`,
-`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `deathLossShare`, and for fights
+`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `fork.seconds` (3: how long a choice at a
+fork, the stairs or a room's feature waits before its best option is taken by itself; moving the cursor stops the
+count for that choice, 0 turns it off), `doorOrder` (the kinds of door, most wanted first: `stairs`, `treasure`,
+`shrine`, `rest`, `elite`, `fight`; a kind not listed, `cursed` or a mod's own, comes last), `rest` (`lifeBelow` 0.6,
+`chargesBelow` 1: a rest is needed below this share of life or with fewer potion charges; one not needed comes after
+`fight`, and when it is needed `fight` comes before `elite`; `bestDoor` in `src/mods/core/game/doors.ts`),
+`death` (`retrySeconds` 5, `lossShare` 0: the share of the gold and materials found that a fall takes; it was
+`deathLossShare`, 0.5, before core `0.2.2`, and a value stored under the old name is ignored), `conveniences` (the
+Mentor's prices in gold: `speed2` 40, `speed3` 120, `autoUse` 60), and for fights
 `meleeSlots` (how many enemies strike the hero at once up close; the rest queue behind), `queueGap` (columns between
 queued enemies), `maxEnemiesOnScreen` (the rest of a room wait and come in as others fall), `aggroRange`,
 `armourScale` (armour `a` keeps `armourScale / (armourScale + a)` of physical damage) and `deathPause` (seconds the
@@ -1377,7 +1423,7 @@ rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 | --- | --- | --- |
 | `core:pos` | `{ x, w }` | a unit's world column (its anchor) and width along the corridor |
 | `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side (the hero, its companion, its allies), 1 the monsters'; its scene instance (or null); whether it stands and fights |
-| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero, its companion and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, and the line fields an `ai` reads and writes |
+| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero, its companion and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, `summoned` and `hidden` (a lurker not yet risen: not in the line, not to be struck), and the line fields an `ai` reads and writes |
 | `core:skills` | `HeroSkills` (`src/mods/core/delve/components.ts`) | on the hero during a delve: `mana`, the `slots` (each its skill, `cooldown` in ticks, and the last refusal), `casting` (the slot winding up, -1: none) and `windup`, `potions` left and `potionCooldown` |
 | `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `offer` (the player chooses at a room's feature), `use` (the hero stands at it while it acts), `dying`, `ended`), the room's `feature`, `featureX` and `featureStep` (`none`, `ahead`, `done`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
 | `core:elite` | `Elite` (`src/mods/core/delve/components.ts`) | on an elite enemy: its modifiers (`mods[0..count)`), `leech`, the effects its blows `cast`, its `aura` sprite |
@@ -1419,7 +1465,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
 | `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |
 | `core:auto_toggled` | `{ on }` | the delve's `auto` key turned every auto flag of the hero on (`on`) or off |
-| `core:killed` | `{ e, def, by, x, summoned, boss }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy (no xp, no drops); `boss`: it was a boss (its drops are the boss's own, never an enemy's table of the same id) |
+| `core:killed` | `{ e, def, by, x, summoned, boss }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy or one a splitter left (no xp, no drops); `boss`: it was a boss (its drops are the boss's own, never an enemy's table of the same id) |
 | `core:boss_spawned` | `{ e, def }` | boss `e` entered its room |
 | `core:boss_phase` | `{ e, def, index }` | boss `e` entered phase `index` (once each, in order) |
 | `core:boss_killed` | `{ e, def, x, first, won }` | boss `e` fell at column `x`; `won`: the hero lived through that tick (its spoils dropped; else the delve is lost and they are not); `first`: this hero had not slain it before |
@@ -1485,10 +1531,34 @@ dungeons end every fifth floor in a boss), and `backdrop` names the walls.
     "groundMarks": ".'",
     "groundDensity": 0.05,
     "colors": { "ceiling": "#3a342c", "wall": "#4a4236", "floor": "#5a5040", "floorMark": "#4a4234", "ground": "#40382e" },
-    "torchEvery": 48
+    "torchEvery": 48,
+    "far": {
+      "glyphs": [
+        "  .-~~-.\n (░░░░░░)\n  `-||-'\n    ||\n    ||\n   _||_",
+        " .~~~~~.\n(░░░░░░░)\n `~|░|~'\n   |░|\n  _|░|_",
+        "\\  |  /\n \\ | /\n  \\|",
+        "| ' |\n|   '\n'"
+      ],
+      "density": 0.8,
+      "color": "#2c2820",
+      "rows": [[3, 6], [12, 17]],
+      "scroll": 0.5
+    },
+    "near": {
+      "glyphs": ["\n .-.\n(_|_)", "\n\\ | /\n\\\\|//", "\n\n~.,~", "`|'`|'\n '  `"],
+      "density": 0.3,
+      "color": "#26211a",
+      "rows": [[1, 2], [20, 22]],
+      "scroll": 1.5
+    }
   }
 ]
 ```
+
+`far` and `near` give the picture depth and may both be left out. The mushrooms are six lines tall, so
+only the band `[12, 17]` has room for them, and their stems stand on row 17; the hanging roots fit the first band,
+`[3, 6]`. Fill the inside of a far shape (`░`) if the wall has marks: a blank cell
+shows the wall, which moves at another pace. The two layers need core `^0.2.2`.
 
 Rooms join the dungeon's tag. A `fight` or `elite` room places packs of monsters (an id or a tag) at fractions of its
 width; a `shrine` room stands a feature in it; a floor ends in a `stairs` room (core's `core:stairs_down` feature).
@@ -1558,7 +1628,7 @@ A script can add its own handler (see [Extension points](#extension-points)).
 ### Monsters, elites and bosses
 
 Two monsters on one model: the second in the model's `dusk` palette, ranged, with a projectile. `ai` names an `ai`
-entry (core's `core:melee`, `core:ranged`, `core:caster`, or a script's), `loot` a loot table, `hitEmitter` the
+entry (one of core's, such as `core:melee`, `core:ranged` or `core:caster`, or a script's), `loot` a loot table, `hitEmitter` the
 particles shed when hit, and `tags` put both in the pack's tag of moths.
 
 ```json file=examples/mods/example-pack/data/enemies/moths.json
@@ -2241,6 +2311,7 @@ a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=exa
 | `debug` | turns on the options below in a built game, and exposes `window.__openascii` (screen, ticks, notices, the grid as text, where it is drawn, how many of each simulation event were sent, a grid cell's centre on the page) for automated checks |
 | `seed=N` | fixes the simulation's seed, so delves repeat exactly (with the same mods, enabled and in the same order) |
 | `turbo=N` | runs N simulation steps per frame (1–16): the same delve, N times faster; for tests and for watching long runs |
+| `countdowns=0` | every choice screen waits for a key instead of taking its best option by itself, and a death's summary waits instead of going back in (`fork.seconds` and `death.retrySeconds` of core's settings, overridden for this page and never stored) |
 | `delve=<dungeon>` | starts straight in a delve of that dungeon with a throwaway character that is never saved, with the installed mods the stored account has enabled. With it: `depth=N` (default 1), `class=<id>` (default `core:warden`), `level=N`, `gold=N`, `companion=<id>` (the hero is sworn to that `companions` entry, ranks 0) and `lang=<locale>` |
 | `nomods` | (always) loads no installed mod and imports no script (see [Failures](#trust-limits-and-failures)) |
 | `backend=webgpu` / `backend=webgl2` | (always) the renderer to use instead of the Display setting |
@@ -2248,12 +2319,13 @@ a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=exa
 
 ## SDK versioning
 
-`SDK_VERSION` is `0.1.1`. The first release shipped `0.1.0`: before it, the SDK grew during development — the
+`SDK_VERSION` is `0.1.2`. The first release shipped `0.1.0`: before it, the SDK grew during development — the
 files (`api.files`), character export/import (`account.exportSlot`/`importSlot`), the `lang` members and `api.t`,
 `api.settings`, `api.z` and `api.sdk`, `api.sprites` with the sprite registries, `encode`/`decode`/`SaveError`, the
 slot shape of the dungeon crawler (`hero`, `parked`, `counters`, `createdAt`) and menu entry labels that may be a
 function (`MenuLabel`, `menuLabel()`) were all added under `0.1.0`. `0.1.1` adds the top screen's id (`ui.top`), the
 touch strip and the touch host (`ui.touchStrip`, `ui.touch`) and the window's orientation (`host:orientation`).
+`0.1.2` adds a scene backdrop's optional `drawFront` (see `sprites.scene` under [Script API](#script-api)).
 
 The version follows the same range rules as the manifest (`^0.1.0` means `>=0.1.0 <0.2.0`; `^1.2.0` means
 `>=1.2.0 <2.0.0`), so that existing mods keep loading after a compatible change:
@@ -2266,10 +2338,13 @@ Declare the range you have tested, e.g. `"sdk": "^0.1.0"`; a mod that needs an a
 version that brought it (`"sdk": "^0.1.1"`).
 
 Core has its own version (`src/mods/core/mod.json`), separate from the SDK's; a change to its public
-components or events bumps it, an addition the patch number while it is `0.x`. It is `0.2.1`; depend on it with
+components or events bumps it, an addition the patch number while it is `0.x`. It is `0.2.2`; depend on it with
 `"dependencies": { "core": "^0.2.0" }`, or `^0.2.1` for what `0.2.1` added: the `companions` kind, the `core:taunt`
 effect, a room feature's `chancePerDepth`, a skill node's `grants.companion` and the events `core:companion_joined`,
-`core:companion_fell`, `core:companion_returned` and `core:auto_toggled`.
+`core:companion_fell`, `core:companion_returned` and `core:auto_toggled`; or `^0.2.2` for what `0.2.2` added: the
+ais `core:charger`, `core:bomber`, `core:warder`, `core:mender`, `core:splitter` and `core:lurker` with an enemy's
+`behaviour`, a backdrop's `far` and `near`, `auto` on a room feature, `Fighter.hidden` and `Fighter.summoned`, the
+hero's `conveniences` (hero version 10) and the settings `fork`, `doorOrder`, `rest`, `death` and `conveniences`.
 
 ## Registry kinds
 
@@ -2441,6 +2516,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 {
   name: string (min length 1)
   desc?: string = ""
+  auto?: boolean
   verb?: string (min length 1)
   sprite: id
   palette?: string (min length 1)
@@ -2488,6 +2564,20 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   }
   torchEvery?: integer (>= 0, <= 240) = 36
   torchPalette?: string (min length 1)
+  far?: {
+    glyphs: (string (matching /\S/))[] (at least 1)
+    density: number (>= 0, <= 1)
+    color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    rows: ([integer, integer])[] (at least 1)
+    scroll: number (>= 0, <= 3)
+  }
+  near?: {
+    glyphs: (string (matching /\S/))[] (at least 1)
+    density: number (>= 0, <= 1)
+    color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    rows: ([integer, integer])[] (at least 1)
+    scroll: number (>= 0, <= 3)
+  }
 }
 ```
 
@@ -2500,6 +2590,40 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   palette?: string (min length 1)
   life: number (>= 1, <= 10000000)
   ai?: id = "core:melee"
+  behaviour?: {
+    charge?: {
+      from?: number (>= 0, <= 80) = 24
+      windup?: number (>= 0, <= 10) = 0.9
+      speed?: number (>= 1, <= 120) = 60
+      recover?: number (>= 0, <= 30) = 2.5
+    }
+    burst?: {
+      width?: integer (>= 1, <= 30) = 9
+      warn?: number (>= 0.016666666666666666, <= 10) = 0.6
+      damage?: number (>= 0, <= 10) = 1.5
+    }
+    guard?: {
+      share?: number (>= 0, <= 1) = 0.5
+    }
+    mend?: {
+      every?: number (>= 0.1, <= 30) = 5
+      share?: number (>= 0, <= 1) = 0.2
+      below?: number (>= 0, <= 1) = 0.8
+      range?: number (>= 0, <= 80) = 30
+      keep?: number (>= 0, <= 80) = 16
+    }
+    split?: {
+      count?: integer (>= 1, <= 4) = 2
+      life?: number (>= 0.05, <= 1) = 0.4
+      damage?: number (>= 0, <= 1) = 0.5
+      sprite?: id
+    }
+    lurk?: {
+      reach?: number (>= 0, <= 80) = 7
+      damage?: number (>= 0, <= 10) = 2
+      windup?: number (>= 0, <= 10) = 0.5
+    }
+  }
   attack: {
     damage: number (>= 0, <= 1000000)
     type: id

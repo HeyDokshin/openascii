@@ -13,11 +13,11 @@ import { STASH_SIZE, StoredItemDef } from '../../src/mods/core/game/parking';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { SUMMARY_GUARD } from '../../src/mods/core/hub/summary';
-import { TOWN_ROWS } from '../../src/mods/core/hub/town';
+import { TOWN_ROWS, TownBackdrop } from '../../src/mods/core/hub/town';
 import { DungeonDefSchema } from '../../src/mods/core/game/defs';
 import { portalDungeons, startDepths } from '../../src/mods/core/game/portal';
 import type { Id, LoadedMod } from '../../src/sdk/index';
-import { bootCore, type CoreBoot } from './boot';
+import { bootCore, equipped, type CoreBoot } from './boot';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -93,18 +93,18 @@ interface Town extends CoreBoot {
 }
 
 /** Ada (and, with `second`, Bo in slot 1) with `hero`, in her hub. */
-function town(hero: Partial<HeroSave> = {}, opts: { lang?: 'ru'; mods?: LoadedMod[]; second?: Partial<HeroSave>; account?: AccountSave } = {}): Town {
+function town(hero: Partial<HeroSave> = {}, opts: { lang?: 'ru'; mods?: LoadedMod[]; second?: Partial<HeroSave>; account?: AccountSave; core?: Record<string, unknown> } = {}): Town {
   const acc = opts.account ?? newAccount();
   if (opts.account === undefined) {
     createSlot(acc, 0, 'Ada', WARDEN);
-    acc.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), ...hero });
+    acc.slots[0]!.hero = encode(HeroSaveDef, { ...equipped(newHero()), ...hero });
     if (opts.second !== undefined) {
       createSlot(acc, 1, 'Bo', 'core:hexwright' as Id);
       acc.slots[1]!.hero = encode(HeroSaveDef, { ...newHero(), ...opts.second });
     }
     acc.activeSlot = 0;
   }
-  const b = bootCore(1, opts.mods ?? [], 'core:title' as Id, opts.lang === 'ru' ? RU : {}, {}, acc);
+  const b = bootCore(1, opts.mods ?? [], 'core:title' as Id, { ...(opts.lang === 'ru' ? RU : {}), ...(opts.core === undefined ? {} : { core: opts.core }) }, {}, acc);
   const events: [string, unknown][] = [];
   for (const type of ['core:delve_start', 'core:delve_end', 'host:notice', 'host:save_requested', MOD_FAILED_EVENT]) b.sim.events.on(type, (p) => events.push([type, structuredClone(p)]), 'tests');
   b.stack.push('core:hub' as Id);
@@ -207,6 +207,75 @@ describe('the town', () => {
         for (const look of near) expect(away.has(look), `${names[k]} (${lang ?? 'en'}):\n${look}`).toBe(true);
       }
     }
+  });
+
+  it('the skyline and the fence cover nothing: every post, name, prompt and the hero look the same with and without them', () => {
+    for (const lang of [undefined, 'ru'] as const) {
+      const layout = vi.spyOn(TownBackdrop.prototype, 'layout');
+      const t = town({ gold: 75 }, lang === undefined ? {} : { lang });
+      const g = t.sim.grid;
+      const cells = (): string[] => {
+        t.screen();
+        return Array.from(g.glyph, (ch, i) => `${String.fromCodePoint(ch)} ${g.fg[i]} ${g.bg[i]}`);
+      };
+      const looks: string[][] = [];
+      for (let k = 0; k < POSTS_EN.length; k++) {
+        t.go('right');
+        t.frame(20 + k * 25); // at a post or on the way to it
+        looks.push(cells());
+      }
+      layout.mockClear();
+      const bare = town({ gold: 75 }, lang === undefined ? {} : { lang });
+      (layout.mock.contexts[0] as TownBackdrop).useLayers({});
+      const rows = { sky: 0, front: 0 };
+      for (let k = 0; k < POSTS_EN.length; k++) {
+        bare.go('right');
+        bare.frame(20 + k * 25);
+        bare.screen();
+        const b = bare.sim.grid;
+        looks[k]!.forEach((cell, i) => {
+          const plain = `${String.fromCodePoint(b.glyph[i]!)} ${b.fg[i]} ${b.bg[i]}`;
+          if (cell === plain) return;
+          const y = Math.floor(i / 80);
+          // A layer shows only where there was nothing, or a star it hides.
+          expect(plain.slice(0, 1), `cell ${i % 80},${y}`).toMatch(y < TOWN_ROWS.roof ? /[ ·*]/ : / /);
+          if (y < TOWN_ROWS.roof + 3) rows.sky++;
+          else {
+            // Under the names' row, which is the same cell for cell.
+            expect(y).toBe(TOWN_ROWS.bottom + 1);
+            rows.front++;
+          }
+        });
+      }
+      // Both are there to be seen.
+      expect(rows.sky).toBeGreaterThan(100);
+      expect(rows.front).toBeGreaterThan(50);
+      layout.mockRestore();
+    }
+  });
+
+  it('with reduced motion set, the town and the delve are told to keep their layers still, also when the setting changes under them', () => {
+    const layout = vi.spyOn(TownBackdrop.prototype, 'layout');
+    const t = town();
+    const backdrop = layout.mock.contexts[0] as TownBackdrop;
+    expect(backdrop.still).toBe(false);
+    openPost(t, 'Stash');
+    t.core.api.settings.set('$display', { reducedMotion: true });
+    t.go('back');
+    expect(t.stack.top()).toBe('core:hub');
+    expect(backdrop.still).toBe(true);
+    const delve = delveContext(t.core).backdrop;
+    expect(delve.still).toBe(false);
+    openPost(t, 'Portal');
+    t.go('confirm');
+    for (let i = 0; i < 4 && t.stack.top() !== 'core:delve'; i++) t.go('confirm');
+    expect(t.stack.top()).toBe('core:delve');
+    expect(delve.still).toBe(true);
+    t.go('pause');
+    t.core.api.settings.set('$display', { reducedMotion: false });
+    t.go('back');
+    expect(t.stack.top()).toBe('core:delve');
+    expect(delve.still).toBe(false);
   });
 
   it('left and right walk the hero along the posts (wrapping), and Enter opens the post chosen; Esc leaves the town', () => {
@@ -661,9 +730,9 @@ describe('the Portal', () => {
 });
 
 describe('the summary of a delve', () => {
-  const delve = (hero: Partial<HeroSave> = {}): Town => {
+  const delve = (core?: Record<string, unknown>): Town => {
     // Played by keys: the deaths these tests set up are not undone by a potion that drinks itself.
-    const t = town({ auto: { skills: [false, false, false], potion: false }, ...hero });
+    const t = town({ auto: { skills: [false, false, false], potion: false } }, core === undefined ? {} : { core });
     t.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
     expect(t.stack.top()).toBe('core:delve');
     return t;
@@ -721,7 +790,7 @@ describe('the summary of a delve', () => {
   });
 
   it('a death keeps the items and experience and loses the share of gold the rules say, as settled', () => {
-    const t = delve();
+    const t = delve({ death: { retrySeconds: 0, lossShare: 0.5 } });
     const s = delveContext(t.core);
     const st = s.delves.get(s.delveQuery.ids[0]!)!;
     st.found.gold = 40;
@@ -741,7 +810,7 @@ describe('the summary of a delve', () => {
   });
 
   it('a fall on the very tick the stairs are taken: one outcome, the fall, and the summary says so', () => {
-    const t = delve();
+    const t = delve({ death: { retrySeconds: 0, lossShare: 0.5 } });
     const s = delveContext(t.core);
     const st = s.delves.get(s.delveQuery.ids[0]!)!;
     st.found.gold = 40;

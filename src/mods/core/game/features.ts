@@ -79,6 +79,8 @@ export const RoomFeatureDefSchema = z
     name: z.string().min(1),
     /** One line shown with its choice. */
     desc: z.string().default(''),
+    /** The best of the options it is one of, or of using it or passing by: the choice a countdown takes (`game/doors.ts`). */
+    auto: z.boolean().optional(),
     /** The option that uses it, when the player is asked (`ask`); the language's own "Use" when absent. */
     verb: z.string().min(1).optional(),
     sprite: IdSchema,

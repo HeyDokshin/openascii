@@ -65,6 +65,15 @@ const life = (g: string): [number, number] | null => {
   return m === null ? null : [Number(m[1]), Number(m[2])];
 };
 
+test('countdowns=0 keeps a choice waiting for a key', async ({ page }) => {
+  await boot(page, '&delve=core:crypt&depth=1&seed=6&turbo=8&countdowns=0');
+  await waitForScreen(page, 'core:fork');
+  expect(await grid(page)).not.toContain('Going on in');
+  // Longer than the countdown the settings give.
+  await page.waitForTimeout(4000);
+  expect(await screen(page)).toBe('core:fork');
+});
+
 test('the speed key steps the delve through 1×, 2× and 3×', async ({ page }) => {
   // At the game's own pace (no `turbo`): the first room is still being walked when the key is pressed.
   await boot(page, '&delve=core:crypt&depth=1&seed=1');
@@ -91,10 +100,11 @@ test('from the hub the hero walks a crypt floor, fighting, taking doors at forks
   const walking = await grid(page);
   expect(walking).toContain('Ashen Crypt · Depth 1 · Room 1 of');
   expect(walking).toContain('Speed 1×');
-  // The class's skills are slotted on keys 1–3, and the potion has its charges; a new hero's all use themselves (•).
-  expect(walking).toContain('1•~> Gate Sweep');
-  expect(walking).toContain('3•\\v Barrow Slam');
-  expect(walking).toContain('Q•Potion ×2');
+  // The class's skills are slotted on keys 1–3, and the potion has its charges; a new hero has not bought auto-use
+  // yet, so none is marked (•) as using itself.
+  expect(walking).toContain('1 ~> Gate Sweep');
+  expect(walking).toContain('3 \\v Barrow Slam');
+  expect(walking).toContain('Q Potion ×2');
   // The fight is seen: the hero is hurt on the way.
   let hurt = false;
   await walkFloorAndReturn(page, (g) => {

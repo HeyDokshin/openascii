@@ -4,9 +4,10 @@
 (`tests/core/bot.ts`), not by a person. The bot plays one simple policy in every room and never adapts. The numbers
 say whether the pace targets hold for that policy. They do not say whether the game is fun.
 
-The tables record two tuning passes: the first (the crypt's pace), and a second for auto-use, the companion and the
-two dungeons after the Sunken Mine ("Second pass" below). **No human has played Thornwood Barrow, the Cinder Vault
-or the companion either.** They are prose: no test checks
+The tables record three tuning passes: the first (the crypt's pace), a second for auto-use, the companion and the
+two dungeons after the Sunken Mine ("Second pass" below), and a third for delves that go on by themselves, what the
+Mentor sells for gold and the eight new foes ("Third pass"). **No human has played Thornwood Barrow, the Cinder Vault,
+the companion or the new foes either.** They are prose: no test checks
 them against the data. `tests/ci/balance.test.ts` checks the targets themselves, and `node scripts/playtest.mjs`
 reproduces every table (the command is given with each one).
 
@@ -17,14 +18,17 @@ screens and presses the real keys. Only the hub routine calls the game's rules d
 
 Options:
 - `--seeds N` (default 40) and `--seed-from S` (default 1);
-- `--policy casual|sharp|hands_off` (default `casual`);
+- `--policy casual|sharp|hands_off|unattended|first_delve|auto_doors|first_door` (default `casual`);
 - `--classes`, `--delves`, `--boss-depth`, `--max-depth`, `--cursed-depth`;
 - `--dungeon ID` plays another dungeon than the crypt (fresh heroes from its depth 1, replayed heroes from level 1);
 - `--chain` plays heroes through every dungeon in turn instead (see "The dungeon chain"); with it, `--deep-depth N`
   and `--deep-delves N` send each hero that killed a dungeon's first boss on to the boss of depth N there;
+- `--unattended` plays heroes nobody plays instead, `--delves` in a row, each fall going back in where the game sends
+  the hero; `--hub` adds a hub visit between delves (see "Falling and going back in");
 - `--trace N` prints each delve of the first N replayed heroes; `--json` prints the numbers as JSON.
 
-**The players** (`POLICIES` in the bot). All three choose the same way at forks, at the stairs and at features.
+**The players** (`POLICIES` in the bot). `casual`, `sharp` and `hands_off` choose the same way everywhere; the others
+differ where it is said.
 
 - **`casual`** is the reference. Every balance target is measured with it. It waits 0.5–1 s (`CASUAL_REACTION`) from
   the moment a key becomes useful to pressing it.
@@ -32,6 +36,11 @@ Options:
 - **`hands_off`** presses no skill and no potion, ever. Since auto-use, its hero has every auto flag on: the game
   casts its skills and drinks its potion by its own rules (`game/autoUse.ts`). `casual` and `sharp` play with every
   auto flag off, as they were measured before auto-use existed.
+- **`auto_doors`** and **`first_door`** are `casual` but for the forks: the game's best door (`game/doors.ts`), and always
+  the first.
+- **`unattended`** is the hero nobody plays: no key ever, auto-use on, and every fork, feature and staircase goes as the
+  countdown takes it (the best door, the best option, always down).
+- **`first_delve`** is the same with auto-use off: a new character who has bought nothing yet.
 
 **What a player presses.**
 
@@ -41,15 +50,20 @@ Options:
 
 **What a player chooses.**
 
-- **Forks:** the door of the first kind in this list: treasure, fight, shrine, rest, elite, cursed.
-- **Features:** the first option offered.
-- **Stairs:** it goes down, unless the potion is empty and life is below 50%. In that case it returns to the hub.
+- **Forks:** the door of the first kind in this list: treasure, fight, shrine, rest, elite, cursed. Not so
+  `auto_doors`, `unattended` and `first_delve` (the game's best door) and `first_door` (the first).
+- **Features:** the first option offered; `unattended` and `first_delve` take the one the game marks as best, so they
+  leave a cursed chest shut.
+- **Stairs:** it goes down (`unattended` and `first_delve` always), unless the potion is empty and life is below 50%. In that case it returns to the hub.
 
-**In the hub, between delves.**
+**In the hub, between delves,** in this order.
 
 - It wears the item of the highest item level in each slot (rarer wins a tie). It never wears a weapon that would
   change how its class fights.
 - It sells everything else to the smith.
+- It buys the Mentor's conveniences, each as soon as the gold is there: 2× speed, auto-use, 3× speed. They take the
+  gold before the smith's wares and the potion see any of it. The bot plays no faster for them, and auto-use changes
+  nothing for `casual` and `sharp`, who keep it off: to those two they are only a cost.
 - It buys the smith's wares that beat what it wears, and wears them.
 - It spends the gold left on the alchemist's potion upgrades, cheapest first.
 - It ranks the class tree round-robin: the rankable node with the lowest rank first, in tree order. The Sworn
@@ -341,6 +355,200 @@ directly, once with the hero's share it takes). That is a rule to fix, not a num
 tuned around it. It does not show in the bot's results: the hexwright's crypt boss delve is 6 with the companion and
 6 without it (data of 1b02a6a, where the bot never took it), and its Thornwood results move within the noise.
 
+## Third pass: delves that go on by themselves, what gold buys at the Mentor, eight new foes
+
+What changed for the bot and for what it plays:
+
+- **Gold at the Mentor.** The bot buys the three conveniences as soon as it can pay, before anything else in the hub.
+  Until then the gold is missing at the Smith's and the Alchemist's, so the replayed hero is a little weaker over its
+  first two or three delves than in the passes before.
+- **A fall takes nothing** (`death.lossShare` 0; it took half). That is most of the rise in gold per hour below.
+- **Two new foes and two new rooms in each dungeon**, from depth 2 on. Depth 1 is unchanged in all four, run for run.
+- **Forks and offers.** `auto_doors`, `first_door`, `unattended` and `first_delve` are new (see "The players").
+
+Targets of this pass (spec 2026-12-22, Balance; `tests/ci/balance.test.ts` and `tests/ci/chain.test.ts`):
+
+- the crypt's and the chain's targets of the passes before, but for the statistic of the Oath Marks (see below);
+- gold buys the first convenience by the hub visit after delve 1 and all three by the one after delve 3 (median);
+- a new hero who owns no convenience and whose player presses nothing clears depth 1 in at least 90% of seeds;
+- `auto_doors` is no worse than `first_door`, in the share of delves that reach the stairs of depth 5 and in the mean
+  depth reached.
+
+All of them hold. Each cell is warden / hexwright. "Tuned" is seeds 1–40, "held out" is seeds 41–80, measured once.
+
+### The crypt
+
+| Target | casual, second pass | casual, tuned | casual, held out | hands_off, second pass | hands_off, tuned | hands_off, held out |
+|---|---|---|---|---|---|---|
+| Ordinary floor 60–120 s (median, depths 1–4) | 90–105 / 90–109 | 90–109 / 90–112 | 93–110 / 91–113 | 88–105 / 89–113 | 88–105 / 89–114 | 89–108 / 94–118 |
+| Boss floor (depth 5, median; allowance +40 s) | 139 / 129 | 135 / 138 | 130 / 127 | 134 / 123 | 133 / 134 | 134 / 138 |
+| Depth 1 to the first boss 8–12 min | 8.7 / 8.9 | 8.9 / 9.1 | 8.7 / 8.8 | 8.6 / 8.8 | 8.7 / 9.0 | 8.7 / 9.0 |
+| Fresh hero clears depth 1 ≥ 90% | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% | 100% / 100% |
+| Fresh hero falls before depth 5 ≥ 70% | 100% / 95% | 100% / 100% | 100% / 100% | 98% / 100% | 100% / 100% | 98% / 100% |
+| First depth-5 boss kill at delve 3–10 (median) | 6 / 6 | 5 / 6 | 6 / 6 | 5 / 4 | 5 / 4.5 | 5 / 5 |
+| Idle per room ≤ 10 s (mean) | 6.1 / 6.2 | 6.2 / 6.2 | 6.1 / 6.2 | 15.2 / 15.8 | 15.5 / 16.0 | 15.6 / 16.1 |
+| Companion rank held after the first boss ≥ 90% | 100% / 100% | 98% / 100% | 100% / 100% | 98% / 98% | 100% / 100% | 100% / 100% |
+| Replayed: deaths in delves | 168 in 224 / 172 in 220 | 165 in 227 / 217 in 261 | 182 in 239 / 192 in 237 | 141 in 191 / 139 in 183 | 147 in 205 / 159 in 201 | 150 in 210 / 169 in 215 |
+| Gold per hour of delving | – (first pass: 1843 / 1819) | 2748 / 2835 | 2883 / 2908 | – | 2788 / 2918 | 2971 / 3038 |
+
+`sharp` holds them too: 92–108 / 95–119 s a floor, 8.9 / 9.4 min to the boss, which falls at delve 7 / 5 (held out:
+91–111 / 97–121 s, 8.8 / 9.3 min, delve 6 / 6; the targets are `casual`'s, so the hexwright's 121 s at depth 2 is no
+miss).
+
+casual, seeds 1–40, by depth (as the table of the first pass):
+
+| depth | warden floor s (p10–p90) | level | worn ilvl | life at stairs | hexwright floor s (p10–p90) | level | worn ilvl | life at stairs |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 89.5 (73.5–114.0) | 2.0 | 0.0 | 77% | 89.9 (75.0–114.9) | 2.0 | 0.0 | 94% |
+| 2 | 108.8 (86.3–132.4) | 3.0 | 0.2 | 67% | 111.5 (87.2–134.6) | 2.9 | 0.0 | 79% |
+| 3 | 95.7 (79.2–123.2) | 3.9 | 2.4 | 68% | 100.9 (71.4–130.5) | 3.8 | 1.7 | 77% |
+| 4 | 103.2 (76.6–127.3) | 4.5 | 3.6 | 60% | 106.4 (86.9–127.3) | 4.4 | 3.1 | 79% |
+| 5 | 134.8 (115.8–161.2) | 6.4 | 6.6 | 45% | 138.4 (121.6–156.1) | 6.8 | 6.9 | 50% |
+
+Reproduce: `node scripts/playtest.mjs`, the same with `--policy hands_off` or `--policy sharp`, and with
+`--seed-from 41`.
+
+### Gold and the Mentor's conveniences
+
+Quick step (2×) costs 40 gold, Trained hands (auto-use) 60, Quicker step (3×) 120: 220 together. `casual`, warden /
+hexwright:
+
+| Owned after delve | target | tuned | held out |
+|---|---|---|---|
+| the first of them (median) | 1 | 1 / 1 | 1 / 1 |
+| auto-use (median) | – | 1 / 1 | 1 / 1 |
+| all three (median) | ≤ 3 | 2.5 / 2 | 2 / 2 |
+
+The first delve brings 126 / 140 gold in the median, found and sold, and 39 at the least. The prices were first
+guesses; they meet the target, so they stay. The columns are for a player who takes the bot's fixed list of doors; with
+the game's own doors (`auto_doors`) all three are owned after delve 2 / 2.
+
+Reproduce: the "owned after delve" line of `node scripts/playtest.mjs`, the same with `--seed-from 41` (held out) and
+with `--policy auto_doors`. The first delve's gold: `node scripts/playtest.mjs --trace 40 --delves 1`, adding for each
+`delve 1` line its `gold` (found) and the hub's `+…g` (sold).
+
+### A hero nobody plays
+
+`first_delve`: nothing bought, nothing pressed, every choice made by the countdown. The hero has only its own blows, and
+clears depth 1 in 40 of 40 / 40 of 40 seeds (tuned), and as many held out. Target: 90%.
+
+### The best door against the first one
+
+A fresh hero never reaches the stairs of depth 5 by either rule, so the share is measured over the replayed heroes'
+delves. Those start at the deepest depth unlocked, so the mean depth reached is measured over the fresh heroes, who all
+start at depth 1. Warden / hexwright:
+
+| | `auto_doors`, tuned | `first_door`, tuned | `auto_doors`, held out | `first_door`, held out |
+|---|---|---|---|---|
+| Replayed delves that reach the stairs of depth 5 | 24% / 19% | 18% / 18% | 28% / 20% | 19% / 17% |
+| Mean depth a fresh hero reaches | 3.65 / 2.83 | 2.73 / 2.77 | 3.67 / 2.98 | 2.92 / 2.92 |
+| First depth-5 boss kill at delve (median) | 4 / 5 | 5 / 5 | 4 / 4.5 | 5 / 6 |
+| Depth 1's floor, s | 58 / 59 | 89 / 89 | 56 / 57 | 89 / 89 |
+
+- The best door helps the warden clearly and the hexwright hardly: 13 of 40 fresh hexwrights fall on depth 2 with
+  either (none of `casual`'s does): both rules lead a hexwright of level 2 to elite packs that `casual` leaves.
+- Reproduce: `node scripts/playtest.mjs --policy auto_doors` and `--policy first_door`, and both with `--seed-from 41`
+  (held out): the "reached the stairs of depth 5" and "boss kill at delve" lines, and depth 1 of the table by depth.
+- `auto_doors` is quick: treasure rooms and shrines have no fight, so its first floor takes just under a minute and
+  depth 1 to the boss 7.7 minutes. The pace targets (60 s, 8 minutes) are `casual`'s, not its.
+
+### Falling and going back in
+
+After a fall the game sends the hero to depth 1 of the newest dungeon opened. `--unattended` plays 20 delves in a row
+that way, seeds 1–20 per class, auto-use owned, and shows whether such a hero gets stuck. Warden / hexwright:
+
+| | never in the hub | a hub visit between delves |
+|---|---|---|
+| First delve in the Cinder Vault (median) | 14 / 16 (8 of 20 runs) | 5 / 6 |
+| Dungeon of the last delve | Vault 20 of 20 / Thornwood 12, Vault 8 | Vault 20 of 20 / Vault 20 of 20 |
+| Cinder Vault: deaths in delves | 157 in 157 / 40 in 40 | 315 in 315 / 295 in 295 |
+| Cinder Vault: mean depth reached, first three delves there → last three | 2.5 → 2.6 / 2.4 → 2.3 | 4.1 → 7.7 / 3.4 → 5.0 |
+| Thornwood Barrow, the same | 3.0 → 3.8 / 2.5 → 3.1 | – |
+| Level at the end (median) | 12 / 11 | 25.5 / 19 |
+| Falls on depth 1 | none | none |
+
+(Every one of these delves ends in a fall: nobody turns back at the stairs.)
+
+So yes: a hero left alone, who never wears, sells or learns anything, gets as far as the Vault or Thornwood and then
+keeps dying there on depths 2 and 3, without getting deeper. It loses nothing by it, still gains experience, and never
+falls on depth 1. A single visit to the hub between delves turns the same loop into progress. Nothing was changed for
+it: a rule that sends a hero who fails again and again back a dungeon would be a new design decision.
+
+Reproduce: `node scripts/playtest.mjs --unattended --seeds 20`, and the same with `--hub`.
+
+### The dungeon chain with the new foes, seeds 1–12
+
+The same command and columns as in the second pass. "Before" is the second pass.
+
+| Dungeon | entry | boss delve (never) | before | hero entering: level / worn ilvl | floor s (d1–4; d5) | deaths in delves | Oath Marks per delve (median) / per hour |
+|---|---|---|---|---|---|---|---|
+| Ashen Crypt, warden | 100% | 5 (0) | 5.5 (0) | 1 / 0 | 104 (95–108; 129) | 45 in 64 | 0 / 22 |
+| Ashen Crypt, hexwright | 100% | 7 (0) | 6 (0) | 1 / 0 | 111 (96–123; 142) | 72 in 85 | 0 / 20 |
+| Sunken Mine, warden | 100% | 1 (0) | 1 (0) | 6.3 / 7.4 | 88 (75–86; 137) | 2 in 14 | 6 / 49 |
+| Sunken Mine, hexwright | 100% | 1 (0) | 1.5 (0) | 6.9 / 7.4 | 82 (71–85; 131) | 2 in 14 | 6 / 51 |
+| Thornwood Barrow, warden | 100% | 3 (1) | 3 (1) | 7.9 / 8.1 | 89 (83–107; 155) | 45 in 55 | 0 / 19 |
+| Thornwood Barrow, hexwright | 100% | 5.5 (0) | 4 (0) | 8.3 / 8.0 | 96 (82–109; 147) | 60 in 70 | 0 / 18 |
+| Cinder Vault, warden | 92% | 6 (1) | 3 (1) | 9.9 / 9.7 | 99 (76–103; 166) | 67 in 78 | 1 / 17 |
+| Cinder Vault, hexwright | 100% | 5 (1) | 4 (1) | 10.8 / 9.7 | 110 (89–118; 160) | 61 in 72 | 0 / 17 |
+
+Every target holds. Twelve seeds are few: the median of a boss delve moves by two or three with a change that has
+nothing to do with it. The chain was therefore also played on seeds 1–40 and 41–80:
+
+| Boss delve, median (never, of those who got there) | seeds 1–40, warden / hexwright | seeds 41–80 |
+|---|---|---|
+| Ashen Crypt | 5 (0) / 6 (0) | 6 (0) / 6 (0) |
+| Sunken Mine | 1 (0) / 1 (0) | 1 (0) / 1 (0) |
+| Thornwood Barrow | 3 / 5.5 | 3 / 8 (over all 80 seeds: 3 / 1 never) |
+| Cinder Vault | 6 (1 of 37) / 4.5 (3 of 40) | 5 (2 of 40) / 3 (2 of 39) |
+
+### What was tuned in the third pass
+
+With the new foes as they first came, the Cinder Vault's Tyrant took the warden 9.5 delves in the median on seeds 1–12
+and the hexwright 6 (3 and 2 runs never), against 3 and 4 before. The chance that a delve which reaches depth 5 kills
+the Tyrant, over 80 seeds per class: 13% / 13%, and 17% / 17% with the two new rooms taken out. All of the fix is in
+the data of the new foes and their rooms; it brings the chance to 16% / 20%.
+
+Reproduce the share: `node scripts/playtest.mjs --chain --seeds 80`. In the Vault's row and deaths line, the kills are
+`reached` less `none`, and the share is kills / (kills + the `depth 5:` deaths). The figures "before" and "with the two
+new rooms taken out" need that data as it was.
+
+| Value | Old | New | File |
+|---|---|---|---|
+| Kiln Ram life / damage / armour | 116 / 26 / 30 | 96 / 20 / 15 | `src/mods/core/data/enemies/cinder.json` |
+| Slag Bloat's burst, times its damage | 1.5 | 1.0 | same |
+| Slag hurlers beside the ram (`cinder_ram_track`) | 1–2 | 1 | `src/mods/core/data/rooms/cinder_vault.json` |
+| Slag Bloats in a pack (`cinder_slag_sump`) | 1–2 | 1 | same |
+
+- **The bloat's burst** was the first suspect. Alone it accounts for little (14% / 16%); the ram's armour and the
+  hurlers behind it cost more.
+- **The Vault does not go back to 3 and 4 delves** on seeds 1–12, and it does not without the new rooms either: there
+  the warden alone needs 11 on those seeds. The bot's purchases and the other dungeons' new rooms change which hero
+  arrives, and with it every fight after. The measure over 80 seeds, not that median, is what was tuned.
+- **The Oath Marks target moved from the median to the mean.** "Every rank together costs at least 40 delves" was
+  asserted on the median marks a delve brings, which also had to be above 0. About half of all delves bring no mark, so
+  that median flips between 0 and 1 by chance: here it is 1 / 0. The mean is 1.47 / 1.32 (second pass: 1.54 / 1.27), so
+  all 332 marks take 225 / 252 delves, about 14 / 15 hours. The floor of 40 delves is unchanged, and harder to meet with
+  the mean.
+- The other three dungeons' new foes, all prices and the door order are as they were first written.
+
+### Depth 10 with the new foes
+
+As in the second pass, seeds 1–12 (in brackets: the second pass). No target covers it.
+
+| Dungeon | depth-10 boss killed, warden | hexwright | later hero: warden | hexwright |
+|---|---|---|---|---|
+| Ashen Crypt (Hollow King) | 7 of 12 (4) | 8 of 12 (3) | 12 of 12 (12) | 12 of 12 (12) |
+| Sunken Mine (Drowned Foreman) | 10 of 12 (9) | 3 of 12 (3) | 11 of 11 (11) | 8 of 12 (9) |
+| Thornwood Barrow (Barrow Mother) | 1 of 11 (3) | 0 of 12 (1) | 8 of 11 (6) | 0 of 11 (1) |
+| Cinder Vault (Ashen Forgemaster) | 3 of 11 (3) | 0 of 11 (0) | – | – |
+
+The hexwright still does not pass the Barrow Mother or the Forgemaster within 15 delves.
+
+### Cursed chests again
+
+With the casual player and one delve and a hub visit behind it, a hero falls in the chest's room in 9 of 36 / 6 of 36
+seeds where it opened one (first pass: 11 of 37 / 6 of 37). At level 1 from depth 3: 21 of 31 / 21 of 21.
+
 ## Known problems from earlier reviews
 
 - **A cursed chest was said to be lethal for a level-1 hero at depth 2.**
@@ -379,7 +587,7 @@ tuned around it. It does not show in the bot's results: the hexwright's crypt bo
 - **Not measured at all:**
   - tonics, the smith's upgrades and rerolls;
   - skills learnt from the tree (the bot keeps the class's three);
-  - elite and cursed doors chosen freely (the bot takes them last);
+  - cursed doors chosen freely (the bot takes them last), and elite doors but for `auto_doors`;
   - deeper than depth 10;
   - the companion's lines against each other (the bot buys the cheapest);
   - the Sunken Mine's depth 10 against its own target: none exists.

@@ -3,8 +3,8 @@
  * reduced motion) and the version line. Confirm opens the main menu; the title stays beneath it.
  */
 
-import { DisplaySettingsSchema, type Screen } from '@openascii/sdk';
-import type { Core } from '../core';
+import type { Screen } from '@openascii/sdk';
+import { reducedMotion, type Core } from '../core';
 import { DIM_FG, HINT_FG, TEXT_FG } from './frame';
 import { localized, t } from '../strings';
 import { codes, put, putCentered } from './text';
@@ -43,8 +43,7 @@ export function titleScreen(c: Core): Omit<Screen, 'id'> {
     enter() {
       const core = c.api.mods.loaded().find((m) => m.id === 'core');
       version = codes(`v${core?.version ?? '?'} · SDK ${c.api.sdkVersion}`, 60);
-      const display = DisplaySettingsSchema.safeParse(c.api.settings.get('$display'));
-      steady = display.success && display.data.reducedMotion;
+      steady = reducedMotion(c);
       time = 0;
     },
     resume() {

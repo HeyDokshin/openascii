@@ -15,7 +15,7 @@ import { createSlot, newAccount } from '../src/engine/save/schema';
 import { Simulation } from '../src/engine/sim';
 import { satisfies } from '../src/engine/mods/semver';
 import { parseSprite, type SpriteModel } from '../src/engine/sprites/index';
-import { TICK_HZ, createModApi, createModHost, type Id, type Tag } from '../src/sdk/index';
+import { SDK_VERSION, TICK_HZ, createModApi, createModHost, type Id, type Tag } from '../src/sdk/index';
 import { coreMod } from '../src/mods/core/index';
 import coreManifest from '../src/mods/core/mod.json';
 import corePalettes from '../src/mods/core/data/palettes/core.json';
@@ -69,8 +69,11 @@ describe('both example mods', () => {
   it("declare a core range that core's version satisfies, and this game's SDK range", async () => {
     for (const mod of [await examplePack(), await firstMod()]) {
       expect(satisfies(coreManifest.version, mod.manifest.dependencies!.core!), mod.manifest.id).toBe(true);
-      expect(mod.manifest.sdk).toBe('^0.1.0');
+      expect(satisfies(SDK_VERSION, mod.manifest.sdk), mod.manifest.id).toBe(true);
     }
+    // The pack asks for the versions that brought what it uses (a backdrop's `far` and `near`); the first mod for none.
+    expect((await examplePack()).manifest).toMatchObject({ version: '1.2.0', sdk: '^0.1.2', dependencies: { core: '^0.2.2' } });
+    expect((await firstMod()).manifest.sdk).toBe('^0.1.0');
   });
 
   it('the example pack has a script (the trust dialog warns); the first mod is data only', async () => {

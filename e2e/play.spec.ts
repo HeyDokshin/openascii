@@ -1,12 +1,18 @@
 /**
  * Playing as a player does, kept fast: skills that use themselves until `auto` (T) turns them off and on again, the game
  * by touch on a landscape phone (a tap on a menu row, the delve's strip), and a portrait phone (the notice, the delve
- * paused). Each check reads a counter that only grows (`countOf`) or polls (`expect.poll`), never one look at something
+ * paused), a delve nobody plays (its forks and a death go on by themselves, at the real countdowns), and a purchase at
+ * the Mentor. Each check reads a counter that only grows (`countOf`) or polls (`expect.poll`), never one look at something
  * brief. A whole floor with a companion, and a floor of a new dungeon, are in `e2e/ci/play.spec.ts`.
  */
 
-import { expect, test, type Page } from '@playwright/test';
-import { boot, countOf, grid, press, screen, tapCell, waitForScreen } from './game';
+import { expect, test, type FileChooser, type Page } from '@playwright/test';
+import { encode } from '../src/engine/save/codec';
+import { createSlot, exportSlot, newAccount } from '../src/engine/save/schema';
+import { ownsNone } from '../src/mods/core/game/conveniences';
+import { HeroSaveDef, newHero } from '../src/mods/core/game/hero';
+import type { Id } from '../src/sdk/index';
+import { boot, countOf, grid, moveTo, openFromMenu, press, screen, tapCell, waitForScreen, watchFrames } from './game';
 
 /** Simulation ticks per second (`TICK_HZ`). */
 const TICK_HZ = 60;
@@ -140,4 +146,68 @@ test.describe('by touch', () => {
     await waitForScreen(page, 'core:pause');
     expect(await violations(page)).toEqual([]);
   });
+});
+
+test('a fork goes on by itself', async ({ page }) => {
+  test.setTimeout(90_000);
+  await boot(page, '&delve=core:crypt&depth=1&seed=1&turbo=8&countdowns=1');
+  const counting = await watchFrames(page, /Going on in [1-3]…/);
+  await expect.poll(counting, { timeout: 30_000 }).toBe(true);
+  // No key is pressed: the rooms go by all the same.
+  await expect.poll(() => countOf(page, 'core:room_entered'), { timeout: 60_000 }).toBeGreaterThanOrEqual(3);
+});
+
+test('a fallen hero goes back in, at depth 1, with no key pressed', async ({ page }) => {
+  test.setTimeout(90_000);
+  await boot(page, '&delve=core:cinder_vault&depth=8&level=1&turbo=8&countdowns=1');
+  const counting = await watchFrames(page, /depth 1, in [1-5]…/);
+  await expect.poll(counting, { timeout: 45_000 }).toBe(true);
+  const again = await watchFrames(page, /· Depth 1 ·/);
+  await expect.poll(() => countOf(page, 'core:delve_start'), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(again, { timeout: 30_000 }).toBe(true);
+});
+
+/** Gold the imported hero holds, and what is left of it after Quick step (40 gold). */
+const PURSE = 100;
+const PURSE_AFTER = 60;
+
+/** From the town, the cursor on the Portal (the Mentor's post stands left of it): the Mentor, then its sheet of purchases. */
+async function openTraining(page: Page): Promise<void> {
+  await press(page, 'ArrowLeft');
+  await expect.poll(() => grid(page)).toContain('Skills and the skill tree.');
+  await press(page, 'Enter');
+  await waitForScreen(page, 'core:mentor');
+  await press(page, 'Tab');
+  await waitForScreen(page, 'core:training');
+}
+
+test('Quick step is bought at the Mentor and stays bought', async ({ page }) => {
+  // A dev hero owns everything: this one is a character file, with gold and nothing bought.
+  const account = newAccount();
+  createSlot(account, 0, 'Rook', 'core:warden' as Id);
+  account.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), gold: PURSE, conveniences: ownsNone() });
+  const chooser = new Promise<FileChooser>((resolve) => page.once('filechooser', resolve));
+  await boot(page);
+  await openFromMenu(page, 'Characters', 'core:characters');
+  await press(page, 'i');
+  await (await chooser).setFiles({ name: 'rook.json', mimeType: 'application/json', buffer: Buffer.from(exportSlot(account, 0)) });
+  await expect.poll(() => grid(page)).toContain('Rook');
+  // Confirm makes the imported hero the active one; Play then opens its town.
+  await press(page, 'Enter', 'Escape');
+  await waitForScreen(page, 'core:main_menu');
+  await openFromMenu(page, 'Play', 'core:hub');
+  await openTraining(page);
+  await expect.poll(() => grid(page)).toContain(`Gold ${PURSE}`);
+  expect(await grid(page)).not.toContain('learned');
+  await moveTo(page, 'Quick step');
+  await press(page, 'Enter');
+  await expect.poll(() => grid(page)).toMatch(new RegExp(`Gold ${PURSE_AFTER}\\b`));
+  await expect.poll(() => grid(page)).toMatch(/Quick step +learned/);
+
+  await page.reload();
+  await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
+  await openFromMenu(page, 'Play', 'core:hub');
+  await openTraining(page);
+  await expect.poll(() => grid(page)).toMatch(new RegExp(`Gold ${PURSE_AFTER}\\b`));
+  await expect.poll(() => grid(page)).toMatch(/Quick step +learned/);
 });

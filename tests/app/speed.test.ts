@@ -6,6 +6,8 @@ import { encode } from '../../src/engine/save/codec';
 import { HeroSaveDef, newHero } from '../../src/mods/core/game/hero';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
 import { SPEED_LIMITS, createModApi, type ModApi } from '../../src/sdk/index';
+import { delveContext } from '../../src/mods/core/delve/context';
+import { equipped, keysOnly } from '../core/boot';
 
 const DT = 1 / 60;
 
@@ -158,6 +160,8 @@ interface DelveGame {
   log: string[];
   /** Takes the hero's life down to `share` of its maximum. */
   hurt(share: number): void;
+  /** The option the choice screen's cursor is on. */
+  cursor(): number;
 }
 
 /**
@@ -165,11 +169,11 @@ interface DelveGame {
  * life is set to it at the start of every tick (a huge one keeps it alive through every fight), or once on the first
  * tick with `once`.
  */
-function delveGame(seed = 7, life?: { value: number; once?: boolean }, keysOnly = false): DelveGame {
+function delveGame(seed = 7, life?: { value: number; once?: boolean }, byKeys = false): DelveGame {
   const account = newAccount();
   createSlot(account, 0, 'Ada', 'core:warden' as never);
-  // A hero played by keys alone: no skill and no potion uses itself.
-  if (keysOnly) account.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), auto: { skills: [false, false, false], potion: false } });
+  // A hero who has bought everything; with `byKeys`, no skill and no potion uses itself.
+  account.slots[0]!.hero = encode(HeroSaveDef, byKeys ? keysOnly(newHero()) : equipped(newHero()));
   const input = new InputMap(DEFAULT_BINDINGS);
   const game = createGame({ input, kv: null, account, seed });
   const tap = (a: string): void => {
@@ -218,8 +222,12 @@ function delveGame(seed = 7, life?: { value: number; once?: boolean }, keysOnly 
   const hurt = (share: number): void => {
     for (const e of fighters.ids) if (team(e) === 0) fighter(e).life = Math.max(1, fighter(e).maxLife * share);
   };
-  return { game, input, tap, snapshots, phase, log, hurt };
+  const cursor = (): number => delveContext({ api }).choiceCursor;
+  return { game, input, tap, snapshots, phase, log, hurt, cursor };
 }
+
+/** More options than any choice screen lists. */
+const MAX_OPTIONS = 8;
 
 /** Plays `r` frame by frame until tick `end` (or the hub), alternating doors at forks and descending at the stairs. */
 function play(r: DelveGame, end: number, before?: (tick: number) => void): { forks: number; stairs: number } {
@@ -229,7 +237,14 @@ function play(r: DelveGame, end: number, before?: (tick: number) => void): { for
     if (r.game.screen() === 'core:delve') before?.(r.game.sim.tickCount);
     if (r.game.screen() === 'core:fork') {
       if (r.phase() === 'stairs') stairs++;
-      else if (forks++ % 2 === 1) r.tap('right');
+      else if (r.phase() === 'fork') {
+        // Door 0, door 1, door 0, …: the cursor starts on the best door.
+        const door = forks++ % 2;
+        for (let i = 0; i < MAX_OPTIONS && r.cursor() !== door; i++) {
+          r.tap('right');
+          r.game.frame(DT);
+        }
+      } else if (forks++ % 2 === 1) r.tap('right');
       r.game.frame(DT);
       r.tap('confirm');
     }
@@ -390,6 +405,7 @@ describe('a delve with room features and elites at game speed', () => {
   function featureGame(seed: number, depth: number, opts: { dungeon?: string; damage?: number } = {}) {
     const account = newAccount();
     createSlot(account, 0, 'Ada', 'core:warden' as never);
+    account.slots[0]!.hero = encode(HeroSaveDef, equipped(newHero()));
     const input = new InputMap(DEFAULT_BINDINGS);
     const game = createGame({ input, kv: null, account, seed: 1 });
     const tap = (a: string): void => {
@@ -440,7 +456,7 @@ describe('a delve with room features and elites at game speed', () => {
           if (s.phase === 'fork') {
             const labels = s.floor.rooms[s.room]!.doors.map((d) => d.label);
             const want = labels.indexOf([...PREFER].sort((a, b) => (labels.includes(a) ? 0 : 1) - (labels.includes(b) ? 0 : 1))[0]!);
-            for (let i = 0; i < want; i++) {
+            for (let i = 0; i < MAX_OPTIONS && delveContext({ api }).choiceCursor !== want; i++) {
               tap('right');
               game.frame(DT);
             }

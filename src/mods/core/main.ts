@@ -4,6 +4,7 @@ import { BUILTIN_EFFECTS, DEFAULT_TWEENS, type ModApi, type World } from '@opena
 import { createCore, type Core } from './core';
 import { coreAis } from './delve/ai';
 import { createCombat } from './delve/attack';
+import { createBehaviours } from './delve/behaviours';
 import { createBosses } from './delve/boss';
 import { createCompanion } from './delve/companion';
 import { applySpeed, delveContext } from './delve/context';
@@ -22,6 +23,7 @@ import { portalScreen } from './hub/portal';
 import { shopScreen } from './hub/shop';
 import { stashScreen } from './hub/stash';
 import { summaryScreen } from './hub/summary';
+import { trainingScreen } from './hub/training';
 import { bagScreen } from './screens/bag';
 import { delveScreen } from './screens/delve';
 import { forkScreen } from './screens/fork';
@@ -88,13 +90,14 @@ function guarded(c: Core, tick: (w: World) => void): (w: World) => void {
 function registerDelve(c: Core): void {
   const api = c.api;
   const ctx = delveContext(c);
-  for (const [name, fn] of Object.entries(coreAis())) api.registries.add('ai', name, fn);
+  for (const [name, fn] of Object.entries(coreAis(ctx))) api.registries.add('ai', name, fn);
   registerStatusEffects(api);
   registerProgressEffects(api);
   const combat = createCombat(c);
   createSkills(c, combat);
   createCompanion(c, combat);
   combat.bosses = createBosses(c, combat);
+  combat.behaviours = createBehaviours(c, combat);
   api.ui.screen('delve', delveScreen(c));
   api.ui.screen('fork', forkScreen(c));
   api.ui.screen('pause', pauseScreen(c));
@@ -125,6 +128,7 @@ export default function main(api: ModApi): void {
   api.ui.screen('hub', hubScreen(core));
   api.ui.screen('mentor', mentorScreen(core));
   api.ui.screen('companion', companionScreen(core));
+  api.ui.screen('training', trainingScreen(core));
   api.ui.screen('shop', shopScreen(core));
   api.ui.screen('stash', stashScreen(core));
   api.ui.screen('portal', portalScreen(core));

@@ -7,6 +7,11 @@ import { SPEED_LIMITS, z } from '@openascii/sdk';
 import { PROGRESSION_DEFAULTS as PD, XP_LIMITS } from './game/xp';
 import { ECONOMY_DEFAULTS as ED } from './game/vendors';
 import { AUTO_USE_DEFAULTS as AD } from './game/autoUse';
+import { DOOR_DEFAULTS as DD } from './game/doors';
+import { CONVENIENCE_DEFAULTS as CD } from './game/conveniences';
+
+/** A purchase's price in gold. */
+const price = (dflt: number) => z.number().int().min(0).max(1e6).default(dflt);
 
 /** A rarity's relative chance among drops (before `core:find_items`). */
 const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt);
@@ -18,6 +23,8 @@ const LOOT_DEFAULTS = Object.freeze({ goldPerDepth: 0.15 });
 const ELITE_DEFAULTS = Object.freeze({ life: 2.5, damage: 1.3, xp: 3 });
 const BOSS_DEFAULTS = Object.freeze({ entrance: 26, intro: 1.2, at: 0.5 });
 const COMPANION_DEFAULTS = Object.freeze({ gap: 1, downRooms: 1, returnLife: 1 });
+const FORK_DEFAULTS = Object.freeze({ seconds: 3 });
+const DEATH_DEFAULTS = Object.freeze({ retrySeconds: 5, lossShare: 0 });
 
 /** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
 export const MAX_ENEMIES_ON_SCREEN = 16;
@@ -31,8 +38,8 @@ export const CoreConfigSchema = z.object({
   engageRange: z.number().int().min(1).max(60).default(12),
   /** The game speeds the speed key cycles through, as multiples of normal speed. */
   speeds: z.array(z.number().int().min(1).max(SPEED_LIMITS.max)).min(1).max(SPEED_LIMITS.max).default([1, 2, 3]),
-  /** Share (0..1) of the gold and materials found during a delve that is lost when the hero dies. */
-  deathLossShare: z.number().min(0).max(1).default(0.5),
+  /** What the Mentor asks in gold for the faster speeds and auto-use (`game/conveniences.ts`). */
+  conveniences: z.object({ speed2: price(CD.speed2), speed3: price(CD.speed3), autoUse: price(CD.autoUse) }).default({ ...CD }),
   /** How many melee enemies at the front of the line strike the hero at once; the rest wait behind them. */
   meleeSlots: z.number().int().min(1).max(4).default(2),
   /** Columns a waiting enemy keeps to the one in front of it. */
@@ -45,10 +52,33 @@ export const CoreConfigSchema = z.object({
   armourScale: z.number().min(1).max(10000).default(100),
   /** Seconds the hero's death plays before the delve ends. */
   deathPause: z.number().min(0.2).max(5).default(1.5),
+  /**
+   * After a death: seconds the delve's summary waits before the hero goes back in by itself (0: it waits for a key),
+   * and the share (0..1) of the gold and materials found during the delve that the death takes.
+   */
+  death: z
+    .object({
+      retrySeconds: z.number().min(0).max(60).default(DEATH_DEFAULTS.retrySeconds),
+      lossShare: z.number().min(0).max(1).default(DEATH_DEFAULTS.lossShare),
+    })
+    .default({ ...DEATH_DEFAULTS }),
   /** Columns between the doors of a fork (labels of every other door share a row, so at least 11). */
   doorSpacing: z.number().int().min(11).max(30).default(12),
   /** Columns between where the hero stops at a fork or the stairs and the first door. */
   doorLead: z.number().int().min(4).max(40).default(12),
+  /** Seconds a choice at a fork, the stairs or a room's feature waits before its best option is taken (0: it waits for a key). */
+  fork: z
+    .object({ seconds: z.number().min(0).max(60).default(FORK_DEFAULTS.seconds) })
+    .default({ ...FORK_DEFAULTS }),
+  /** Door kinds, most wanted first: the best door of a fork (`game/doors.ts`). */
+  doorOrder: z.array(z.string()).default([...DD.doorOrder]),
+  /** A rest spot is worth its door only below this share of life, or with fewer potion charges than this. */
+  rest: z
+    .object({
+      lifeBelow: z.number().min(0).max(1).default(DD.rest.lifeBelow),
+      chargesBelow: z.number().int().min(0).max(20).default(DD.rest.chargesBelow),
+    })
+    .default({ ...DD.rest }),
   /** Columns between the hero and a room's feature (a shrine, a chest) where it stops to use it. */
   featureLead: z.number().int().min(0).max(12).default(1),
   /** An elite's life, damage and xp, as multiples of its base enemy's at the same depth (before its modifiers). */

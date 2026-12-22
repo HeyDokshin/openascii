@@ -1,0 +1,198 @@
+# A lidbearer: a bent dead man, a bearer who never set his burden down, walking behind the stone lid of a coffin held upright
+# before him (its carved cross catches the light). He draws the lid in and slams it forward (hit on frame 3 of 4). Dying, he
+# ends under it.
+sprite lidbearer
+size 6 4
+anchor 3 3
+attach head 1 1
+attach feet 2 3
+
+palette default
+  b body   #a89c84
+  c cloth  #6e6256
+  m metal  #96948c
+  a accent #c0a868
+  e eye    #d8a848
+
+palette rimed
+  b body   #a8b4b8
+  c cloth  #566474
+  m metal  #90a0ac
+  a accent #b8d0d8
+  e eye    #c8ecf4
+
+action idle fps 2
+--- art
+ _ /^\
+(o)|+|
+/#=| |
+d b\_/
+--- colour
+ b mmm
+bebmam
+ccbm m
+c cmmm
+--- art
+   /^\
+(o)|+|
+\#=| |
+d b\_/
+--- colour
+   mmm
+bebmam
+ccbm m
+c cmmm
+
+action walk fps 5
+--- art
+ _ /^\
+(o)|+|
+/#=| |
+d b\_/
+--- colour
+ b mmm
+bebmam
+ccbm m
+c cmmm
+event step
+--- art
+ _ /^\
+(o)|+|
+/#=| |
+ db\_/
+--- colour
+ b mmm
+bebmam
+ccbm m
+ ccmmm
+--- art
+ _ /^\
+(o)|+|
+/#=| |
+d b\_/
+--- colour
+ b mmm
+bebmam
+ccbm m
+c cmmm
+event step
+--- art
+   /^\
+(o)|+|
+/#=| |
+|b \_/
+--- colour
+   mmm
+bebmam
+ccbm m
+cc mmm
+
+action attack fps 6 hit 3
+--- art
+ _/^\
+(o|+|
+/#| |
+d \_/
+--- colour
+ bmmm
+bemam
+ccm m
+c mmm
+--- art
+_/^\
+(|+|
+/| |\
+ \_/b
+--- colour
+bmmm
+bmam
+cm mc
+ mmmc
+attach head 0 0
+--- art
+ _  _/
+(o)/+/
+/#/ /
+d b"
+--- colour
+ b  mm
+bebmam
+ccm m
+c cm
+--- art
+ _ /^\
+(o)|+|
+/#=| |
+d b\_/
+--- colour
+ b mmm
+bebmam
+ccbm m
+c cmmm
+
+action hurt fps 8
+--- art
+  /^\
+(x|+|
+\#| |
+d \_/
+--- colour
+  mmm
+bemam
+ccm m
+c mmm
+--- art
+ _ /^\
+(o)|+|
+/#=| |
+d b\_/
+--- colour
+ b mmm
+bebmam
+ccbm m
+c cmmm
+
+action die fps 5
+--- art
+  /^\
+(x|+|
+\#| |
+d \_/
+--- colour
+  mmm
+bemam
+ccm m
+c mmm
+--- art
+
+ _.-^\
+(x)\+/
+/#=\/
+--- colour
+
+ bmmmm
+bebmam
+ccbmm
+attach head 1 2
+--- art
+
+
+ __.-.
+(x[_+]
+--- colour
+
+
+ mmmmm
+bemmam
+attach head 1 3
+--- art
+
+
+
+_x[_+]
+--- colour
+
+
+
+bbmmam
+attach head 1 3

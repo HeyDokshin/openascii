@@ -1,0 +1,226 @@
+# A powder wretch: a starved miner bent under the keg strapped across his shoulders, both thin arms up to hold it, the fuse
+# already burning. Its attack is the last of the fuse: he sinks, the spark runs in, the staves glow (hit on frame 4 of 5).
+# Falling, he lets the keg roll: it lies hissing until it bursts.
+sprite powder_wretch
+size 6 4
+anchor 3 3
+attach head 3 2
+attach feet 2 3
+
+palette default
+  b body  #b09a84
+  c cloth #6a5c50
+  d wood  #8e6844
+  m metal #84847e
+  e eye   #d8c070
+  g glow  #f0a040
+
+palette damp
+  b body  #94a094
+  c cloth #4e5c58
+  d wood  #6e6448
+  m metal #74807c
+  e eye   #c8dc90
+  g glow  #e0b858
+
+action idle fps 6
+--- art
+.---.*
+[=|=]'
+ \(o)/
+ / \
+--- colour
+dddddg
+mdddmg
+ bbebb
+ c c
+--- art
+.---.+
+[=|=]'
+ \(o)/
+ / \
+--- colour
+dddddg
+mdddmg
+ bbebb
+ c c
+
+action walk fps 8
+--- art
+.---.*
+[=|=]'
+ \(o)/
+ / \
+--- colour
+dddddg
+mdddmg
+ bbebb
+ c c
+event step
+--- art
+.---.+
+[=|=]'
+ \(o)/
+  |\
+--- colour
+dddddg
+mdddmg
+ bbebb
+  cc
+--- art
+.---.*
+[=|=]'
+ \(o)/
+ / \
+--- colour
+dddddg
+mdddmg
+ bbebb
+ c c
+event step
+--- art
+.---.+
+[=|=]'
+ \(o)/
+ /|
+--- colour
+dddddg
+mdddmg
+ bbebb
+ cc
+
+action attack fps 6 hit 4
+--- art
+.---.
+[=|=]*
+ \(o)/
+ / \
+--- colour
+ddddd
+mdddmg
+ bbebb
+ c c
+--- art
+
+.---*
+[=|=]
+/(O)\
+--- colour
+
+ddddg
+mdddm
+bbebb
+attach head 2 3
+--- art
+
+.-*-.
+[+|+]
+/(O)\
+--- colour
+
+ddgdd
+mgdgm
+bbebb
+attach head 2 3
+--- art
+*\ /*
+-***-
+[*|*]
+/(x)\
+--- colour
+gg gg
+ggggg
+mgdgm
+bbebb
+attach head 2 3
+--- art
+
+.- -.
+[+ +]
+/(x)\
+--- colour
+
+dd dd
+mg gm
+bbebb
+attach head 2 3
+
+action hurt fps 8
+--- art
+.---.*
+[=|=]'
+/(x)\
+ /|
+--- colour
+dddddg
+mdddmg
+bbebb
+ cc
+attach head 2 2
+--- art
+.---.*
+[=|=]'
+ \(o)/
+ / \
+--- colour
+dddddg
+mdddmg
+ bbebb
+ c c
+
+action die fps 6
+--- art
+
+.---.*
+[=|=]'
+/(x)\
+--- colour
+
+dddddg
+mdddmg
+bbebb
+attach head 2 3
+--- art
+
+
+ .---.
+_x[|]*
+--- colour
+
+
+ ddddd
+bemdmg
+attach head 1 3
+--- art
+
+
+  .-.+
+_x[|]*
+--- colour
+
+
+  dddg
+bemdmg
+attach head 1 3
+--- art
+
+
+ .+*+.
+_x[*]*
+--- colour
+
+
+ ggggg
+bemgmg
+attach head 1 3
+--- art
+
+
+
+_x,'=.
+--- colour
+
+
+
+beddmd
+attach head 1 3

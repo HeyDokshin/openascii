@@ -15,6 +15,8 @@ const WARDEN = 'core:warden' as Id;
 const CRYPT = 'core:crypt' as Id;
 /** Ticks a test lets a delve run before giving up (a floor at walking pace is well under this). */
 const MAX_TICKS = 60 * 60 * 5;
+/** More options than any choice screen lists. */
+const MAX_OPTIONS = 8;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -105,7 +107,8 @@ function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean
       throw new Error('the delve never reached a fork or the stairs');
     },
     choose(i) {
-      for (let k = 0; k < i; k++) {
+      // The cursor starts on the best option (a floor's doors), so it is moved until it stands on `i`.
+      for (let k = 0; k < MAX_OPTIONS && delveContext(b.core).choiceCursor !== i; k++) {
         b.press('right');
         b.frame();
       }
@@ -266,6 +269,36 @@ describe('a delve', () => {
     }
   });
 
+  it.each([
+    ['en', 'Treasure room', 'Fight', 'Rest spot'],
+    ['ru', 'Сокровищница', 'Схватка', 'Привал'],
+  ])('doors bunched at either edge of the screen keep every label and its marker whole (%s)', (language, ...names) => {
+    const acc = account();
+    acc.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language } };
+    const d = boot({ account: acc, seed: 5 });
+    d.untilChoice();
+    const ctx = delveContext(d.core);
+    const cols = d.world.grid.cols;
+    for (const at of [
+      [cols - 12, cols - 6, cols - 1],
+      [cols + 30, cols + 50, cols + 70],
+      [-40, -20, 0],
+    ]) {
+      for (let i = 0; i < names.length; i++) ctx.doorXs[i] = ctx.scene.camX + at[i]!;
+      for (let cursor = 0; cursor < names.length; cursor++) {
+        const lines = d.screen().split('\n');
+        for (let i = 0; i < names.length; i++) {
+          const text = `${i + 1} ${names[i]}`;
+          const line = lines[doorLabelRow(i)]!;
+          expect(line, `doors at ${at.join(', ')}, cursor ${cursor}`).toContain(` ${text} `);
+          if (i === ctx.choiceCursor) expect(line, `doors at ${at.join(', ')}: the marker of door ${i + 1}`).toContain(`> ${text} `);
+        }
+        d.press('right');
+        d.frame();
+      }
+    }
+  });
+
   it('the stairs offer Descend and Return to hub; returning ends the delve as left, keeping what was found, back in the hub', () => {
     const d = boot();
     d.state()!.found.gold = 25;
@@ -285,6 +318,27 @@ describe('a delve', () => {
     expect(d.hero()).toMatchObject({ gold: 30, checkpoint: null });
     expect(d.saves).toBeGreaterThan(saves);
     expect(d.screen()).toContain('Gold: 30 kept');
+  });
+
+  it.each([
+    ['by default', {}, { gold: 0, materials: {} }, 41, 7],
+    ['with the loss share an old save stored', { deathLossShare: 0.5 }, { gold: 0, materials: {} }, 41, 7],
+    ['with death.lossShare 0.5', { death: { lossShare: 0.5 } }, { gold: 20, materials: { 'core:oath_mark': 3 } }, 21, 4],
+  ] as const)('a death keeps all gold, materials and Oath Marks found (%s)', (_name, core, lost, gold, marks) => {
+    // No potion drinks itself as the hero falls.
+    const acc = account(keysOnly(newHero()));
+    acc.settings.core = core;
+    const d = boot({ account: acc, mortal: true });
+    d.state()!.found.gold = 41;
+    d.state()!.found.materials['core:oath_mark' as Id] = 7;
+    const ctx = delveContext(d.core);
+    ctx.fighters.get(ctx.hero)!.life = 0;
+    for (let i = 0; i < 600 && d.state() !== undefined; i++) {
+      d.step();
+      d.frame();
+    }
+    expect(d.events.at(-1)).toEqual(['core:delve_end', expect.objectContaining({ reason: 'died', kept: expect.objectContaining({ gold, materials: { 'core:oath_mark': marks } }), lost: { ...lost, items: 0, xp: 0 } })]);
+    expect(d.hero()).toMatchObject({ gold, materials: { 'core:oath_mark': marks } });
   });
 
   it('delve_end carries the summary: the depth started from and reached, the kills, the levels gained, the bosses slain and the ticks it took', () => {

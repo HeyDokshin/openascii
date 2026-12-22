@@ -223,6 +223,56 @@ const SCENE_MAX_BRICK = 30;
 /** Glyphs, at least one; each code point is one choice. */
 const GlyphsSchema = z.string().min(1);
 
+/** Bounds of a backdrop's far and near layers (`rows` are screen rows of the scene, first and last of a band). */
+export const LAYER_LIMITS = Object.freeze({
+  motifs: 8,
+  lines: 6,
+  width: 12,
+  bands: 4,
+  /** Rows the far layer may use: the wall, under the ceiling's two rows and above the floor line. */
+  far: Object.freeze([Object.freeze([3, 17] as const)]),
+  /** Rows the near layer may use: under the ceiling and well below the feet (hazard marks lie on row 19). */
+  near: Object.freeze([Object.freeze([1, 2] as const), Object.freeze([20, 23] as const)]),
+  /** The most a near layer may move for each column the camera does. */
+  scroll: 3,
+});
+
+/** A motif: 1..6 lines of at most 12 cells (`\n` between them), of visible characters; a space is see-through. */
+const MotifSchema = z
+  .string()
+  .regex(/\S/, 'a motif needs a visible character')
+  .refine((m) => !/(?![ \n])[\s\p{C}]/u.test(m), 'a motif holds visible characters, spaces and line breaks only')
+  .refine((m) => m.split('\n').length <= LAYER_LIMITS.lines, `a motif has at most ${LAYER_LIMITS.lines} lines`)
+  .refine((m) => m.split('\n').every((line) => [...line].length <= LAYER_LIMITS.width), `a motif's line has at most ${LAYER_LIMITS.width} cells`);
+
+/**
+ * A layer of whole motifs scattered along the corridor, behind the wall (`far`) or in front of the fight (`near`).
+ * `density` is the share (0..1) of its places that hold a motif. `rows` are the bands of rows it may use: a motif
+ * stands on the last row of the first band tall enough for it (blank lines in a motif count, so they lift it or keep
+ * it out of a lower band). `scroll` is how far it moves for each column the camera does.
+ */
+export const LayerSchema = z
+  .object({
+    glyphs: z.array(MotifSchema).min(1).max(LAYER_LIMITS.motifs),
+    density: z.number().min(0).max(1),
+    color: ColorSchema,
+    rows: z
+      .array(z.tuple([z.number().int(), z.number().int()]).refine(([from, to]) => from <= to, 'a band of rows is [first, last]'))
+      .min(1)
+      .max(LAYER_LIMITS.bands),
+    scroll: z.number().min(0).max(LAYER_LIMITS.scroll),
+  })
+  .refine((l) => l.glyphs.every((m) => l.rows.some(([from, to]) => to - from + 1 >= m.split('\n').length)), 'every motif must fit in one of the bands of `rows`');
+export type Layer = z.infer<typeof LayerSchema>;
+
+/** Whether every band of `l` lies in one of `allowed`. */
+const inRows = (l: Layer, allowed: readonly (readonly [number, number])[]): boolean => l.rows.every(([from, to]) => allowed.some(([a, b]) => from >= a && to <= b));
+
+/** A layer behind the wall: rows 3..17, slower than the camera. */
+export const FarLayerSchema = LayerSchema.refine((l) => inRows(l, LAYER_LIMITS.far), 'a far layer uses rows 3..17 only').refine((l) => l.scroll <= 1, 'a far layer scrolls 0..1');
+/** A layer in front of the fight: rows 1..2 and 20..23, faster than the camera. */
+export const NearLayerSchema = LayerSchema.refine((l) => inRows(l, LAYER_LIMITS.near), 'a near layer uses rows 1..2 and 20..23 only').refine((l) => l.scroll >= 1, `a near layer scrolls 1..${LAYER_LIMITS.scroll}`);
+
 /**
  * What a dungeon's rooms are drawn against: a ceiling, sparse wall marks, the floor line the creatures stand on, the
  * ground below it, and torches along the wall. Every cell is picked from the world column and row, so the walls
@@ -274,6 +324,10 @@ export const BackdropDefSchema = z.object({
   torchEvery: z.number().int().min(0).max(ROOM_WIDTH_LIMITS.max).default(36),
   /** The torches' palette (a palette name of the torch model, or a `palettes` entry); its first when absent. */
   torchPalette: z.string().min(1).optional(),
+  /** Motifs farther off than the wall, drawn over its masonry and under everything else; none when absent. */
+  far: FarLayerSchema.optional(),
+  /** Motifs nearer than the fight, drawn last but never over a creature, a number or the HUD; none when absent. */
+  near: NearLayerSchema.optional(),
 });
 export type BackdropDef = z.infer<typeof BackdropDefSchema>;
 
@@ -301,6 +355,56 @@ export type EnemyAttack = z.infer<typeof EnemyAttackSchema>;
 /** The ai an enemy without a usable one gets, by how it attacks. */
 export const DEFAULT_AI = Object.freeze({ melee: 'core:melee' as Id, ranged: 'core:ranged' as Id, caster: 'core:caster' as Id });
 
+/** The `ai`s that do more than walk and strike: what they do besides is in `delve/behaviours.ts`, with the enemy's `behaviour` numbers. */
+export const BEHAVIOUR_AI = Object.freeze({
+  bomber: 'core:bomber' as Id,
+  splitter: 'core:splitter' as Id,
+  lurker: 'core:lurker' as Id,
+  charger: 'core:charger' as Id,
+  warder: 'core:warder' as Id,
+  mender: 'core:mender' as Id,
+});
+
+/** Bounds of the behaviours' numbers (mod data is untrusted), besides `COMBAT_LIMITS`. */
+export const BEHAVIOUR_LIMITS = Object.freeze({
+  /** Multiples of the attack's damage. */
+  maxDamage: 10,
+  /** Columns per second of a rush. */
+  maxRush: 120,
+  /** How many a splitter leaves, and the least share of its life each has. */
+  maxSplit: 4,
+  minShare: 0.05,
+});
+
+const B = BEHAVIOUR_LIMITS;
+const seconds = (max: number, dflt: number) => z.number().min(0).max(max).default(dflt);
+const columns = (dflt: number) => z.number().min(0).max(L.maxRange).default(dflt);
+const shareOf = (dflt: number) => z.number().min(0).max(1).default(dflt);
+
+/** The numbers of core's behaviours, each read by the `ai` of its kind; seconds and columns. */
+const BehaviourSchema = z.object({
+  /** `core:charger`: from how far it rushes, its wind-up, its pace, and how long it recovers. */
+  charge: z.object({ from: columns(24), windup: seconds(L.maxWindup, 0.9), speed: z.number().min(L.minSpeed).max(B.maxRush).default(60), recover: seconds(L.maxInterval, 2.5) }).optional(),
+  /** `core:bomber`: the hazard where it falls; `damage` times its attack's. */
+  burst: z
+    .object({
+      width: z.number().int().min(1).max(L.maxHazardWidth).default(9),
+      warn: z.number().min(1 / 60).max(L.maxWarn).default(0.6),
+      damage: z.number().min(0).max(B.maxDamage).default(1.5),
+    })
+    .optional(),
+  /** `core:warder`: the share of damage it takes off those behind it (a blow still does 1, also at a share of 1). */
+  guard: z.object({ share: shareOf(0.5) }).optional(),
+  /** `core:mender`: every so often a share of life to an ally below a share of its own, within range; how far it keeps from the hero. */
+  mend: z.object({ every: z.number().min(L.minInterval).max(L.maxInterval).default(5), share: shareOf(0.2), below: shareOf(0.8), range: columns(30), keep: columns(16) }).optional(),
+  /** `core:splitter`: how many it leaves, their shares of its life and damage, and their model (its own when absent). */
+  split: z.object({ count: z.number().int().min(1).max(B.maxSplit).default(2), life: z.number().min(B.minShare).max(1).default(0.4), damage: shareOf(0.5), sprite: IdSchema.optional() }).optional(),
+  /** `core:lurker`: how near the hero comes before it rises; its first blow's wind-up, and that blow's damage times its attack's. */
+  lurk: z.object({ reach: columns(7), damage: z.number().min(0).max(B.maxDamage).default(2), windup: seconds(L.maxWindup, 0.5) }).optional(),
+});
+/** Every behaviour's numbers when the enemy's data does not say. */
+export const BEHAVIOUR_DEFAULTS = Object.freeze(BehaviourSchema.parse({ charge: {}, burst: {}, guard: {}, mend: {}, split: {}, lurk: {} }) as Required<z.infer<typeof BehaviourSchema>>);
+
 /**
  * A monster. Its numbers are those of depth 1; the dungeon's `scaling` grows life, damage and xp with depth.
  * Mechanics pick enemies by tag (`#core:undead`, …); every non-boss enemy should also be in `#core:enemies`.
@@ -314,6 +418,8 @@ export const EnemyDefSchema = z.object({
   life: z.number().min(1).max(L.maxLife),
   /** An `ai` entry: how it moves and when it attacks. */
   ai: IdSchema.default(DEFAULT_AI.melee),
+  /** The numbers of its `ai`, when that is one of core's behaviours that has any. */
+  behaviour: BehaviourSchema.optional(),
   attack: EnemyAttackSchema,
   /** Columns per second. */
   speed: z.number().min(L.minSpeed).max(L.maxSpeed),

@@ -60,6 +60,10 @@ export interface Waiting {
   /** Its elite modifiers, `mods[0..modCount)` (`ELITE_LIMITS.maxModifiers` slots); none for a plain enemy. */
   readonly mods: Id[];
   modCount: number;
+  /** One a splitter left (`spawnChild`): its life (0: an ordinary enemy), its damage and the boss it falls with. */
+  childLife: number;
+  childDamage: number;
+  childSummoner: number;
 }
 
 /** A dead creature's sprite playing its fall; it dissolves once the fall ends (or after `ticks`). */
@@ -131,7 +135,7 @@ export class Arena {
   waitingCount = 0;
   waitingNext = 0;
   readonly corpses: Corpse[] = [];
-  /** Live enemies nearest the hero first, rebuilt each tick. */
+  /** Live enemies nearest the hero first, rebuilt each tick; those lying in wait (`hidden`) are not in it. */
   readonly order: number[] = [];
   /** Ticks of the room's fight in which nothing happened, and whether that went on so long that enemies are now drawn in (`STALL`). */
   stallTicks = 0;
@@ -147,7 +151,7 @@ export class Arena {
       this.projectiles.push({ active: false, x: 0, dir: 1, speed: 0, left: 0, team: 0, src: 0, hit: newSnapshot(), sprite: null });
     for (let i = 0; i < ARENA_LIMITS.hazards; i++)
       this.hazards.push({ active: false, x: 0, width: 0, warn: 0, team: 0, src: 0, hit: newSnapshot(), marks: Array<SpriteInstance | null>(HAZARD_MARKS).fill(null), markCount: 0 });
-    for (let i = 0; i < ARENA_LIMITS.waiting; i++) this.waiting.push({ def: '' as Id, x: 0, mods: Array<Id>(ELITE_LIMITS.maxModifiers).fill('' as Id), modCount: 0 });
+    for (let i = 0; i < ARENA_LIMITS.waiting; i++) this.waiting.push({ def: '' as Id, x: 0, mods: Array<Id>(ELITE_LIMITS.maxModifiers).fill('' as Id), modCount: 0, childLife: 0, childDamage: 0, childSummoner: 0 });
     for (let i = 0; i < ARENA_LIMITS.corpses; i++) this.corpses.push({ sprite: null, ticks: 0 });
   }
 

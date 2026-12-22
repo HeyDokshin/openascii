@@ -12,6 +12,8 @@ import {
   newHero,
   readHero,
 } from '../../src/mods/core/game/hero';
+import { allAuto } from '../../src/mods/core/game/autoUse';
+import { ownsAll } from '../../src/mods/core/game/conveniences';
 import { DAMAGE_TYPES, STATS, damageStat, resistStat } from '../../src/mods/core/game/stats';
 import type { ClassDef } from '../../src/mods/core/game/defs';
 import type { Id } from '../../src/sdk/index';
@@ -30,6 +32,9 @@ function go(b: CoreBoot, ...actions: string[]): void {
     b.frame();
   }
 }
+
+/** A new hero but for what a dev hero and a migrated one have: every convenience, and auto-use on. */
+const withAll = () => ({ ...newHero(), auto: allAuto(), conveniences: ownsAll() });
 
 describe('newHero', () => {
   it('is a level-1 hero with nothing yet: no gold, materials, points, skills, equipment, unlocked depths or bosses slain; an empty bag', () => {
@@ -50,11 +55,16 @@ describe('newHero', () => {
       delves: 0,
       tonics: [],
       shop: {},
-      auto: { skills: [true, true, true], potion: true },
+      auto: { skills: [false, false, false], potion: false },
+      conveniences: { speed2: false, speed3: false, autoUse: false },
       companion: { id: null, vigour: 0, arms: 0, ability: 0 },
     });
     expect(SKILL_SLOTS).toBe(3);
     expect(EQUIP_SLOTS).toEqual(['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2']);
+  });
+
+  it('is written as version 10', () => {
+    expect(encode(HeroSaveDef, newHero()).v).toBe(10);
   });
 
   it('gives a fresh object every call (nothing shared between heroes)', () => {
@@ -98,7 +108,7 @@ describe('readHero (a slot\'s hero as core reads it)', () => {
   it('reads a stored hero, and a runner-era one through its migration', () => {
     const h = { ...newHero(), gold: 42 };
     expect(readHero(encode(HeroSaveDef, h))).toEqual(h);
-    expect(readHero({ v: 0, data: { coins: 9000 } })).toEqual({ ...newHero(), gold: MIGRATED_GOLD_CAP });
+    expect(readHero({ v: 0, data: { coins: 9000 } })).toEqual({ ...withAll(), gold: MIGRATED_GOLD_CAP });
   });
 
   it('an unreadable hero is null (the slot is left as it is)', () => {
@@ -233,7 +243,7 @@ describe('from boot to the hub', () => {
     expect(hub).toContain('Warden');
     expect(hub).toMatch(new RegExp(`Gold ${MIGRATED_GOLD_CAP}`));
     // The hero is stored at the current version, so the next save writes it so.
-    expect(account.slots[0]!.hero).toEqual(encode(HeroSaveDef, { ...newHero(), gold: MIGRATED_GOLD_CAP }));
+    expect(account.slots[0]!.hero).toEqual(encode(HeroSaveDef, { ...withAll(), gold: MIGRATED_GOLD_CAP }));
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -263,12 +273,12 @@ describe('from boot to the hub', () => {
 describe('the dev delve hero (`?debug&delve=…&level=N`)', () => {
   it('is a fresh hero of the level asked, stored the way a slot stores it', async () => {
     const { devHero } = await import('../../src/mods/core/index');
-    expect(decode(HeroSaveDef, devHero(8))).toEqual({ ...newHero(), level: 8 });
+    expect(decode(HeroSaveDef, devHero(8))).toEqual({ ...withAll(), level: 8 });
   });
 
   it('with `gold=N`, carries that gold (by the purse rule: a negative or huge number is made to fit)', async () => {
     const { devHero } = await import('../../src/mods/core/index');
-    expect(decode(HeroSaveDef, devHero(1, 500))).toEqual({ ...newHero(), gold: 500 });
+    expect(decode(HeroSaveDef, devHero(1, 500))).toEqual({ ...withAll(), gold: 500 });
     expect(decode(HeroSaveDef, devHero(1, -3)).gold).toBe(0);
     expect(decode(HeroSaveDef, devHero(1, 1e12)).gold).toBe(PURSE_MAX);
   });

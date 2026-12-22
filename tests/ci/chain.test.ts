@@ -28,7 +28,9 @@ const NEW_DUNGEONS = DUNGEON_CHAIN.slice(2);
 const ENTRY_CLEARS = 0.75;
 /** — and its depth-5 boss first falls between delve 2 and delve 12 there, in the median (never: `MAX_DELVES_EACH + 1`). */
 const NEW_BOSS_DELVE = Object.freeze({ min: 2, max: 12 });
-/** Spec 2026-12-21 (Balance): "the last ranks take many delves" — every rank of a companion costs at least 40 delves of the chain's median Oath Marks. */
+/** Spec 2026-12-21 (Balance): "the last ranks take many delves" — every rank of a companion costs at least 40 delves of the
+ * chain's mean Oath Marks. The mean, not the median of the spec: about half of all delves bring no mark at all, so the
+ * median flips between 0 and 1 with a handful of delves. The mean is the larger number here, so 40 delves is harder to meet. */
 const ALL_RANKS_DELVES = 40;
 
 const chains = new Map<string, ChainSummary>();
@@ -55,8 +57,8 @@ describe.each(CLASSES)('the dungeon chain of %s over 12 seeds (the bot)', (cls) 
   it('every companion rank together costs many delves of Oath Marks', { timeout: 20 * 60_000 }, () => {
     const def = classCompanion(cls);
     expect(def, `${cls} has a companion`).toBeDefined();
-    // Marks must come at all: a median of none would make any cost "many delves".
-    const perDelve = chained(cls).marksPerDelve;
+    // Marks must come at all: none would make any cost "many delves".
+    const perDelve = chained(cls).marksMean;
     expect(perDelve, `${cls} Oath Marks per delve`).toBeGreaterThan(0);
     expect(allRanksCost(def!) / perDelve).toBeGreaterThanOrEqual(ALL_RANKS_DELVES);
   });

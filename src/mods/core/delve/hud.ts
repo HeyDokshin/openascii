@@ -15,7 +15,7 @@
  * its name (cut with an ellipsis) and its life bar, or its name dim and "down" while it is out (nothing when the hero
  * has none, or its companion is not loaded). A
  * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion. The last panel row shows
- * the keys, or, when the player plays by touch and the app has no room for its strip beside the grid, the strip's
+ * the keys (the speed key's part dim while the hero owns only 1×), or, when the player plays by touch and the app has no room for its strip beside the grid, the strip's
  * buttons (`touchSpans`: a tap there presses one; the delve screen reads it).
  */
 
@@ -37,7 +37,7 @@ import { clearCells, codes, ellipsize, highlight, put } from '../screens/text';
 import { contentText, localized, t, textRevision } from '../strings';
 import { keyOf } from '../screens/keys';
 import { SCENE_ROWS } from './backdrop';
-import { chosenSpeed, delveContext } from './context';
+import { chosenSpeed, delveContext, ownedBy } from './context';
 import { SKILLS, type DelveState, type HeroSkills, type SkillSlot } from './components';
 
 /** The bottom panel: a box over rows `top`..`top + h - 1`. */
@@ -61,9 +61,15 @@ const BLINK = Object.freeze({ ticks: 24, every: 6 });
 const REFUSED_BG = 0x4a1612;
 const CASTING_BG = 0x3a2a18;
 const TOP_W = 78;
+/** What stands between the parts of the keys hint. */
+const HINT_GAP = '   ';
 /** Door labels stand this many rows above the floor line (above the door's top); every other door's one row higher, so neighbours' labels never overlap. */
 const LABEL_RISE = 6;
 const LABEL_W = 20;
+/** Columns kept between two door labels of one row (the chosen one's marker and a blank on each side of it). */
+const LABEL_GAP = 3;
+/** The leftmost column of a door label: its marker stands two cells before it. */
+const LABEL_MIN_X = 2;
 /** The row of door `i`'s label (and of a feature's name or the stairs'); every other door's stands one row higher. */
 export const doorLabelRow = (i: number): number => SCENE_ROWS.floor - LABEL_RISE - (i & 1);
 const FULL = '█'.codePointAt(0)!;
@@ -158,7 +164,16 @@ export interface Hud {
 export function createHud(c: Core): Hud {
   const api = c.api;
   const ctx = delveContext(c);
+  /** The speed key's part of the keys hint and the cells before it, to draw it dim on its own. */
+  const speedPart = (): { at: number; cps: number[] } => {
+    const hint = t(c, 'delve.hint');
+    const start = `${keyOf(c, 'speed')} `;
+    const part = hint.split(HINT_GAP).find((p) => p.startsWith(start)) ?? '';
+    const at = [...hint.slice(0, hint.indexOf(part))].length;
+    return { at, cps: codes(part, Math.max(0, TOP_W - at)) };
+  };
   const fixed = localized(c, () => ({
+    speedHint: speedPart(),
     life: codes(t(c, 'delve.life'), BAR.x - 2),
     mana: codes(t(c, 'delve.mana'), BAR.x - 2),
     hint: codes(t(c, 'delve.hint'), TOP_W),
@@ -193,6 +208,8 @@ export function createHud(c: Core): Hud {
   let companionRevision = NaN;
   /** "1 Fight", … per door of the room shown, rebuilt when the room changes. */
   let doorLabels: number[][] = [];
+  /** Per door label, the column it is drawn from this frame. */
+  const labelXs: number[] = [];
   let labelsFor = -1;
   let labelsRevision = NaN;
   /** The feature's name over its prop, made for `featureFor` in language `featureRevision`. */
@@ -219,6 +236,37 @@ export function createHud(c: Core): Hud {
     bossBanner = ellipsize(t(c, 'boss.slain', { name }), TOP_W);
   };
 
+  /**
+   * Where each door's label stands: centred on its door, inside the screen and clear of the other labels of its row
+   * (every second door's), however close together or far outside the screen the doors are. Returns how many there are.
+   */
+  const placeLabels = (cols: number, cam: number): number => {
+    const n = Math.min(doorLabels.length, ctx.doorXs.length);
+    // From the right: each inside the screen and before the next of its row.
+    for (let i = n - 1; i >= 0; i--) {
+      const w = doorLabels[i]!.length;
+      const x = Math.min(Math.round(ctx.doorXs[i]!) - cam - (w >> 1), cols - w - 1);
+      labelXs[i] = i + 2 < n ? Math.min(x, labelXs[i + 2]! - w - LABEL_GAP) : x;
+    }
+    // From the left: none pushed off the screen or onto the one before.
+    for (let i = 0; i < n; i++) labelXs[i] = Math.max(labelXs[i]!, i >= 2 ? labelXs[i - 2]! + doorLabels[i - 2]!.length + LABEL_GAP : LABEL_MIN_X);
+    return n;
+  };
+
+  /** The boss whose fall is told now, or ''. */
+  const fallenBoss = (): Id | '' => (ctx.bossFell.won && api.world.tickCount - ctx.bossFell.at < BOSS_BAR.bannerTicks ? ctx.bossFell.def : '');
+  // The rows written over the scene below: the backdrop's near layer leaves them alone while something is on them.
+  ctx.backdrop.hudRow = (row) => {
+    if (row === SCENE_ROWS.top) {
+      for (let i = 0; i < ctx.blessings.length; i++) if (ctx.blessings[i]!.active) return true;
+      return false;
+    }
+    if (row !== BOSS_BAR.row) return false;
+    const ids = ctx.bossQuery.ids;
+    for (let k = 0; k < ids.length; k++) if (ctx.bosses.get(ids[k]!)!.awake) return true;
+    return fallenBoss() !== '';
+  };
+
   /** The life bar of the boss that has entered (if any), or the line of the one that just fell. */
   const drawBoss = (g: GridBuffer): void => {
     const ids = ctx.bossQuery.ids;
@@ -241,9 +289,9 @@ export function createHud(c: Core): Hud {
       for (let i = 0; i < phases; i++) g.set(bx + BOSS_BAR.bar + 1 + i, y, i <= b.phase ? PIP_ON : PIP_OFF, i <= b.phase ? LOOK.torch : LOOK.stone);
       return;
     }
-    const fell = ctx.bossFell;
-    if (fell.def === '' || !fell.won || api.world.tickCount - fell.at >= BOSS_BAR.bannerTicks) return;
-    bossTexts(fell.def);
+    const fell = fallenBoss();
+    if (fell === '') return;
+    bossTexts(fell);
     caption(g, (g.cols - bossBanner.length) >> 1, BOSS_BAR.row, bossBanner, LOOK.torch);
   };
   /** Each blessing slot's text, made for its feature, seconds left and language. */
@@ -367,7 +415,7 @@ export function createHud(c: Core): Hud {
     const short = k.mana < slot.def.cost;
     const ready = !cooling && !short;
     put(g, x, row, l.key, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
-    if (ctx.heroSave?.auto.skills[i] === true && l.key[KEY_W - 1] === SPACE) g.set(x + KEY_W - 1, row, AUTO_MARK, LOOK.torch);
+    if (ctx.heroSave?.conveniences.autoUse === true && ctx.heroSave.auto.skills[i] === true && l.key[KEY_W - 1] === SPACE) g.set(x + KEY_W - 1, row, AUTO_MARK, LOOK.torch);
     put(g, x + l.key.length, row, l.icon, ready || casting ? l.color : LOOK.stone);
     put(g, x + l.key.length + l.icon.length, row, l.name, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
     if (casting) highlight(g, x, row, SLOT.label, CASTING_BG);
@@ -440,14 +488,14 @@ export function createHud(c: Core): Hud {
       }
       const y = doorLabelRow(0);
       const cam = ctx.scene.camX;
-      for (let i = 0; i < doorLabels.length && i < ctx.doorXs.length; i++) {
+      const placed = placeLabels(g.cols, cam);
+      for (let i = 0; i < placed; i++) {
         // Once a door is taken, only its label stays.
         if (s.next >= 0 && ctx.doorXs[i] !== s.doorX) continue;
         const label = doorLabels[i]!;
         const ly = doorLabelRow(i);
-        const x = Math.round(ctx.doorXs[i]!) - cam - (label.length >> 1);
         const chosen = ctx.choiceOpen && s.phase === 'fork' && ctx.choiceCursor === i;
-        const at = caption(g, x, ly, label, chosen ? LOOK.torch : LOOK.bone);
+        const at = caption(g, labelXs[i]!, ly, label, chosen ? LOOK.torch : LOOK.bone);
         if (chosen) {
           g.set(at - 2, ly, MARKER, LOOK.torch);
           highlight(g, at - 2, ly, label.length + 3, CURSOR_BG);
@@ -501,7 +549,7 @@ export function createHud(c: Core): Hud {
       else for (let i = 0; i < f.skills.length; i++) put(g, SKILLS_X, row + i, f.skills[i]!, LOOK.stone);
       const potionRow = row + 2;
       put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
-      if (potionMark >= 0 && ctx.heroSave?.auto.potion === true) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
+      if (potionMark >= 0 && ctx.heroSave?.conveniences.autoUse === true && ctx.heroSave.auto.potion) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
       if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
       if (mate !== undefined) {
         const cf = ctx.companion === 0 ? undefined : ctx.fighters.get(ctx.companion);
@@ -515,8 +563,11 @@ export function createHud(c: Core): Hud {
       }
       // Only while the delve is on top (it reads their taps): under a choice or the pause screen the keys show.
       const touch = api.ui.touch();
-      if (!touch.active || touch.stripPlaced || touchLabels.length === 0 || api.ui.top() !== DELVE_SCREEN) put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
-      else
+      if (!touch.active || touch.stripPlaced || touchLabels.length === 0 || api.ui.top() !== DELVE_SCREEN) {
+        put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
+        const owned = ownedBy(ctx);
+        if (!owned.speed2 && !owned.speed3) put(g, 2 + f.speedHint.at, TOUCH_ROW, f.speedHint.cps, LOOK.stone);
+      } else
         for (let i = 0; i < touchLabels.length; i++) {
           put(g, touchAt[i]!, TOUCH_ROW, touchLabels[i]!, LOOK.bone);
           highlight(g, touchStart[i]!, TOUCH_ROW, touchW[i]! - TOUCH.gap, TOUCH.bg);

@@ -16,7 +16,9 @@
  *   its `windup`: the hero's own attack in its wind-up is dropped and none starts until the skill lands. Any other
  *   case refuses the key (the HUD blinks it, with why). One rule for keys during a skill's wind-up: they are refused,
  *   never queued; of two keys on one tick the lower slot casts and the other is refused.
- *   Auto-use (`game/autoUse.ts`, the hero's `auto` flags, `autoUse` settings) follows the keys in the same order: the
+ *   Auto-use (`game/autoUse.ts`, the hero's `auto` flags, `autoUse` settings) is bought at the Mentor
+ *   (`game/conveniences.ts`): without it the flags count as off and the `auto` key only says where it is learnt. With it,
+ *   it follows the keys in the same order: the
  *   `auto` key first turns every flag off or on (`core:auto_toggled`); the potion drinks itself when it is not pressed
  *   and would be drunk now, below its life share; then per slot, a key is handled as above, else an auto slot starts
  *   when `start` would accept it (`ready`) and `wantsCast` says it is worth it. Auto never refuses, so a slot that
@@ -286,21 +288,25 @@ export function createSkills(c: Core, combat: Combat): void {
       if (k.potionCooldown > 0) k.potionCooldown--;
       effects.begin();
       const hero = ctx.heroSave;
+      const trained = hero?.conveniences.autoUse === true;
       if (hero !== null && w.input.pressedTick(AUTO_ACTION)) {
-        payloads.auto.on = cycleAll(hero.auto);
-        api.events.emit('core:auto_toggled', payloads.auto);
+        if (!trained) api.ui.notice(t(c, 'convenience.need_auto'));
+        else {
+          payloads.auto.on = cycleAll(hero.auto);
+          api.events.emit('core:auto_toggled', payloads.auto);
+        }
       }
       const auto = ctx.config().autoUse;
       observe();
       // A key is handled as before; an auto slot casts only when it would be accepted and is worth it, so it is never
       // refused (an unusable slot never blinks). Lower slots first, keys or auto alike.
       if (w.input.pressedTick(POTION_ACTION)) drink(k);
-      else if (hero?.auto.potion === true && drinkable(k) && wantsPotion(view.lifeShare, k.potions, auto)) drink(k);
+      else if (trained && hero.auto.potion && drinkable(k) && wantsPotion(view.lifeShare, k.potions, auto)) drink(k);
       observe(); // a potion drunk just now counts for the heals below
       for (let i = 0; i < k.slots.length; i++) {
         const slot = k.slots[i]!;
         if (w.input.pressedTick(SKILL_ACTIONS[i]!)) start(k, i);
-        else if (hero?.auto.skills[i] === true && slot.profile !== null && ready(k, i)) {
+        else if (trained && hero.auto.skills[i] === true && slot.profile !== null && ready(k, i)) {
           view.holding = slot.hold > 0;
           if (wantsCast(slot.profile, view, auto)) start(k, i);
         }

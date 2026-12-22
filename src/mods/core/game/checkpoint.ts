@@ -111,7 +111,7 @@ const lossOf = (n: number, share: number): number => Math.floor(n * (share > 0 ?
  * Applies the end of a delve that found `found` to the hero and clears its checkpoint; returns what was kept and lost.
  * Every end counts as one of the hero's delves, after which the vendors roll their stock anew (`shop` is forgotten).
  */
-export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason, deathLossShare: number): DelveOutcome {
+export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason, lossShare: number): DelveOutcome {
   const banked = hero.checkpoint?.banked ?? NOTHING;
   let kept: Found;
   let lost: Found;
@@ -125,9 +125,9 @@ export function settleDelve(hero: HeroSave, found: Found, reason: DelveEndReason
     lost.xp = 0;
   } else {
     lost = newFound();
-    lost.gold = lossOf(found.gold, deathLossShare);
+    lost.gold = lossOf(found.gold, lossShare);
     for (const [id, n] of Object.entries(found.materials) as [Id, number][]) {
-      const l = lossOf(n, deathLossShare);
+      const l = lossOf(n, lossShare);
       if (l > 0) lost.materials[id] = l;
     }
     kept = minus(found, lost);

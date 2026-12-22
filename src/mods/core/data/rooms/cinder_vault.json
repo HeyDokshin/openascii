@@ -268,5 +268,73 @@
     ],
     "kind": "boss",
     "width": 240
+  },
+  {
+    "id": "cinder_ram_track",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "fight",
+    "width": 190,
+    "packs": [
+      {
+        "enemies": "core:kiln_ram",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.3,
+          0.5
+        ]
+      },
+      {
+        "enemies": "#core:slag_hurlers",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "cinder_slag_sump",
+    "tags": [
+      "#core:cinder_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "core:slag_bloat",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.3,
+          0.7
+        ]
+      },
+      {
+        "enemies": "#core:forge_mites",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.4,
+          1
+        ]
+      }
+    ],
+    "weight": 2,
+    "minDepth": 2
   }
 ]

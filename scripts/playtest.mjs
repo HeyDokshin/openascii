@@ -2,20 +2,25 @@
 /**
  * Plays the built-in `core` mod headless with the balance bot (`tests/core/bot.ts`) and prints what it measured.
  *
- *   node scripts/playtest.mjs [--seeds N] [--seed-from S] [--policy casual|sharp|hands_off] [--classes core:warden,core:hexwright] [--delves N] [--boss-depth N] [--max-depth N] [--cursed-depth N] [--dungeon ID] [--trace N] [--json] [--verbose]
+ *   node scripts/playtest.mjs [--seeds N] [--seed-from S] [--policy casual|sharp|hands_off|unattended|first_delve|auto_doors|first_door] [--classes core:warden,core:hexwright] [--delves N] [--boss-depth N] [--max-depth N] [--cursed-depth N] [--dungeon ID] [--trace N] [--json] [--verbose]
  *   node scripts/playtest.mjs --chain [--seeds N] [--seed-from S] [--policy P] [--classes ...] [--delves N] [--boss-depth N] [--deep-depth N] [--deep-delves N] [--json]
+ *   node scripts/playtest.mjs --unattended [--hub] [--seeds N] [--seed-from S] [--classes ...] [--delves N] [--json]
  *
  * For each class it plays N fresh level-1 heroes from depth 1 of `--dungeon` (default the crypt) until they fall (or
  * reach the stairs of depth `--max-depth`), then N replayed heroes (hub between delves) until the boss of
  * `--boss-depth` first falls or `--delves` delves have passed. The tables: time per floor, depth reached, causes of
- * death, level and gear item level by depth, the delve of the first boss kill, gold and Oath Marks, and the longest
- * stretch per room with nothing to press.
+ * death, level and gear item level by depth, the delve of the first boss kill, gold and Oath Marks, the longest
+ * stretch per room with nothing to press, the delve after which the Mentor's conveniences are owned, the share of
+ * delves that reached the boss depth's stairs, and how often a first delve with nothing bought or pressed clears depth 1.
  *
  * `--chain` instead plays N heroes through every dungeon in turn (`chainCampaign`: the crypt until its boss of
  * `--boss-depth` falls, then each next dungeon from depth 1, at most `--delves` delves each) and prints a row per
  * dungeon: entry clear rate, delve of the first boss kill, time per floor, Oath Marks, and what the companion ranks
  * cost in delves. With `--deep-depth`, each hero that killed a dungeon's boss then goes on in it (as the hub left
  * it) to the boss of that depth, for at most `--deep-delves` delves.
+ * `--unattended` plays heroes nobody plays: `--delves` delves in a row, each fall going back in where the game sends
+ * the hero (`retryDungeon`), with a hub visit in between only with `--hub`; it prints where they ended and how deep
+ * they got in each dungeon.
  * The bot's TypeScript is loaded through Vite's server-side module loader (no browser, no build); a run of the default
  * 40 seeds per class takes minutes. `docs/balance.md` records the numbers of the last tuning pass.
  */
@@ -26,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 function args(argv) {
-  const o = { seeds: 40, classes: ['core:warden', 'core:hexwright'], delves: 20, bossDepth: 5, maxDepth: 8, cursedDepth: 3, policy: 'casual', seedFrom: 1, json: false, verbose: false, trace: 0, dungeon: 'core:crypt', chain: false, deepDepth: 0, deepDelves: 12 };
+  const o = { seeds: 40, classes: ['core:warden', 'core:hexwright'], delves: 20, bossDepth: 5, maxDepth: 8, cursedDepth: 3, policy: 'casual', seedFrom: 1, json: false, verbose: false, trace: 0, dungeon: 'core:crypt', chain: false, unattended: false, hub: false, deepDepth: 0, deepDelves: 12 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => argv[++i];
@@ -43,6 +48,8 @@ function args(argv) {
     else if (a === '--cursed-depth') o.cursedDepth = Number(next());
     else if (a === '--dungeon') o.dungeon = next();
     else if (a === '--chain') o.chain = true;
+    else if (a === '--unattended') o.unattended = true;
+    else if (a === '--hub') o.hub = true;
     else if (a === '--deep-depth') o.deepDepth = Number(next());
     else if (a === '--deep-delves') o.deepDelves = Number(next());
     else throw new Error(`unknown argument ${a}`);
@@ -62,6 +69,7 @@ async function main() {
     const policy = bot.POLICIES[o.policy];
     if (policy === undefined) throw new Error(`unknown policy ${o.policy}: ${Object.keys(bot.POLICIES).join(', ')}`);
     if (o.chain) return chain(bot, o, policy);
+    if (o.unattended) return unattended(bot, o);
     const out = {};
     for (const cls of o.classes) {
       const fresh = [];
@@ -92,6 +100,11 @@ async function main() {
       for (let s = o.seedFrom; s < o.seedFrom + o.seeds; s++) cursedFresh.push(bot.cursedTrial(cls, s, o.cursedDepth, o.cursedDepth, undefined, policy));
       out[cls] = bot.summarize(fresh, runs, o.bossDepth, cursed);
       out[cls].cursedAtLevel1 = bot.summarize([], [], o.bossDepth, cursedFresh).cursed;
+      const owned = runs.map((r) => bot.ownedAfter(r));
+      const after = (key) => bot.median(owned.map((x) => x[key] ?? Infinity));
+      out[cls].ownedAfter = { first: after('first'), autoUse: after('autoUse'), all: after('all') };
+      out[cls].survival = { fresh: bot.survival(fresh, o.bossDepth), replayed: bot.survival(runs.flatMap((r) => r.delves), o.bossDepth) };
+      out[cls].firstDelveClears = runs.filter((_, i) => bot.firstDelve(cls, o.seedFrom + i).floors.some((f) => f.depth === 1)).length;
     }
     if (o.json) {
       console.log(JSON.stringify(out, null, 2));
@@ -107,6 +120,9 @@ async function main() {
       console.log('causes of death (replayed):', r.campaign.killers.map(([k, n]) => `${k} ${n}`).join(', ') || '-');
       console.log(`replayed: ${r.campaign.deaths} deaths in ${r.campaign.delves} delves; level at the first kill ${fmt(r.campaign.levelAtKill)}; levels gained in ${r.campaign.bossFights} boss fights: ${r.campaign.bossLevelUps}`);
       console.log(`Oath Marks: ${fmt(r.campaign.marksPerDelve)} per delve (median); a companion rank held after the hub that followed the boss in ${pct(r.campaign.firstRankAffordableAtFirstBoss, 1)} of runs`);
+      console.log(`the Mentor's conveniences, owned after delve (median): the first ${fmt(r.ownedAfter.first)}, auto-use ${fmt(r.ownedAfter.autoUse)}, all three ${fmt(r.ownedAfter.all)}`);
+      console.log(`reached the stairs of depth ${o.bossDepth}: ${fmt(100 * r.survival.replayed.share)}% of replayed delves, ${fmt(100 * r.survival.fresh.share)}% of fresh ones; mean deepest ${fmt(r.survival.replayed.meanDeepest, 2)} replayed, ${fmt(r.survival.fresh.meanDeepest, 2)} fresh`);
+      console.log(`first delve in the crypt, nothing bought and nothing pressed: clears depth 1 ${pct(r.firstDelveClears, r.fresh.n)}`);
       console.log(`cursed chest by depth ${o.cursedDepth}, hero after one delve and the hub, from depth 1: opened in ${r.cursed.opened} of ${r.cursed.n} seeds, fell there ${r.cursed.died}`);
       console.log(`cursed chest at depth ${o.cursedDepth}, level 1 from there: opened in ${r.cursedAtLevel1.opened} of ${r.cursedAtLevel1.n} seeds, fell there ${r.cursedAtLevel1.died}`);
       console.log(`depth 1 to the stairs of depth ${o.bossDepth} (sum of median floors): ${fmt(r.toBossMinutes)} min`);
@@ -117,6 +133,29 @@ async function main() {
     }
   } finally {
     await server.close();
+  }
+}
+
+/** `--unattended`: delve after delve with nobody at the keys, a row per dungeon. */
+function unattended(bot, o) {
+  const out = {};
+  for (const cls of o.classes) {
+    const runs = [];
+    for (let s = o.seedFrom; s < o.seedFrom + o.seeds; s++) runs.push(bot.unattendedRun(cls, s, o.delves, o.hub));
+    out[cls] = bot.DUNGEON_CHAIN.map((dungeon) => {
+      const there = runs.map((r) => r.filter((d) => d.dungeon === dungeon)).filter((ds) => ds.length > 0);
+      const all = there.flat();
+      const deepest = [...all.reduce((m, d) => m.set(d.deepest, (m.get(d.deepest) ?? 0) + 1), new Map())].sort((a, b) => a[0] - b[0]);
+      return { dungeon, reached: there.length, endedIn: runs.filter((r) => r.at(-1)?.dungeon === dungeon).length, delves: all.length, deepest };
+    });
+  }
+  if (o.json) {
+    console.log(JSON.stringify(out, null, 2));
+    return;
+  }
+  for (const [cls, rows] of Object.entries(out)) {
+    console.log(`\n== ${cls}: nobody at the keys, seeds ${o.seedFrom}-${o.seedFrom + o.seeds - 1}, ${o.delves} delves each, ${o.hub ? 'a hub visit' : 'nothing'} between them ==`);
+    for (const r of rows) console.log(`${r.dungeon}: reached by ${r.reached}, the last delve of ${r.endedIn}; ${r.delves} delves, by deepest depth ${r.deepest.map(([d, n]) => `${d}: ${n}`).join(', ') || '-'}`);
   }
 }
 

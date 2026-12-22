@@ -12,9 +12,12 @@ const MARKER = '>';
 /** Most presses it takes to walk once through any of core's menus. */
 const MAX_STEPS = 12;
 
-/** Opens the game (`query` is added to `?debug`) and waits until a screen is shown. */
+/**
+ * Opens the game (`query` is added to `?debug`) and waits until a screen is shown. No choice screen goes on by itself
+ * (`countdowns=0`), unless `query` says otherwise with its own `countdowns=`.
+ */
 export async function boot(page: Page, query = '', url = './'): Promise<void> {
-  await page.goto(`${url}?debug${query}`);
+  await page.goto(`${url}?debug${query}${query.includes('countdowns=') ? '' : '&countdowns=0'}`);
   await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
 }
 
@@ -155,6 +158,10 @@ const LOOK_MS = 50;
 
 /** Most choices a floor asks for before its stairs: a fork per room, and an offer per room's feature. */
 const MAX_FORKS = 16;
+/** A fork's title (not the stairs' nor a feature's), in each language. */
+const FORK_TITLE = /The passage forks|Проход разветвляется/;
+/** The choice screen's cursor on its first option. */
+const ON_FIRST = /> 1 /;
 
 /**
  * In a delve: takes the first door at every fork (and what a room's feature offers first) down to the stairs, then
@@ -175,13 +182,17 @@ export async function walkFloorAndReturn(page: Page, seen: (grid: string) => voi
       .toBe('core:fork');
     const choice = await grid(page);
     if (choice.includes('Descend')) break;
-    // A fork's doors, or what a room's feature offers (a shrine's blessings, a chest's Open or Pass by): Enter takes
-    // the one the cursor starts on.
+    // A fork's cursor starts on the best door: it is moved to the first. What a room's feature offers (a shrine's
+    // blessings, a chest's Open or Pass by) is taken where the cursor starts.
+    if (FORK_TITLE.test(choice)) {
+      for (let i = 0; i < MAX_STEPS && !ON_FIRST.test(await grid(page)); i++) await press(page, 'ArrowLeft');
+    }
+    const shown = await grid(page);
     await press(page, 'Enter');
     // The choice is taken once the delve is back on top or the screen shows something else: at `turbo` speeds a slow
     // machine can run a whole empty room between two looks, and after a room's offer the same room's fork can be up
     // (the same room number, a choice again) before the next look.
-    await expect.poll(async () => (await screen(page)) === 'core:delve' || (await grid(page)) !== choice, { message: 'the choice was not taken' }).toBe(true);
+    await expect.poll(async () => (await screen(page)) === 'core:delve' || (await grid(page)) !== shown, { message: 'the choice was not taken' }).toBe(true);
   }
   await press(page, 'ArrowRight');
   expect(await grid(page)).toMatch(/> Return to hub/);

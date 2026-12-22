@@ -104,5 +104,62 @@
       "core:shadow": 0.5
     },
     "loot": "core:foe"
+  },
+  {
+    "id": "shaft_tusker",
+    "tags": [
+      "#core:mine_schemers",
+      "#core:enemies"
+    ],
+    "name": "Shaft Tusker",
+    "sprite": "core:shaft_tusker",
+    "life": 26,
+    "ai": "core:charger",
+    "behaviour": {
+      "charge": {
+        "from": 24,
+        "windup": 0.9,
+        "speed": 60,
+        "recover": 2.5
+      }
+    },
+    "attack": {
+      "damage": 5.5,
+      "type": "core:physical",
+      "interval": 2.6,
+      "range": 1,
+      "windup": 0.5
+    },
+    "speed": 6.8,
+    "xp": 8,
+    "loot": "core:foe"
+  },
+  {
+    "id": "powder_wretch",
+    "tags": [
+      "#core:mine_schemers",
+      "#core:enemies"
+    ],
+    "name": "Powder Wretch",
+    "sprite": "core:powder_wretch",
+    "life": 15,
+    "ai": "core:bomber",
+    "behaviour": {
+      "burst": {
+        "width": 13,
+        "warn": 0.7,
+        "damage": 1.5
+      }
+    },
+    "attack": {
+      "damage": 4,
+      "type": "core:fire",
+      "interval": 2.0,
+      "range": 1,
+      "windup": 0.9
+    },
+    "speed": 8.1,
+    "xp": 6,
+    "loot": "core:foe"
   }
 ]

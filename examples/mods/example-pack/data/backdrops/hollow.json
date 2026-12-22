@@ -9,6 +9,25 @@
     "groundMarks": ".'",
     "groundDensity": 0.05,
     "colors": { "ceiling": "#3a342c", "wall": "#4a4236", "floor": "#5a5040", "floorMark": "#4a4234", "ground": "#40382e" },
-    "torchEvery": 48
+    "torchEvery": 48,
+    "far": {
+      "glyphs": [
+        "  .-~~-.\n (░░░░░░)\n  `-||-'\n    ||\n    ||\n   _||_",
+        " .~~~~~.\n(░░░░░░░)\n `~|░|~'\n   |░|\n  _|░|_",
+        "\\  |  /\n \\ | /\n  \\|",
+        "| ' |\n|   '\n'"
+      ],
+      "density": 0.8,
+      "color": "#2c2820",
+      "rows": [[3, 6], [12, 17]],
+      "scroll": 0.5
+    },
+    "near": {
+      "glyphs": ["\n .-.\n(_|_)", "\n\\ | /\n\\\\|//", "\n\n~.,~", "`|'`|'\n '  `"],
+      "density": 0.3,
+      "color": "#26211a",
+      "rows": [[1, 2], [20, 22]],
+      "scroll": 1.5
+    }
   }
 ]

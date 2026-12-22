@@ -3,7 +3,7 @@
  * `walkSpeed` columns per second, never past where it must stop (`stopAt`) nor into a unit of the other team. It
  * stands (`engaged`) while it attacks or is stunned, while an enemy is within its reach, while an enemy within `engageRange`
  * columns is still coming at it, or while a unit of the other team that does not fight stands within `engageRange`.
- * Otherwise it walks on, also toward enemies that stand off (an archer at its range), until they are within its reach.
+ * One lying in wait (`hidden`) neither stops it nor stands in its way. Otherwise it walks on, also toward enemies that stand off (an archer at its range), until they are within its reach.
  * Its sprite walks or idles accordingly, and the camera keeps it on screen column `heroScreenX`. Also steps the scene
  * once per tick with the delve's cosmetic Rng.
  */
@@ -33,9 +33,10 @@ export function walkSystem(c: Core): (w: World) => void {
     for (let k = 0; k < ids.length; k++) {
       const e = ids[k]!;
       if (ctx.units.get(e)!.team === unit.team) continue;
+      const f = ctx.fighters.get(e);
+      if (f?.hidden === true) continue;
       const p = ctx.pos.get(e)!;
       const near = Math.abs(p.x - pos.x) <= cfg.engageRange;
-      const f = ctx.fighters.get(e);
       if (f === undefined) engaged ||= near;
       else if (f.life > 0) engaged ||= (hf !== undefined && gapBetween(pos, p) <= hf.range) || (near && f.advance && f.aggro);
       // Never into it: the hero's right edge stops at its left edge.

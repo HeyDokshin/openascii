@@ -138,7 +138,12 @@ export function saveQueue(kv: KV | null, account: AccountSave, loaded: readonly 
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+/** Core's settings under which no choice screen goes on by itself (`?debug&countdowns=0`). */
+export const NO_COUNTDOWNS = Object.freeze({ core: Object.freeze({ fork: Object.freeze({ seconds: 0 }), death: Object.freeze({ retrySeconds: 0 }) }) });
+
 export interface GameOptions {
+  /** Values mods' config getters read over the stored ones; nothing of them is stored (`ModHost.configOverrides`). */
+  configOverrides?: ModHost['configOverrides'];
   input: InputMap;
   /** null: storage is unavailable, nothing is saved. */
   kv: KV | null;
@@ -224,6 +229,7 @@ export function createGame(opts: GameOptions): Game {
   const account = corrupt === null ? (opts.account as AccountSave) : newAccount();
   const sim = new Simulation({ seed: opts.seed });
   const host = createModHost(account, input);
+  if (opts.configOverrides !== undefined) host.configOverrides = opts.configOverrides;
   addAppStrings(host.i18n);
   const text = appText(host.i18n);
   if (opts.files !== undefined) host.files = opts.files;

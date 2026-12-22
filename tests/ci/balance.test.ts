@@ -4,7 +4,9 @@
  * targets are measured with the bot's reference player (`casual`: half a second to a second before each key), and a
  * player who presses nothing and leaves skills and the potion to auto-use (`hands_off`) must still get through depth 1.
  * The replayed hero takes the Sworn Companion node and buys its ranks with Oath Marks as it goes.
- * Oath Marks must buy the first companion rank by the first boss. The dungeons after the crypt are measured in
+ * Oath Marks must buy the first companion rank by the first boss, and gold the Mentor's conveniences within a few
+ * delves. A hero nobody plays, who owns none of them, must get through depth 1 too; and the door the game takes by
+ * itself at a fork must be no worse than the first one. The dungeons after the crypt are measured in
  * `chain.test.ts`.
  *
  * Slow (a few minutes: hundreds of whole delves), so it runs on GitHub with `npm run test:ci`.
@@ -16,7 +18,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CLASSES, POLICIES, REFERENCE_POLICY, campaign, freshRun, median, seconds, summarize, type CampaignReport, type DelveReport, type Summary } from '../core/bot';
+import { CLASSES, POLICIES, REFERENCE_POLICY, campaign, firstDelve, freshRun, median, ownedAfter, seconds, summarize, survival, type CampaignReport, type DelveReport, type Summary } from '../core/bot';
 
 const SEEDS = 40;
 const FIRST_SEED = 1;
@@ -46,9 +48,18 @@ const IDLE_SECONDS = 10;
 /** Spec 2026-12-21 (Balance): "the first companion rank is affordable after the first boss kill" — in at least 90% of the crypt runs. */
 const FIRST_RANK_AT_BOSS = 0.9;
 
+/** Spec 2026-12-22 (Balance): gold buys the first of the Mentor's conveniences by the hub visit after delve 1 and all three by the one after delve 3, in the median. */
+const FIRST_OWNED = 1;
+const ALL_OWNED = 3;
+/** Spec 2026-12-22 (Balance): a new hero who owns no convenience and whose player presses nothing at all clears depth 1 in at least 90% of seeds. */
+const UNPLAYED_CLEARS_FIRST = 0.9;
+
 interface Measured extends Summary {
   /** The median of every floor played, in seconds. */
   floorMedian: number;
+  /** The delve whose hub visit bought the first convenience, and the last one (median; never: past `MAX_DELVES`). */
+  firstOwned: number;
+  allOwned: number;
 }
 
 const results = new Map<string, Measured>();
@@ -62,7 +73,8 @@ function measured(cls: (typeof CLASSES)[number]): Measured {
     for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed++) fresh.push(freshRun(cls, seed, MAX_DEPTH, policy));
     for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed++) runs.push(campaign(cls, seed, MAX_DELVES, BOSS_DEPTH, policy));
     const floors = [...fresh, ...runs.flatMap((r) => r.delves)].flatMap((d) => d.floors.map((f) => seconds(f.ticks)));
-    m = { ...summarize(fresh, runs, BOSS_DEPTH), floorMedian: median(floors) };
+    const owned = runs.map(ownedAfter);
+    m = { ...summarize(fresh, runs, BOSS_DEPTH), floorMedian: median(floors), firstOwned: median(owned.map((o) => o.first ?? MAX_DELVES + 1)), allOwned: median(owned.map((o) => o.all ?? MAX_DELVES + 1)) };
     results.set(cls, m);
   }
   return m;
@@ -109,5 +121,40 @@ describe.each(CLASSES)('balance of %s over 40 seeds (the bot)', (cls) => {
 describe.each(CLASSES)('the companion of %s over 40 seeds (the bot)', (cls) => {
   it('its first rank is bought at the hub after the first crypt boss', { timeout: 20 * 60_000 }, () => {
     expect(measured(cls).campaign.firstRankAffordableAtFirstBoss).toBeGreaterThanOrEqual(FIRST_RANK_AT_BOSS - SHARE_SLACK);
+  });
+});
+
+describe.each(CLASSES)('a delve of %s that goes on by itself, over 40 seeds (the bot)', (cls) => {
+  it("the Mentor's conveniences: the first after delve 1, all three after delve 3 (median)", { timeout: 20 * 60_000 }, () => {
+    const m = measured(cls);
+    expect(m.firstOwned).toBeLessThanOrEqual(FIRST_OWNED);
+    expect(m.allOwned).toBeLessThanOrEqual(ALL_OWNED);
+  });
+
+  it('a new hero who owns nothing and whose player presses nothing clears depth 1', { timeout: 20 * 60_000 }, () => {
+    let cleared = 0;
+    for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed++) if (firstDelve(cls, seed).floors.some((f) => f.depth === 1)) cleared++;
+    expect(cleared / SEEDS).toBeGreaterThanOrEqual(UNPLAYED_CLEARS_FIRST - SHARE_SLACK);
+  });
+
+  /**
+   * Two kinds of runs, since each says one thing: a fresh hero never reaches the stairs of depth 5 whatever doors it
+   * takes, so the share is that of the replayed heroes' delves; those start at the deepest depth unlocked, so the mean
+   * depth reached is that of the fresh heroes, who all start at depth 1.
+   */
+  it("the best door is no worse than the first one: as many delves survive to depth 5's stairs, and heroes get as deep", { timeout: 40 * 60_000 }, () => {
+    const play = (policy: keyof typeof POLICIES): { share: number; meanDeepest: number } => {
+      const fresh: DelveReport[] = [];
+      const replayed: DelveReport[] = [];
+      for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed++) {
+        fresh.push(freshRun(cls, seed, MAX_DEPTH, POLICIES[policy]));
+        replayed.push(...campaign(cls, seed, MAX_DELVES, BOSS_DEPTH, POLICIES[policy]).delves);
+      }
+      return { share: survival(replayed, BOSS_DEPTH).share, meanDeepest: survival(fresh, BOSS_DEPTH).meanDeepest };
+    };
+    const best = play('auto_doors');
+    const first = play('first_door');
+    expect(best.share).toBeGreaterThanOrEqual(first.share);
+    expect(best.meanDeepest).toBeGreaterThanOrEqual(first.meanDeepest);
   });
 });

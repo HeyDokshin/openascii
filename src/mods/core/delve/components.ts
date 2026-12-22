@@ -110,8 +110,21 @@ export interface Fighter {
   shieldTicks: number;
   /** Stun: ticks left of standing helpless (no step, no attack, no skill). */
   stunTicks: number;
-  /** The boss that summoned it (0: none). A summoned enemy gives no xp and drops nothing, and falls with its boss. */
+  /** The boss it falls with: the one that summoned it, or its parent (0: none). */
   summoner: number;
+  /** It did not come with the room: a boss's summoned enemy or what a splitter left. It gives no xp and drops nothing. */
+  summoned: boolean;
+  /** It lies in wait (`core:lurker`): unseen, out of the line, in nobody's way and never struck, but a monster of the room. */
+  hidden: boolean;
+  /** Its death leaves smaller ones (`core:splitter`; not those it left). */
+  canSplit: boolean;
+  /** The step its behaviour is in (0: none), and that step's ticks (`behaviours.ts`). */
+  mode: number;
+  modeTicks: number;
+  /** Columns per tick it moves at instead of its `speed` while it rushes (`core:charger`); 0: it does not. */
+  rush: number;
+  /** What the damage of its next blow is multiplied by; 1 once that has landed. */
+  firstBlow: number;
 }
 
 /**
@@ -303,6 +316,13 @@ const newFighter = (): Fighter => ({
   shieldTicks: 0,
   stunTicks: 0,
   summoner: 0,
+  summoned: false,
+  hidden: false,
+  canSplit: false,
+  mode: 0,
+  modeTicks: 0,
+  rush: 0,
+  firstBlow: 1,
 });
 /** A fresh fighter's values, copied over a reused one (no allocation). */
 const FIGHTER_DEFAULTS: Readonly<Fighter> = Object.freeze(newFighter());

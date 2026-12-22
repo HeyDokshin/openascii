@@ -9,7 +9,7 @@ import { createSlot, newAccount, type AccountSave } from '../../src/engine/save/
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import { classTree } from '../../src/mods/core/game/progression';
 import type { Id, LoadedMod } from '../../src/sdk/index';
-import { bootCore, type CoreBoot } from './boot';
+import { bootCore, equipped, type CoreBoot } from './boot';
 
 const WARDEN = 'core:warden' as Id;
 const HEXWRIGHT = 'core:hexwright' as Id;
@@ -26,7 +26,7 @@ interface Mentor extends CoreBoot {
 function mentor(hero: Partial<HeroSave>, opts: { cls?: Id; lang?: string; mods?: LoadedMod[]; open?: boolean } = {}): Mentor {
   const acc = newAccount();
   createSlot(acc, 0, 'Ada', opts.cls ?? WARDEN);
-  acc.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), ...hero });
+  acc.slots[0]!.hero = encode(HeroSaveDef, { ...equipped(newHero()), ...hero });
   const settings = opts.lang === undefined ? {} : { $display: { v: 2, data: { backend: 'auto', reducedMotion: false, language: opts.lang } } };
   const b = bootCore(1, opts.mods ?? [], 'core:title' as Id, settings, {}, acc);
   const m: Mentor = {

@@ -181,5 +181,71 @@
     },
     "hitEmitter": "core:dust",
     "loot": "core:foe_thornwood"
+  },
+  {
+    "id": "burr_knot",
+    "tags": [
+      "#core:thornwood_schemers",
+      "#core:enemies"
+    ],
+    "name": "Burr Knot",
+    "sprite": "core:burr_knot",
+    "life": 56,
+    "ai": "core:splitter",
+    "behaviour": {
+      "split": {
+        "count": 2,
+        "life": 0.4,
+        "damage": 0.5,
+        "sprite": "core:burr_knot_small"
+      }
+    },
+    "attack": {
+      "damage": 6,
+      "type": "core:physical",
+      "interval": 1.7,
+      "range": 1,
+      "windup": 0.45
+    },
+    "speed": 8.1,
+    "xp": 11,
+    "resist": {
+      "core:poison": 0.3
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe_thornwood"
+  },
+  {
+    "id": "sap_tender",
+    "tags": [
+      "#core:thornwood_schemers",
+      "#core:enemies"
+    ],
+    "name": "Sap Tender",
+    "sprite": "core:sap_tender",
+    "life": 42,
+    "ai": "core:mender",
+    "behaviour": {
+      "mend": {
+        "every": 5,
+        "share": 0.2,
+        "below": 0.8,
+        "range": 30,
+        "keep": 16
+      }
+    },
+    "attack": {
+      "damage": 6,
+      "type": "core:poison",
+      "interval": 2.6,
+      "range": 1,
+      "windup": 0.9
+    },
+    "speed": 6.8,
+    "xp": 12,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "loot": "core:foe_thornwood"
   }
 ]
