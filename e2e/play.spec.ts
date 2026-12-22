@@ -18,8 +18,13 @@ import { boot, countOf, grid, moveTo, openFromMenu, press, screen, tapCell, wait
 const TICK_HZ = 60;
 /** Longer than any core skill's wind-up (the longest is 0.6 s): a cast begun before auto went off has landed by then. */
 const SETTLE_TICKS = TICK_HZ;
-/** Blows struck (by anyone) with auto off, during which no skill may land. */
-const HITS_WITHOUT_AUTO = 20;
+/**
+ * Blows struck (by anyone) with auto off, during which no skill may land. The floor's first rooms hold 24 in all, and the
+ * best doors after them lead past every other fight: more than they have left would wait for the next floor's.
+ */
+const HITS_WITHOUT_AUTO = 8;
+/** How often the auto-use delve is looked at, ms: the default (a second, 240 ticks at its turbo) loses the first rooms' fights. */
+const LOOK = { timeout: 30_000, intervals: [100] };
 /** Tries to press a delve key while the delve is walked (a press at a fork, or the tick a fork opens, does nothing). */
 const KEY_TRIES = 10;
 /** The auto-use delve's seed: the hexwright lives through its blows with auto off on this floor (an unseeded run may not). */
@@ -64,17 +69,20 @@ test('auto-use: a new hero\'s skills cast themselves; T turns them off (blows go
         await playOn(page);
         return countOf(page, 'core:skill_cast');
       },
-      { timeout: 30_000 },
+      LOOK,
     )
     .toBeGreaterThan(0);
   await pressUntil(page, 'KeyT', 'core:auto_toggled', 1);
   // A cast already winding up when auto went off still lands: let it.
   const from = await ticks(page);
   await expect
-    .poll(async () => {
-      await playOn(page);
-      return (await ticks(page)) - from;
-    })
+    .poll(
+      async () => {
+        await playOn(page);
+        return (await ticks(page)) - from;
+      },
+      LOOK,
+    )
     .toBeGreaterThan(SETTLE_TICKS);
   const casts = await countOf(page, 'core:skill_cast');
   const hits = await countOf(page, 'core:hit');
@@ -84,7 +92,7 @@ test('auto-use: a new hero\'s skills cast themselves; T turns them off (blows go
         await playOn(page);
         return (await countOf(page, 'core:hit')) - hits;
       },
-      { timeout: 30_000 },
+      LOOK,
     )
     .toBeGreaterThanOrEqual(HITS_WITHOUT_AUTO);
   expect(await countOf(page, 'core:skill_cast')).toBe(casts);
@@ -97,7 +105,7 @@ test('auto-use: a new hero\'s skills cast themselves; T turns them off (blows go
         await playOn(page);
         return countOf(page, 'core:skill_cast');
       },
-      { timeout: 30_000 },
+      LOOK,
     )
     .toBeGreaterThan(casts);
 });
