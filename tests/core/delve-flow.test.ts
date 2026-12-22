@@ -290,6 +290,27 @@ describe('a delve', () => {
     expect(d.screen()).toContain('Gold: 30 kept');
   });
 
+  it.each([
+    ['by default', {}, { gold: 0, materials: {} }, 41, 7],
+    ['with the loss share an old save stored', { deathLossShare: 0.5 }, { gold: 0, materials: {} }, 41, 7],
+    ['with death.lossShare 0.5', { death: { lossShare: 0.5 } }, { gold: 20, materials: { 'core:oath_mark': 3 } }, 21, 4],
+  ] as const)('a death keeps all gold, materials and Oath Marks found (%s)', (_name, core, lost, gold, marks) => {
+    // No potion drinks itself as the hero falls.
+    const acc = account(keysOnly(newHero()));
+    acc.settings.core = core;
+    const d = boot({ account: acc, mortal: true });
+    d.state()!.found.gold = 41;
+    d.state()!.found.materials['core:oath_mark' as Id] = 7;
+    const ctx = delveContext(d.core);
+    ctx.fighters.get(ctx.hero)!.life = 0;
+    for (let i = 0; i < 600 && d.state() !== undefined; i++) {
+      d.step();
+      d.frame();
+    }
+    expect(d.events.at(-1)).toEqual(['core:delve_end', expect.objectContaining({ reason: 'died', kept: expect.objectContaining({ gold, materials: { 'core:oath_mark': marks } }), lost: { ...lost, items: 0, xp: 0 } })]);
+    expect(d.hero()).toMatchObject({ gold, materials: { 'core:oath_mark': marks } });
+  });
+
   it('delve_end carries the summary: the depth started from and reached, the kills, the levels gained, the bosses slain and the ticks it took', () => {
     const d = boot({ enter: false });
     let kills = 0;

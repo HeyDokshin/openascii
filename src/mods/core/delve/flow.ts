@@ -332,7 +332,7 @@ function settle(c: Core, ctx: DelveContext, s: DelveState, reason: DelveEndReaso
   const end: DelveEnd = {
     reason,
     ...summary,
-    ...settleDelve(hero, s.found, reason, ctx.config().deathLossShare),
+    ...settleDelve(hero, s.found, reason, ctx.config().death.lossShare),
     levels: Math.max(0, hero.level - s.startLevel),
     bosses: [...s.bossesBanked],
   };

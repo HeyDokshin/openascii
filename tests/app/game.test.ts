@@ -97,6 +97,14 @@ describe('createGame', () => {
     expect([config().walkSpeed, config().fork.seconds]).toEqual([7, 0]);
   });
 
+  it("an override of one value of a group keeps the group's other stored values", async () => {
+    const account = newAccount();
+    account.settings.core = { death: { retrySeconds: 9, lossShare: 0.3 } };
+    const game = createGame({ input: new InputMap(DEFAULT_BINDINGS), kv: null, account, seed: 1, configOverrides: NO_COUNTDOWNS });
+    const config = createModApi(game.sim, game.host, 'core').config.define(CoreConfigSchema);
+    expect(config().death).toEqual({ retrySeconds: 0, lossShare: 0.3 });
+  });
+
   it('applies saved key bindings at boot', () => {
     const account = newAccount();
     account.settings.$input = { v: 1, data: { confirm: ['KeyQ'] } };

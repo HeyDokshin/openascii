@@ -93,7 +93,7 @@ interface Town extends CoreBoot {
 }
 
 /** Ada (and, with `second`, Bo in slot 1) with `hero`, in her hub. */
-function town(hero: Partial<HeroSave> = {}, opts: { lang?: 'ru'; mods?: LoadedMod[]; second?: Partial<HeroSave>; account?: AccountSave } = {}): Town {
+function town(hero: Partial<HeroSave> = {}, opts: { lang?: 'ru'; mods?: LoadedMod[]; second?: Partial<HeroSave>; account?: AccountSave; core?: Record<string, unknown> } = {}): Town {
   const acc = opts.account ?? newAccount();
   if (opts.account === undefined) {
     createSlot(acc, 0, 'Ada', WARDEN);
@@ -104,7 +104,7 @@ function town(hero: Partial<HeroSave> = {}, opts: { lang?: 'ru'; mods?: LoadedMo
     }
     acc.activeSlot = 0;
   }
-  const b = bootCore(1, opts.mods ?? [], 'core:title' as Id, opts.lang === 'ru' ? RU : {}, {}, acc);
+  const b = bootCore(1, opts.mods ?? [], 'core:title' as Id, { ...(opts.lang === 'ru' ? RU : {}), ...(opts.core === undefined ? {} : { core: opts.core }) }, {}, acc);
   const events: [string, unknown][] = [];
   for (const type of ['core:delve_start', 'core:delve_end', 'host:notice', 'host:save_requested', MOD_FAILED_EVENT]) b.sim.events.on(type, (p) => events.push([type, structuredClone(p)]), 'tests');
   b.stack.push('core:hub' as Id);
@@ -661,9 +661,9 @@ describe('the Portal', () => {
 });
 
 describe('the summary of a delve', () => {
-  const delve = (hero: Partial<HeroSave> = {}): Town => {
+  const delve = (core?: Record<string, unknown>): Town => {
     // Played by keys: the deaths these tests set up are not undone by a potion that drinks itself.
-    const t = town({ auto: { skills: [false, false, false], potion: false }, ...hero });
+    const t = town({ auto: { skills: [false, false, false], potion: false } }, core === undefined ? {} : { core });
     t.sim.events.emit('core:start_delve', { dungeon: CRYPT, depth: 1, seed: 3 });
     expect(t.stack.top()).toBe('core:delve');
     return t;
@@ -721,7 +721,7 @@ describe('the summary of a delve', () => {
   });
 
   it('a death keeps the items and experience and loses the share of gold the rules say, as settled', () => {
-    const t = delve();
+    const t = delve({ death: { retrySeconds: 0, lossShare: 0.5 } });
     const s = delveContext(t.core);
     const st = s.delves.get(s.delveQuery.ids[0]!)!;
     st.found.gold = 40;
@@ -741,7 +741,7 @@ describe('the summary of a delve', () => {
   });
 
   it('a fall on the very tick the stairs are taken: one outcome, the fall, and the summary says so', () => {
-    const t = delve();
+    const t = delve({ death: { retrySeconds: 0, lossShare: 0.5 } });
     const s = delveContext(t.core);
     const st = s.delves.get(s.delveQuery.ids[0]!)!;
     st.found.gold = 40;

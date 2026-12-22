@@ -3,11 +3,16 @@
  * delve ended with — the same object `core:delve_end` carried, so every number here is what `settleDelve` did, never
  * counted again): where it was, how it ended (left by the stairs, fallen, abandoned), the depths started from and
  * reached, the time it took (simulation ticks as minutes and seconds), the foes and bosses slain, the levels gained,
- * and per kind what was found — gold, each material, items, experience — as kept and lost. A fall and an abandoned delve
- * also say the rule that took what was lost.
+ * and per kind what was found — gold, each material, items, experience — as kept and lost. An abandoned delve also says
+ * the rule that took what was lost, and so does a fall when the settings let one take anything.
  *
  * `confirm` or `back` returns to the town, but not in the first `SUMMARY_GUARD` seconds: a key pressed for the delve
  * as it ended does not skip the summary unread.
+ *
+ * After a fall (unless `death.retrySeconds` is 0) the hero goes back in instead: the summary counts down, then closes
+ * and starts a delve at depth 1 of `retryDungeon`; `confirm` does so at once, `back` closes to the town, and no other
+ * key does anything. The count stands still while the window is portrait. A delve that cannot start leaves the hero
+ * in the town with `startDelve`'s notice.
  *
  * Text is built when it opens and when the language changes; drawing builds none.
  */
@@ -15,10 +20,14 @@
 import { TICK_HZ, type Id, type Screen } from '@openascii/sdk';
 import type { Core } from '../core';
 import { delveContext, type DelveEnd } from '../delve/context';
+import { startDelve } from '../delve/start';
 import type { BossDef } from '../game/bosses';
 import type { DungeonDef } from '../game/defs';
+import { readHero } from '../game/hero';
 import type { MaterialDef } from '../game/items';
+import { retryDungeon } from '../game/portal';
 import { LOOK } from '../look';
+import { createCountdown } from '../screens/countdown';
 import { ACCENT_FG, BAD_FG, GOOD_FG, TEXT_FG, drawFrame } from '../screens/frame';
 import { codes, ellipsize, put, wrap } from '../screens/text';
 import { contentText, t, textRevision } from '../strings';
@@ -44,16 +53,38 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
   let title: number[] = [];
   let hint: number[] = [];
   let lines: Line[] = [];
+  /** The dungeon the hero goes back into, or null: this summary waits for a key to the town. */
+  let retry: Id | null = null;
+  const countdown = createCountdown();
+  /** The countdown's line, and the seconds it was built for (0: not built). */
+  let countLine: number[] = [];
+  let countShown = 0;
+  /** Whether the window is portrait: the game is covered by the app's notice then, so nothing starts unseen. */
+  let portrait = false;
+  api.events.on('host:orientation', (p) => {
+    portrait = (p as { portrait?: unknown } | undefined)?.portrait === true;
+  });
 
   const named = (kind: string, id: Id, fallback: string | undefined): string => (fallback === undefined ? id : contentText(c, kind, id, 'name', fallback));
 
+  const dungeonName = (id: Id): string => named('dungeons', id, regs.get<DungeonDef>('dungeons', id)?.name);
+
+  /** Where the hero of the active character, as saved, goes back in after `e`; null when it does not. */
+  const retryTarget = (e: DelveEnd): Id | null => {
+    if (e.reason !== 'died' || delveContext(c).config().death.retrySeconds <= 0) return null;
+    const slot = api.account.activeSlot();
+    const hero = slot === null ? null : readHero(slot.hero);
+    return hero === null ? null : retryDungeon(regs, hero, e.dungeon);
+  };
+
   const build = (): void => {
+    countShown = 0;
     revision = textRevision(c);
     const e = end;
     if (e === null) return;
-    const dungeon = named('dungeons', e.dungeon, regs.get<DungeonDef>('dungeons', e.dungeon)?.name);
+    const dungeon = dungeonName(e.dungeon);
     title = ellipsize(` ${t(c, e.reason === 'left' ? 'summary.left' : e.reason === 'died' ? 'summary.died' : 'summary.closed', { dungeon })} `, L.titleW);
-    hint = ellipsize(t(c, 'summary.hint'), L.titleW);
+    hint = ellipsize(t(c, retry === null ? 'summary.hint' : 'summary.hint_retry'), L.titleW);
     lines = [];
     const add = (text: string, fg: number): void => {
       for (const line of wrap(text, L.w)) if (lines.length < L.last - L.y) lines.push({ text: codes(line, L.w), fg });
@@ -75,9 +106,9 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
     for (const id of materials) tally(named('materials', id, regs.get<MaterialDef>('materials', id)?.name), e.kept.materials[id] ?? 0, e.lost.materials[id] ?? 0);
     tally(t(c, 'summary.items'), e.kept.items, e.lost.items);
     tally(t(c, 'summary.xp'), Math.floor(e.kept.xp), Math.floor(e.lost.xp));
-    if (e.reason !== 'left') {
+    const share = Math.round(delveContext(c).config().death.lossShare * PERCENT);
+    if (e.reason === 'closed' || (e.reason === 'died' && share > 0)) {
       gap();
-      const share = Math.round(delveContext(c).config().deathLossShare * PERCENT);
       add(e.reason === 'died' ? t(c, 'summary.died_rule', { share }) : t(c, 'summary.closed_rule'), LOOK.ash);
     }
   };
@@ -90,23 +121,47 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
         ctx.stack.pop();
         return;
       }
+      retry = retryTarget(end);
+      countdown.start(retry === null ? 0 : delveContext(c).config().death.retrySeconds);
       build();
     },
     update(ctx, dt) {
       const input = ctx.input;
       input.consumeText();
       shown += dt;
-      if (shown < SUMMARY_GUARD) return;
-      if (input.pressed('confirm') || input.pressed('back')) ctx.stack.pop();
+      const guarded = shown < SUMMARY_GUARD;
+      if (!guarded && input.pressed('back')) {
+        ctx.stack.pop();
+        return;
+      }
+      const go = !guarded && input.pressed('confirm');
+      if (retry === null) {
+        if (go) ctx.stack.pop();
+        return;
+      }
+      if (!go && (portrait || !countdown.step(dt))) return;
+      const dungeon = retry;
+      ctx.stack.pop();
+      startDelve(c, { dungeon, depth: 1 });
     },
     draw(_ctx, g) {
       if (end === null) return;
       if (textRevision(c) !== revision) build();
       drawFrame(g, title, hint);
       for (let i = 0; i < lines.length; i++) put(g, L.x, L.y + i, lines[i]!.text, lines[i]!.fg);
+      const left = countdown.left();
+      if (retry !== null && left > 0) {
+        if (left !== countShown) {
+          countShown = left;
+          countLine = ellipsize(t(c, 'summary.retry', { dungeon: dungeonName(retry), n: left }), L.w);
+        }
+        put(g, L.x, L.last, countLine, ACCENT_FG);
+      }
     },
     exit() {
       end = null;
+      retry = null;
+      countdown.stop();
     },
   };
 }

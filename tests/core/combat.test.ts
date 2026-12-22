@@ -376,7 +376,7 @@ function untilEnded(f: Fight): void {
 
 describe('the hero dies', () => {
   it('a killing blow plays the death, then the delve ends as died: a share of gold lost, xp and items kept, back in the hub', () => {
-    const f = fight(arena([grunt({ attack: { damage: 500, type: 'core:physical', interval: 1, range: 1, windup: 0.3 } })], one(0.3)), { immortal: false });
+    const f = fight(arena([grunt({ attack: { damage: 500, type: 'core:physical', interval: 1, range: 1, windup: 0.3 } })], one(0.3)), { immortal: false, settings: { death: { retrySeconds: 0, lossShare: 0.5 } } });
     f.state()!.found.gold = 41;
     const startTick = f.state()!.startTick;
     // Experience earned goes into the hero at once; `found.xp` counts it for the delve's summary.
@@ -477,7 +477,7 @@ describe('the hero dies', () => {
   });
 
   it('leaving (Abandon in the pause screen) while the death plays ends the delve once, as died', () => {
-    const f = fight(arena([grunt()], one(0.3)));
+    const f = fight(arena([grunt()], one(0.3)), { settings: { death: { retrySeconds: 0, lossShare: 0.5 } } });
     f.state()!.found.gold = 10;
     f.heroFighter().life = 0;
     f.step();

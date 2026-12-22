@@ -20,6 +20,7 @@ const ELITE_DEFAULTS = Object.freeze({ life: 2.5, damage: 1.3, xp: 3 });
 const BOSS_DEFAULTS = Object.freeze({ entrance: 26, intro: 1.2, at: 0.5 });
 const COMPANION_DEFAULTS = Object.freeze({ gap: 1, downRooms: 1, returnLife: 1 });
 const FORK_DEFAULTS = Object.freeze({ seconds: 3 });
+const DEATH_DEFAULTS = Object.freeze({ retrySeconds: 5, lossShare: 0 });
 
 /** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
 export const MAX_ENEMIES_ON_SCREEN = 16;
@@ -33,8 +34,6 @@ export const CoreConfigSchema = z.object({
   engageRange: z.number().int().min(1).max(60).default(12),
   /** The game speeds the speed key cycles through, as multiples of normal speed. */
   speeds: z.array(z.number().int().min(1).max(SPEED_LIMITS.max)).min(1).max(SPEED_LIMITS.max).default([1, 2, 3]),
-  /** Share (0..1) of the gold and materials found during a delve that is lost when the hero dies. */
-  deathLossShare: z.number().min(0).max(1).default(0.5),
   /** How many melee enemies at the front of the line strike the hero at once; the rest wait behind them. */
   meleeSlots: z.number().int().min(1).max(4).default(2),
   /** Columns a waiting enemy keeps to the one in front of it. */
@@ -47,6 +46,16 @@ export const CoreConfigSchema = z.object({
   armourScale: z.number().min(1).max(10000).default(100),
   /** Seconds the hero's death plays before the delve ends. */
   deathPause: z.number().min(0.2).max(5).default(1.5),
+  /**
+   * After a death: seconds the delve's summary waits before the hero goes back in by itself (0: it waits for a key),
+   * and the share (0..1) of the gold and materials found during the delve that the death takes.
+   */
+  death: z
+    .object({
+      retrySeconds: z.number().min(0).max(60).default(DEATH_DEFAULTS.retrySeconds),
+      lossShare: z.number().min(0).max(1).default(DEATH_DEFAULTS.lossShare),
+    })
+    .default({ ...DEATH_DEFAULTS }),
   /** Columns between the doors of a fork (labels of every other door share a row, so at least 11). */
   doorSpacing: z.number().int().min(11).max(30).default(12),
   /** Columns between where the hero stops at a fork or the stairs and the first door. */

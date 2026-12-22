@@ -41,5 +41,14 @@ export function portalDungeons(regs: PortalRegs, h: HeroSave): PortalDungeon[] {
   });
 }
 
+/**
+ * Where a hero who fell in `diedIn` goes back in: the newest dungeon it has opened, which is the last one open to `h`
+ * that names an `unlock`, or `diedIn` itself. A dungeon open from the start never draws the hero away from another.
+ */
+export function retryDungeon(regs: PortalRegs, h: HeroSave, diedIn: Id): Id {
+  const theirs = portalDungeons(regs, h).filter((d) => d.open && (d.unlock !== undefined || d.id === diedIn));
+  return theirs.at(-1)?.id ?? diedIn;
+}
+
 /** The deepest depth `h` may start `id` from: 1 to it are offered. */
 export const startDepths = (h: HeroSave, id: Id): number => Math.max(1, Math.floor(reached(h, id)));

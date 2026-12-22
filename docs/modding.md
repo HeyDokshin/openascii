@@ -1128,9 +1128,9 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   Marks drop from their own tables (`MARK_LOOT` in `src/mods/core/delve/loot.ts`): every foe slain rolls
   `core:marks_foe` (not a summoned one, and not the boss), every elite `core:marks_elite` too, and a boss
   `core:marks_boss` (instead) only when the hero lived through the tick it fell; they roll with their own Rng, forked
-  from the delve's seed, so no other drop moves. A hero who falls loses `floor(n × deathLossShare)` of the `n` marks
-  found in the delve, as of any material (the share is core's setting, default half, rounded down: a single mark is
-  kept). Patch these tables to change how often marks drop.
+  from the delve's seed, so no other drop moves. A hero who falls loses `floor(n × death.lossShare)` of the `n` marks
+  found in the delve, as of any material (the share is core's setting, default 0: a death takes nothing). Patch these
+  tables to change how often marks drop.
 - **`loot_tables`**: what a slain enemy drops (its `loot` names a table or a tag of tables; every table in a tag
   rolls). `chance` (0..1) that it drops anything (grown per depth by `chancePerDepth`, default 0: `min(1, chance × (1 + chancePerDepth × (depth − 1)))`), `rolls` (`[min, max]` draws) and weighted `entries`: `gold`
   (`amount`), `material` (`material`, `amount`), `item` (`items`: an id or tag of bases, default `#core:items`;
@@ -1313,6 +1313,13 @@ numbers the hero was settled with). For `SUMMARY_GUARD` (0.75 s) keys do nothing
 does not skip it; then Confirm or Esc returns to the town. It is shown once, and only for the character that delved. A delve ended because the game was closed mid-floor is
 settled when the hero is next loaded, without a summary.
 
+After a fall the hero goes back in by itself: the summary counts `death.retrySeconds` (5; 0: it waits for a key, as
+above) and then starts a new delve at depth 1. Its dungeon is the last one in the Portal's order that is open to the
+hero and names an `unlock`, or the one it fell in (`retryDungeon`, `src/mods/core/game/portal.ts`), so a dungeon that
+is open from the start, a mod's own included, is retried only by a hero who fell in it. Confirm goes in at once, Esc
+returns to the town instead, other keys do nothing, and the count stands still while the window is portrait. A death
+takes nothing unless `death.lossShare` is above 0; only then does the summary say what a fall takes.
+
 `core:bag` (the `bag` key, B by default, from the hub or the delve; listed in Settings → Controls) shows the worn
 slots, the bag and the selected item: its name in its rarity's colour, its base numbers, its affixes with their
 rolled values, on-hit effects and flavour, and for an item in the bag how wearing it would change the stats against
@@ -1365,7 +1372,7 @@ skill none of whose effects is registered never uses itself; its key still tries
 settings under `autoUse`, shown in Settings like any other. Auto never refuses, so an unusable slot never blinks. `auto` (T)
 turns every flag off (any on) or on (all off) and sends `core:auto_toggled`; the Mentor toggles one slot's (T) or the
 potion's (Q); the HUD marks auto slots with "•" after the key. Core's settings also hold `heroScreenX`,
-`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `deathLossShare`, and for fights
+`walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `death` (`retrySeconds` 5, `lossShare` 0), and for fights
 `meleeSlots` (how many enemies strike the hero at once up close; the rest queue behind), `queueGap` (columns between
 queued enemies), `maxEnemiesOnScreen` (the rest of a room wait and come in as others fall), `aggroRange`,
 `armourScale` (armour `a` keeps `armourScale / (armourScale + a)` of physical damage) and `deathPause` (seconds the
@@ -2243,7 +2250,7 @@ a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=exa
 | `debug` | turns on the options below in a built game, and exposes `window.__openascii` (screen, ticks, notices, the grid as text, where it is drawn, how many of each simulation event were sent, a grid cell's centre on the page) for automated checks |
 | `seed=N` | fixes the simulation's seed, so delves repeat exactly (with the same mods, enabled and in the same order) |
 | `turbo=N` | runs N simulation steps per frame (1–16): the same delve, N times faster; for tests and for watching long runs |
-| `countdowns=0` | every choice screen waits for a key instead of taking its best option by itself (`fork.seconds` of core's settings, overridden for this page and never stored) |
+| `countdowns=0` | every choice screen waits for a key instead of taking its best option by itself, and a death's summary waits instead of going back in (`fork.seconds` and `death.retrySeconds` of core's settings, overridden for this page and never stored) |
 | `delve=<dungeon>` | starts straight in a delve of that dungeon with a throwaway character that is never saved, with the installed mods the stored account has enabled. With it: `depth=N` (default 1), `class=<id>` (default `core:warden`), `level=N`, `gold=N`, `companion=<id>` (the hero is sworn to that `companions` entry, ranks 0) and `lang=<locale>` |
 | `nomods` | (always) loads no installed mod and imports no script (see [Failures](#trust-limits-and-failures)) |
 | `backend=webgpu` / `backend=webgl2` | (always) the renderer to use instead of the Display setting |

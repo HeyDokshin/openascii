@@ -199,6 +199,18 @@ export const InputSettingsDef: Versioned<Record<string, string[]>> = Object.free
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+const isGroup = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** `over` read over the stored settings `raw`: inside a group of settings, what `over` does not name stays. */
+function overlay(raw: unknown, over: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(raw as object | undefined) };
+  for (const [key, value] of Object.entries(over)) {
+    const was = out[key];
+    out[key] = isGroup(was) && isGroup(value) ? { ...was, ...value } : value;
+  }
+  return out;
+}
+
 function hostLog(host: ModHost, id: string, level: 'info' | 'warn', args: unknown[]): void {
   if (host.log) host.log(id, level, args);
   else if (level === 'warn') console.warn(`[${id}]`, ...args);
@@ -653,7 +665,10 @@ export interface ModHost {
   input: InputMap;
   /** Config values live in `account.settings[modId]`; mod save sections in `account.modData[modId]`. */
   account: AccountSave;
-  /** modId → values its config getter reads over the stored ones (a debug URL parameter). Never written to the account. */
+  /**
+   * modId → values its config getter reads over the stored ones (a debug URL parameter); in a group of settings only
+   * the values named are read over. Never written to the account.
+   */
   configOverrides?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /** modId → config schema, for the Settings screen. */
   configSchemas: Map<string, z.ZodType<unknown>>;
@@ -973,7 +988,7 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
         if (configDefined) throw new Error(`mod "${modId}" already defined its config schema`);
         const read = (raw: unknown): T => {
           const over = host.configOverrides?.[modId];
-          const r = schema.safeParse(over === undefined ? (raw ?? {}) : { ...(raw as object | undefined), ...over });
+          const r = schema.safeParse(over === undefined ? (raw ?? {}) : overlay(raw, over));
           if (r.success) return r.data;
           emit('warn', [`stored settings are invalid, using defaults: ${r.error.message}`]);
           return schema.parse(over ?? {});
