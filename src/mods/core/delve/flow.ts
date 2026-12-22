@@ -31,7 +31,8 @@ import { LOOK } from '../look';
 import { FORK_SCREEN } from '../screens/ids';
 import { PLAIN_BACKDROP, SCENE_ROWS } from './backdrop';
 import type { DelveState } from './components';
-import { activeDelve, applySpeed, choosing, delveContext, warnOnce, type DelveContext, type DelveEnd } from './context';
+import { nextSpeed } from '../game/conveniences';
+import { activeDelve, applySpeed, choosing, delveContext, ownedBy, speedInPlay, warnOnce, type DelveContext, type DelveEnd } from './context';
 import { collectLoot } from './loot';
 
 /** Sprite models of the room props. */
@@ -265,8 +266,13 @@ export function flowSystem(c: Core): (w: World) => void {
     const s = activeDelve(ctx);
     if (s === undefined) return;
     if (w.input.pressedTick('speed')) {
-      ctx.speedIndex = (ctx.speedIndex + 1) % ctx.config().speeds.length;
-      applySpeed(c, ctx);
+      // With one speed owned the key has nowhere to go: nothing changes, nothing is said.
+      const now = speedInPlay(ctx);
+      const next = nextSpeed(ctx.config().speeds, now, ownedBy(ctx));
+      if (next !== now) {
+        ctx.speedIndex = next;
+        applySpeed(c, ctx);
+      }
     }
     if (s.phase === 'fight' && hostiles(ctx) === 0) s.phase = 'walk';
     clearRoom(c, ctx, s);

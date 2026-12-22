@@ -1203,7 +1203,7 @@ nouns and genitive phrases).
 ### The hero in a character slot
 
 Core keeps each character's hero in its slot's `hero` field (see [Saved data](#saved-data)) as its own
-versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 9): level, experience
+versioned value `{ v, data }` (`HeroSaveDef` in `src/mods/core/game/hero.ts`, version 10): level, experience
 (toward the next level), gold, materials, tree ranks (`tree`, node id → rank), the three skill slots (`skillSlots`, skill ids or null; a skill whose
 mod is not loaded stays there and its key does nothing until the mod is back) and `skillsSlotted` (false until the
 slots were first filled: the next delve fills them with the class's `skills`), equipment and bag (items stored as ids
@@ -1211,7 +1211,7 @@ plus their rolled numbers, see Items above; the bag has `BAG_SIZE` = 24 cells), 
 progress as of the last stairs room reached (`{ dungeon, depth, banked }`, null between delves), and `bossKills`
 (boss id → times this hero slew it; version 4 added it, empty for older heroes); version 6 added `delves` (delves
 settled), `tonics` (tonics bought for the next delve) and `shop` (vendor id → the places of its stock bought since the
-last delve); version 7 lets a bag item carry a junk mark (none marked in older heroes); version 8 added `auto` (which skill slots and whether the potion use themselves; all on for older heroes); version 9 added `companion` (`{ id, vigour, arms, ability }`: the sworn companion's definition id, null until sworn, and the ranks bought; none for older heroes). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
+last delve); version 7 lets a bag item carry a junk mark (none marked in older heroes); version 8 added `auto` (which skill slots and whether the potion use themselves; all on for older heroes); version 9 added `companion` (`{ id, vigour, arms, ability }`: the sworn companion's definition id, null until sworn, and the ranks bought; none for older heroes); version 10 added `conveniences` (`{ speed2, speed3, autoUse }`, bought at the Mentor for the gold of core's `conveniences` settings; all owned by older heroes, none by a new one, whose auto flags are off). *The purse rule*: gold and each material are whole numbers from 0 to `PURSE_MAX` (999 999 999); a stored
 value that is not a finite number becomes 0, one out of range is clamped (a negative one to 0), and a material at 0
 is dropped. Gains past the top are clamped, and the summary and `delve_end` report what the purse took as `kept` and the rest
 as `lost`; a sale or a salvage that would pass it is refused (`purse_full`), so an item is never given up unpaid. `hero: null` is a
@@ -1351,7 +1351,7 @@ else it is lost with a notice saying so.
 `core:delve` is the delve being played: the hero walks right through the rooms of a floor on its own; at a fork
 `core:fork` asks which door to take (the simulation is held meanwhile), at the stairs whether to descend or return
 to the hub; `pause` opens `core:pause` (Resume, or Abandon delve, which ends it as `closed`); `speed` cycles the
-game speeds of core's settings (`speeds`, default 1×, 2×, 3×); `skill1`–`skill3` (keys 1, 2, 3) cast the slotted
+game speeds of core's settings (`speeds`, default 1×, 2×, 3×) that the hero owns (above 1× they are bought at the Mentor); `skill1`–`skill3` (keys 1, 2, 3) cast the slotted
 skills and `potion` (Q) drinks the potion; `bag` (B) opens the bag (`potion.heal` of max life; `potion.charges` per delve, at most one every
 `potionCooldown` seconds, refused at full life). A key does something only while the delve is walked: pressed while
 paused, at a fork or the stairs, or while the hero falls, it does nothing and is not kept for later. A skill starts

@@ -8,6 +8,10 @@ import { PROGRESSION_DEFAULTS as PD, XP_LIMITS } from './game/xp';
 import { ECONOMY_DEFAULTS as ED } from './game/vendors';
 import { AUTO_USE_DEFAULTS as AD } from './game/autoUse';
 import { DOOR_DEFAULTS as DD } from './game/doors';
+import { CONVENIENCE_DEFAULTS as CD } from './game/conveniences';
+
+/** A purchase's price in gold. */
+const price = (dflt: number) => z.number().int().min(0).max(1e6).default(dflt);
 
 /** A rarity's relative chance among drops (before `core:find_items`). */
 const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt);
@@ -34,6 +38,8 @@ export const CoreConfigSchema = z.object({
   engageRange: z.number().int().min(1).max(60).default(12),
   /** The game speeds the speed key cycles through, as multiples of normal speed. */
   speeds: z.array(z.number().int().min(1).max(SPEED_LIMITS.max)).min(1).max(SPEED_LIMITS.max).default([1, 2, 3]),
+  /** What the Mentor asks in gold for the faster speeds and auto-use (`game/conveniences.ts`). */
+  conveniences: z.object({ speed2: price(CD.speed2), speed3: price(CD.speed3), autoUse: price(CD.autoUse) }).default({ ...CD }),
   /** How many melee enemies at the front of the line strike the hero at once; the rest wait behind them. */
   meleeSlots: z.number().int().min(1).max(4).default(2),
   /** Columns a waiting enemy keeps to the one in front of it. */

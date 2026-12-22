@@ -4,8 +4,9 @@ An automatic dungeon crawler drawn in characters. Each character is a hero (a cl
 equipment and a skill tree) kept across sessions. From a small town the hero goes down into a dungeon and walks
 and fights by themself, room after room; the player steers: which door to take at a fork, whether to kneel at a
 shrine or open a cursed chest, at each floor's stairs whether to go deeper or carry the loot home, and, if they
-like, when to cast the hero's three skills and drink the potion — each skill and the potion also use themselves
-when it is worth it (auto-use, on for a new hero; T turns it off and on). Every few floors a boss waits. From
+like, when to cast the hero's three skills and drink the potion — and, once bought at the Mentor for gold, each
+skill and the potion also use themselves when it is worth it (auto-use; T turns it off and on), as the game can
+be played at 2× and 3×. Every few floors a boss waits. From
 level 4 a hero can swear a companion at the Mentor (the Warden a lantern-archer who looses volleys, the Hexwright a
 shieldbearer who taunts foes onto itself): it walks a column behind the hero, fights on its own, falls and comes
 back a room later, and grows with Oath Marks, a rare drop of foes, elites and bosses. Back in town the loot is
@@ -59,7 +60,7 @@ and `delve=<dungeon>` starts a delve at once for a throwaway character that is n
 | T | during a delve, turn auto-use off for every skill and the potion (or on, when all are off); at the Mentor, the chosen skill's |
 | C | at the Mentor, the companion's sheet: buy its ranks with Oath Marks |
 | B | the bag (in town and during a delve) |
-| Tab | game speed during a delve (1×, 2×, 3×) |
+| Tab | game speed during a delve (1×, and 2× and 3× once bought); at the Mentor, the sheet of what it sells for gold |
 | Del / X, E, I | delete, export and import a character (Characters screen) |
 | P, M, F, ., O | palette, mirror, effect, step and points in the Bestiary |
 

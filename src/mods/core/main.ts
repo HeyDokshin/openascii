@@ -22,6 +22,7 @@ import { portalScreen } from './hub/portal';
 import { shopScreen } from './hub/shop';
 import { stashScreen } from './hub/stash';
 import { summaryScreen } from './hub/summary';
+import { trainingScreen } from './hub/training';
 import { bagScreen } from './screens/bag';
 import { delveScreen } from './screens/delve';
 import { forkScreen } from './screens/fork';
@@ -125,6 +126,7 @@ export default function main(api: ModApi): void {
   api.ui.screen('hub', hubScreen(core));
   api.ui.screen('mentor', mentorScreen(core));
   api.ui.screen('companion', companionScreen(core));
+  api.ui.screen('training', trainingScreen(core));
   api.ui.screen('shop', shopScreen(core));
   api.ui.screen('stash', stashScreen(core));
   api.ui.screen('portal', portalScreen(core));

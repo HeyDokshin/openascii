@@ -12,7 +12,7 @@ import { gainXp } from '../../src/mods/core/delve/progress';
 import { PROJECTILE_REACH, placeHazard } from '../../src/mods/core/delve/projectiles';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
 import { TICK_HZ, createModApi, type Id, type LoadedMod, type ModApi, type World } from '../../src/sdk/index';
-import { bootCore, keysOnly, type CoreBoot } from './boot';
+import { bootCore, equipped, keysOnly, type CoreBoot } from './boot';
 import type { Core } from '../../src/mods/core/core';
 
 afterEach(() => vi.restoreAllMocks());
@@ -503,7 +503,7 @@ describe('determinism', () => {
     const input = new InputMap(DEFAULT_BINDINGS);
     const account = newAccount();
     createSlot(account, 0, 'Ada', 'core:hexwright' as Id);
-    account.slots[0]!.hero = encode(HeroSaveDef, sworn(companion, { ability: 2 }, { level: 4 }));
+    account.slots[0]!.hero = encode(HeroSaveDef, equipped(sworn(companion, { ability: 2 }, { level: 4 })));
     const game = createGame({ input, kv: null, account, seed: 1 });
     const core: Core = { api: createModApi(game.sim, game.host, 'core') };
     game.frame(1 / 60);

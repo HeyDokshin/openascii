@@ -84,7 +84,9 @@ export interface AutoFlags {
   potion: boolean;
 }
 
-export const allAuto = (): AutoFlags => ({ skills: Array.from({ length: SKILL_SLOTS }, () => true), potion: true });
+const flags = (on: boolean): AutoFlags => ({ skills: Array.from({ length: SKILL_SLOTS }, () => on), potion: on });
+export const allAuto = (): AutoFlags => flags(true);
+export const noAuto = (): AutoFlags => flags(false);
 
 /** Any flag on → all off, else all on. Returns the new state. */
 export function cycleAll(f: AutoFlags): boolean {

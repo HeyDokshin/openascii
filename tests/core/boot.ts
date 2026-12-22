@@ -8,9 +8,17 @@ import type { Core } from '../../src/mods/core/core';
 import { coreMod } from '../../src/mods/core/index';
 import { ScreenStack } from '../../src/ui/screens';
 import type { HeroSave } from '../../src/mods/core/game/hero';
+import { allAuto, noAuto } from '../../src/mods/core/game/autoUse';
+import { ownsAll } from '../../src/mods/core/game/conveniences';
 
-/** `hero` played by keys alone: no skill and no potion uses itself (the fights these tests script press keys). */
-export const keysOnly = (hero: HeroSave): HeroSave => ({ ...hero, auto: { skills: hero.auto.skills.map(() => false), potion: false } });
+/** `hero` owning every speed and auto-use, as a hero who has played a while does. */
+export const equipped = (hero: HeroSave): HeroSave => ({ ...hero, conveniences: ownsAll(), auto: allAuto() });
+
+/**
+ * `hero` owning everything, played by keys alone: no skill and no potion uses itself (the fights these tests script
+ * press keys).
+ */
+export const keysOnly = (hero: HeroSave): HeroSave => ({ ...hero, conveniences: ownsAll(), auto: noAuto() });
 
 export interface CoreBoot {
   sim: Simulation;

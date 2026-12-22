@@ -15,7 +15,7 @@
  * its name (cut with an ellipsis) and its life bar, or its name dim and "down" while it is out (nothing when the hero
  * has none, or its companion is not loaded). A
  * refused key (cooldown, mana, busy, stunned, empty) blinks its slot; so does a refused potion. The last panel row shows
- * the keys, or, when the player plays by touch and the app has no room for its strip beside the grid, the strip's
+ * the keys (the speed key's part dim while the hero owns only 1×), or, when the player plays by touch and the app has no room for its strip beside the grid, the strip's
  * buttons (`touchSpans`: a tap there presses one; the delve screen reads it).
  */
 
@@ -37,7 +37,7 @@ import { clearCells, codes, ellipsize, highlight, put } from '../screens/text';
 import { contentText, localized, t, textRevision } from '../strings';
 import { keyOf } from '../screens/keys';
 import { SCENE_ROWS } from './backdrop';
-import { chosenSpeed, delveContext } from './context';
+import { chosenSpeed, delveContext, ownedBy } from './context';
 import { SKILLS, type DelveState, type HeroSkills, type SkillSlot } from './components';
 
 /** The bottom panel: a box over rows `top`..`top + h - 1`. */
@@ -61,6 +61,8 @@ const BLINK = Object.freeze({ ticks: 24, every: 6 });
 const REFUSED_BG = 0x4a1612;
 const CASTING_BG = 0x3a2a18;
 const TOP_W = 78;
+/** What stands between the parts of the keys hint. */
+const HINT_GAP = '   ';
 /** Door labels stand this many rows above the floor line (above the door's top); every other door's one row higher, so neighbours' labels never overlap. */
 const LABEL_RISE = 6;
 const LABEL_W = 20;
@@ -158,7 +160,16 @@ export interface Hud {
 export function createHud(c: Core): Hud {
   const api = c.api;
   const ctx = delveContext(c);
+  /** The speed key's part of the keys hint and the cells before it, to draw it dim on its own. */
+  const speedPart = (): { at: number; cps: number[] } => {
+    const hint = t(c, 'delve.hint');
+    const start = `${keyOf(c, 'speed')} `;
+    const part = hint.split(HINT_GAP).find((p) => p.startsWith(start)) ?? '';
+    const at = [...hint.slice(0, hint.indexOf(part))].length;
+    return { at, cps: codes(part, Math.max(0, TOP_W - at)) };
+  };
   const fixed = localized(c, () => ({
+    speedHint: speedPart(),
     life: codes(t(c, 'delve.life'), BAR.x - 2),
     mana: codes(t(c, 'delve.mana'), BAR.x - 2),
     hint: codes(t(c, 'delve.hint'), TOP_W),
@@ -367,7 +378,7 @@ export function createHud(c: Core): Hud {
     const short = k.mana < slot.def.cost;
     const ready = !cooling && !short;
     put(g, x, row, l.key, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
-    if (ctx.heroSave?.auto.skills[i] === true && l.key[KEY_W - 1] === SPACE) g.set(x + KEY_W - 1, row, AUTO_MARK, LOOK.torch);
+    if (ctx.heroSave?.conveniences.autoUse === true && ctx.heroSave.auto.skills[i] === true && l.key[KEY_W - 1] === SPACE) g.set(x + KEY_W - 1, row, AUTO_MARK, LOOK.torch);
     put(g, x + l.key.length, row, l.icon, ready || casting ? l.color : LOOK.stone);
     put(g, x + l.key.length + l.icon.length, row, l.name, casting ? LOOK.torch : ready ? LOOK.bone : LOOK.stone);
     if (casting) highlight(g, x, row, SLOT.label, CASTING_BG);
@@ -501,7 +512,7 @@ export function createHud(c: Core): Hud {
       else for (let i = 0; i < f.skills.length; i++) put(g, SKILLS_X, row + i, f.skills[i]!, LOOK.stone);
       const potionRow = row + 2;
       put(g, POTION_X, potionRow, potion, charges > 0 && (k?.potionCooldown ?? 0) === 0 ? LOOK.moss : LOOK.stone);
-      if (potionMark >= 0 && ctx.heroSave?.auto.potion === true) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
+      if (potionMark >= 0 && ctx.heroSave?.conveniences.autoUse === true && ctx.heroSave.auto.potion) g.set(POTION_X + potionMark, potionRow, AUTO_MARK, LOOK.torch);
       if (k !== undefined && blinking(k.potionRefusedAt)) highlight(g, POTION_X, potionRow, potion.length, REFUSED_BG);
       if (mate !== undefined) {
         const cf = ctx.companion === 0 ? undefined : ctx.fighters.get(ctx.companion);
@@ -515,8 +526,11 @@ export function createHud(c: Core): Hud {
       }
       // Only while the delve is on top (it reads their taps): under a choice or the pause screen the keys show.
       const touch = api.ui.touch();
-      if (!touch.active || touch.stripPlaced || touchLabels.length === 0 || api.ui.top() !== DELVE_SCREEN) put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
-      else
+      if (!touch.active || touch.stripPlaced || touchLabels.length === 0 || api.ui.top() !== DELVE_SCREEN) {
+        put(g, 2, TOUCH_ROW, f.hint, LOOK.ash);
+        const owned = ownedBy(ctx);
+        if (!owned.speed2 && !owned.speed3) put(g, 2 + f.speedHint.at, TOUCH_ROW, f.speedHint.cps, LOOK.stone);
+      } else
         for (let i = 0; i < touchLabels.length; i++) {
           put(g, touchAt[i]!, TOUCH_ROW, touchLabels[i]!, LOOK.bone);
           highlight(g, touchStart[i]!, TOUCH_ROW, touchW[i]! - TOUCH.gap, TOUCH.bg);

@@ -99,7 +99,8 @@ function devDelveAccount(stored: AccountSave | SaveError): AccountSave {
   const gold = intParam('gold', 0);
   // `?companion=<id>`: the hero is sworn to it (an id that is not `namespace:name` is ignored).
   const companion = parseId(params.get('companion') ?? '') ? (params.get('companion') as Id) : null;
-  if (level > 1 || gold !== 0 || companion !== null) account.slots[0]!.hero = devHero(level, gold, companion);
+  // Always stored: a hero not played yet would be a new one, without the speeds and auto-use a dev hero owns.
+  account.slots[0]!.hero = devHero(level, gold, companion);
   // A `?lang=` that is not a locale is ignored (the default language), never a failed boot.
   const settings = DisplaySettingsSchema.safeParse({ language: params.get('lang') ?? undefined });
   if (params.has('lang') && settings.success) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, settings.data);

@@ -6,7 +6,8 @@
 
 import { IdSchema, SaveError, decode, z, type Id, type Versioned } from '@openascii/sdk';
 import { PROGRESSION_DEFAULTS, grantXp } from './xp';
-import { allAuto, type AutoFlags } from './autoUse';
+import { allAuto, noAuto, type AutoFlags } from './autoUse';
+import { ownsAll, ownsNone, type Owned } from './conveniences';
 
 /** Equipment slots, in the order screens list them. */
 export const EQUIP_SLOTS = ['weapon', 'offhand', 'helm', 'armour', 'amulet', 'ring1', 'ring2'] as const;
@@ -122,8 +123,13 @@ export interface HeroSave {
   tonics: Id[];
   /** Vendor id → the places of its stock bought since the last delve (the stock stays rolled until the next one). */
   shop: Record<Id, number[]>;
-  /** Which skill slots and whether the potion use themselves in a delve (see `game/autoUse.ts`); all on for a new hero. */
+  /**
+   * Which skill slots and whether the potion use themselves in a delve (see `game/autoUse.ts`), once auto-use is owned;
+   * all off for a new hero.
+   */
   auto: AutoFlags;
+  /** The faster speeds and auto-use, bought at the Mentor (see `game/conveniences.ts`); none for a new hero. */
+  conveniences: Owned;
   /** The sworn companion and its ranks. */
   companion: CompanionSave;
 }
@@ -199,6 +205,7 @@ const HeroSaveSchema: z.ZodType<HeroSave> = z.object({
   shop: idRecord(z.array(count)),
   auto: z.object({ skills: z.array(z.boolean()).length(SKILL_SLOTS), potion: z.boolean() }),
   companion: z.object({ id: IdSchema.nullable(), vigour: count, arms: count, ability: count }),
+  conveniences: z.object({ speed2: z.boolean(), speed3: z.boolean(), autoUse: z.boolean() }),
 }) as z.ZodType<HeroSave>;
 
 /** A hero of level 1 with nothing yet. */
@@ -220,8 +227,9 @@ export function newHero(): HeroSave {
     delves: 0,
     tonics: [],
     shop: {},
-    auto: allAuto(),
+    auto: noAuto(),
     companion: newCompanion(),
+    conveniences: ownsNone(),
   };
 }
 
@@ -232,7 +240,7 @@ const RunnerLeftoverSchema = z.object({ coins: z.number().finite().min(0) });
 
 /** Persisted shape of `SlotSave.hero`. Any change of the shape bumps `version` and adds a `migrate` step. */
 export const HeroSaveDef: Versioned<HeroSave> = {
-  version: 9,
+  version: 10,
   schema: HeroSaveSchema,
   migrate: {
     // v1: a lane-runner character (account v2) starts as a new hero whose gold is its coins, up to MIGRATED_GOLD_CAP.
@@ -266,6 +274,8 @@ export const HeroSaveDef: Versioned<HeroSave> = {
     7: (old: unknown) => (isRecord(old) ? { ...old, auto: allAuto() } : old),
     // v9: a companion may be sworn. A v8 hero has none.
     8: (old: unknown) => (isRecord(old) ? { ...old, companion: newCompanion() } : old),
+    // v10: speeds and auto-use are bought. A v9 hero had them: it owns them all (its auto flags stay as they are).
+    9: (old: unknown) => (isRecord(old) ? { ...old, conveniences: ownsAll() } : old),
   },
 };
 

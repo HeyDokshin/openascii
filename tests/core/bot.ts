@@ -8,7 +8,8 @@
  * door whose kind comes first in `doors` at every fork, takes the first option a room's feature offers, and at the
  * stairs goes down unless the potion is empty and its life is below `leaveBelow` (or it has finished `stopAfter`).
  * Its hero's auto flags are all on with `auto` (the game then casts and drinks by its own rules) and all off without.
- * Between delves (`hubVisit`) it wears the item of the highest item level for every slot, sells the rest, buys the
+ * Between delves (`hubVisit`) it wears the item of the highest item level for every slot, sells the rest, buys from
+ * the Mentor what it can afford (2×, then auto-use, then 3×), buys the
  * smith's wares that beat what it wears, improves the potion with what gold is left, ranks its class's tree
  * round-robin (the rankable node of the lowest rank first, in tree order; the Sworn Companion node like any other),
  * and buys companion ranks with Oath Marks: the cheapest affordable line first (ties: vigour, arms, ability), one
@@ -34,6 +35,7 @@ import { POTION_ACTION, SKILL_ACTIONS } from '../../src/mods/core/delve/skills';
 import { EQUIP_SLOTS, HeroSaveDef, newHero, type HeroSave, type ItemInstance, type Rarity } from '../../src/mods/core/game/hero';
 import { equip, type ItemBase } from '../../src/mods/core/game/items';
 import { allAuto } from '../../src/mods/core/game/autoUse';
+import { buyConvenience, ownsAll, type Convenience, type Owned } from '../../src/mods/core/game/conveniences';
 import { bestDoor } from '../../src/mods/core/game/doors';
 import { COMPANION_LINES, OATH_MARK, buyRank, canBuyRank, rankCost, recruitFromTree, type CompanionDef, type CompanionLine } from '../../src/mods/core/game/companion';
 import { canRank, classTree, rankUp } from '../../src/mods/core/game/progression';
@@ -187,12 +189,13 @@ interface Booted {
 
 /**
  * A real Simulation with `core` loaded and one character (slot 0, class `cls`) holding `hero` with every auto flag on
- * (`auto`) or off; throws on any load problem.
+ * (`auto`) or off, owning `owned` (everything, unless a run asks for less: what a hero has bought is the hub's to
+ * track, not a limit on how the bot measures); throws on any load problem.
  */
-export function bootHero(cls: Id, hero: HeroSave, simSeed = 1, auto = false): Booted {
+export function bootHero(cls: Id, hero: HeroSave, simSeed = 1, auto = false, owned: Owned = ownsAll()): Booted {
   const account = newAccount();
   createSlot(account, 0, 'Bot', cls);
-  account.slots[0]!.hero = encode(HeroSaveDef, auto ? { ...hero, auto: allAuto() } : keysOnly(hero));
+  account.slots[0]!.hero = encode(HeroSaveDef, { ...(auto ? { ...hero, auto: allAuto() } : keysOnly(hero)), conveniences: owned });
   const input = new InputMap(DEFAULT_BINDINGS);
   const host = createModHost(account, input);
   const sim = new Simulation({ seed: simSeed });
@@ -290,6 +293,8 @@ export interface DelveOptions {
   depth?: number;
   seed: number;
   policy?: Partial<BotPolicy>;
+  /** What the hero is lent for the delve (default everything; `ownsNone()` for a delve without purchases). */
+  owned?: Owned;
 }
 
 /** Plays one delve with the bot's policy; the hero comes back as its slot holds it after the delve. */
@@ -303,7 +308,7 @@ export function playDelve(opts: DelveOptions): DelveReport {
   let waited = 0;
   let presses = 0;
   const reactions: number[] = [];
-  const b = bootHero(opts.cls, opts.hero, 1, policy.auto);
+  const b = bootHero(opts.cls, opts.hero, 1, policy.auto, opts.owned);
   const api = b.core.api;
   const ctx = delveContext(b.core);
   let casts = 0;
@@ -429,7 +434,8 @@ export function playDelve(opts: DelveOptions): DelveReport {
   }
   const finished = end as DelveEnd | null;
   if (finished === null) throw new Error(`delve seed ${opts.seed} did not end within ${MAX_DELVE_TICKS} ticks`);
-  const hero = decode(HeroSaveDef, b.account.slots[0]!.hero);
+  // The hero keeps what it had bought, whatever it was lent for the delve.
+  const hero = { ...decode(HeroSaveDef, b.account.slots[0]!.hero), conveniences: { ...opts.hero.conveniences } };
   return { end: finished, startDepth, deepest, floors, killer, diedIn, roomIdle, rooms, bosses: finished.bosses, bossKills, bossFights, presses, casts, reactions, bossLevelUps, openedCursed, taken, ticks: finished.ticks, forks, hero };
 }
 
@@ -483,11 +489,16 @@ export interface HubReport {
   soldBought: number;
   spent: number;
   earned: number;
+  /** What it bought from the Mentor. */
+  learned: Convenience[];
   potions: number;
   ranks: number;
   /** Companion ranks bought. */
   companionRanks: number;
 }
+
+/** The order the bot buys the Mentor's conveniences in. */
+const MENTOR_ORDER: readonly Convenience[] = ['speed2', 'autoUse', 'speed3'];
 
 /** The bot's visit to the town between delves (see the module notes). Changes `hero`. */
 export function hubVisit(cls: Id, hero: HeroSave): HubReport {
@@ -496,7 +507,7 @@ export function hubVisit(cls: Id, hero: HeroSave): HubReport {
   const regs = api.world.registries;
   const cfg = delveContext(b.core).config();
   const ranged = regs.get<ClassDef>('classes', cls)?.attack.projectile !== undefined;
-  const report: HubReport = { sold: 0, bought: 0, soldBought: 0, spent: 0, earned: 0, potions: 0, ranks: 0, companionRanks: 0 };
+  const report: HubReport = { sold: 0, bought: 0, soldBought: 0, spent: 0, earned: 0, potions: 0, ranks: 0, companionRanks: 0, learned: [] };
   const bought = new Set<ItemInstance>();
   // Wear the best of the bag.
   for (let changed = true; changed; ) {
@@ -523,6 +534,12 @@ export function hubVisit(cls: Id, hero: HeroSave): HubReport {
     }
   };
   sellRest();
+  // The conveniences first, as soon as the gold is there: the order a player would miss them in.
+  for (const what of MENTOR_ORDER) {
+    if (buyConvenience(hero, what, cfg.conveniences) !== null) continue;
+    report.learned.push(what);
+    report.spent += cfg.conveniences[what];
+  }
   // Buy what beats what is worn, and wear it.
   if (smith?.stock !== undefined) {
     const stock = rollStock(SMITH, smith.stock, hero, { regs, slot: 0, rarityWeights: cfg.loot.rarity });

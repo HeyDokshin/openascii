@@ -12,7 +12,8 @@ import { slotNameRoom } from '../../src/mods/core/delve/hud';
 import { coreMod } from '../../src/mods/core/index';
 import { SKILL_LIMITS, SkillDefSchema, type ClassDef, type SkillDef } from '../../src/mods/core/game/defs';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
-import { AUTO_USE_DEFAULTS, allAuto, type AutoFlags } from '../../src/mods/core/game/autoUse';
+import { AUTO_USE_DEFAULTS, allAuto, noAuto } from '../../src/mods/core/game/autoUse';
+import { ownsAll, ownsNone } from '../../src/mods/core/game/conveniences';
 import { scaleEffects, skillsOfClass, slotClassSkills } from '../../src/mods/core/game/skills';
 import { classTree, skillRank } from '../../src/mods/core/game/progression';
 import { STATS } from '../../src/mods/core/game/stats';
@@ -112,7 +113,7 @@ function fight(mod: LoadedMod, opts: { cls?: Id; seed?: number; hero?: Partial<H
   const acc: AccountSave = newAccount();
   createSlot(acc, 0, 'Ada', opts.cls ?? WARDEN);
   // Auto-use off unless a test turns it on: these fights are played by keys.
-  const hero: HeroSave = { ...newHero(), skillSlots: ['arena:zap' as Id, null, null], skillsSlotted: true, auto: noAuto(), ...opts.hero };
+  const hero: HeroSave = { ...newHero(), skillSlots: ['arena:zap' as Id, null, null], skillsSlotted: true, auto: noAuto(), conveniences: ownsAll(), ...opts.hero };
   acc.slots[0]!.hero = encode(HeroSaveDef, hero);
   const b = bootCore(1, [mod, ...(opts.extra ?? [])], 'core:title' as Id, {}, {}, acc);
   const events: [string, unknown, number][] = [];
@@ -169,7 +170,6 @@ function fight(mod: LoadedMod, opts: { cls?: Id; seed?: number; hero?: Partial<H
   return f;
 }
 
-const noAuto = (): AutoFlags => ({ skills: [false, false, false], potion: false });
 const leftOf = (p: Pos): number => p.x - (p.w >> 1);
 /** Columns from the hero to the nearest enemy (Infinity: none). */
 const gap = (f: Fight): number => {
@@ -804,6 +804,33 @@ describe('a heal-only skill', () => {
 describe('auto-use', () => {
   const shield = (o: Data = {}): Data => zap({ id: 'ward', name: 'Ward', cooldown: 0.5, effects: [{ effect: 'core:shield', params: { amount: 0.2, seconds: 3 } }], ...o });
   const mend = (o: Data = {}): Data => zap({ id: 'mend', name: 'Mend', effects: [{ effect: 'core:heal', params: { share: 0.2 } }], ...o });
+
+  it('auto flags do nothing until Trained hands is owned; the auto key says so and leaves them', () => {
+    const hero = { auto: allAuto(), conveniences: ownsNone(), potion: { heal: 0.4, charges: 2 } };
+    const f = fight(arena([grunt()], one(0.3)), { hero });
+    const notices: string[] = [];
+    f.sim.events.on('host:notice', (p) => notices.push((p as { text: string }).text), 'tests');
+    f.engage();
+    const h = f.heroFighter();
+    for (let i = 0; i < 600; i++) {
+      f.skills().mana = 100;
+      h.life = h.maxLife * 0.1;
+      f.step();
+    }
+    expect(f.ofType('core:skill_cast')).toEqual([]);
+    expect(f.ofType('core:potion')).toEqual([]);
+    expect(f.screen()).not.toContain('•');
+    f.tap('auto');
+    expect(notices).toEqual(['The Mentor teaches hands to act on their own']);
+    expect(f.ofType('core:auto_toggled')).toEqual([]);
+    expect(delveContext(f.core).heroSave!.auto).toEqual(allAuto());
+  });
+
+  it('with Trained hands owned, the same flags cast', () => {
+    const f = fight(arena([grunt()], one(0.3)), { hero: { auto: allAuto(), conveniences: { ...ownsNone(), autoUse: true } } });
+    f.engage();
+    f.until(() => f.ofType('core:skill_cast').length > 0, 600);
+  });
 
   it('with no key pressed, an attack skill starts on the first tick an enemy is within its reach, and not before', () => {
     const f = fight(arena([grunt()], one(0.6)), { hero: { auto: allAuto() } });

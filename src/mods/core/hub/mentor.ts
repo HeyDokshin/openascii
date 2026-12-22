@@ -14,7 +14,9 @@
  * hero knows; one on another key moves and the two swap; on that key already: the key is emptied); `auto` (T) turns
  * the selected skill's auto-use on or off (only a skill on a key: its key's flag) and `potion` (Q) the potion's; the
  * keys block marks what uses itself with "•" after the key. `companion` (C), or a tap on the keys block's companion
- * line, opens the companion's sheet (`core:companion`), and the hero is read again when it closes. Every change is
+ * line, opens the companion's sheet (`core:companion`); `speed` (Tab), or a tap on the training line beside the keys,
+ * opens the sheet of purchases (`core:training`); the hero is read again when either closes. Until auto-use is bought
+ * there, `auto` and `potion` only say so and no mark is shown. Every change is
  * written to the slot and saved at once; the message line says what happened, or why not. `back` returns to the hub.
  *
  * Text is built when the screen opens, after every change and when the language changes; drawing builds no strings.
@@ -58,6 +60,7 @@ import { contentText, t, textRevision, type CoreKey } from '../strings';
 import { keyOf } from '../screens/keys';
 import { LOOK } from '../look';
 import { loadSlotHero } from './heroSlot';
+import { TRAINING_SCREEN } from './training';
 
 /** Layout on the 80×30 grid (the frame takes rows 0..28, its hint row 27). */
 const L = Object.freeze({
@@ -84,6 +87,9 @@ const L = Object.freeze({
   msgX: 34,
   msgW: 36,
   msgRows: 3,
+  /** The line that opens the sheet of purchases, under the message. */
+  trainY: 25,
+  trainW: 36,
   /** The Mentor himself, by the keys. */
   mentorX: 74,
   mentorY: 25,
@@ -181,6 +187,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
   let hint2: number[] = [];
   let pane: Line[] = [];
   let keys: Line[] = [];
+  let training: number[] = [];
   let message: Line[] = [];
   let messageText = '';
   let messageFg = TEXT_FG;
@@ -381,10 +388,10 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       keys.push({
         cps: ellipsize(`${i + 1}  ${label}`, L.keyW),
         fg: sk === null ? DIM_FG : def === undefined || !known.includes(sk) ? BAD_FG : TEXT_FG,
-        auto: sk !== null && h.auto.skills[i] === true,
+        auto: h.conveniences.autoUse && sk !== null && h.auto.skills[i] === true,
       });
     }
-    keys.push({ cps: ellipsize(`${keyOf(c, POTION_ACTION)}  ${t(c, 'mentor.key_potion')}`, L.keyW), fg: TEXT_FG, auto: h.auto.potion });
+    keys.push({ cps: ellipsize(`${keyOf(c, POTION_ACTION)}  ${t(c, 'mentor.key_potion')}`, L.keyW), fg: TEXT_FG, auto: h.conveniences.autoUse && h.auto.potion });
     // The companion's line, last: its key and the companion's name (a tap on it opens the sheet too).
     const sworn = h.companion.id;
     const mate = sworn === null ? undefined : api.registries.get<CompanionDef>('companions', sworn);
@@ -414,6 +421,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     );
     hint = ellipsize(t(c, 'mentor.hint', { gold: respecCost(h, cfg) }), L.headerW);
     hint2 = ellipsize(t(c, 'mentor.hint_keys'), L.headerW);
+    training = ellipsize(t(c, 'mentor.training'), L.trainW);
     for (const d of drawn) {
       const n = d.node;
       d.token = codes(`[${glyphOf(n)}]${rankOf(h, n.id)}/${n.max}`, L.tokenW);
@@ -493,10 +501,17 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     changed(stored);
   };
 
+  /** Says where auto-use is learnt when the hero has not bought it. */
+  const untrained = (): boolean => {
+    if (hero?.conveniences.autoUse !== false) return false;
+    api.ui.notice(t(c, 'convenience.need_auto'));
+    return true;
+  };
+
   /** Turns the auto-use of the key holding the selected node's skill on or off. */
   const toggleAuto = (): void => {
     const d = drawn[selected];
-    if (d === undefined || hero === null) return;
+    if (d === undefined || hero === null || untrained()) return;
     const sk = d.node.grants.skill;
     const i = sk === undefined ? -1 : hero.skillSlots.indexOf(sk);
     if (sk === undefined) say(t(c, 'mentor.why_no_skill'), BAD_FG);
@@ -510,7 +525,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
   };
 
   const togglePotion = (): void => {
-    if (hero === null) return;
+    if (hero === null || untrained()) return;
     hero.auto.potion = !hero.auto.potion;
     say(t(c, hero.auto.potion ? 'mentor.potion_auto_on' : 'mentor.potion_auto_off'), hero.auto.potion ? GOOD_FG : TEXT_FG);
     changed(true);
@@ -560,7 +575,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       build();
     },
     resume(ctx) {
-      // The companion's sheet spent marks and ranks: the hero is read again, so what is written next keeps them.
+      // A sheet spent marks and ranks, or gold: the hero is read again, so what is written next keeps them.
       const slotSave = api.account.activeSlot();
       hero = slotSave === null ? null : loadSlotHero(c, slotSave);
       if (hero === null) return leave(ctx, 'the hero cannot be read again');
@@ -576,10 +591,15 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       // The keys block's companion line (its last) opens the sheet; any other tap takes a rank only on the hint row,
       // and anywhere else does nothing (never a rank of the node under the cursor).
       const sheetTap = hero !== null && tappedRow(input, L.keysX, L.keysY + keys.length - 1, L.keyW, 1) === 0;
+      const trainTap = hero !== null && tappedRow(input, L.msgX, L.trainY, L.trainW, 1) === 0;
       const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
       if (hero === null) return;
       if (sheetTap || input.pressed(COMPANION_ACTION)) {
         ctx.stack.push(COMPANION_SCREEN);
+        return;
+      }
+      if (trainTap || input.pressed('speed')) {
+        ctx.stack.push(TRAINING_SCREEN);
         return;
       }
       scene?.step(rng, onEvent);
@@ -626,6 +646,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
         if (line.auto === true && line.cps[1] === SPACE) g.set(L.keysX + 1, L.keysY + i, AUTO_MARK, LOOK.torch);
       }
       for (let i = 0; i < message.length; i++) put(g, L.msgX, L.keysY + 1 + i, message[i]!.cps, message[i]!.fg);
+      put(g, L.msgX, L.trainY, training, ACCENT_FG);
       scene?.draw(g);
     },
     exit() {

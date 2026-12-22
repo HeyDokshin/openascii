@@ -100,10 +100,11 @@ test('from the hub the hero walks a crypt floor, fighting, taking doors at forks
   const walking = await grid(page);
   expect(walking).toContain('Ashen Crypt · Depth 1 · Room 1 of');
   expect(walking).toContain('Speed 1×');
-  // The class's skills are slotted on keys 1–3, and the potion has its charges; a new hero's all use themselves (•).
-  expect(walking).toContain('1•~> Gate Sweep');
-  expect(walking).toContain('3•\\v Barrow Slam');
-  expect(walking).toContain('Q•Potion ×2');
+  // The class's skills are slotted on keys 1–3, and the potion has its charges; a new hero has not bought auto-use
+  // yet, so none is marked (•) as using itself.
+  expect(walking).toContain('1 ~> Gate Sweep');
+  expect(walking).toContain('3 \\v Barrow Slam');
+  expect(walking).toContain('Q Potion ×2');
   // The fight is seen: the hero is hurt on the way.
   let hurt = false;
   await walkFloorAndReturn(page, (g) => {

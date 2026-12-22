@@ -12,6 +12,7 @@ import { createRng, type ComponentStore, type EffectSpec, type Id, type Modifier
 import type { CoreConfig } from '../config';
 import type { Core } from '../core';
 import type { DelveEndReason, Found } from '../game/checkpoint';
+import { ownsAll, usableSpeed, type Owned } from '../game/conveniences';
 import type { ClassDef } from '../game/defs';
 import { ELITE_LIMITS } from '../game/elites';
 import type { HeroSave } from '../game/hero';
@@ -270,12 +271,24 @@ export function activeDelve(ctx: DelveContext): DelveState | undefined {
   return s !== undefined && s.phase !== 'ended' ? s : undefined;
 }
 
-/** The chosen game speed, kept within the speeds the settings list now. */
-export function chosenSpeed(ctx: DelveContext): number {
+/** With no hero being played there is nothing to hold a speed back from. */
+const EVERYTHING: Readonly<Owned> = Object.freeze(ownsAll());
+
+/** What the hero being played has bought. */
+export const ownedBy = (ctx: DelveContext): Owned => ctx.heroSave?.conveniences ?? EVERYTHING;
+
+/**
+ * The index of the speed in play: the one chosen with the speed key, kept within the speeds the settings list now, or
+ * the nearest the hero owns (the choice itself is kept for a hero that owns it).
+ */
+export function speedInPlay(ctx: DelveContext): number {
   const speeds = ctx.config().speeds;
   if (ctx.speedIndex >= speeds.length) ctx.speedIndex = 0;
-  return speeds[ctx.speedIndex]!;
+  return usableSpeed(speeds, ctx.speedIndex, ownedBy(ctx));
 }
+
+/** The game speed in play. */
+export const chosenSpeed = (ctx: DelveContext): number => ctx.config().speeds[speedInPlay(ctx)]!;
 
 /** Phases in which the hero waits for the player's choice (the fork screen); the simulation is held. */
 export const choosing = (s: DelveState): boolean => s.phase === 'fork' || s.phase === 'stairs' || s.phase === 'offer';

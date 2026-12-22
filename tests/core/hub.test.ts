@@ -17,7 +17,7 @@ import { TOWN_ROWS } from '../../src/mods/core/hub/town';
 import { DungeonDefSchema } from '../../src/mods/core/game/defs';
 import { portalDungeons, startDepths } from '../../src/mods/core/game/portal';
 import type { Id, LoadedMod } from '../../src/sdk/index';
-import { bootCore, type CoreBoot } from './boot';
+import { bootCore, equipped, type CoreBoot } from './boot';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -97,7 +97,7 @@ function town(hero: Partial<HeroSave> = {}, opts: { lang?: 'ru'; mods?: LoadedMo
   const acc = opts.account ?? newAccount();
   if (opts.account === undefined) {
     createSlot(acc, 0, 'Ada', WARDEN);
-    acc.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), ...hero });
+    acc.slots[0]!.hero = encode(HeroSaveDef, { ...equipped(newHero()), ...hero });
     if (opts.second !== undefined) {
       createSlot(acc, 1, 'Bo', 'core:hexwright' as Id);
       acc.slots[1]!.hero = encode(HeroSaveDef, { ...newHero(), ...opts.second });
