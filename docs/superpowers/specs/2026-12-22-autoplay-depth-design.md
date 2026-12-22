@@ -14,8 +14,10 @@ The owner's words, which bind the design:
   best room Descent - Treasure room - Shrine - Rest spot - Elite Pack - Fight. Pick rest spot only if needed. every
   option should fit the best case scenario"
 - "on the death screen, there should be 5 second cooldown until try again, go to lower level if possible after death" —
-  clarified: lower means deeper. When a run has opened a new starting depth (a boss floor passed), the retry starts
-  from that deeper depth, not from where the run began.
+  clarified in two answers: "if the run went 5 floors down, a new level opens — let the player into the new level",
+  and "you start at Depth 1 again; nothing is to be lost on death". Read together: the retry starts at depth 1, in
+  the newest dungeon the hero has opened (a dungeon opens by reaching a depth of the one before it); a death takes
+  nothing.
 - "speed upgrades and autouse you can buy at a relatively low price for coins"
 - "add new types of enemies, less boring ones"
 - "add better and new visuals for hub and dungeons - i want to have a background a foreground and a middle ground
@@ -24,7 +26,7 @@ The owner's words, which bind the design:
 ## Goals
 
 1. A fork decides itself after three seconds, on the best door.
-2. A fallen hero is back in the dungeon after five seconds, as deep as it has opened.
+2. A fallen hero loses nothing and is back at depth 1 after five seconds, in the newest dungeon it has opened.
 3. Faster speeds and auto-use are things a new hero buys, cheaply, with gold.
 4. New enemies whose behaviour differs, not only their numbers.
 5. Three scene layers in every dungeon and in the town, in the same ASCII style and palettes.
@@ -60,9 +62,9 @@ The owner's words, which bind the design:
 
 ## Approaches considered
 
-**Where the fork decides.** (a) In the fork screen, on a frame timer. (b) In the simulation's flow, in ticks, with the
-screen only showing the count. Chosen: (b). A choice made by a frame timer would differ between a drawn and an undrawn
-run and the balance bot could not use it. The fork screen stays the place a player overrides the pick.
+**Where the fork decides.** (a) In the simulation's flow, in ticks. (b) In the choice screen, counting its fixed
+updates, with the pick itself a pure function. Chosen: (b): the simulation does not tick while a choice is up, and
+because the pick is pure (`bestDoor`) the balance bot calls it directly and drawn and undrawn runs agree.
 
 **How the best door is known.** (a) Hard-coded order in code. (b) A `doorOrder` list in the core config plus one pure
 function `bestDoor(doors, hero state, config)`. Chosen: (b); the bot, the fork screen's starting cursor and the timer
@@ -83,14 +85,16 @@ allocation and no new engine surface.
 
 ### 1. Forks: a countdown and a best door
 
-- When a fork (or the stairs' choice) opens, a countdown of `fork.seconds` (default 3) starts, counted in simulation
-  ticks at the base tick rate — it does not shorten at 2× or 3×. The fork shows it ("Going on in 3…").
+- When a fork (or the stairs' choice) opens, a countdown of `fork.seconds` (default 3) starts. The simulation is
+  stopped while a choice is up, so the choice screen counts its own fixed 60 Hz updates — it does not shorten at 2× or
+  3×, and it holds while the pause menu or the bag is open over it. The fork shows it ("Going on in 3…").
 - The cursor starts on the best door. When the count ends, that door is taken. Enter takes the highlighted door at
   once. Moving the cursor stops the countdown for that fork; it does not restart.
 - `fork.seconds` 0 turns the countdown off (the fork waits, as today). The setting is in the F2 panel.
 - Best door: the first kind in `doorOrder` that a door of the fork has. Default order: `stairs` (Descend), `treasure`,
   `shrine`, `rest`, `elite`, `fight`. `rest` counts only when it is needed: life below `rest.lifeBelow` (default 0.6
-  of max) or potion charges below `rest.chargesBelow` (default 1) — otherwise `rest` sorts after `fight`. Kinds not in
+  of max) or potion charges below `rest.chargesBelow` (default 1) — otherwise `rest` sorts after `fight`. When rest
+  is needed, `fight` sorts before `elite` (a hurt hero is not sent into the hardest room). Kinds not in
   the list (`cursed`, a mod's own) sort last, in their fork order. Ties keep the fork's order.
 - At the stairs the choice is Descend or Return to hub: Descend is best.
 - A room's offer (a shrine's blessings, a chest's Open / Pass by, a cursed chest) gets the same countdown and a best
@@ -98,18 +102,20 @@ allocation and no new engine surface.
   option. Core marks: chest → Open; shrine → its first blessing; cursed chest → Pass by.
 - The balance bot's policies keep choosing as they do; a new policy `auto_doors` uses `bestDoor`.
 
-### 2. Death: back in after five seconds, as deep as opened
+### 2. Death: nothing lost, back in after five seconds
 
+- A death takes nothing: `deathLossShare` defaults to 0 (the setting stays, for mods and the F2 panel). The summary
+  of a death no longer lists a loss when there is none.
 - On the summary of a delve that ended in the hero's death, a countdown of `death.retrySeconds` (default 5) runs
-  ("Back into the Ashen Crypt, depth 6, in 5…"). At its end the hero starts a new delve in the same dungeon.
-- The depth of the retry is the deepest starting depth the hero has opened in that dungeon — which includes one opened
-  during the run that just ended. (Starting depths open as today: reaching a depth past a boss floor.) If nothing
-  deeper than the run's own start is open, the retry starts where the run started.
+  ("Into the Sunken Mine, depth 1, in 5…"). At its end the hero starts a new delve at depth 1.
+- The dungeon of the retry: the last dungeon in the Portal's order that is open to the hero — so a run that opened
+  the next dungeon sends the hero there; otherwise it is the dungeon the hero died in. (Dungeons open as today, by
+  reaching a depth of the one before.) The Portal still offers every reached depth to a player who chooses by hand.
 - Enter starts the retry at once (after the summary's existing guard time); Esc / back goes to the town and cancels
-  it. A moved cursor or any other key does not cancel.
+  it. Any other key does not cancel.
 - `death.retrySeconds` 0 turns it off: the summary waits, as today.
 - A summary of a delve the hero left alive (Return to hub, abandon) is unchanged.
-- The countdown is on a screen, not in the simulation (the simulation is stopped there), so it counts real seconds.
+- The summary is a screen (the simulation is stopped there); the countdown counts the screen's fixed updates.
 
 ### 3. Bought conveniences
 
@@ -150,6 +156,8 @@ Marks once per kill; split spawns count as summoned (no loot, no marks).
 - A `backdrops` entry gains two optional layers: `far` and `near`. Each has glyph sets, a density, a colour (dim for
   `far`, dimmer and sparse for `near`), the rows it may use, and `scroll` — the share of the camera's movement it
   follows (`far` < 1, the middle ground = 1, `near` > 1).
+- The sprite scene gains an optional front-draw hook (SDK + engine) so the backdrop can draw `near` after the
+  creatures and particles.
 - `far` is drawn first (distant arches, trunks, furnace mouths, a skyline); then today's backdrop and the creatures;
   `near` is drawn last, only in rows below the floor line and in the top two scene rows, and never over a creature's
   cells, a floating number, the HUD or a boss's life bar.
@@ -162,10 +170,10 @@ Marks once per kill; split spawns count as summoned (no loot, no marks).
 
 ## Determinism
 
-- Fork and offer countdowns are simulation state. A delve with `fork.seconds` 0 and no new enemies in its packs plays
-  tick for tick as before for the same seed; existing seed-pinned tests run with the countdown off in their fixture or
-  press a door before it ends, and pass unmodified in what they assert.
-- New enemies join packs only from depth 2, through new pack entries; depth-1 floors of existing seeds are unchanged.
+- Fork and offer countdowns live on the choice screens and consume no random numbers. A delve with `fork.seconds` 0
+  plays as before for the same seed; the test fixture turns the countdown off unless a test is about it.
+- New enemies appear only in new room templates with `minDepth: 2` (their own tags), so depth-1 floors of existing
+  seeds are unchanged.
   Deeper floors of existing seeds change (new packs can be drawn): tests pinning those are re-pinned and the balance
   targets re-measured.
 - Layers draw from hashes of world cells and the delve seed and touch no random stream.
@@ -184,7 +192,9 @@ are re-fitted with the reason written down.
 - The exact wording of the countdown lines.
 - Whether a behaviour needs a new SDK extension point or fits the existing AI registry.
 
-## Open to the owner
+## Calls made without the owner
 
-- Prices (40 / 120 / 60 gold) and the "rest is needed" thresholds are first guesses; the balance pass will report what
+- Prices (40 / 120 / 60 gold) and the "rest is needed" thresholds are first guesses; the balance pass reports what
   they measure to.
+- With nothing lost on death, the stairs' best option is always Descend.
+- "The new level" is read as the next dungeon; if the owner meant something else, only the retry's dungeon changes.
