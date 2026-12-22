@@ -30,6 +30,21 @@ export async function press(page: Page, ...keys: string[]): Promise<void> {
   }
 }
 
+/**
+ * Presses the delve's speed key until the HUD shows `want` (e.g. `3×`), one press at a time, each waiting for the speed
+ * it gives. For a delve at the game's own pace only: the simulation stands still while a fork or an offer is up and a
+ * press made then is dropped, and at `turbo` the hero is at the first fork before a slow runner has pressed anything.
+ */
+export async function speedTo(page: Page, want: string): Promise<void> {
+  const speed = async (): Promise<string> => /Speed (\d+×)/.exec(await grid(page))?.[1] ?? '';
+  for (let i = 0; i < 6 && (await speed()) !== want; i++) {
+    const before = await speed();
+    await press(page, 'Tab');
+    await expect.poll(speed).not.toBe(before);
+  }
+  expect(await speed()).toBe(want);
+}
+
 /** Types text into the game's text channel (e.g. a character's name). */
 export async function type(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text);
@@ -113,9 +128,6 @@ export async function reloadBy(page: Page, key: string): Promise<void> {
   await page.waitForFunction(() => (window.__openascii?.screen() ?? '') !== '');
 }
 
-/** The room the HUD names: `Room 2 of 5` → 2. */
-const roomOf = (g: string): number => Number(/Room (\d+) of/.exec(g)?.[1] ?? 0);
-
 /**
  * Watches every frame the page draws for `pattern`, inside the page: what is on screen for a single frame is still
  * caught, which a look from outside (a round trip per look) cannot promise at `turbo` speeds. Returns a function
@@ -166,10 +178,10 @@ export async function walkFloorAndReturn(page: Page, seen: (grid: string) => voi
     // A fork's doors, or what a room's feature offers (a shrine's blessings, a chest's Open or Pass by): Enter takes
     // the one the cursor starts on.
     await press(page, 'Enter');
-    // The door is taken once the delve is back on top or the next room's fork is already up: at `turbo` speeds a
-    // slow machine can run a whole empty room between two looks.
-    const room = roomOf(choice);
-    await expect.poll(async () => (await screen(page)) === 'core:delve' || roomOf(await grid(page)) !== room, { message: 'the door was not taken' }).toBe(true);
+    // The choice is taken once the delve is back on top or the screen shows something else: at `turbo` speeds a slow
+    // machine can run a whole empty room between two looks, and after a room's offer the same room's fork can be up
+    // (the same room number, a choice again) before the next look.
+    await expect.poll(async () => (await screen(page)) === 'core:delve' || (await grid(page)) !== choice, { message: 'the choice was not taken' }).toBe(true);
   }
   await press(page, 'ArrowRight');
   expect(await grid(page)).toMatch(/> Return to hub/);

@@ -7,7 +7,7 @@
 
 import { expect, test } from '@playwright/test';
 import { FIXTURES } from '../tests/fixtures/mods/index';
-import { backend, boot, countOf, createCharacter, dropFile, grid, installAndReload, installScriptMod, leaveSummary, moveTo, openFromMenu, press, screen, waitForScreen, walkFloorAndReturn } from './game';
+import { backend, boot, countOf, createCharacter, dropFile, grid, installAndReload, installScriptMod, leaveSummary, moveTo, openFromMenu, press, screen, speedTo, waitForScreen, walkFloorAndReturn } from './game';
 
 const BACKENDS = ['webgpu', 'webgl2'];
 
@@ -65,6 +65,15 @@ const life = (g: string): [number, number] | null => {
   return m === null ? null : [Number(m[1]), Number(m[2])];
 };
 
+test('the speed key steps the delve through 1×, 2× and 3×', async ({ page }) => {
+  // At the game's own pace (no `turbo`): the first room is still being walked when the key is pressed.
+  await boot(page, '&delve=core:crypt&depth=1&seed=1');
+  await waitForScreen(page, 'core:delve');
+  expect(await grid(page)).toContain('Speed 1×');
+  await speedTo(page, '2×');
+  await speedTo(page, '3×');
+});
+
 test('from the hub the hero walks a crypt floor, fighting, taking doors at forks, to the stairs; back in the hub its gold is kept over a reload', async ({ page }) => {
   test.setTimeout(90_000);
   // A fixed simulation seed: the floor and its fights are the same every run (a new hero can fall on an unlucky one).
@@ -86,9 +95,6 @@ test('from the hub the hero walks a crypt floor, fighting, taking doors at forks
   expect(walking).toContain('1•~> Gate Sweep');
   expect(walking).toContain('3•\\v Barrow Slam');
   expect(walking).toContain('Q•Potion ×2');
-  // The speed key: 3×.
-  await press(page, 'Tab', 'Tab');
-  await expect.poll(() => grid(page)).toContain('Speed 3×');
   // The fight is seen: the hero is hurt on the way.
   let hurt = false;
   await walkFloorAndReturn(page, (g) => {

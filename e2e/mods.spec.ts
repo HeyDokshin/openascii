@@ -79,8 +79,6 @@ test('the example pack: trusted, its dungeon, moths and lamp in play, kept over 
   await press(page, 'Enter');
   await waitForScreen(page, 'core:delve');
   expect(await grid(page)).toContain('Moth Hollow · Depth 1');
-  await press(page, 'Tab', 'Tab');
-
   // Its moths come at the hero; a floor later the hero is back with what dropped, the lamp among it.
   const mothSeen = await watchFrames(page, MOTH);
   await walkFloorAndReturn(page);
