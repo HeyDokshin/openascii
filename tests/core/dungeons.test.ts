@@ -7,6 +7,8 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GridBuffer } from '../../src/engine/grid';
+import { DungeonBackdrop, SCENE_ROWS } from '../../src/mods/core/delve/backdrop';
 import { coreMod } from '../../src/mods/core/index';
 import { depthScale } from '../../src/mods/core/game/damage';
 import { BEHAVIOUR_AI, type BackdropDef, type DungeonDef, type EnemyDef, type Layer, type RoomDef } from '../../src/mods/core/game/defs';
@@ -422,6 +424,26 @@ describe("every dungeon's far and near layers", () => {
       expect(far!.scroll, id).toBeLessThan(1);
       expect(near!.scroll, id).toBeGreaterThan(1);
       for (const l of [far!, near!]) expect(chroma(l.color), id).toBeLessThan(NEON_LIMIT);
+    }
+  });
+
+  it('a view that does not move (a boss fight, its bar and blessings up) still has a foreground, in at least 19 of 20', () => {
+    const clip = { x0: 0, y0: SCENE_ROWS.top, x1: 80, y1: SCENE_ROWS.bottom };
+    const SPACE = 0x20;
+    for (const [id, def] of backs) {
+      const b = new DungeonBackdrop();
+      b.hudRow = () => true;
+      let bare = 0;
+      let views = 0;
+      for (let seed = 1; seed <= 50; seed++) {
+        b.use(def, seed * 7919);
+        for (let cam = 0; cam < 1000; cam += 100, views++) {
+          const g = new GridBuffer(80, 30);
+          b.drawFront(g, cam, clip, () => false);
+          if (g.glyph.every((c) => c === SPACE)) bare++;
+        }
+      }
+      expect(bare / views, id).toBeLessThan(0.05);
     }
   });
 });

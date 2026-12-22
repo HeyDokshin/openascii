@@ -122,11 +122,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
     });
     tonics = ready.length > 0 ? ellipsize(t(c, 'hub.tonics', { list: ready.join(', ') }), TITLE_W) : [];
     hint = ellipsize(t(c, 'hub.hint'), TITLE_W);
-    backdrop.clearNames();
-    for (const p of posts) {
-      p.label = ellipsize(contentText(c, 'vendors', p.id, 'name', p.def.name), TOWN_LAYOUT.spacing - 1);
-      backdrop.name(p.x - (p.label.length >> 1), p.label.length);
-    }
+    for (const p of posts) p.label = ellipsize(contentText(c, 'vendors', p.id, 'name', p.def.name), TOWN_LAYOUT.spacing - 1);
     descs = posts.map((p) => ellipsize(contentText(c, 'vendors', p.id, 'desc', p.def.desc), DESC_W));
   };
 

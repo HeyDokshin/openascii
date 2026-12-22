@@ -2,7 +2,7 @@
  * The hub's town as a scene: where its posts stand (`layoutPosts`, pure) and the backdrop behind them
  * (`TownBackdrop`): a night sky with a few stars, a row of houses with gabled roofs and lit windows — one behind
  * each post — and the street the hero walks. Farther off, a skyline of roofs and towers shows between the houses; in
- * front of everything a low fence and grass stand, under the street and around the posts' names (`TOWN_LAYERS`: both
+ * front of everything a low fence and grass stand, on the row under the posts' names (`TOWN_LAYERS`: both
  * move slower or faster than the houses as the view follows the hero). The houses are drawn once into a cell layer
  * when the posts are laid out; drawing a frame copies cells and allocates nothing.
  */
@@ -19,10 +19,13 @@ import { BACKDROP, LOOK } from '../look';
  */
 export const TOWN_ROWS = Object.freeze({ top: 6, roof: 9, posts: 17, street: 18, hero: 21, bottom: 22 });
 
-/** Rows of the fence and grass before the street: the posts' names stand on the first (`TOWN_ROWS.bottom`). */
-const FRONT_ROWS = 2;
+/** The row of the fence and grass before the street: under the posts' names, which stand on row `TOWN_ROWS.bottom`. */
+const FRONT_ROW = TOWN_ROWS.bottom + 1;
 /** Rows of the town's scene, its front included (`bottom` exclusive). */
-export const TOWN_CLIP = Object.freeze({ top: TOWN_ROWS.top, bottom: TOWN_ROWS.bottom + FRONT_ROWS });
+export const TOWN_CLIP = Object.freeze({ top: TOWN_ROWS.top, bottom: FRONT_ROW + 1 });
+
+/** A scene's layers, either of which may be missing. */
+type Layers = Readonly<{ far?: Layer; near?: Layer }>;
 
 /** The town's layers: the skyline behind the houses (seen over and between their roofs), the fence and grass before the street. */
 export const TOWN_LAYERS: Readonly<{ far: Layer; near: Layer }> = Object.freeze({
@@ -38,10 +41,10 @@ export const TOWN_LAYERS: Readonly<{ far: Layer; near: Layer }> = Object.freeze(
     scroll: 0.5,
   }),
   near: NearLayerSchema.parse({
-    glyphs: ['╷  ╷  ╷  ╷\n╪══╪══╪══╪', '  \\ | /\n,\\|\\|/|/,', ' | \\ /\n\\|/\\|//', '\n ,\\|/,'],
+    glyphs: ['╪══╪══╪══╪', ',\\|\\|/|/,', '\\|/\\|//', ',\\|/,'],
     density: 0.8,
     color: '#2c2822',
-    rows: [[TOWN_ROWS.bottom, TOWN_ROWS.bottom + FRONT_ROWS - 1]],
+    rows: [[FRONT_ROW, FRONT_ROW]],
     scroll: 1.5,
   }),
 });
@@ -111,25 +114,15 @@ export class TownBackdrop implements Backdrop {
   still = false;
   private readonly far = createLayer();
   private readonly near = createLayer();
-  /** World columns of the names' row a name stands on, or beside: 1 where the fence and grass leave room for it. */
-  private named = new Uint8Array(0);
-  private camX = 0;
-  private taken: ((col: number, row: number) => boolean) | null = null;
-  private readonly covered = (col: number, row: number): boolean => (row === TOWN_ROWS.bottom && this.named[col + this.camX] === 1) || this.taken!(col, row);
 
   constructor() {
-    this.far.use(TOWN_LAYERS.far, LAYER_SEED.far);
-    this.near.use(TOWN_LAYERS.near, LAYER_SEED.near);
+    this.useLayers(TOWN_LAYERS);
   }
 
-  /** Forgets the names' places (`name` tells them again). */
-  clearNames(): void {
-    this.named.fill(0);
-  }
-
-  /** A name stands at world columns `x`..`x + length - 1` of its row: the fence and grass keep off it and a cell each side. */
-  name(x: number, length: number): void {
-    this.named.fill(1, Math.max(0, x - 1), Math.max(0, x + length + 1));
+  /** Draws `layers` around the houses from now on; one that is missing is not drawn. */
+  useLayers(layers: Layers): void {
+    this.far.use(layers.far, LAYER_SEED.far);
+    this.near.use(layers.near, LAYER_SEED.near);
   }
 
   /** Builds the town for posts at `spots` in a world `width` columns wide. */
@@ -137,7 +130,6 @@ export class TownBackdrop implements Backdrop {
     this.width = width;
     this.glyph = new Int32Array(width * this.rows);
     this.fg = new Uint32Array(width * this.rows);
-    this.named = new Uint8Array(width);
     const set = (x: number, y: number, glyph: number, fg: number): void => {
       if (x < 0 || x >= width || y < TOWN_ROWS.top || y >= TOWN_ROWS.bottom) return;
       const k = (y - TOWN_ROWS.top) * width + x;
@@ -184,10 +176,7 @@ export class TownBackdrop implements Backdrop {
   }
 
   drawFront(g: GridBuffer, camX: number, clip: ClipRect, taken: (col: number, row: number) => boolean): void {
-    this.camX = camX;
-    this.taken = taken;
-    this.near.draw(g, camX, clip, this.still, this.covered);
-    this.taken = null;
+    this.near.draw(g, camX, clip, this.still, taken);
   }
 
   /** Copies rows `from`..`to` (exclusive) of the houses' layer. */

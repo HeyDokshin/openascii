@@ -13,8 +13,7 @@ import { STASH_SIZE, StoredItemDef } from '../../src/mods/core/game/parking';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { SUMMARY_GUARD } from '../../src/mods/core/hub/summary';
-import { TOWN_CLIP, TOWN_ROWS, TownBackdrop } from '../../src/mods/core/hub/town';
-import type { LayerPainter } from '../../src/mods/core/delve/layers';
+import { TOWN_ROWS, TownBackdrop } from '../../src/mods/core/hub/town';
 import { DungeonDefSchema } from '../../src/mods/core/game/defs';
 import { portalDungeons, startDepths } from '../../src/mods/core/game/portal';
 import type { Id, LoadedMod } from '../../src/sdk/index';
@@ -214,7 +213,6 @@ describe('the town', () => {
     for (const lang of [undefined, 'ru'] as const) {
       const layout = vi.spyOn(TownBackdrop.prototype, 'layout');
       const t = town({ gold: 75 }, lang === undefined ? {} : { lang });
-      const layers = layout.mock.contexts[0] as unknown as { far: LayerPainter; near: LayerPainter };
       const g = t.sim.grid;
       const cells = (): string[] => {
         t.screen();
@@ -228,9 +226,7 @@ describe('the town', () => {
       }
       layout.mockClear();
       const bare = town({ gold: 75 }, lang === undefined ? {} : { lang });
-      const bareLayers = layout.mock.contexts[0] as unknown as typeof layers;
-      bareLayers.far.use(undefined, 0);
-      bareLayers.near.use(undefined, 0);
+      (layout.mock.contexts[0] as TownBackdrop).useLayers({});
       const rows = { sky: 0, front: 0 };
       for (let k = 0; k < POSTS_EN.length; k++) {
         bare.go('right');
@@ -245,8 +241,8 @@ describe('the town', () => {
           expect(plain.slice(0, 1), `cell ${i % 80},${y}`).toMatch(y < TOWN_ROWS.roof ? /[ ·*]/ : / /);
           if (y < TOWN_ROWS.roof + 3) rows.sky++;
           else {
-            expect(y).toBeGreaterThanOrEqual(TOWN_ROWS.bottom);
-            expect(y).toBeLessThan(TOWN_CLIP.bottom);
+            // Under the names' row, which is the same cell for cell.
+            expect(y).toBe(TOWN_ROWS.bottom + 1);
             rows.front++;
           }
         });
