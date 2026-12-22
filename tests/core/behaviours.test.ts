@@ -8,6 +8,8 @@ import { gapBetween } from '../../src/mods/core/delve/ai';
 import { ARENA_LIMITS } from '../../src/mods/core/delve/arena';
 import { DELVE, FIGHTER, POS, UNIT, type DelveState, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { applySpeed, delveContext, type DelveContext } from '../../src/mods/core/delve/context';
+import { createBehaviours } from '../../src/mods/core/delve/behaviours';
+import type { Combat } from '../../src/mods/core/delve/attack';
 import { queueChild } from '../../src/mods/core/delve/spawn';
 import { BEHAVIOUR_DEFAULTS, EnemyDefSchema } from '../../src/mods/core/game/defs';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
@@ -36,6 +38,9 @@ const bomber = (o: Data = {}): Data => foe('bomber', 'core:bomber', o);
 const splitter = (o: Data = {}): Data => foe('splitter', 'core:splitter', o);
 const lurker = (o: Data = {}): Data => foe('lurker', 'core:lurker', o);
 const grunt = (o: Data = {}): Data => foe('grunt', 'core:melee', o);
+const charger = (o: Data = {}): Data => foe('charger', 'core:charger', { sprite: 'core:cultist', ...o });
+const warder = (o: Data = {}): Data => foe('warder', 'core:warder', o);
+const mender = (o: Data = {}): Data => foe('mender', 'core:mender', { sprite: 'core:cultist', ...o });
 
 interface Pack {
   enemies: string;
@@ -586,6 +591,17 @@ describe('core:lurker', () => {
     }
   });
 
+  it('one a boss summons gives its place away by no burst', () => {
+    const f = fight(arena([lurker({ behaviour: { lurk: { reach: 0 } } })], []), { dungeon: 'arena:lair' });
+    const emit = vi.spyOn(f.ctx.scene.particles, 'emit');
+    f.until(() => f.enemies().length === 2, 60 * 120);
+    const boss = f.ctx.bossQuery.ids[0]!;
+    const add = f.enemies().find((e) => e !== boss)!;
+    expect(f.fighter(add).hidden).toBe(true);
+    expect(emit.mock.calls.filter(([, x]) => x === f.pos(add).x)).toEqual([]);
+    expect(f.sprite(add).tweens.every((t) => t.preset === null)).toBe(true);
+  });
+
   it('one a boss summoned falls with it unseen, on the same tick', () => {
     const f = fight(arena([lurker({ behaviour: { lurk: { reach: 0 } } })], []), { dungeon: 'arena:lair' });
     f.until(() => f.enemies().length === 2, 60 * 120);
@@ -599,14 +615,434 @@ describe('core:lurker', () => {
   });
 });
 
-describe('all three in one room', () => {
+/** `mod` with an elite modifier that is nearly always the one drawn: its blows poison. */
+const venomous = (mod: LoadedMod): LoadedMod => {
+  mod.data['data/enemy_modifiers/venom.json'] = [
+    { id: 'venom', name: 'Venomous', nameAffix: 'Venom', aura: 'core:aura_elite', weight: 1000, onHit: [{ effect: 'core:poison', params: { dps: 2, seconds: 4 } }] },
+  ];
+  return mod;
+};
+
+describe('elites with a behaviour', () => {
+  it("a lurker's aura is unseen with it, and shows when it rises", () => {
+    const f = fight(arena([lurker()], [{ ...one(0.25), elite: [1, 1] }]));
+    f.step();
+    f.hold();
+    const e = f.enemies()[0]!;
+    const aura = f.ctx.elites.get(e)!.aura!;
+    f.put(e, 20);
+    f.sprite(e).x = f.pos(e).x;
+    /** Whether taking the aura away changes the picture. */
+    const seen = (): boolean => {
+      const shown = f.screen();
+      aura.visible = false;
+      const without = f.screen();
+      aura.visible = true;
+      return shown !== without;
+    };
+    // The hero stands still and nobody else is there, so it would rise on the next tick.
+    expect(f.fighter(e).hidden).toBe(true);
+    expect(seen()).toBe(false);
+    f.step(2);
+    expect(f.fighter(e).hidden).toBe(false);
+    expect(seen()).toBe(true);
+  });
+
+  it("a bomber's burst carries what its modifiers put on its blows", () => {
+    const f = fight(venomous(arena([bomber()], [{ ...one(0.3), elite: [1, 1] }])));
+    f.step();
+    f.hold();
+    const e = f.enemies()[0]!;
+    expect(f.ctx.elites.get(e)!.mods[0]).toBe('arena:venom');
+    noCrits(f);
+    const { damage } = f.fighter(e);
+    f.put(e, 1);
+    f.fighter(e).life = 0;
+    f.step();
+    expect(f.heroFighter().poisonTicks).toBe(0);
+    f.until(() => f.hitsOn(f.hero()).length === 1, 60);
+    expect(f.hitsOn(f.hero())[0]!.amount).toBe(Math.round(damage * 1.5));
+    expect(f.heroFighter().poisonDps).toBe(2);
+  });
+});
+
+/** Stuns `e` for `seconds`. */
+const stun = (f: Fight, e: number, seconds: number): void => f.core.api.effects.apply(e, [{ effect: 'core:stun' as Id, params: { seconds } }]);
+
+/** Bursts of `emitter` so far, counted from now on. */
+const burstsOf = (f: Fight, emitter: string): (() => number) => {
+  const emit = vi.spyOn(f.ctx.scene.particles, 'emit');
+  const def = f.world.registries.get('emitters', emitter as Id);
+  expect(def).toBeDefined();
+  return () => emit.mock.calls.filter(([d]) => d === def).length;
+};
+
+describe('core:charger', () => {
+  /** A lone charger 40 columns from a hero that stands still. */
+  const alone = (o: Data = {}): { f: Fight; e: number } => {
+    const f = fight(arena([charger(o)], [one(0.3)]));
+    f.step();
+    f.hold();
+    const e = f.enemies()[0]!;
+    noCrits(f);
+    f.put(e, 40);
+    return { f, e };
+  };
+  const winding = (f: Fight, e: number): void => f.until(() => f.fighter(e).windup >= 0, 60 * 10);
+
+  it('stands off, winds up, rushes, recovers', () => {
+    const { f, e } = alone();
+    winding(f, e);
+    const x = f.pos(e).x;
+    expect(f.gap(e)).toBeLessThanOrEqual(24 + 1e-6);
+    expect(f.gap(e)).toBeGreaterThan(23.5);
+    expect(f.sprite(e).anim.action).toBe('cast');
+    f.step(0.9 * TICK_HZ - 1);
+    expect(f.pos(e).x).toBe(x);
+    // One column a tick, all the way to its range.
+    let ticks = 0;
+    for (let last = x; f.hitsOn(f.hero()).length === 0; last = f.pos(e).x) {
+      f.step();
+      ticks++;
+      if (f.hitsOn(f.hero()).length === 0) expect(last - f.pos(e).x).toBeCloseTo(1);
+      expect(ticks).toBeLessThan(40);
+    }
+    expect(ticks).toBe(Math.ceil(x - f.pos(e).x));
+    expect(f.gap(e)).toBeCloseTo(1);
+    expect(f.hitsOn(f.hero())).toEqual([expect.objectContaining({ src: e, amount: 20 })]);
+    f.step(2.5 * TICK_HZ);
+    expect(f.hitsOn(f.hero())).toHaveLength(1);
+    expect(f.gap(e)).toBeCloseTo(1);
+    // Beside the hero it then strikes as any other.
+    f.until(() => f.hitsOn(f.hero()).length === 3, 120);
+  });
+
+  it('someone between: it does not start until the way is free', () => {
+    const f = fight(arena([charger(), grunt()], [one(0.3, 1, '#arena:grunts'), one(0.6, 1, '#arena:chargers')]));
+    f.step();
+    f.hold();
+    const [g, e] = f.enemies() as [number, number];
+    f.put(g, 5);
+    f.put(e, 20);
+    f.fighter(g).stunTicks = 1e9;
+    for (let t = 0; t < 300; t++) {
+      f.step();
+      expect(f.fighter(e).windup).toBe(-1);
+    }
+    expect(f.gap(e)).toBeCloseTo(20);
+    f.fighter(g).life = 0;
+    f.until(() => f.hitsOn(f.hero()).length === 1, 120);
+    expect(f.gap(e)).toBeCloseTo(1);
+  });
+
+  it('an ally stepping in ends the rush there: no blow, nobody overlapped, and it recovers', () => {
+    const f = fight(arena([charger(), grunt()], [one(0.3, 1, '#arena:chargers'), one(1, 1, '#arena:grunts')]));
+    f.step();
+    f.hold();
+    const [e, g] = f.enemies() as [number, number];
+    f.fighter(g).stunTicks = 1e9;
+    f.put(e, 24);
+    f.until(() => f.gap(e) < 20, 120);
+    f.put(g, 4);
+    f.until(() => f.fighter(e).mode === 3, 30);
+    const x = f.pos(e).x;
+    expect(gapBetween(f.pos(g), f.pos(e))).toBeGreaterThanOrEqual(1);
+    f.fighter(g).life = 0;
+    f.step(2.5 * TICK_HZ - 1);
+    expect(f.pos(e).x).toBe(x);
+    expect(f.hitsOn(f.hero())).toEqual([]);
+    f.until(() => f.hitsOn(f.hero()).length === 1, 180);
+  });
+
+  it.each(['wind-up', 'rush'])('stunned in the %s: no blow, and it recovers', (when) => {
+    const { f, e } = alone();
+    winding(f, e);
+    if (when === 'rush') f.until(() => f.gap(e) < 15, 120);
+    stun(f, e, 0.2);
+    const x = f.pos(e).x;
+    f.step(2.5 * TICK_HZ);
+    expect(f.pos(e).x).toBe(x);
+    expect(f.fighter(e).windup).toBe(-1);
+    expect(f.hitsOn(f.hero())).toEqual([]);
+    f.until(() => f.hitsOn(f.hero()).length === 1, 120);
+  });
+
+  it('the hero walking towards it: still one blow, never past the hero', () => {
+    const f = fight(arena([charger()], [one(0.5)]));
+    f.step();
+    const e = f.enemies()[0]!;
+    winding(f, e);
+    const x = f.pos(f.hero()).x;
+    for (let t = 0; t < 300 && f.hitsOn(f.hero()).length === 0; t++) {
+      f.step();
+      expect(f.gap(e)).toBeGreaterThanOrEqual(1 - 1e-6);
+    }
+    expect(f.pos(f.hero()).x).toBeGreaterThan(x);
+    f.step(2.5 * TICK_HZ);
+    expect(f.hitsOn(f.hero())).toHaveLength(1);
+    expectApart(f, 'after the rush');
+  });
+
+  it('a slain charger leaves nothing: a kill in the rush is one ordinary kill', () => {
+    const { f, e } = alone();
+    f.until(() => f.gap(e) < 15, 60 * 10);
+    f.fighter(e).life = 0;
+    f.until(() => f.ofType('core:room_cleared').length === 1, 120);
+    expect(f.killed()).toEqual([expect.objectContaining({ e, summoned: false })]);
+    expect(f.hitsOn(f.hero())).toEqual([]);
+  });
+});
+
+/** The hero strikes every foe within 80 columns for exactly `amount`. */
+const strikeAll = (f: Fight, amount = 100): void => {
+  const stats = f.world.stats(f.hero());
+  for (const type of f.world.registries.ids('damage_types')) stats.setBase(type.replace(':', ':damage_') as Id, type === 'core:physical' ? amount : 0);
+  f.core.api.effects.apply(f.hero(), [{ effect: 'core:damage_area' as Id, params: { range: 80, damage: 1 } }]);
+};
+const lastHit = (f: Fight, e: number): number | undefined => f.hitsOn(e).at(-1)?.amount;
+
+describe('core:warder', () => {
+  /** `n` warders and one grunt behind them, before a hero that stands still. */
+  const guarded = (n: number, o: Data = {}): { f: Fight; warders: number[]; g: number } => {
+    const f = fight(arena([warder(o), grunt()], [one(0.2, n, '#arena:warders'), one(0.35, 1, '#arena:grunts')]));
+    f.step();
+    f.hold();
+    const all = f.enemies();
+    return { f, warders: all.slice(0, n), g: all[n]! };
+  };
+
+  it.each([1, 2])('%d in front: what stands behind takes half of a blow, a warder all of it', (n) => {
+    const { f, warders, g } = guarded(n);
+    const bursts = burstsOf(f, 'core:ward');
+    strikeAll(f);
+    expect(lastHit(f, g)).toBe(50);
+    expect(f.fighter(g).life).toBe(950);
+    for (const w of warders) expect(lastHit(f, w)).toBe(100);
+    expect(bursts()).toBe(1);
+  });
+
+  it('of several the largest share counts; none once they are dead', () => {
+    const f = fight(
+      arena(
+        [warder({ behaviour: { guard: { share: 0.2 } } }), foe('bulwark', 'core:warder', { behaviour: { guard: { share: 0.7 } } }), grunt()],
+        [one(0.2, 1, '#arena:warders'), one(0.25, 1, '#arena:bulwarks'), one(0.35, 1, '#arena:grunts')],
+      ),
+    );
+    f.step();
+    f.hold();
+    const [a, b, g] = f.enemies() as [number, number, number];
+    strikeAll(f);
+    expect(lastHit(f, g)).toBe(30);
+    f.fighter(b).life = 0;
+    f.step();
+    strikeAll(f);
+    expect(lastHit(f, g)).toBe(80);
+    f.fighter(a).life = 0;
+    f.step();
+    strikeAll(f);
+    expect(lastHit(f, g)).toBe(100);
+  });
+
+  it('one before the warder is not guarded', () => {
+    const { f, warders, g } = guarded(1);
+    f.put(g, 3);
+    f.put(warders[0]!, 20);
+    strikeAll(f);
+    expect(lastHit(f, g)).toBe(100);
+  });
+
+  it('a blow from behind it lands whole; so does poison', () => {
+    const { f, g } = guarded(1);
+    const b = createBehaviours(f.core, { fx: { burst: () => {} } } as unknown as Combat);
+    f.step();
+    expect(b.damage(f.hero(), g, 100, 1)).toBe(50);
+    expect(b.damage(f.hero(), g, 100, -1)).toBe(100);
+    f.core.api.effects.apply(g, [{ effect: 'core:poison' as Id, params: { dps: 60, seconds: 1 } }]);
+    f.until(() => f.hitsOn(g).length === 1, 60);
+    expect(lastHit(f, g)).toBe(30);
+  });
+
+  it('a boss behind it is not guarded', () => {
+    const f = fight(arena([warder()], []), { dungeon: 'arena:lair' });
+    f.until(() => f.enemies().length === 2, 60 * 120);
+    f.hold();
+    const boss = f.ctx.bossQuery.ids[0]!;
+    const add = f.enemies().find((e) => e !== boss)!;
+    f.put(boss, 30);
+    f.put(add, 10);
+    f.step();
+    strikeAll(f);
+    expect(lastHit(f, boss)).toBe(100);
+    expect(lastHit(f, add)).toBe(100);
+  });
+
+  it('does not queue: come up behind the others it takes the front, and nobody ever overlaps', () => {
+    const f = fight(arena([warder(), grunt()], [one(0.2, 2, '#arena:grunts'), one(0.3, 1, '#arena:warders')]));
+    f.step();
+    f.hold();
+    const w = f.enemies()[2]!;
+    expect(f.fighter(w).ai).toBe('core:warder');
+    for (let t = 0; t < 60 * 15; t++) {
+      f.step();
+      expectApart(f, `tick ${t}`);
+    }
+    expect(f.enemies()[0]).toBe(w);
+    expect(f.gap(w)).toBeCloseTo(1);
+    expect(f.hitsOn(f.hero()).some((h) => h.src === w)).toBe(true);
+  });
+});
+
+describe('core:mender', () => {
+  /** `n` grunts that stand stunned, then a mender about to look, before a hero that stands still. */
+  const tended = (n: number, o: Data = {}): { f: Fight; allies: number[]; m: number } => {
+    const f = fight(arena([mender(o), grunt()], [one(0.2, n, '#arena:grunts'), one(0.35, 1, '#arena:menders')]));
+    f.step();
+    f.hold();
+    const all = f.enemies();
+    for (const e of all.slice(0, n)) f.fighter(e).stunTicks = 1e9;
+    return { f, allies: all.slice(0, n), m: all[n]! };
+  };
+
+  it('heals the one worst off, after its wind-up, every so often', () => {
+    const { f, allies, m } = tended(2);
+    const [a, b] = allies as [number, number];
+    const bursts = burstsOf(f, 'core:mend');
+    f.fighter(a).life = 700;
+    f.fighter(b).life = 400;
+    f.until(() => f.fighter(m).windup >= 0, 60 * 6);
+    const began = f.sim.tickCount;
+    expect(f.sprite(m).anim.action).toBe('cast');
+    expect(bursts()).toBe(0);
+    f.until(() => f.fighter(b).life !== 400, 60);
+    expect(f.sim.tickCount - began).toBe(0.5 * TICK_HZ - 1);
+    expect(f.fighter(b).life).toBe(600);
+    expect(f.fighter(a).life).toBe(700);
+    expect(bursts()).toBe(1);
+    const healed = f.sim.tickCount;
+    f.until(() => f.fighter(b).life !== 600, 60 * 7);
+    expect(f.fighter(b).life).toBe(800);
+    expect(f.sim.tickCount - healed).toBeGreaterThanOrEqual(5 * TICK_HZ);
+    expect(f.hitsOn(f.hero())).toEqual([]);
+  });
+
+  it('ties go to the one nearest the hero', () => {
+    const { f, allies } = tended(2);
+    for (const e of allies) f.fighter(e).life = 500;
+    f.until(() => allies.some((e) => f.fighter(e).life !== 500), 60 * 7);
+    expect(allies.map((e) => f.fighter(e).life)).toEqual([700, 500]);
+  });
+
+  it('leaves alone one above its threshold, out of its range, or itself; its timer waits', () => {
+    const { f, allies, m } = tended(2);
+    const [a, b] = allies as [number, number];
+    f.fighter(a).life = 950;
+    f.fighter(b).life = 100;
+    f.fighter(m).life = 100;
+    f.fighter(m).speed = 0;
+    f.put(b, 100);
+    f.step(60 * 12);
+    expect([a, b, m].map((e) => f.fighter(e).life)).toEqual([950, 100, 100]);
+    // Ready since long ago: it starts the moment someone needs it.
+    f.fighter(a).life = 500;
+    f.step();
+    expect(f.fighter(m).windup).toBeGreaterThan(0);
+  });
+
+  it('never heals above the maximum', () => {
+    const { f, allies } = tended(1, { behaviour: { mend: { share: 1 } } });
+    f.fighter(allies[0]!).life = 790;
+    f.until(() => f.fighter(allies[0]!).life !== 790, 60 * 7);
+    expect(f.fighter(allies[0]!).life).toBe(1000);
+  });
+
+  it('a boss is not healed', () => {
+    const f = fight(arena([mender()], []), { dungeon: 'arena:lair' });
+    f.until(() => f.enemies().length === 2, 60 * 120);
+    f.hold();
+    const boss = f.ctx.bossQuery.ids[0]!;
+    f.fighter(boss).life = f.fighter(boss).maxLife * 0.1;
+    f.step(60 * 12);
+    expect(f.fighter(boss).life).toBe(f.fighter(boss).maxLife * 0.1);
+  });
+
+  it('keeps its distance and never strikes, until it is the last: then it fights, and the room ends', () => {
+    const { f, allies, m } = tended(1);
+    f.put(allies[0]!, 1);
+    f.put(m, 30);
+    f.step(60 * 6);
+    expect(f.gap(m)).toBeLessThanOrEqual(16);
+    expect(f.gap(m)).toBeGreaterThan(15);
+    expect(f.hitsOn(f.hero())).toEqual([]);
+    f.fighter(allies[0]!).life = 0;
+    f.until(() => f.hitsOn(f.hero()).some((h) => h.src === m), 60 * 10);
+    f.fighter(m).life = 0;
+    f.until(() => f.ofType('core:room_cleared').length === 1, 60);
+  });
+
+  it('stunned in the cast: that heal is lost, and its timer starts again', () => {
+    const { f, allies, m } = tended(1);
+    f.fighter(allies[0]!).life = 400;
+    f.until(() => f.fighter(m).windup >= 0, 60 * 6);
+    f.step(5);
+    stun(f, m, 0.2);
+    f.step(5 * TICK_HZ);
+    expect(f.fighter(allies[0]!).life).toBe(400);
+    f.until(() => f.fighter(allies[0]!).life === 600, 60);
+  });
+
+  it('an ally that died meanwhile gets nothing', () => {
+    const { f, allies, m } = tended(2);
+    f.fighter(allies[0]!).life = 400;
+    f.until(() => f.fighter(m).windup >= 0, 60 * 6);
+    f.fighter(allies[0]!).life = 0;
+    f.step(60);
+    expect(f.killed()).toHaveLength(1);
+    expect(f.fighter(allies[1]!).life).toBe(1000);
+  });
+
+  it('heals pay nothing: a healed enemy gives its xp once', () => {
+    const { f, allies } = tended(1);
+    f.fighter(allies[0]!).life = 400;
+    f.until(() => f.fighter(allies[0]!).life === 600, 60 * 7);
+    expect(f.state()!.found.xp).toBe(0);
+    f.fighter(allies[0]!).life = 0;
+    f.step(5);
+    expect(f.state()!.found.xp).toBe(3);
+    expect(f.killed()).toHaveLength(1);
+  });
+});
+
+describe('a boss with one of these ais', () => {
+  it.each(['core:charger', 'core:warder', 'core:mender'])('%s: it fights like melee', (ai) => {
+    const mod = arena([grunt()], []);
+    (mod.data['data/bosses/keeper.json'] as Data[])[0]!.phases = [{ below: 1, ai }];
+    const f = fight(mod, { dungeon: 'arena:lair' });
+    f.until(() => f.ctx.bossQuery.ids.length > 0 && f.hitsOn(f.hero()).length === 2, 60 * 120);
+    const boss = f.ctx.bossQuery.ids[0]!;
+    expect(f.fighter(boss)).toMatchObject({ ai, mode: 0, rush: 0 });
+    expect(f.gap(boss)).toBeCloseTo(1);
+  });
+});
+
+describe('warders and menders with a hands-off hero', () => {
+  it('a room of both ends in time, whoever of them is left last', () => {
+    const plain = { life: 22, attack: { damage: 4, type: 'core:physical', interval: 1.8, range: 1, windup: 0.4 } };
+    const f = fight(arena([warder(plain), mender(plain)], [one(0.4, 2, '#arena:warders'), one(0.6, 2, '#arena:menders')]), { immortal: false });
+    f.until(() => f.ofType('core:room_cleared').length > 0, 60 * 120);
+    expect(f.killed()).toHaveLength(4);
+    expect(f.ofType('core:hero_died')).toEqual([]);
+  });
+});
+
+describe('all six in one room', () => {
+  const KINDS = ['bomber', 'splitter', 'lurker', 'charger', 'warder', 'mender'];
   /** The event log of the first room fought by the app at `speed`, drawn or not. */
   const run = (speed: number, draw: boolean): string[] => {
     const input = new InputMap(DEFAULT_BINDINGS);
     const account = newAccount();
     createSlot(account, 0, 'Ada', 'core:warden' as Id);
     account.slots[0]!.hero = encode(HeroSaveDef, equipped({ ...newHero(), companion: { id: 'core:shieldbearer' as Id, vigour: 0, arms: 0, ability: 2 } }));
-    const room = arena([bomber({ life: 60 }), splitter({ life: 80 }), lurker({ life: 60 }), grunt({ life: 40 })], ['bomber', 'splitter', 'lurker', 'grunt'].map((id) => ({ enemies: `#arena:${id}s`, count: [2, 4], at: [0.2, 1] })));
+    const room = arena([bomber({ life: 60 }), splitter({ life: 80 }), lurker({ life: 60 }), charger({ life: 60 }), warder({ life: 60 }), mender({ life: 60 })], KINDS.map((id) => ({ enemies: `#arena:${id}s`, count: [2, 4], at: [0.2, 1] })));
     const game = createGame({ input, kv: null, account, seed: 1, installed: { mods: [room], withScript: new Set() } });
     const core: Core = { api: createModApi(game.sim, game.host, 'core') };
     if (!draw) game.host.stack!.draw = () => {};
@@ -615,22 +1051,43 @@ describe('all three in one room', () => {
     game.frame(1 / TICK_HZ);
     game.sim.events.emit('core:start_delve', { dungeon: 'arena:hall', depth: 1, seed: 5 });
     const ctx = delveContext(core);
+    // Where everyone stands and what it is doing, each tick, and who was healed or guarded.
+    core.api.systems.add('probe', 99, () => {
+      for (const e of ctx.fighterQuery.ids) {
+        const f = ctx.fighters.get(e)!;
+        log.push(`${game.sim.tickCount} ${f.ai || 'hero'} mode ${f.mode} at ${ctx.pos.get(e)!.x} life ${f.life}`);
+      }
+    });
+    const particles = ctx.scene.particles;
+    const emit = particles.emit.bind(particles);
+    vi.spyOn(particles, 'emit').mockImplementation((def, x, y, rng) => {
+      emit(def, x, y, rng);
+      for (const id of ['core:mend', 'core:ward']) if (def === core.api.registries.get('emitters', id as Id)) log.push(`${game.sim.tickCount} burst ${id}`);
+    });
     const h = ctx.fighters.get(ctx.hero)!;
     h.life = h.maxLife = 1e6;
     ctx.speedIndex = ctx.config().speeds.indexOf(speed);
     applySpeed(core, ctx);
     expect(game.host.speed).toBe(speed);
-    const cleared = (): boolean => log.some((l) => l.includes('core:room_cleared'));
-    for (let i = 0; i < 60 * 180 && !cleared(); i++) game.frame(1 / TICK_HZ);
-    expect(cleared()).toBe(true);
-    return log.slice(0, log.findIndex((l) => l.includes('core:room_cleared')) + 1);
+    let cleared = 0;
+    game.sim.events.on('core:room_cleared', () => (cleared ||= log.length), 'tests');
+    for (let i = 0; i < 60 * 180 && cleared === 0; i++) game.frame(1 / TICK_HZ);
+    expect(cleared).toBeGreaterThan(0);
+    return log.slice(0, cleared);
   };
 
   it('fights the same at any speed: 1×, 3× and undrawn give one event log', () => {
     const a = run(1, true);
-    for (const id of ['bomber', 'splitter', 'lurker']) expect(a.some((l) => l.includes('core:killed') && l.includes(`arena:${id}`)), id).toBe(true);
+    for (const id of KINDS) expect(a.some((l) => l.includes('core:killed') && l.includes(`arena:${id}`)), id).toBe(true);
     expect(a.some((l) => l.includes('core:killed') && l.includes('"summoned":true'))).toBe(true);
-    expect(run(3, true)).toEqual(a);
-    expect(run(1, false)).toEqual(a);
+    // Each new step was taken: a rush, a change of places, a cast; someone was healed, someone guarded.
+    for (const step of ['core:charger mode 2', 'core:warder mode 1', 'core:mender mode 1', 'burst core:mend', 'burst core:ward']) expect(a.some((l) => l.includes(step)), step).toBe(true);
+    // The first line that differs, if any (the logs are too long to print whole).
+    const differs = (b: string[]): unknown => {
+      const at = a.findIndex((l, k) => l !== b[k]);
+      return at < 0 && a.length === b.length ? null : [a[at], b[at], a.length, b.length];
+    };
+    expect(differs(run(3, true))).toBeNull();
+    expect(differs(run(1, false))).toBeNull();
   });
 });

@@ -1075,13 +1075,21 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
 - **`ai`**: a function `(world, entity) => void` run each tick for every enemy whose `ai` names it, added by a script
   with `api.registries.add`. Before it runs, combat has written the enemy's `core:fighter` view of the line (`aggro`,
   `gapAhead`, `heroGap`, `queue`, `standOff`, `inLine`); it sets `advance` (step towards the hero) and `strike` (start
-  an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`, and three that do more, with
+  an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`, and six that do more, with
   numbers from the enemy's optional `behaviour`: `core:bomber` walks up, winds up its attack and falls, and wherever and
   however it falls leaves a hazard (`burst`: `width`, `warn`, `damage` times its blow); `core:splitter` fights like
   melee and leaves smaller ones of itself (`split`: `count`, their `life` and `damage` as shares of its own, their
   `sprite`) that do not split and give no xp and no drops; `core:lurker` lies unseen and untouchable, in nobody's way,
   until the hero is within `lurk.reach` (or nobody else is left and the hero stands still), then fights like melee, its
-  first blow with `lurk.windup` and `lurk.damage` times its attack's. An enemy whose `ai` is not
+  first blow with `lurk.windup` and `lurk.damage` times its attack's; `core:charger` stands `charge.from` columns off
+  and, with nobody of its side between, plays its `cast` for `charge.windup`, rushes at `charge.speed` and strikes as it
+  arrives, then recovers for `charge.recover` (a stun, or someone stepping between, ends the rush with no blow);
+  `core:warder` fights like melee but takes the front from those it comes up behind, and while it lives a blow from the
+  hero's side on an enemy behind it loses `guard.share` (the largest of several; never on a warder or a boss, nor of
+  poison); `core:mender` stands `mend.keep` columns off and every `mend.every` seconds gives the ally worst off (below
+  `mend.below` of its life, within `mend.range`, never a boss) `mend.share` of its maximum life after its attack's
+  wind-up, and fights like melee once it is the last in sight. A boss whose phase names one of these three fights like
+  melee. An enemy whose `ai` is not
   loaded uses core's one for its role, warned once. An `ai` that throws unloads its mod (`host:mod_failed`) and its
   enemies fall back to core's. No `ai` can hold a room forever: an enemy standing beyond where the hero can reach
   from its last spot in the room is walked in whatever its `ai` says and whether or not it has noticed the hero, and a

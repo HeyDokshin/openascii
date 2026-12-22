@@ -90,7 +90,7 @@ function guarded(c: Core, tick: (w: World) => void): (w: World) => void {
 function registerDelve(c: Core): void {
   const api = c.api;
   const ctx = delveContext(c);
-  for (const [name, fn] of Object.entries(coreAis())) api.registries.add('ai', name, fn);
+  for (const [name, fn] of Object.entries(coreAis(ctx))) api.registries.add('ai', name, fn);
   registerStatusEffects(api);
   registerProgressEffects(api);
   const combat = createCombat(c);

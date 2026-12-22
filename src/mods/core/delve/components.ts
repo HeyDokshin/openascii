@@ -121,6 +121,8 @@ export interface Fighter {
   /** The step its behaviour is in (0: none), and that step's ticks (`behaviours.ts`). */
   mode: number;
   modeTicks: number;
+  /** Columns per tick it moves at instead of its `speed` while it rushes (`core:charger`); 0: it does not. */
+  rush: number;
   /** What the damage of its next blow is multiplied by; 1 once that has landed. */
   firstBlow: number;
 }
@@ -319,6 +321,7 @@ const newFighter = (): Fighter => ({
   canSplit: false,
   mode: 0,
   modeTicks: 0,
+  rush: 0,
   firstBlow: 1,
 });
 /** A fresh fighter's values, copied over a reused one (no allocation). */

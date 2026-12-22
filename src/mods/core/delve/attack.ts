@@ -2,7 +2,7 @@
  * The fight, one tick at a time (`core:combat`, after the hero's walk and before the room flow). In this order:
  *
  *  1. Enemies waiting to enter are let in (`admit`); the line is sorted, observed and its `ai`s run (`ai.ts`), then what
- *     behaviours do besides (`behaviours.ts`: a bomber's fuse, a lurker rising into the line), then the line moves (never so that a room cannot end: see `moveLine` and `STALL`).
+ *     behaviours do besides (`behaviours.ts`: a bomber's fuse, a lurker rising into the line, a charger's rush, a warder taking the front, a mender's heal), then the line moves (never so that a room cannot end: see `moveLine` and `STALL`); a charger that reached the hero strikes on this tick.
  *  2. Cooldowns count down; enemies start attacks (only the first `meleeSlots` of the line up close; ranged ones with
  *     the hero in range); the player's part runs (`skills.ts`: mana, the potion is drunk, a skill key starts a skill's
  *     wind-up, allies start attacks); then the companion's part (`companion.ts`: it keeps behind the hero, its taunt
@@ -35,7 +35,6 @@
 import { TICK_HZ, type Id, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { HIT_LIMITS, resolveHit, type DefenceInput } from '../game/damage';
-import { BEHAVIOUR_AI } from '../game/defs';
 import { DEFENCE_CAPS, STATS, damageStat, resistStat } from '../game/stats';
 import { addPart, clearSnapshot, type HitSnapshot } from './arena';
 import { STALL, gapBetween, moveLine, observeLine, runAis, sortLine } from './ai';
@@ -262,8 +261,7 @@ export function createCombat(c: Core): Combat {
       for (let i = 0; i < arena.blow.parts.length; i++) arena.blow.parts[i]!.amount *= f.firstBlow;
       f.firstBlow = 1;
     }
-    // A lurker's wind-up as it rose was its first blow's only.
-    if (f.ai === BEHAVIOUR_AI.lurker && a !== null) f.windupTicks = Math.max(1, Math.round(a.windup * TICK_HZ));
+    combat.behaviours?.landed(f);
     if (a?.projectile !== undefined) {
       fireProjectile(c, ctx, e, 1, p.x - (p.w >> 1), -1, a.projectile.sprite, a.projectile.speed, arena.blow);
       return;
@@ -435,6 +433,7 @@ export function createCombat(c: Core): Combat {
       const closer = moveLine(ctx, order, hero, cfg.queueGap, stand - (hero.w >> 1) + hero.w + Math.max(hf.range, MELEE_REACH), arena.stalled);
       watchStall(s, order, hero.x, closer);
       observeLine(ctx, order, hero, cfg.queueGap, cfg.aggroRange, false);
+      combat.behaviours?.moved();
 
       // Attacks start: enemies, then the hero.
       if (hf.cooldown > 0) hf.cooldown--;

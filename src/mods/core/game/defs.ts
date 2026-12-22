@@ -302,7 +302,14 @@ export type EnemyAttack = z.infer<typeof EnemyAttackSchema>;
 export const DEFAULT_AI = Object.freeze({ melee: 'core:melee' as Id, ranged: 'core:ranged' as Id, caster: 'core:caster' as Id });
 
 /** The `ai`s that do more than walk and strike: what they do besides is in `delve/behaviours.ts`, with the enemy's `behaviour` numbers. */
-export const BEHAVIOUR_AI = Object.freeze({ bomber: 'core:bomber' as Id, splitter: 'core:splitter' as Id, lurker: 'core:lurker' as Id });
+export const BEHAVIOUR_AI = Object.freeze({
+  bomber: 'core:bomber' as Id,
+  splitter: 'core:splitter' as Id,
+  lurker: 'core:lurker' as Id,
+  charger: 'core:charger' as Id,
+  warder: 'core:warder' as Id,
+  mender: 'core:mender' as Id,
+});
 
 /** Bounds of the behaviours' numbers (mod data is untrusted), besides `COMBAT_LIMITS`. */
 export const BEHAVIOUR_LIMITS = Object.freeze({

@@ -280,7 +280,8 @@ export function createBosses(c: Core, combat: Combat): BossPart {
       f.xp = 0;
       f.aggro = true;
       const sprite = ctx.units.get(add)?.sprite;
-      if (sprite !== null && sprite !== undefined) {
+      // One that lies in wait comes unseen.
+      if (sprite !== null && sprite !== undefined && !f.hidden) {
         const drop = preset(LOOK_FX.drop);
         if (drop !== undefined) tween(sprite, TWEEN_SLOT.motion, drop, 1);
         burst(LOOK_FX.rise, sprite.x, SCENE_ROWS.floor - 1);
