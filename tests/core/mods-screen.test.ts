@@ -335,7 +335,7 @@ describe('Mods screen', () => {
     const b = await boot({ install: [FIXTURES['valid-data'](), FIXTURES['valid-script']()] });
     openMods(b);
     const text = b.text();
-    expect(text).toMatch(/OpenASCII Core +0\.2\.1 +loaded +built-in/);
+    expect(text).toMatch(/OpenASCII Core +0\.2\.2 +loaded +built-in/);
     expect(text).toMatch(/\[x\] Mod valid_data +1\.2\.0 +loaded +data/);
     expect(text).toMatch(/\[x\] Mod valid_script +1\.0\.0 +loaded +script/);
   });
@@ -400,7 +400,7 @@ describe('Mods screen', () => {
   it('without a mod manager it lists the loaded mods read-only', () => {
     const b = bootCore(1, [], 'core:mods' as Id);
     const text = b.screen();
-    expect(text).toMatch(/OpenASCII Core +0\.2\.1 +loaded +built-in/);
+    expect(text).toMatch(/OpenASCII Core +0\.2\.2 +loaded +built-in/);
     expect(text).not.toContain('Apply');
   });
 });

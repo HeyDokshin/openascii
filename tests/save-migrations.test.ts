@@ -527,7 +527,7 @@ describe('SlotExportDef (exported character files)', () => {
   });
 
   it("an export written before core's 0.2.0 (the lane runner's and the crawler's first builds were 0.1.x) imports with no warning, hero and all", () => {
-    expect(coreManifest.version).toBe('0.2.1');
+    expect(coreManifest.version).toBe('0.2.2');
     const old = newAccount();
     createSlot(old, 0, 'Ada', 'core:warden' as Id);
     old.slots[0]!.hero = encode(HeroSaveDef, { ...newHero(), gold: 50, level: 3 });
@@ -536,7 +536,7 @@ describe('SlotExportDef (exported character files)', () => {
     expect(JSON.parse(file)).toMatchObject({ v: 2, data: { writtenWith: { core: '0.1.3' } } });
 
     const b = bootCore(1);
-    expect(b.host.mods.find((m) => m.id === 'core')?.version).toBe('0.2.1');
+    expect(b.host.mods.find((m) => m.id === 'core')?.version).toBe('0.2.2');
     const api = createModApi(b.sim, b.host, 'tests');
     expect(api.account.importSlot(1, file)).toEqual([]);
     expect(decode(HeroSaveDef, b.account.slots[1]!.hero)).toEqual({ ...newHero(), gold: 50, level: 3 });

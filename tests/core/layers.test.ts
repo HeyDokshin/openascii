@@ -120,10 +120,11 @@ describe("a backdrop's layers as data", () => {
 });
 
 describe('the backdrop with its layers', () => {
-  it('a backdrop without far and near is drawn as before (the example pack)', () => {
-    const [def] = JSON.parse(readFileSync('examples/mods/example-pack/data/backdrops/hollow.json', 'utf8')) as unknown[];
+  it('a backdrop without far and near is drawn as before (the one of the example pack, its layers taken off)', () => {
+    const [def] = JSON.parse(readFileSync('examples/mods/example-pack/data/backdrops/hollow.json', 'utf8')) as Record<string, unknown>[];
+    const { far: _far, near: _near, ...plain } = def!;
     const b = new DungeonBackdrop();
-    b.use(BackdropDefSchema.parse(def), 7);
+    b.use(BackdropDefSchema.parse(plain), 7);
     const h = createHash('sha256');
     for (const cam of [0, 1, 137, -20]) {
       const g = new GridBuffer(80, 30);

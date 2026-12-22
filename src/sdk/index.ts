@@ -75,7 +75,7 @@ import { StatBlock, StatDefSchema, type Modifier, type StatDef } from '../engine
 import type { Screen, ScreenCtx, ScreenStack } from '../ui/screens';
 import { box } from '../ui/widgets';
 
-export const SDK_VERSION = '0.1.1';
+export const SDK_VERSION = '0.1.2';
 
 /** `box(g, x, y, w, h, title?, fg?)`: a light-line frame for mod screens. */
 export { z, EffectSpecSchema, applyEffects, TICK_HZ, box, SLOT_COUNT, MAX_NAME_LENGTH };
