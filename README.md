@@ -1,5 +1,14 @@
 # OpenASCII
 
+```
+   ____                   ___   _____ ______________
+  / __ \____  ___  ____  /   | / ___// ____/  _/  _/
+ / / / / __ \/ _ \/ __ \/ /| | \__ \/ /    / / / /
+/ /_/ / /_/ /  __/ / / / ___ |___/ / /____/ /_/ /
+\____/ .___/\___/_/ /_/_/  |_/____/\____/___/___/
+    /_/
+```
+
 An automatic dungeon crawler drawn in characters. Each character is a hero (a class, a level, gold, materials,
 equipment and a skill tree) kept across sessions. From a small town the hero goes down into a dungeon and walks
 and fights by themself, room after room; the player steers: which door to take at a fork, whether to kneel at a

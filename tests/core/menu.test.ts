@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModApi, encode, menuLabel, z, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
 import { SLOT_COUNT, createSlot } from '../../src/engine/save/schema';
 import { HeroSaveDef, newHero } from '../../src/mods/core/game/hero';
+import { titleArt } from '../../src/mods/core/screens/title';
 import { bootCore, type CoreBoot } from './boot';
 
 const TITLE = 'core:title' as Id;
@@ -54,11 +55,15 @@ function toMenu(b: CoreBoot): void {
 }
 
 describe('title and main menu', () => {
-  it('boots to the title (block lettering, Press Enter, version); Enter opens the main menu; back returns to the title', () => {
+  it('boots to the title (the logo, Press Enter, version); Enter opens the main menu; back returns to the title', () => {
     const b = boot();
     expect(b.stack.top()).toBe('core:title');
     const text = b.screen();
-    expect(text.split('\n').filter((l) => l.includes('█')).length).toBeGreaterThanOrEqual(5);
+    // Every row of the logo is on screen, in order, one under the other.
+    const lines = text.split('\n');
+    const top = lines.findIndex((l) => l.includes(titleArt()[0]!.trim()));
+    expect(top).toBeGreaterThanOrEqual(0);
+    titleArt().forEach((row, r) => expect(lines[top + r]).toContain(row.trimEnd()));
     expect(text).toMatch(/Press Enter/);
     expect(text).toMatch(/v0\.\d+\.\d+/);
     toMenu(b);
