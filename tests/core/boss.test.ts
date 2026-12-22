@@ -360,6 +360,21 @@ describe('a boss room', () => {
     expect(f.ofType('core:room_cleared')).toHaveLength(2);
   });
 
+  it("a boss's summons are reported as summoned, itself not; they fall with it", () => {
+    const f = bossFight(lair());
+    f.toEntrance();
+    const e = f.boss();
+    f.fighter(e).life = f.fighter(e).maxLife * 0.5;
+    f.until(() => f.enemies().length > 1);
+    const adds = f.enemies().filter((a) => a !== e);
+    for (const a of adds) expect(f.fighter(a)).toMatchObject({ summoner: e, summoned: true });
+    f.fighter(e).life = 0;
+    f.step();
+    const killed = f.ofType('core:killed') as { e: number; summoned: boolean }[];
+    expect(killed.filter((k) => k.summoned).map((k) => k.e).sort()).toEqual([...adds].sort());
+    expect(killed.filter((k) => !k.summoned).map((k) => k.e)).toEqual([e]);
+  });
+
   it('with maxEnemiesOnScreen large, a boss has at most BOSS_LIMITS.maxAdds summoned enemies alive', () => {
     const f = bossFight(lair([keeper({ phases: [{ below: 1, summon: { enemies: '#lair:adds', count: 4, every: 1, first: 0 } }] })]), { settings: { maxEnemiesOnScreen: 16 } });
     f.toEntrance();

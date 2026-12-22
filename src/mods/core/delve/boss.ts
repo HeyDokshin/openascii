@@ -172,7 +172,7 @@ export function createBosses(c: Core, combat: Combat): BossPart {
   const scratch: HitSnapshot = newSnapshot();
   const fallen: Fallen[] = Array.from({ length: 4 }, () => ({ e: 0, def: '' as Id, x: 0 }));
   let fallenCount = 0;
-  /** Enemies rose this tick (the line is sorted again before deaths). */
+  /** Enemies rose this tick, or one lying in wait falls with its boss (the line is sorted again before deaths). */
   let rose = false;
   /** Moves whose handler threw: left out for the rest of the simulation. */
   const failed = new Set<Id>();
@@ -276,6 +276,7 @@ export function createBosses(c: Core, combat: Combat): BossPart {
       if (add === 0) break;
       const f = ctx.fighters.get(add)!;
       f.summoner = e;
+      f.summoned = true;
       f.xp = 0;
       f.aggro = true;
       const sprite = ctx.units.get(add)?.sprite;
@@ -647,6 +648,7 @@ export function createBosses(c: Core, combat: Combat): BossPart {
           if (f.summoner === e && f.life > 0) {
             f.life = 0;
             f.lastHitBy = e;
+            if (f.hidden) rose = true;
           }
         }
       }

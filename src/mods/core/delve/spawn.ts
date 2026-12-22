@@ -15,12 +15,13 @@
 import { TICK_HZ, createRng, type EmitterDef, type Id, type Rng, type SpriteModel } from '@openascii/sdk';
 import type { Core } from '../core';
 import { scaleEnemy, type ScaledEnemy } from '../game/progression';
-import { DEFAULT_AI, DEFAULT_ELITE_MODIFIERS, PACK_LIMITS, type DungeonDef, type EnemyAttack, type EnemyDef, type RoomPack } from '../game/defs';
+import { BEHAVIOUR_AI, DEFAULT_AI, DEFAULT_ELITE_MODIFIERS, PACK_LIMITS, type DungeonDef, type EnemyAttack, type EnemyDef, type RoomPack } from '../game/defs';
 import { ELITE_LIMITS, pickModifiers, type EnemyModifierDef } from '../game/elites';
 import { FEATURE_LIMITS } from '../game/features';
 import { STATS, resistStat } from '../game/stats';
 import { ARENA_LIMITS } from './arena';
 import { SCENE_ROWS } from './backdrop';
+import { leftOf } from './ai';
 import type { DelveState, FighterRole } from './components';
 import type { DelveContext } from './context';
 import { makeElite } from './elites';
@@ -112,6 +113,7 @@ function queuePacks(
       w.def = ids[rng.int(ids.length)]!;
       w.x = start + Math.max(clear, width * (pack.at[0] + (pack.at[1] - pack.at[0]) * rng.next()));
       w.modCount = modCount;
+      w.childLife = 0;
       for (let m = 0; m < modCount; m++) w.mods[m] = packMods[m]!;
     }
   }
@@ -159,7 +161,8 @@ export function liveEnemies(ctx: DelveContext): number {
 
 /**
  * Lets waiting enemies into play up to `maxEnemiesOnScreen`. `late`: they enter now, mid-fight, so one whose spot is
- * already in sight comes in from just past the right edge of the view instead.
+ * already in sight comes in from just past the right edge of the view instead. One a splitter left whose boss has
+ * fallen meanwhile never comes.
  */
 export function admit(c: Core, ctx: DelveContext, s: DelveState, late: boolean): void {
   const arena = ctx.arena;
@@ -170,12 +173,96 @@ export function admit(c: Core, ctx: DelveContext, s: DelveState, late: boolean):
   const edge = hero === undefined ? -Infinity : hero.x - cfg.heroScreenX + c.api.world.grid.cols + ENTER_MARGIN;
   while (live < cfg.maxEnemiesOnScreen && arena.waitingNext < arena.waitingCount) {
     const w = arena.waiting[arena.waitingNext++]!;
-    if (spawnEnemy(c, ctx, s, w.def, late ? Math.max(w.x, edge) : w.x, w.mods, w.modCount) !== 0) live++;
+    const x = late ? Math.max(w.x, edge) : w.x;
+    if (w.childLife > 0) {
+      if (!summonerFell(ctx, w.childSummoner) && spawnChild(c, ctx, s, w.def, x, Infinity, w.childLife, w.childDamage, w.childSummoner) !== 0) live++;
+    } else if (spawnEnemy(c, ctx, s, w.def, x, w.mods, w.modCount) !== 0) live++;
   }
 }
 
-/** Puts enemy `id` into play at world column `x`, an elite with `mods[0..modCount)` (`elites.ts`); its entity, or 0 when it is not loaded. */
-export function spawnEnemy(c: Core, ctx: DelveContext, s: DelveState, id: Id, x: number, mods: readonly Id[] = NO_MODS, modCount = 0): number {
+/** Whether `summoner` is a boss (not 0) that is gone or has no life left. */
+export const summonerFell = (ctx: DelveContext, summoner: number): boolean => summoner !== 0 && (ctx.fighters.get(summoner)?.life ?? 0) <= 0;
+
+/** Units overlap by more than this much (what is placed edge to edge does not, whatever the rounding). */
+const OVERLAP_EPSILON = 1e-6;
+
+/** The first column from `x` on toward `dir` where a unit `w` wide overlaps no enemy of the fight (`self`, the dead and the hidden do not count). */
+function clearColumn(ctx: DelveContext, x: number, w: number, self: number, dir: 1 | -1): number {
+  const ids = ctx.fighterQuery.ids;
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (let k = 0; k < ids.length; k++) {
+      const e = ids[k]!;
+      const f = ctx.fighters.get(e)!;
+      if (e === self || f.hidden || f.life <= 0 || ctx.units.get(e)!.team !== 1) continue;
+      const p = ctx.pos.get(e)!;
+      const from = leftOf(p);
+      const left = x - (w >> 1);
+      if (!(left < from + p.w - OVERLAP_EPSILON && from < left + w - OVERLAP_EPSILON)) continue;
+      x = (dir > 0 ? from + p.w : from - w) + (w >> 1);
+      moved = true;
+    }
+  }
+  return x;
+}
+
+/**
+ * Where a unit `w` wide can stand at column `x` or, when someone is there, the nearest free place to its right that
+ * ends by column `end`, else to its left; never behind the hero's front. With no place left it stands past `end`.
+ */
+export function freeColumn(ctx: DelveContext, x: number, w: number, self: number, end: number): number {
+  const hero = ctx.pos.get(ctx.hero);
+  const least = hero === undefined ? -Infinity : leftOf(hero) + hero.w + (w >> 1);
+  const right = clearColumn(ctx, Math.max(x, least), w, self, 1);
+  const last = end - w + (w >> 1);
+  if (right <= last) return right;
+  const left = clearColumn(ctx, Math.min(x, last), w, self, -1);
+  return left >= least ? left : right;
+}
+
+/**
+ * Puts one a splitter left into play, at the free column nearest `x` that ends by `end`: enemy `id` with `life` and
+ * `damage` instead of its data's (its parent's shares), in its `split.sprite`, that does not split, gives nothing and
+ * falls with boss `summoner` (0: none). Its entity, or 0 when `id` is not loaded.
+ */
+export function spawnChild(c: Core, ctx: DelveContext, s: DelveState, id: Id, x: number, end: number, life: number, damage: number, summoner: number): number {
+  const def = c.api.registries.get<EnemyDef>('enemies', id);
+  const sprite = def?.behaviour?.split?.sprite ?? def?.sprite ?? id;
+  const at = freeColumn(ctx, x, c.api.sprites.model(sprite).w, 0, end);
+  const e = spawnEnemy(c, ctx, s, id, at, NO_MODS, 0, sprite);
+  if (e === 0) return 0;
+  const f = ctx.fighters.get(e)!;
+  f.maxLife = f.life = life;
+  c.api.world.stats(e).setBase(STATS.life, life);
+  f.damage = damage;
+  f.xp = 0;
+  f.summoner = summoner;
+  f.summoned = true;
+  f.canSplit = false;
+  f.aggro = true;
+  return e;
+}
+
+/** One a splitter left waits to enter (`spawnChild`'s numbers), before the room's own; false when the list is full. */
+export function queueChild(ctx: DelveContext, id: Id, x: number, life: number, damage: number, summoner: number): boolean {
+  const arena = ctx.arena;
+  // The places of those that have entered are free again.
+  if (arena.waitingNext === 0 && arena.waitingCount >= ARENA_LIMITS.waiting) return false;
+  const w = arena.waiting[arena.waitingNext > 0 ? --arena.waitingNext : arena.waitingCount++]!;
+  w.def = id;
+  w.x = x;
+  w.modCount = 0;
+  w.childLife = life;
+  w.childDamage = damage;
+  w.childSummoner = summoner;
+  return true;
+}
+
+/**
+ * Puts enemy `id` into play at world column `x`, an elite with `mods[0..modCount)` (`elites.ts`), drawn by `spriteId`
+ * instead of its own model when given; its entity, or 0 when it is not loaded. A lurker comes hidden.
+ */
+export function spawnEnemy(c: Core, ctx: DelveContext, s: DelveState, id: Id, x: number, mods: readonly Id[] = NO_MODS, modCount = 0, spriteId?: Id): number {
   const api = c.api;
   const def = api.registries.get<EnemyDef>('enemies', id);
   if (def === undefined) {
@@ -185,7 +272,7 @@ export function spawnEnemy(c: Core, ctx: DelveContext, s: DelveState, id: Id, x:
   const scaled = scaleEnemy(def, api.registries.get<DungeonDef>('dungeons', s.dungeon), s.depth, SCALED);
   const entities = api.world.entities;
   const e = entities.create();
-  const model = api.sprites.model(def.sprite);
+  const model = api.sprites.model(spriteId ?? def.sprite);
   const pos = ctx.pos.add(e);
   pos.x = x;
   pos.w = model.w;
@@ -212,6 +299,9 @@ export function spawnEnemy(c: Core, ctx: DelveContext, s: DelveState, id: Id, x:
   f.speed = def.speed / TICK_HZ;
   f.xp = scaled.xp;
   f.hitEmitter = def.hitEmitter;
+  f.canSplit = f.ai === BEHAVIOUR_AI.splitter;
+  f.hidden = f.ai === BEHAVIOUR_AI.lurker;
+  sprite.visible = !f.hidden;
   const stats = api.world.stats(e);
   stats.setBase(STATS.life, f.maxLife);
   if (def.armour !== undefined) stats.setBase(STATS.armour, def.armour);

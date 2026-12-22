@@ -1,6 +1,7 @@
 /**
  * Enemy behaviours: the `ai` registry kind (`(world, entity) => void`, an extension point a script mod adds to), core's
- * three (`core:melee`, `core:ranged`, `core:caster`), and how combat runs them.
+ * own (`core:melee`, `core:ranged`, `core:caster`, and `core:bomber`, `core:splitter`, `core:lurker`, whose other half is
+ * in `behaviours.ts`), and how combat runs them.
  *
  * Each tick combat sorts the room's enemies by distance (the line toward the hero, nearest first), writes what each
  * sees into its `core:fighter` (`gapAhead`, `heroGap`, `queue`, `standOff`, `inLine`), then runs each one's `ai`,
@@ -26,7 +27,7 @@ export type AiHandler = (w: World, e: number) => void;
 export const AiHandlerSchema = z.custom<AiHandler>((v) => typeof v === 'function', 'an ai must be a function (world, entity) => void');
 
 /** A gap counts as closed within this much of the stand-off (movement stops exactly on it; this absorbs rounding). */
-const CLOSE_EPSILON = 1e-6;
+export const CLOSE_EPSILON = 1e-6;
 
 /** Left edge of a unit: its anchor column less half its width. */
 export const leftOf = (p: Pos): number => p.x - (p.w >> 1);
@@ -43,18 +44,29 @@ export function coreAis(): Record<string, AiHandler> {
     f.advance = f.heroGap > f.range && f.gapAhead > f.standOff + CLOSE_EPSILON;
     f.strike = f.heroGap <= f.range;
   };
+  /** Closes up to the one in front (to its reach when it is the hero) and strikes when allowed. */
+  const melee: AiHandler = (w, e) => {
+    const f = of(w, e);
+    if (f === undefined) return;
+    f.advance = f.gapAhead > f.standOff + CLOSE_EPSILON;
+    f.strike = true;
+  };
   return {
-    /** Closes up to the one in front (to its reach when it is the hero) and strikes when allowed. */
-    melee: (w, e) => {
-      const f = of(w, e);
-      if (f === undefined) return;
-      f.advance = f.gapAhead > f.standOff + CLOSE_EPSILON;
-      f.strike = true;
-    },
+    melee,
     /** Shoots from its range. */
     ranged: standOff,
     /** Casts from its range. */
     caster: standOff,
+    /** Closes up like `melee` and never strikes: it bursts (`behaviours.ts`). */
+    bomber: (w, e) => {
+      melee(w, e);
+      const f = of(w, e);
+      if (f !== undefined) f.strike = false;
+    },
+    /** Fights like `melee`; its death leaves smaller ones. */
+    splitter: melee,
+    /** Fights like `melee` once it has risen (no ai runs while it is hidden). */
+    lurker: melee,
   };
 }
 

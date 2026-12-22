@@ -301,6 +301,49 @@ export type EnemyAttack = z.infer<typeof EnemyAttackSchema>;
 /** The ai an enemy without a usable one gets, by how it attacks. */
 export const DEFAULT_AI = Object.freeze({ melee: 'core:melee' as Id, ranged: 'core:ranged' as Id, caster: 'core:caster' as Id });
 
+/** The `ai`s that do more than walk and strike: what they do besides is in `delve/behaviours.ts`, with the enemy's `behaviour` numbers. */
+export const BEHAVIOUR_AI = Object.freeze({ bomber: 'core:bomber' as Id, splitter: 'core:splitter' as Id, lurker: 'core:lurker' as Id });
+
+/** Bounds of the behaviours' numbers (mod data is untrusted), besides `COMBAT_LIMITS`. */
+export const BEHAVIOUR_LIMITS = Object.freeze({
+  /** Multiples of the attack's damage. */
+  maxDamage: 10,
+  /** Columns per second of a rush. */
+  maxRush: 120,
+  /** How many a splitter leaves, and the least share of its life each has. */
+  maxSplit: 4,
+  minShare: 0.05,
+});
+
+const B = BEHAVIOUR_LIMITS;
+const seconds = (max: number, dflt: number) => z.number().min(0).max(max).default(dflt);
+const columns = (dflt: number) => z.number().min(0).max(L.maxRange).default(dflt);
+const shareOf = (dflt: number) => z.number().min(0).max(1).default(dflt);
+
+/** The numbers of core's behaviours, each read by the `ai` of its kind; seconds and columns. */
+const BehaviourSchema = z.object({
+  /** `core:charger`: from how far it rushes, its wind-up, its pace, and how long it recovers. */
+  charge: z.object({ from: columns(24), windup: seconds(L.maxWindup, 0.9), speed: z.number().min(L.minSpeed).max(B.maxRush).default(60), recover: seconds(L.maxInterval, 2.5) }).optional(),
+  /** `core:bomber`: the hazard where it falls; `damage` times its attack's. */
+  burst: z
+    .object({
+      width: z.number().int().min(1).max(L.maxHazardWidth).default(9),
+      warn: z.number().min(1 / 60).max(L.maxWarn).default(0.6),
+      damage: z.number().min(0).max(B.maxDamage).default(1.5),
+    })
+    .optional(),
+  /** `core:warder`: the share of damage it takes off those behind it. */
+  guard: z.object({ share: shareOf(0.5) }).optional(),
+  /** `core:mender`: every so often a share of life to an ally below a share of its own, within range; how far it keeps from the hero. */
+  mend: z.object({ every: z.number().min(L.minInterval).max(L.maxInterval).default(5), share: shareOf(0.2), below: shareOf(0.8), range: columns(30), keep: columns(16) }).optional(),
+  /** `core:splitter`: how many it leaves, their shares of its life and damage, and their model (its own when absent). */
+  split: z.object({ count: z.number().int().min(1).max(B.maxSplit).default(2), life: z.number().min(B.minShare).max(1).default(0.4), damage: shareOf(0.5), sprite: IdSchema.optional() }).optional(),
+  /** `core:lurker`: how near the hero comes before it rises; its first blow's wind-up, and that blow's damage times its attack's. */
+  lurk: z.object({ reach: columns(7), damage: z.number().min(0).max(B.maxDamage).default(2), windup: seconds(L.maxWindup, 0.5) }).optional(),
+});
+/** Every behaviour's numbers when the enemy's data does not say. */
+export const BEHAVIOUR_DEFAULTS = Object.freeze(BehaviourSchema.parse({ charge: {}, burst: {}, guard: {}, mend: {}, split: {}, lurk: {} }) as Required<z.infer<typeof BehaviourSchema>>);
+
 /**
  * A monster. Its numbers are those of depth 1; the dungeon's `scaling` grows life, damage and xp with depth.
  * Mechanics pick enemies by tag (`#core:undead`, …); every non-boss enemy should also be in `#core:enemies`.
@@ -314,6 +357,8 @@ export const EnemyDefSchema = z.object({
   life: z.number().min(1).max(L.maxLife),
   /** An `ai` entry: how it moves and when it attacks. */
   ai: IdSchema.default(DEFAULT_AI.melee),
+  /** The numbers of its `ai`, when that is one of core's behaviours that has any. */
+  behaviour: BehaviourSchema.optional(),
   attack: EnemyAttackSchema,
   /** Columns per second. */
   speed: z.number().min(L.minSpeed).max(L.maxSpeed),

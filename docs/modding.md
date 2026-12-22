@@ -1075,7 +1075,13 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
 - **`ai`**: a function `(world, entity) => void` run each tick for every enemy whose `ai` names it, added by a script
   with `api.registries.add`. Before it runs, combat has written the enemy's `core:fighter` view of the line (`aggro`,
   `gapAhead`, `heroGap`, `queue`, `standOff`, `inLine`); it sets `advance` (step towards the hero) and `strike` (start
-  an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`; an enemy whose `ai` is not
+  an attack when one is allowed). Core's are `core:melee`, `core:ranged` and `core:caster`, and three that do more, with
+  numbers from the enemy's optional `behaviour`: `core:bomber` walks up, winds up its attack and falls, and wherever and
+  however it falls leaves a hazard (`burst`: `width`, `warn`, `damage` times its blow); `core:splitter` fights like
+  melee and leaves smaller ones of itself (`split`: `count`, their `life` and `damage` as shares of its own, their
+  `sprite`) that do not split and give no xp and no drops; `core:lurker` lies unseen and untouchable, in nobody's way,
+  until the hero is within `lurk.reach` (or nobody else is left and the hero stands still), then fights like melee, its
+  first blow with `lurk.windup` and `lurk.damage` times its attack's. An enemy whose `ai` is not
   loaded uses core's one for its role, warned once. An `ai` that throws unloads its mod (`host:mod_failed`) and its
   enemies fall back to core's. No `ai` can hold a room forever: an enemy standing beyond where the hero can reach
   from its last spot in the room is walked in whatever its `ai` says and whether or not it has noticed the hero, and a
@@ -1387,7 +1393,7 @@ rare 8, unique 1.5) and `loot.goldPerDepth` (0.15).
 | --- | --- | --- |
 | `core:pos` | `{ x, w }` | a unit's world column (its anchor) and width along the corridor |
 | `core:unit` | `{ team, sprite, engaged }` | a creature: `team` 0 the hero's side (the hero, its companion, its allies), 1 the monsters'; its scene instance (or null); whether it stands and fights |
-| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero, its companion and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, and the line fields an `ai` reads and writes |
+| `core:fighter` | `Fighter` (`src/mods/core/delve/components.ts`) | a creature that fights (the hero, its companion and every enemy): `life`/`maxLife`, its `def` and `ai`, attack timing (`cooldown`, `windup` in ticks, -1 when not attacking), `target`, poison, chill, `shield` and `stunTicks`, `summoned` and `hidden` (a lurker not yet risen: not in the line, not to be struck), and the line fields an `ai` reads and writes |
 | `core:skills` | `HeroSkills` (`src/mods/core/delve/components.ts`) | on the hero during a delve: `mana`, the `slots` (each its skill, `cooldown` in ticks, and the last refusal), `casting` (the slot winding up, -1: none) and `windup`, `potions` left and `potionCooldown` |
 | `core:delve` | `DelveState` (`src/mods/core/delve/components.ts`) | the delve in progress, on one entity: `dungeon`, `depth`, `seed`, `floor` (the plan), `room`, `roomStart`/`roomEnd`, `phase` (`walk`, `fight`, `fork`, `stairs`, `offer` (the player chooses at a room's feature), `use` (the hero stands at it while it acts), `dying`, `ended`), the room's `feature`, `featureX` and `featureStep` (`none`, `ahead`, `done`), `found` (`{ gold, materials, items, xp }` since the delve began), `foundItems` (the items picked up, in order), `checkpoint` |
 | `core:elite` | `Elite` (`src/mods/core/delve/components.ts`) | on an elite enemy: its modifiers (`mods[0..count)`), `leech`, the effects its blows `cast`, its `aura` sprite |
@@ -1429,7 +1435,7 @@ guardians loosed as the hero reaches the end of the room are fought there first.
 | `core:skill_cast` | `{ slot, skill }` | a skill of the hero landed (its mana and cooldown are spent) |
 | `core:potion` | `{ charges, healed }` | the hero drank the potion; `charges` are left for this delve |
 | `core:auto_toggled` | `{ on }` | the delve's `auto` key turned every auto flag of the hero on (`on`) or off |
-| `core:killed` | `{ e, def, by, x, summoned, boss }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy (no xp, no drops); `boss`: it was a boss (its drops are the boss's own, never an enemy's table of the same id) |
+| `core:killed` | `{ e, def, by, x, summoned, boss }` | enemy `e` (of `enemies` entry `def`, or a boss of `bosses` entry `def`) died at column `x`, last hurt by `by`; it is already destroyed when this is sent; `summoned`: a boss's summoned enemy or one a splitter left (no xp, no drops); `boss`: it was a boss (its drops are the boss's own, never an enemy's table of the same id) |
 | `core:boss_spawned` | `{ e, def }` | boss `e` entered its room |
 | `core:boss_phase` | `{ e, def, index }` | boss `e` entered phase `index` (once each, in order) |
 | `core:boss_killed` | `{ e, def, x, first, won }` | boss `e` fell at column `x`; `won`: the hero lived through that tick (its spoils dropped; else the delve is lost and they are not); `first`: this hero had not slain it before |
@@ -1568,7 +1574,7 @@ A script can add its own handler (see [Extension points](#extension-points)).
 ### Monsters, elites and bosses
 
 Two monsters on one model: the second in the model's `dusk` palette, ranged, with a projectile. `ai` names an `ai`
-entry (core's `core:melee`, `core:ranged`, `core:caster`, or a script's), `loot` a loot table, `hitEmitter` the
+entry (one of core's, such as `core:melee`, `core:ranged` or `core:caster`, or a script's), `loot` a loot table, `hitEmitter` the
 particles shed when hit, and `tags` put both in the pack's tag of moths.
 
 ```json file=examples/mods/example-pack/data/enemies/moths.json
@@ -2512,6 +2518,40 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   palette?: string (min length 1)
   life: number (>= 1, <= 10000000)
   ai?: id = "core:melee"
+  behaviour?: {
+    charge?: {
+      from?: number (>= 0, <= 80) = 24
+      windup?: number (>= 0, <= 10) = 0.9
+      speed?: number (>= 1, <= 120) = 60
+      recover?: number (>= 0, <= 30) = 2.5
+    }
+    burst?: {
+      width?: integer (>= 1, <= 30) = 9
+      warn?: number (>= 0.016666666666666666, <= 10) = 0.6
+      damage?: number (>= 0, <= 10) = 1.5
+    }
+    guard?: {
+      share?: number (>= 0, <= 1) = 0.5
+    }
+    mend?: {
+      every?: number (>= 0.1, <= 30) = 5
+      share?: number (>= 0, <= 1) = 0.2
+      below?: number (>= 0, <= 1) = 0.8
+      range?: number (>= 0, <= 80) = 30
+      keep?: number (>= 0, <= 80) = 16
+    }
+    split?: {
+      count?: integer (>= 1, <= 4) = 2
+      life?: number (>= 0.05, <= 1) = 0.4
+      damage?: number (>= 0, <= 1) = 0.5
+      sprite?: id
+    }
+    lurk?: {
+      reach?: number (>= 0, <= 80) = 7
+      damage?: number (>= 0, <= 10) = 2
+      windup?: number (>= 0, <= 10) = 0.5
+    }
+  }
   attack: {
     damage: number (>= 0, <= 1000000)
     type: id

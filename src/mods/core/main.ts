@@ -4,6 +4,7 @@ import { BUILTIN_EFFECTS, DEFAULT_TWEENS, type ModApi, type World } from '@opena
 import { createCore, type Core } from './core';
 import { coreAis } from './delve/ai';
 import { createCombat } from './delve/attack';
+import { createBehaviours } from './delve/behaviours';
 import { createBosses } from './delve/boss';
 import { createCompanion } from './delve/companion';
 import { applySpeed, delveContext } from './delve/context';
@@ -96,6 +97,7 @@ function registerDelve(c: Core): void {
   createSkills(c, combat);
   createCompanion(c, combat);
   combat.bosses = createBosses(c, combat);
+  combat.behaviours = createBehaviours(c, combat);
   api.ui.screen('delve', delveScreen(c));
   api.ui.screen('fork', forkScreen(c));
   api.ui.screen('pause', pauseScreen(c));

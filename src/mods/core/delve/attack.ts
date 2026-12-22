@@ -1,8 +1,8 @@
 /**
  * The fight, one tick at a time (`core:combat`, after the hero's walk and before the room flow). In this order:
  *
- *  1. Enemies waiting to enter are let in (`admit`); the line is sorted, observed and its `ai`s run (`ai.ts`), then it
- *     moves (never so that a room cannot end: see `moveLine` and `STALL`).
+ *  1. Enemies waiting to enter are let in (`admit`); the line is sorted, observed and its `ai`s run (`ai.ts`), then what
+ *     behaviours do besides (`behaviours.ts`: a bomber's fuse, a lurker rising into the line), then the line moves (never so that a room cannot end: see `moveLine` and `STALL`).
  *  2. Cooldowns count down; enemies start attacks (only the first `meleeSlots` of the line up close; ranged ones with
  *     the hero in range); the player's part runs (`skills.ts`: mana, the potion is drunk, a skill key starts a skill's
  *     wind-up, allies start attacks); then the companion's part (`companion.ts`: it keeps behind the hero, its taunt
@@ -17,7 +17,7 @@
  *     places its hazard.
  *  5. Poison pulses; chill, stun and shields count down (the hero's, the enemies', then the companion's). A boss still alive enters the phases its life fell to.
  *  6. Deaths, checked once: a fallen boss's summoned enemies fall with it; every enemy at 0 life dies (`core:killed`; its xp is found and goes into the hero at once, a level
- *     reached shows, see `progress.ts`; one the hero slew runs the tree's on-kill effects on it; an elite's `onDeath` effects
+ *     reached shows, see `progress.ts`; a bomber's burst is placed and what a splitter leaves comes into play, see `behaviours.ts`; one the hero slew runs the tree's on-kill effects on it; an elite's `onDeath` effects
  *     run from it first, and its elite loot drops after its own, see `elites.ts`), then the hero, if at 0 life,
  *     falls (`heroDied`); between the two the companion, if at 0 life, falls (`core:companion_fell`: no xp, no loot, never
  *     `core:killed`, never the end of the delve). Everything due on a tick lands, whoever dies of it: two blows on the same tick both count,
@@ -35,6 +35,7 @@
 import { TICK_HZ, type Id, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { HIT_LIMITS, resolveHit, type DefenceInput } from '../game/damage';
+import { BEHAVIOUR_AI } from '../game/defs';
 import { DEFENCE_CAPS, STATS, damageStat, resistStat } from '../game/stats';
 import { addPart, clearSnapshot, type HitSnapshot } from './arena';
 import { STALL, gapBetween, moveLine, observeLine, runAis, sortLine } from './ai';
@@ -42,6 +43,7 @@ import type { DelveState, Fighter } from './components';
 import { activeDelve, delveContext } from './context';
 import { delveBroken, endDelve, heroDied, warnOnce } from './flow';
 import { eliteDied, eliteLoot } from './elites';
+import type { Behaviours } from './behaviours';
 import type { BossPart } from './boss';
 import type { CompanionPart } from './companion';
 import { createFx, playWindup, type Fx } from './fx';
@@ -90,6 +92,8 @@ export interface Combat {
   bosses: BossPart | null;
   /** Set by the companion (`companion.ts`). */
   companion: CompanionPart | null;
+  /** Set by the enemies' behaviours (`behaviours.ts`). */
+  behaviours: Behaviours | null;
 }
 
 export function createCombat(c: Core): Combat {
@@ -155,7 +159,7 @@ export function createCombat(c: Core): Combat {
   const deal = (src: number, to: number, hit: HitSnapshot, dir: 1 | -1): void => {
     const dst = to === ctx.hero ? guarded() : to;
     const f = ctx.fighters.get(dst);
-    if (f === undefined) return;
+    if (f === undefined || f.hidden) return;
     const stats = world.stats(dst);
     defender = dst;
     defence.armour = stats.get(STATS.armour);
@@ -163,7 +167,8 @@ export function createCombat(c: Core): Combat {
     defence.armourScale = ctx.config().armourScale;
     const r = resolveHit(hit, defence, ctx.rolls, arena.result);
     arena.stallTicks = 0;
-    const taken = absorb(f, r.amount);
+    const amount = combat.behaviours?.damage(src, dst, r.amount, dir) ?? r.amount;
+    const taken = absorb(f, amount);
     f.life -= taken;
     f.lastHitBy = src;
     f.aggro = true;
@@ -185,7 +190,7 @@ export function createCombat(c: Core): Combat {
     const p = payload.hit;
     p.src = src;
     p.dst = dst;
-    p.amount = r.amount;
+    p.amount = amount;
     p.type = r.type;
     p.crit = r.crit;
     p.blocked = r.blocked;
@@ -193,7 +198,7 @@ export function createCombat(c: Core): Combat {
     if (!r.blocked && hit.cast !== null && hit.cast.length > 0) api.effects.apply(dst, hit.cast);
     const hero = dst === ctx.hero;
     const sprite = ctx.units.get(dst)?.sprite ?? null;
-    if (taken < r.amount) fx.warded(sprite, r.amount - taken);
+    if (taken < amount) fx.warded(sprite, amount - taken);
     if (taken > 0 || r.blocked) fx.hit(sprite, dir, taken, r.crit, r.blocked, r.type, hero ? HERO_EMITTER : f.hitEmitter, hero, f.windup >= 0, taken / Math.max(1, f.maxLife), ctx.bosses.get(dst) !== undefined);
   };
 
@@ -253,6 +258,12 @@ export function createCombat(c: Core): Combat {
     }
     enemyBlow(e, f, arena.blow);
     const a = f.attack;
+    if (f.firstBlow !== 1) {
+      for (let i = 0; i < arena.blow.parts.length; i++) arena.blow.parts[i]!.amount *= f.firstBlow;
+      f.firstBlow = 1;
+    }
+    // A lurker's wind-up as it rose was its first blow's only.
+    if (f.ai === BEHAVIOUR_AI.lurker && a !== null) f.windupTicks = Math.max(1, Math.round(a.windup * TICK_HZ));
     if (a?.projectile !== undefined) {
       fireProjectile(c, ctx, e, 1, p.x - (p.w >> 1), -1, a.projectile.sprite, a.projectile.speed, arena.blow);
       return;
@@ -291,11 +302,12 @@ export function createCombat(c: Core): Combat {
       p.def = f.def;
       p.by = f.lastHitBy;
       p.x = ctx.pos.get(e)?.x ?? 0;
-      p.summoned = f.summoner !== 0;
+      p.summoned = f.summoned;
       p.boss = ctx.bosses.get(e) !== undefined;
       s.found.xp += f.xp;
       s.kills++;
       gainXp(c, f.xp);
+      combat.behaviours?.dying(s, e);
       if (p.by === ctx.hero && ctx.heroOnKill.length > 0) api.effects.apply(ctx.hero, ctx.heroOnKill);
       const elite = eliteDied(c, ctx, world, e, deadMods);
       if (combat.bosses?.fell(e, unit?.sprite ?? null, p.x) !== true) fx.fall(unit?.sprite ?? null);
@@ -357,7 +369,12 @@ export function createCombat(c: Core): Combat {
     const order = arena.order;
     order.length = 0;
     const ids = ctx.fighterQuery.ids;
-    for (let k = 0; k < ids.length; k++) if (ctx.units.get(ids[k]!)!.team === 1) order.push(ids[k]!);
+    for (let k = 0; k < ids.length; k++) {
+      if (ctx.units.get(ids[k]!)!.team !== 1) continue;
+      // One lying in wait is not in the line, unless it has no life left: then it dies like the rest.
+      const f = ctx.fighters.get(ids[k]!)!;
+      if (!f.hidden || f.life <= 0) order.push(ids[k]!);
+    }
     sortLine(ctx, order);
   };
 
@@ -379,6 +396,7 @@ export function createCombat(c: Core): Combat {
     player: null,
     bosses: null,
     companion: null,
+    behaviours: null,
     roomEntered() {
       const s = activeDelve(ctx);
       if (s === undefined) return;
@@ -411,6 +429,7 @@ export function createCombat(c: Core): Combat {
       if (delveBroken(c, ctx)) return;
       rebuildOrder(); // an ai may have destroyed something
       combat.bosses?.observe();
+      combat.behaviours?.observe(w);
       // The farthest column the hero can strike from where it may stand in this room (see the walk).
       const stand = Math.min(s.stopAt, s.roomEnd - cfg.doorLead);
       const closer = moveLine(ctx, order, hero, cfg.queueGap, stand - (hero.w >> 1) + hero.w + Math.max(hf.range, MELEE_REACH), arena.stalled);

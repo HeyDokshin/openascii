@@ -33,7 +33,7 @@ export interface DelvePayloads {
   door: { door: number };
   floor: { depth: number };
   hit: { src: number; dst: number; amount: number; type: string; crit: boolean; blocked: boolean };
-  /** `summoned`: a boss's summoned enemy (it gives no xp and drops nothing); `boss`: a boss (`def` is a `bosses` id). */
+  /** `summoned`: a boss's summoned enemy or one a splitter left (it gives no xp and drops nothing); `boss`: a boss (`def` is a `bosses` id). */
   killed: { e: number; def: string; by: number; x: number; summoned: boolean; boss: boolean };
   heroDied: { by: number };
   feature: { feature: string; x: number };
