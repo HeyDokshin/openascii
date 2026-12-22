@@ -653,6 +653,8 @@ export interface ModHost {
   input: InputMap;
   /** Config values live in `account.settings[modId]`; mod save sections in `account.modData[modId]`. */
   account: AccountSave;
+  /** modId → values its config getter reads over the stored ones (a debug URL parameter). Never written to the account. */
+  configOverrides?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /** modId → config schema, for the Settings screen. */
   configSchemas: Map<string, z.ZodType<unknown>>;
   /** Every loaded mod's strings (`api.t`); its locale follows `$display.language`. */
@@ -970,10 +972,11 @@ export function createModApi(sim: Simulation, host: ModHost, modId: string): Mod
       define<T>(schema: z.ZodType<T>) {
         if (configDefined) throw new Error(`mod "${modId}" already defined its config schema`);
         const read = (raw: unknown): T => {
-          const r = schema.safeParse(raw ?? {});
+          const over = host.configOverrides?.[modId];
+          const r = schema.safeParse(over === undefined ? (raw ?? {}) : { ...(raw as object | undefined), ...over });
           if (r.success) return r.data;
           emit('warn', [`stored settings are invalid, using defaults: ${r.error.message}`]);
-          return schema.parse({});
+          return schema.parse(over ?? {});
         };
         let raw = host.account.settings[modId];
         let current = read(raw);

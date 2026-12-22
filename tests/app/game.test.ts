@@ -1,13 +1,14 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NOTICE_TIMES, NoticeLine, createGame, saveQueue, type Game } from '../../src/app/game';
+import { NOTICE_TIMES, NO_COUNTDOWNS, NoticeLine, createGame, saveQueue, type Game } from '../../src/app/game';
+import { CoreConfigSchema } from '../../src/mods/core/config';
 import { GridBuffer } from '../../src/engine/grid';
 import { APP_STRINGS, type AppKey } from '../../src/app/strings';
 import { SaveError, decode } from '../../src/engine/save/codec';
 import { ACCOUNT_KEY, loadAccount, openKV, type KV } from '../../src/engine/save/idb';
 import { AccountSaveDef, createSlot, newAccount } from '../../src/engine/save/schema';
 import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
-import { MOD_FAILED_EVENT, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
+import { MOD_FAILED_EVENT, createModApi, type Id, type LoadedMod, type ModApi } from '../../src/sdk/index';
 
 const DT = 1 / 60;
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
@@ -75,6 +76,25 @@ describe('createGame', () => {
     expect(game.screen()).toBe('core:hub');
     await flush();
     expect((await loadAccount(kv)).slots[0]).toMatchObject({ name: 'Ada', classId: 'core:warden' });
+  });
+
+  it("config overrides are what a mod reads and never reach storage", async () => {
+    const kv = await freshKV();
+    const account = newAccount();
+    account.settings.core = { walkSpeed: 9 };
+    const game = createGame({ input: new InputMap(DEFAULT_BINDINGS), kv, account, seed: 1, configOverrides: NO_COUNTDOWNS });
+    const api = createModApi(game.sim, game.host, 'core');
+    const config = api.config.define(CoreConfigSchema);
+    expect(config().fork.seconds).toBe(0);
+    expect(config().walkSpeed).toBe(9);
+    // Settings shows (and writes back) the player's own values.
+    expect((api.settings.get('core') as { fork: { seconds: number } }).fork.seconds).toBe(3);
+    game.sim.events.emit('host:save_requested', {});
+    await flush();
+    expect((await loadAccount(kv)).settings.core).toEqual({ walkSpeed: 9 });
+    // They hold over what is stored later, too.
+    api.settings.set('core', { walkSpeed: 7, fork: { seconds: 5 } });
+    expect([config().walkSpeed, config().fork.seconds]).toEqual([7, 0]);
   });
 
   it('applies saved key bindings at boot', () => {

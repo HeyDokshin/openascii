@@ -7,8 +7,8 @@
  * throwaway character that is never saved, with the installed mods the player has enabled (a deep depth with `level` reaches a boss:
  * `?debug&delve=core:crypt&depth=5&level=8`), in the language `lang=<locale>` when given; `seed=S` alone fixes the game's
  * seed, and `turbo=N` (1..16) runs N times the simulation time each frame (the same ticks, sooner). With `?debug`,
- * `countdowns=0` keeps every choice screen waiting for a key (core's countdown settings, set on the loaded account in
- * memory). Outside production builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen,
+ * `countdowns=0` keeps every choice screen waiting for a key (core's countdown settings, overridden for this page and
+ * never stored). Outside production builds, or with `?debug`, `window.__openascii` exposes read-only state (backend, screen,
  * ticks, grid text, event counts, cell centres) for the end-to-end tests.
  */
 
@@ -32,7 +32,7 @@ import { ScreenStack, type Screen } from '../ui/screens';
 import { MenuList, bar, box } from '../ui/widgets';
 import { setupDropInstall } from './dropInstall';
 import { browserFiles } from './files';
-import { createGame, type Game } from './game';
+import { NO_COUNTDOWNS, createGame, type Game } from './game';
 import { rendererNoticeRoute } from './rendererNotice';
 import { letterboxSide, setupTouch } from './touch';
 import { createTouchStrip, type TouchStrip } from './touchStrip';
@@ -104,12 +104,6 @@ function devDelveAccount(stored: AccountSave | SaveError): AccountSave {
   const settings = DisplaySettingsSchema.safeParse({ language: params.get('lang') ?? undefined });
   if (params.has('lang') && settings.success) account.settings[DISPLAY_SETTINGS] = encode(DisplaySettingsDef, settings.data);
   return account;
-}
-
-/** `?debug&countdowns=0`: no choice screen goes on by itself. */
-function stopCountdowns(account: AccountSave): void {
-  const core = account.settings.core as object | undefined;
-  account.settings.core = { ...core, fork: { seconds: 0 }, death: { retrySeconds: 0 } };
 }
 
 async function openStorage(): Promise<{ kv: KV | null; account: AccountSave | SaveError }> {
@@ -261,7 +255,6 @@ async function boot(): Promise<void> {
   // `?delve`: a throwaway account, never stored, but with the installed mods the stored account has enabled (so a
   // modder can go straight into their mod's dungeon); the mods' store is read, never written from there.
   const storage = stored === null || devDelve === null ? stored : { kv: null, account: devDelveAccount(stored.account) };
-  if (debug && params.get('countdowns') === '0' && storage !== null && !(storage.account instanceof SaveError)) stopCountdowns(storage.account);
   const pref = backendPref(storage === null || storage.account instanceof SaveError ? null : storage.account);
   const choice = pickBackend(pref, await probeBackendCaps());
   if (choice.backend === null) {
@@ -304,6 +297,7 @@ async function boot(): Promise<void> {
           reload: () => location.reload(),
           files: browserFiles(document),
           noMods,
+          ...(debug && params.get('countdowns') === '0' ? { configOverrides: NO_COUNTDOWNS } : {}),
           turbo: debug ? Math.min(MAX_TURBO, Math.max(1, intParam('turbo', 1))) : 1,
           ...(strip !== null ? { touch: strip } : {}),
         });
