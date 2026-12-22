@@ -1,7 +1,7 @@
 {
   "id": "example_pack",
   "name": "Example Pack: Moth Hollow",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "sdk": "^0.1.2",
   "dependencies": { "core": "^0.2.2" },
   "description": "A worked example for mod authors: a small dungeon of lantern moths with its rooms, a lamp to kneel at, an elite kind, a lamp to find and a unique one, a Warden skill with its tree node, and the Lamplighter's post in the town.",

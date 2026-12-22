@@ -157,8 +157,10 @@ export function enterRoom(c: Core, ctx: DelveContext, s: DelveState, index: numb
   const n = plan.doors.length;
   const firstDoor = s.roomEnd - Math.max(0, n - 1) * cfg.doorSpacing;
   if (backdrop.torchEvery > 0)
-    for (let x = startX + Math.floor(backdrop.torchEvery / 2); x < firstDoor - cfg.doorLead; x += backdrop.torchEvery)
-      addProp(c, ctx, PROP.torch, x, SCENE_ROWS.floor - TORCH_RISE, backdrop.torchPalette);
+    for (let x = startX + Math.floor(backdrop.torchEvery / 2); x < firstDoor - cfg.doorLead; x += backdrop.torchEvery) {
+      const at = ctx.backdrop.wallNear(x);
+      if (at < firstDoor - cfg.doorLead) addProp(c, ctx, PROP.torch, at, SCENE_ROWS.floor - TORCH_RISE, backdrop.torchPalette);
+    }
   if (n === 0) {
     // The stairs are drawn with the room's feature (`core:stairs_down`), or the plain stairs.
     const stairs = def.feature === undefined ? undefined : c.api.registries.resolve('room_features', def.feature)[0];

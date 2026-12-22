@@ -1062,14 +1062,19 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   colours, and a torch every `torchEvery` columns (`torchPalette` recolours them). Every cell is picked from its
   world column and row, so the walls scroll with the corridor. Core ships `core:crypt_walls`,
   `core:mine_walls`, `core:thornwood_trees` and `core:cinder_halls`; a dungeon whose backdrop is not loaded is drawn plain, warned once.
-  Two optional layers give it depth: `far` (behind the wall's marks, torches and creatures) and `near` (in front of
-  the fight). Each has `glyphs` (1..8 motifs, each 1..6 lines of at most 12 cells joined with `\n`; a space is
-  see-through), `density` (the share, 0..1, of its places that hold a motif), a `color` (keep `far` dimmer than the
-  wall, `near` darker than the ground marks and sparse), `rows` (bands of screen rows `[first, last]`: a motif stands on the
-  last row of the first band tall enough for it, blank lines counted) and `scroll` (columns it moves for each the camera does).
-  `far` uses rows 3..17 and scrolls 0..1; `near` uses rows 1..2 and 20..23 and scrolls 1..3 (a delve shows rows up to 22; the panel begins
-  below). `near` never covers a creature, a particle, a number, the blessings or a boss's bar. With reduced
-  motion both move with the corridor. Without them a backdrop is drawn as it always was.
+  Optional layers give it depth, farthest first: `sky`, `deep` and `far` lie beyond the wall, `props` stand on it (arches,
+  windows, timber, trunks) and `near` is in front of the fight. With `solid` true the wall hides what is beyond it:
+  those layers show only through the holes of the `props`, the cells drawn `□`. Without it (a wood, a cavern) they show
+  everywhere. Each layer has `glyphs` (1..8 motifs, each 1..15 lines of at most 24 cells joined with `\n`; a space is
+  see-through), `density` (the share, 0..1, of its places that hold a motif), `gap` (blank columns a place has besides
+  its widest motif, 2 by default; 0 with motifs of one width and density 1 makes an unbroken picture), a `color` (the
+  farther off, the dimmer; `near` darker than the ground marks and sparse), `tints` (a colour of its own for a
+  character, e.g. `{ "▪": "#6a4a28" }` for lit windows), `rows` (bands of screen rows `[first, last]`: a motif stands on the
+  last row of the first band tall enough for it, blank lines counted) and `scroll` (columns it moves for each the camera does, 1 by default).
+  `sky`, `deep` and `far` use rows 3..17 and scroll 0..1, slower the farther off (a moon stands still at 0); `props` use
+  rows 3..17 and move with the wall; `near` uses rows 1..2 and 20..23 and scrolls 1..3 (a delve shows rows up to 22; the
+  panel begins below). Leave `near` at 1: what stands on the ground and moves faster than it seems to slide. `near` never covers a creature, a particle, a number, the blessings or a boss's bar. With reduced
+  motion all of them move with the corridor. Torches hang on the bare wall nearest to their place. Without them a backdrop is drawn as it always was.
 - **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
   and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
   a type adds those two stats too.
@@ -1549,7 +1554,7 @@ dungeons end every fifth floor in a boss), and `backdrop` names the walls.
       "density": 0.3,
       "color": "#26211a",
       "rows": [[1, 2], [20, 22]],
-      "scroll": 1.5
+      "scroll": 1
     }
   }
 ]
@@ -2338,13 +2343,14 @@ Declare the range you have tested, e.g. `"sdk": "^0.1.0"`; a mod that needs an a
 version that brought it (`"sdk": "^0.1.1"`).
 
 Core has its own version (`src/mods/core/mod.json`), separate from the SDK's; a change to its public
-components or events bumps it, an addition the patch number while it is `0.x`. It is `0.2.2`; depend on it with
+components or events bumps it, an addition the patch number while it is `0.x`. It is `0.2.3`; depend on it with
 `"dependencies": { "core": "^0.2.0" }`, or `^0.2.1` for what `0.2.1` added: the `companions` kind, the `core:taunt`
 effect, a room feature's `chancePerDepth`, a skill node's `grants.companion` and the events `core:companion_joined`,
 `core:companion_fell`, `core:companion_returned` and `core:auto_toggled`; or `^0.2.2` for what `0.2.2` added: the
 ais `core:charger`, `core:bomber`, `core:warder`, `core:mender`, `core:splitter` and `core:lurker` with an enemy's
 `behaviour`, a backdrop's `far` and `near`, `auto` on a room feature, `Fighter.hidden` and `Fighter.summoned`, the
-hero's `conveniences` (hero version 10) and the settings `fork`, `doorOrder`, `rest`, `death` and `conveniences`.
+hero's `conveniences` (hero version 10) and the settings `fork`, `doorOrder`, `rest`, `death` and `conveniences`; or
+`^0.2.3` for what `0.2.3` added: a backdrop's `solid`, `sky`, `deep` and `props`, and a layer's `gap`, `tints` and taller motifs.
 
 ## Registry kinds
 
@@ -2564,19 +2570,51 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   }
   torchEvery?: integer (>= 0, <= 240) = 36
   torchPalette?: string (min length 1)
+  solid?: boolean = false
+  sky?: {
+    glyphs: (string (matching /\S/))[] (at least 1)
+    density: number (>= 0, <= 1)
+    color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    tints?: { [key: string]: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/) }
+    gap?: integer (>= 0, <= 80) = 2
+    rows: ([integer, integer])[] (at least 1)
+    scroll?: number (>= 0, <= 3) = 1
+  }
+  deep?: {
+    glyphs: (string (matching /\S/))[] (at least 1)
+    density: number (>= 0, <= 1)
+    color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    tints?: { [key: string]: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/) }
+    gap?: integer (>= 0, <= 80) = 2
+    rows: ([integer, integer])[] (at least 1)
+    scroll?: number (>= 0, <= 3) = 1
+  }
   far?: {
     glyphs: (string (matching /\S/))[] (at least 1)
     density: number (>= 0, <= 1)
     color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    tints?: { [key: string]: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/) }
+    gap?: integer (>= 0, <= 80) = 2
     rows: ([integer, integer])[] (at least 1)
-    scroll: number (>= 0, <= 3)
+    scroll?: number (>= 0, <= 3) = 1
+  }
+  props?: {
+    glyphs: (string (matching /\S/))[] (at least 1)
+    density: number (>= 0, <= 1)
+    color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    tints?: { [key: string]: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/) }
+    gap?: integer (>= 0, <= 80) = 2
+    rows: ([integer, integer])[] (at least 1)
+    scroll?: number (>= 0, <= 3) = 1
   }
   near?: {
     glyphs: (string (matching /\S/))[] (at least 1)
     density: number (>= 0, <= 1)
     color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    tints?: { [key: string]: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/) }
+    gap?: integer (>= 0, <= 80) = 2
     rows: ([integer, integer])[] (at least 1)
-    scroll: number (>= 0, <= 3)
+    scroll?: number (>= 0, <= 3) = 1
   }
 }
 ```

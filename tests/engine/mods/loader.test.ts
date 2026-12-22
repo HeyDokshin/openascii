@@ -386,13 +386,13 @@ describe('installed mods', () => {
 });
 
 describe('a mod written for an older core', () => {
-  it('declaring core ^0.1.0 is refused against core 0.2.2, the reason naming both', async () => {
+  it('declaring core ^0.1.0 is refused against core 0.2.3, the reason naming both', async () => {
     const { coreMod } = await import('../../../src/mods/core/index');
-    expect(coreMod.manifest.version).toBe('0.2.2');
+    expect(coreMod.manifest.version).toBe('0.2.3');
     const { sim, host, account } = setup();
     const result = loadMods(sim, host, [coreMod, mod('elder', undefined, { dependencies: { core: '^0.1.0' } })], account);
     const refused = result.failed.find((f) => f.id === 'elder');
-    expect(refused?.reason).toMatch(/0\.2\.2/);
+    expect(refused?.reason).toMatch(/0\.2\.3/);
     expect(refused?.reason).toMatch(/\^0\.1\.0/);
     expect(host.mods.map((m) => m.id)).toEqual(['core']);
   });

@@ -20,7 +20,7 @@ import { bootCore } from './boot';
 const CLIP: ClipRect = { x0: 0, y0: SCENE_ROWS.top, x1: 80, y1: SCENE_ROWS.bottom };
 const SPACE = 0x20;
 
-const layer = (over: Partial<Layer> = {}): Layer => ({ glyphs: ['ABCD\nE  F'], density: 0.5, color: 0x202020, rows: [[5, 8]], scroll: 0.5, ...over });
+const layer = (over: Partial<Layer> = {}): Layer => ({ glyphs: ['ABCD\nE  F'], density: 0.5, color: 0x202020, rows: [[5, 8]], scroll: 0.5, gap: 2, ...over });
 
 /** The layer alone on a blank grid, as text rows. */
 function picture(def: Layer, camX: number, o: { seed?: number; still?: boolean; clip?: ClipRect } = {}): string[] {
@@ -111,9 +111,12 @@ describe("a backdrop's layers as data", () => {
     ['no motif', { far: { ...far, glyphs: [] } }],
     ['nine motifs', { far: { ...far, glyphs: Array.from({ length: 9 }, () => 'A') } }],
     ['a blank motif', { far: { ...far, glyphs: [' \n '] } }],
-    ['a motif of seven lines', { far: { ...far, rows: [[3, 17]], glyphs: ['A\nA\nA\nA\nA\nA\nA'] } }],
+    ['a motif of sixteen lines', { near: { ...near, rows: [[1, 2], [20, 23]], glyphs: [Array(16).fill('A').join('\n')] } }],
     ['a motif too tall for its rows', { far: { ...far, glyphs: ['A\nA\nA\nA\nA'] } }],
-    ['a motif thirteen cells wide', { far: { ...far, glyphs: ['A'.repeat(13)] } }],
+    ['a motif twenty-five cells wide', { far: { ...far, glyphs: ['A'.repeat(25)] } }],
+    ['props that slide along the wall', { props: { ...far, scroll: 0.5 } }],
+    ['props below the floor line', { props: { ...far, scroll: 1, rows: [[16, 20]] } }],
+    ['a tint for two characters', { far: { ...far, tints: { AB: '#202020' } } }],
     ['a tab in a motif', { far: { ...far, glyphs: ['A\tB'] } }],
     ['a density over 1', { far: { ...far, density: 1.1 } }],
   ])('refuses %s', (_what, o) => expect(ok(o)).toBe(false));
@@ -218,6 +221,69 @@ describe('the backdrop with its layers', () => {
       }
     });
   }
+
+  describe('a solid wall', () => {
+    const full = (ch: string, scroll: number): Partial<Layer> & object => layer({ glyphs: [Array(15).fill(ch.repeat(24)).join('\n')], density: 1, gap: 0, rows: [[3, 17]], scroll });
+    const wall = {
+      solid: true,
+      wallDensity: 0,
+      masonry: { course: 3, brick: 8 },
+      props: layer({ glyphs: ['##########\n#□□□□□□□□#\n#□□□□□□□□#\n##########'], density: 1, gap: 12, rows: [[6, 9]], scroll: 1, tints: { '#': 0x303030 } }),
+    };
+    const draw = (def: object, cam: number, still = false): string[] => {
+      const b = new DungeonBackdrop();
+      b.use(BackdropDefSchema.parse(def), 5);
+      b.still = still;
+      const g = new GridBuffer(80, 30);
+      b.draw(g, cam, CLIP);
+      return Array.from({ length: g.rows }, (_, y) => String.fromCodePoint(...g.glyph.subarray(y * g.cols, (y + 1) * g.cols)));
+    };
+
+    it('shows what is beyond it only through its holes, the far layer before the deep one', () => {
+      const both = draw({ ...wall, deep: full('D', 0.2), far: full('F', 0.5) }, 37);
+      const deep = draw({ ...wall, deep: full('D', 0.2) }, 37);
+      const none = draw(wall, 37);
+      expect(both.join('')).not.toContain('D');
+      expect(deep.map((r) => r.replaceAll('D', 'F'))).toEqual(both);
+      expect(both.flatMap((r, y) => (r.includes('F') ? [y] : []))).toEqual([7, 8]);
+      // Outside the holes nothing changed; inside there was nothing, no brick either.
+      expect(both.map((r) => r.replaceAll('F', ' '))).toEqual(none);
+      expect(both[7]).toMatch(/#F{8}#/);
+      expect(none.join('')).not.toContain('□');
+    });
+
+    it('its holes move with the bricks while what they show moves slower', () => {
+      const far = layer({ glyphs: ['0123456789abcdefghijklmn\n0123456789abcdefghijklmn'], density: 1, gap: 0, rows: [[7, 8]], scroll: 0.5 });
+      const at = (cam: number, still = false): [number, string] => {
+        const row = draw({ ...wall, far }, cam, still)[7]!;
+        const x = row.indexOf('#', 30);
+        const start = /^#[^#]{8}#/.test(row.slice(x)) ? x : row.indexOf('#', x + 1);
+        return [start, row.slice(start + 1, start + 9)];
+      };
+      const [x0, seen0] = at(100);
+      const [x1, seen1] = at(104);
+      expect(x1).toBe(x0 - 4);
+      // The hole went 4 columns left and the picture 2: two columns more of its left side show.
+      expect(seen1.slice(2)).toBe(seen0.slice(0, 6));
+      expect(at(104, true)[1]).toBe(at(100, true)[1]);
+    });
+
+    it('a torch is given bare wall, at most 14 columns away', () => {
+      const b = new DungeonBackdrop();
+      const def = BackdropDefSchema.parse(wall);
+      b.use(def, 5);
+      const g = new GridBuffer(400, 30);
+      b.draw(g, 0, { ...CLIP, x1: 400 });
+      let moved = 0;
+      for (let x = 20; x < 380; x++) {
+        const at = b.wallNear(x);
+        expect(Math.abs(at - x)).toBeLessThanOrEqual(14);
+        expect(String.fromCodePoint(...g.glyph.subarray(6 * 400 + at - 2, 6 * 400 + at + 3)), `${x}`).not.toContain('#');
+        if (at !== x) moved++;
+      }
+      expect(moved).toBeGreaterThan(50);
+    });
+  });
 
   it('the far layer keeps out of the footprint cleared for a boss', () => {
     const back = BackdropDefSchema.parse({ wallDensity: 0, far: layer({ glyphs: ['AAAAAA\nAAAAAA\nAAAAAA\nAAAAAA\nAAAAAA\nAAAAAA'], density: 1, rows: [[12, 17]] }) });

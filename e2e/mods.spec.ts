@@ -44,10 +44,10 @@ test('the example pack: trusted, its dungeon, moths and lamp in play, kept over 
   await waitForScreen(page, 'core:main_menu');
 
   // The pack has a script: the dialog warns, and its focus starts on Cancel.
-  await dropFile(page, 'example_pack-1.2.0.zip', zipOf('example-pack'));
+  await dropFile(page, 'example_pack-1.2.1.zip', zipOf('example-pack'));
   await waitForScreen(page, 'core:mod_install');
   const dialog = await grid(page);
-  expect(dialog).toContain('Example Pack: Moth Hollow 1.2.0');
+  expect(dialog).toContain('Example Pack: Moth Hollow 1.2.1');
   expect(dialog).toContain('This mod contains code that runs with full access to this page.');
   expect(dialog).toMatch(/> *Cancel/);
   await installAndReload(page);
@@ -126,7 +126,7 @@ test('the example pack: trusted, its dungeon, moths and lamp in play, kept over 
   await waitForScreen(page, 'core:main_menu');
 
   // Installed again: the lamp comes back to the off-hand it was worn in.
-  await dropFile(page, 'example_pack-1.2.0.zip', zipOf('example-pack'));
+  await dropFile(page, 'example_pack-1.2.1.zip', zipOf('example-pack'));
   await installAndReload(page);
   await toHub(page);
   await expect.poll(() => notices(page)).toContain(RESTORED);
