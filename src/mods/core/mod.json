@@ -1,7 +1,7 @@
 {
   "id": "core",
   "name": "OpenASCII Core",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "sdk": "^0.1.2",
   "description": "The base game: the title, main menu, character slots with their persistent heroes, the hub town and its vendors, the dungeons with their rooms, monsters, elites and bosses, skills and skill trees, items and loot, the Bestiary and settings."
 }

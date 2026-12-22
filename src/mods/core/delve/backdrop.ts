@@ -1,10 +1,11 @@
 /**
- * The corridor around the creatures, drawn from a `backdrops` entry, in three planes. Behind: faint masonry and the
- * entry's `far` layer, which scrolls slower than the corridor. Where the fight is: a ceiling row, upright beams,
- * sparse wall marks, the floor line on the creatures' anchor row and a little ground below it. In front (`drawFront`,
- * after the creatures and particles): the entry's `near` layer, which scrolls faster and gives way to every cell they
- * drew, to a boss's footprint and to the rows the HUD writes over the scene. With `still` (reduced motion) all three
- * planes scroll as one. Each cell is picked by
+ * The corridor around the creatures, drawn from a `backdrops` entry, plane by plane. Beyond the wall: the entry's `sky`,
+ * `deep` and `far` layers, each slower than the next and all slower than the corridor, so that they recede from it. The wall: masonry,
+ * upright beams, sparse marks and the entry's `props`; when it is `solid` the planes beyond it show only through the
+ * holes in the props. Where the fight is: a ceiling row, the floor line on the creatures' anchor row and a little ground
+ * below it. In front (`drawFront`, after the creatures and particles): the entry's `near` layer, which gives way to
+ * every cell they drew, to a boss's footprint and to the rows the HUD writes over the scene. With `still` (reduced
+ * motion) all planes scroll as one. Each cell is picked by
  * hashing its world column and row with the delve's seed, so the walls scroll with the camera and look the same on every frame. Drawing allocates
  * nothing; `use` splits the entry's glyphs into code points once.
  */
@@ -29,8 +30,11 @@ const cps = (s: string): Int32Array => Int32Array.from([...s].map((ch) => ch.cod
 
 const pick = (glyphs: Int32Array, r: number): number => glyphs[Math.floor(r * glyphs.length)]!;
 
-/** Mixed into the delve's seed for the near layer, so its motifs do not line up with the far one's. */
-const NEAR_SEED = 0x5bd1e995;
+/** Mixed into the delve's seed for each layer, so that their motifs do not line up. */
+const LAYER_SEED = Object.freeze({ sky: 0x7f4a7c15, deep: 0x2545f491, far: 0, props: 0x1b873593, near: 0x5bd1e995 });
+/** How far a torch may be moved, at most, to hang on bare wall, and the columns kept clear on each side of it. */
+const WALL_REACH = 14;
+const TORCH_ROOM = 2;
 
 /** Box-drawing glyphs of masonry and beams. */
 const G = Object.freeze({
@@ -58,12 +62,15 @@ export class DungeonBackdrop implements Backdrop {
    * so a pillar or a mark behind it would show through its body.
    */
   shade: SpriteInstance | null = null;
-  /** Reduced motion: the far and near layers scroll with the corridor. */
+  /** Reduced motion: every layer scrolls with the corridor. */
   still = false;
   /** Whether the HUD writes over scene row `row` now (blessings, a boss's bar): the near layer leaves that row alone. */
   hudRow: (row: number) => boolean = () => false;
   private seed = 0;
+  private readonly sky = createLayer();
+  private readonly deep = createLayer();
   private readonly far = createLayer();
+  private readonly props = createLayer();
   private readonly near = createLayer();
   /** The cells of `shade` on the screen, as of the last `draw` (x1, y1 exclusive; empty when there is none). */
   private readonly shadow = { x0: 0, y0: 0, x1: 0, y1: 0 };
@@ -71,6 +78,13 @@ export class DungeonBackdrop implements Backdrop {
     const s = this.shadow;
     return col >= s.x0 && col < s.x1 && row >= s.y0 && row < s.y1;
   };
+  /** The cells of the grid (row by row, `cols` wide) that are holes in the wall, as of the last `draw`. */
+  private holes = new Uint8Array(0);
+  private cols = 0;
+  private readonly hole = (col: number, row: number): void => {
+    this.holes[row * this.cols + col] = 1;
+  };
+  private readonly walled = (col: number, row: number): boolean => this.holes[row * this.cols + col] === 0;
   /** What the scene says is taken, during `drawFront`, and the scene's top two rows while the HUD writes over them. */
   private taken: ((col: number, row: number) => boolean) | null = null;
   private hudCeiling = false;
@@ -92,8 +106,20 @@ export class DungeonBackdrop implements Backdrop {
     this.floor = cps(def.floor);
     this.floorMarks = cps(def.floorMarks);
     this.groundMarks = cps(def.groundMarks);
-    this.far.use(def.far, this.seed);
-    this.near.use(def.near, this.seed ^ NEAR_SEED);
+    this.sky.use(def.sky, this.seed ^ LAYER_SEED.sky);
+    this.deep.use(def.deep, this.seed ^ LAYER_SEED.deep);
+    this.far.use(def.far, this.seed ^ LAYER_SEED.far);
+    this.props.use(def.props, this.seed ^ LAYER_SEED.props);
+    this.near.use(def.near, this.seed ^ LAYER_SEED.near);
+  }
+
+  /** The world column nearest to `x` where a torch hangs on the wall and not in an opening or over a prop; `x` when there is none. */
+  wallNear(x: number): number {
+    for (let d = 0; d <= WALL_REACH; d++) {
+      if (!this.props.occupies(x + d - TORCH_ROOM, x + d + TORCH_ROOM)) return x + d;
+      if (!this.props.occupies(x - d - TORCH_ROOM, x - d + TORCH_ROOM)) return x - d;
+    }
+    return x;
   }
 
   draw(g: GridBuffer, camX: number, clip: ClipRect): void {
@@ -103,8 +129,8 @@ export class DungeonBackdrop implements Backdrop {
     const y0 = Math.max(clip.y0, SCENE_ROWS.top);
     const y1 = Math.min(clip.y1, SCENE_ROWS.bottom);
     this.castShadow(camX);
+    if (!d.solid) this.beyond(g, camX, clip, this.inShadow);
     if (d.masonry.course > 0) this.masonry(g, camX, clip, y0, Math.min(y1, SCENE_ROWS.floor));
-    this.far.draw(g, camX, clip, this.still, this.inShadow);
     for (let sx = clip.x0; sx < clip.x1; sx++) {
       const wx = camX + sx;
       for (let y = y0; y < y1; y++) {
@@ -121,6 +147,14 @@ export class DungeonBackdrop implements Backdrop {
         } else if (r < d.groundDensity) g.set(sx, y, pick(this.groundMarks, r2), c.ground);
       }
     }
+    if (!d.solid) this.props.draw(g, camX, clip, this.still, this.inShadow);
+    else {
+      if (this.holes.length !== g.glyph.length) this.holes = new Uint8Array(g.glyph.length);
+      else this.holes.fill(0);
+      this.cols = g.cols;
+      this.props.draw(g, camX, clip, this.still, this.inShadow, this.hole);
+      this.beyond(g, camX, clip, this.walled);
+    }
     this.overlay?.draw(g, camX, clip);
   }
 
@@ -130,6 +164,13 @@ export class DungeonBackdrop implements Backdrop {
     this.hudBar = this.hudRow(SCENE_ROWS.top + 1);
     this.near.draw(g, camX, clip, this.still, this.covered);
     this.taken = null;
+  }
+
+  /** The planes beyond the wall, farthest first. */
+  private beyond(g: GridBuffer, camX: number, clip: ClipRect, taken: (col: number, row: number) => boolean): void {
+    this.sky.draw(g, camX, clip, this.still, taken);
+    this.deep.draw(g, camX, clip, this.still, taken);
+    this.far.draw(g, camX, clip, this.still, taken);
   }
 
   /** Works out the cells of `shade` on the screen. */

@@ -223,13 +223,14 @@ const SCENE_MAX_BRICK = 30;
 /** Glyphs, at least one; each code point is one choice. */
 const GlyphsSchema = z.string().min(1);
 
-/** Bounds of a backdrop's far and near layers (`rows` are screen rows of the scene, first and last of a band). */
+/** Bounds of a backdrop's layers (`rows` are screen rows of the scene, first and last of a band). */
 export const LAYER_LIMITS = Object.freeze({
   motifs: 8,
-  lines: 6,
-  width: 12,
+  lines: 15,
+  width: 24,
+  gap: 80,
   bands: 4,
-  /** Rows the far layer may use: the wall, under the ceiling's two rows and above the floor line. */
+  /** Rows the deep and far layers and the wall's own motifs may use: the wall, under the ceiling's two rows and above the floor line. */
   far: Object.freeze([Object.freeze([3, 17] as const)]),
   /** Rows the near layer may use: under the ceiling and well below the feet (hazard marks lie on row 19). */
   near: Object.freeze([Object.freeze([1, 2] as const), Object.freeze([20, 23] as const)]),
@@ -237,7 +238,10 @@ export const LAYER_LIMITS = Object.freeze({
   scroll: 3,
 });
 
-/** A motif: 1..6 lines of at most 12 cells (`\n` between them), of visible characters; a space is see-through. */
+/** The cell of a `props` motif that is a hole in the wall: the far and deep layers show through it. */
+export const HOLE = '□';
+
+/** A motif: 1..15 lines of at most 24 cells (`\n` between them), of visible characters; a space is see-through. */
 const MotifSchema = z
   .string()
   .regex(/\S/, 'a motif needs a visible character')
@@ -246,8 +250,10 @@ const MotifSchema = z
   .refine((m) => m.split('\n').every((line) => [...line].length <= LAYER_LIMITS.width), `a motif's line has at most ${LAYER_LIMITS.width} cells`);
 
 /**
- * A layer of whole motifs scattered along the corridor, behind the wall (`far`) or in front of the fight (`near`).
- * `density` is the share (0..1) of its places that hold a motif. `rows` are the bands of rows it may use: a motif
+ * A layer of whole motifs scattered along the corridor: beyond the wall (`sky`, `deep`, `far`), on it (`props`) or in front of
+ * the fight (`near`). `density` is the share (0..1) of its places that hold a motif, `gap` the blank columns a place
+ * has besides its widest motif (0, with motifs of one width and density 1: an unbroken picture). `color` draws every
+ * character but those `tints` gives a colour of their own (a lit window, embers). `rows` are the bands of rows it may use: a motif
  * stands on the last row of the first band tall enough for it (blank lines in a motif count, so they lift it or keep
  * it out of a lower band). `scroll` is how far it moves for each column the camera does.
  */
@@ -256,11 +262,13 @@ export const LayerSchema = z
     glyphs: z.array(MotifSchema).min(1).max(LAYER_LIMITS.motifs),
     density: z.number().min(0).max(1),
     color: ColorSchema,
+    tints: z.record(z.string().refine((k) => [...k].length === 1, 'a tint is for one character'), ColorSchema).optional(),
+    gap: z.number().int().min(0).max(LAYER_LIMITS.gap).default(2),
     rows: z
       .array(z.tuple([z.number().int(), z.number().int()]).refine(([from, to]) => from <= to, 'a band of rows is [first, last]'))
       .min(1)
       .max(LAYER_LIMITS.bands),
-    scroll: z.number().min(0).max(LAYER_LIMITS.scroll),
+    scroll: z.number().min(0).max(LAYER_LIMITS.scroll).default(1),
   })
   .refine((l) => l.glyphs.every((m) => l.rows.some(([from, to]) => to - from + 1 >= m.split('\n').length)), 'every motif must fit in one of the bands of `rows`');
 export type Layer = z.infer<typeof LayerSchema>;
@@ -268,9 +276,11 @@ export type Layer = z.infer<typeof LayerSchema>;
 /** Whether every band of `l` lies in one of `allowed`. */
 const inRows = (l: Layer, allowed: readonly (readonly [number, number])[]): boolean => l.rows.every(([from, to]) => allowed.some(([a, b]) => from >= a && to <= b));
 
-/** A layer behind the wall: rows 3..17, slower than the camera. */
+/** A layer beyond the wall: rows 3..17, slower than the camera (the slower, the farther off it looks). */
 export const FarLayerSchema = LayerSchema.refine((l) => inRows(l, LAYER_LIMITS.far), 'a far layer uses rows 3..17 only').refine((l) => l.scroll <= 1, 'a far layer scrolls 0..1');
-/** A layer in front of the fight: rows 1..2 and 20..23, faster than the camera. */
+/** What stands on the wall itself: rows 3..17, moving with it. */
+export const PropLayerSchema = LayerSchema.refine((l) => inRows(l, LAYER_LIMITS.far), 'props use rows 3..17 only').refine((l) => l.scroll === 1, 'props move with the wall (scroll 1)');
+/** A layer in front of the fight: rows 1..2 and 20..23, with the ground (1) or faster than the camera. */
 export const NearLayerSchema = LayerSchema.refine((l) => inRows(l, LAYER_LIMITS.near), 'a near layer uses rows 1..2 and 20..23 only').refine((l) => l.scroll >= 1, `a near layer scrolls 1..${LAYER_LIMITS.scroll}`);
 
 /**
@@ -324,8 +334,17 @@ export const BackdropDefSchema = z.object({
   torchEvery: z.number().int().min(0).max(ROOM_WIDTH_LIMITS.max).default(36),
   /** The torches' palette (a palette name of the torch model, or a `palettes` entry); its first when absent. */
   torchPalette: z.string().min(1).optional(),
-  /** Motifs farther off than the wall, drawn over its masonry and under everything else; none when absent. */
+  /**
+   * Whether the wall hides what is beyond it: `sky`, `deep` and `far` then show only through the holes (`HOLE`) of its
+   * `props`. When false there is no wall in the way (a wood, a cavern): they show everywhere.
+   */
+  solid: z.boolean().default(false),
+  /** Motifs beyond the wall, farthest first (each with a greater `scroll` than the one before; a moon stands still at 0); none when absent. */
+  sky: FarLayerSchema.optional(),
+  deep: FarLayerSchema.optional(),
   far: FarLayerSchema.optional(),
+  /** Motifs on the wall, over its masonry, marks and beams: arches, windows, timber, trunks; none when absent. */
+  props: PropLayerSchema.optional(),
   /** Motifs nearer than the fight, drawn last but never over a creature, a number or the HUD; none when absent. */
   near: NearLayerSchema.optional(),
 });

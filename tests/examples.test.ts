@@ -72,7 +72,7 @@ describe('both example mods', () => {
       expect(satisfies(SDK_VERSION, mod.manifest.sdk), mod.manifest.id).toBe(true);
     }
     // The pack asks for the versions that brought what it uses (a backdrop's `far` and `near`); the first mod for none.
-    expect((await examplePack()).manifest).toMatchObject({ version: '1.2.0', sdk: '^0.1.2', dependencies: { core: '^0.2.2' } });
+    expect((await examplePack()).manifest).toMatchObject({ version: '1.2.1', sdk: '^0.1.2', dependencies: { core: '^0.2.2' } });
     expect((await firstMod()).manifest.sdk).toBe('^0.1.0');
   });
 
