@@ -48,6 +48,8 @@ export function bootCore(
   account: AccountSave = newAccount(),
 ): CoreBoot {
   Object.assign(account.settings, settings);
+  // No choice screen goes on by itself, unless the test asks (`settings.core.fork`).
+  account.settings.core = { fork: { seconds: 0 }, ...(account.settings.core as object | undefined) };
   Object.assign(account.modData, modData);
   const input = new InputMap(DEFAULT_BINDINGS);
   const host = createModHost(account, input);

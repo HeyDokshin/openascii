@@ -1,20 +1,26 @@
 /**
  * `core:fork`: the choice the hero waits for, as an overlay over the delve. At a fork it lists the room's doors by
  * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub; at a room's feature
- * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by, the cursor on
- * Pass by, both with the feature's description), with the description of the option under the cursor below them. ←/→ (or ↑/↓) move the
- * cursor (the delve marks the door under it), confirm (or a tap on an option) takes it, `pause` opens the pause screen over it and `bag` the bag. While open it
+ * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by, both with the
+ * feature's description), with the description of the option under the cursor below them. The cursor starts on the best
+ * option (`game/doors.ts`; Descend at the stairs), which is taken by itself when the countdown (`fork.seconds`) ends.
+ * ←/→ (or ↑/↓) move the cursor (the delve marks the door under it) and stop the countdown for this choice, confirm (or
+ * a tap on an option) takes it, `pause` opens the pause screen over it and `bag` the bag. The countdown stands still
+ * under those, and while the window is portrait. While open it
  * holds the simulation (`core:pause`, then `core:resume` on exit). Text too long for the box is cut with a visible "…".
  */
 
 import { box, type Id, type Screen } from '@openascii/sdk';
 import type { Core } from '../core';
+import { FIGHTER, SKILLS, type Fighter, type HeroSkills } from '../delve/components';
 import { activeDelve, delveContext } from '../delve/context';
 import { chooseOffer } from '../delve/features';
 import { chooseDoor, descend, endDelve } from '../delve/flow';
+import { bestDoor, bestOffer } from '../game/doors';
 import type { RoomFeatureDef } from '../game/features';
 import { LOOK } from '../look';
 import { contentText, t } from '../strings';
+import { createCountdown } from './countdown';
 import { MARKER } from './frame';
 import { BAG_SCREEN, PAUSE_SCREEN } from './ids';
 import { tappedSpan } from './taps';
@@ -47,6 +53,24 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
   let starts: number[] = [];
   let widths: number[] = [];
   let pausing = false;
+  const countdown = createCountdown();
+  /** The countdown's line, and the seconds it was built for (0: not built). */
+  let countLine: number[] = [];
+  let countShown = 0;
+  /** Whether the window is portrait: the game is covered by the app's notice then, so nothing is chosen unseen. */
+  let portrait = false;
+  c.api.events.on('host:orientation', (p) => {
+    portrait = (p as { portrait?: unknown } | undefined)?.portrait === true;
+  });
+  /** The hero as `bestDoor` sees it: what it has left of its life and its potion. */
+  const doorHero = { lifeShare: 1, charges: 0 };
+  const bestForkDoor = (doors: readonly { label: string }[]): number => {
+    const entities = c.api.world.entities;
+    const body = entities.component<Fighter>(FIGHTER).get(ctx.hero);
+    doorHero.lifeShare = body === undefined || body.maxLife <= 0 ? 1 : body.life / body.maxLife;
+    doorHero.charges = entities.component<HeroSkills>(SKILLS).get(ctx.hero)?.potions ?? 0;
+    return bestDoor(doors.map((d) => ({ kind: d.label })), doorHero, ctx.config());
+  };
   const feature = (id: Id): RoomFeatureDef | undefined => c.api.registries.get<RoomFeatureDef>('room_features', id);
 
   return {
@@ -57,6 +81,7 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       mode = s?.phase === 'stairs' ? 'stairs' : s?.phase === 'offer' ? 'offer' : 'fork';
       const inner = FORK_BOXES[mode].w - 4;
       descs = [];
+      let best = DESCEND;
       if (s === undefined) options = [];
       else if (mode === 'stairs') {
         title = ellipsize(` ${t(c, 'fork.stairs_title', { depth: s.depth + 1 })} `, inner);
@@ -66,8 +91,10 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         title = ellipsize(` ${own === undefined ? s.feature : contentText(c, 'room_features', s.feature as Id, 'name', own.name)} `, inner);
         const labels: string[] = [];
         const texts: string[] = [];
+        const defs: { auto?: boolean }[] = [];
         for (const id of ctx.offer.options) {
           const def = feature(id);
+          defs.push(def ?? {});
           const asked = id === s.feature && own?.ask === true && own.offer === undefined;
           const verb = def?.verb === undefined ? t(c, 'feature.use') : contentText(c, 'room_features', id, 'verb', def.verb);
           labels.push(def === undefined ? id : asked ? verb : contentText(c, 'room_features', id, 'name', def.name));
@@ -78,6 +105,7 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
           labels.push(t(c, 'feature.pass'));
           texts.push(texts[0] ?? '');
         }
+        best = bestOffer(defs, ctx.offer.pass);
         const room = Math.max(4, Math.floor((inner - OPTION_GAP * (labels.length - 1)) / Math.max(1, labels.length)) - 2);
         options = labels.map((l, i) => ellipsize(`${i + 1} ${l}`, room));
         descs = texts.map((d) => {
@@ -88,7 +116,9 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         });
       } else {
         title = ellipsize(` ${t(c, 'fork.title')} `, inner);
-        options = s.floor.rooms[s.room]!.doors.map((d, i) => codes(`${i + 1} ${t(c, `door.${d.label}`)}`, inner));
+        const doors = s.floor.rooms[s.room]!.doors;
+        options = doors.map((d, i) => codes(`${i + 1} ${t(c, `door.${d.label}`)}`, inner));
+        best = bestForkDoor(doors);
       }
       const BOX = FORK_BOXES[mode];
       let total = 0;
@@ -101,13 +131,15 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         widths.push(options[i]!.length + OPTION_GAP);
         ox += options[i]!.length + OPTION_GAP;
       }
-      // Asked to use something that has a price, the cursor starts on passing by: a reflexive Enter never opens it.
-      ctx.choiceCursor = mode === 'offer' && ctx.offer.pass ? ctx.offer.options.length : 0;
+      // Asked to use something that has a price, the best option is to pass by: a reflexive Enter never opens it.
+      ctx.choiceCursor = best;
+      countdown.start(ctx.config().fork.seconds);
+      countShown = 0;
       hint = ellipsize(t(c, 'fork.hint'), inner);
       pausing = true;
       c.api.events.emit('core:pause');
     },
-    update(sc) {
+    update(sc, dt) {
       const input = sc.input;
       const n = options.length;
       if (n === 0 || activeDelve(ctx) === undefined) {
@@ -122,13 +154,16 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         sc.stack.push(BAG_SCREEN);
         return;
       }
-      if (input.pressed('left') || input.pressed('up')) ctx.choiceCursor = (ctx.choiceCursor + n - 1) % n;
-      if (input.pressed('right') || input.pressed('down')) ctx.choiceCursor = (ctx.choiceCursor + 1) % n;
+      const back = input.pressed('left') || input.pressed('up');
+      const on = input.pressed('right') || input.pressed('down');
+      if (back) ctx.choiceCursor = (ctx.choiceCursor + n - 1) % n;
+      if (on) ctx.choiceCursor = (ctx.choiceCursor + 1) % n;
+      if (back || on) countdown.stop();
       const tapped = tappedSpan(input, FORK_BOXES[mode].y + 2, 1, starts, widths);
       // A tap off the options does nothing (it must not become a confirm that takes the option under the cursor).
       input.consumeTap();
       if (tapped >= 0) ctx.choiceCursor = tapped;
-      else if (!input.pressed('confirm')) return;
+      else if (!input.pressed('confirm') && (portrait || !countdown.step(dt))) return;
       const choice = ctx.choiceCursor;
       sc.stack.pop();
       if (mode === 'fork') chooseDoor(c, choice);
@@ -153,6 +188,14 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       }
       const desc = descs[ctx.choiceCursor];
       if (desc !== undefined) for (let i = 0; i < desc.length; i++) putCentered(g, x, BOX.w, y + 2 + i, desc[i]!, LOOK.ash);
+      const left = countdown.left();
+      if (left > 0) {
+        if (left !== countShown) {
+          countShown = left;
+          countLine = ellipsize(t(c, 'fork.countdown', { n: left }), BOX.w - 4);
+        }
+        putCentered(g, x, BOX.w, BOX.y + BOX.h - 3, countLine, LOOK.ash);
+      }
       putCentered(g, x, BOX.w, BOX.y + BOX.h - 2, hint, LOOK.ash);
     },
     exit() {

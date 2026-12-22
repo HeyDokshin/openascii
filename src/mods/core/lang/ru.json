@@ -242,6 +242,7 @@
   "fork.stairs_title": "Лестница на глубину {depth}",
   "fork.descend": "Спуститься",
   "fork.return": "Вернуться в город",
+  "fork.countdown": "Дальше через {n}…",
   "fork.hint": "{k_left}/{k_right} выбор   {k_confirm} идти   {k_pause} пауза",
   "pause.title": "Пауза",
   "pause.resume": "Продолжить",

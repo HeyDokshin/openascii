@@ -15,6 +15,8 @@ const WARDEN = 'core:warden' as Id;
 const CRYPT = 'core:crypt' as Id;
 /** Ticks a test lets a delve run before giving up (a floor at walking pace is well under this). */
 const MAX_TICKS = 60 * 60 * 5;
+/** More options than any choice screen lists. */
+const MAX_OPTIONS = 8;
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -105,7 +107,8 @@ function boot(opts: { account?: AccountSave; mods?: LoadedMod[]; enter?: boolean
       throw new Error('the delve never reached a fork or the stairs');
     },
     choose(i) {
-      for (let k = 0; k < i; k++) {
+      // The cursor starts on the best option (a floor's doors), so it is moved until it stands on `i`.
+      for (let k = 0; k < MAX_OPTIONS && delveContext(b.core).choiceCursor !== i; k++) {
         b.press('right');
         b.frame();
       }

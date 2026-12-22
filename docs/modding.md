@@ -2243,6 +2243,7 @@ a built game needs `debug` in the URL for them, e.g. `index.html?debug&delve=exa
 | `debug` | turns on the options below in a built game, and exposes `window.__openascii` (screen, ticks, notices, the grid as text, where it is drawn, how many of each simulation event were sent, a grid cell's centre on the page) for automated checks |
 | `seed=N` | fixes the simulation's seed, so delves repeat exactly (with the same mods, enabled and in the same order) |
 | `turbo=N` | runs N simulation steps per frame (1–16): the same delve, N times faster; for tests and for watching long runs |
+| `countdowns=0` | every choice screen waits for a key instead of taking its best option by itself (`fork.seconds` of core's settings, set on the loaded account in memory) |
 | `delve=<dungeon>` | starts straight in a delve of that dungeon with a throwaway character that is never saved, with the installed mods the stored account has enabled. With it: `depth=N` (default 1), `class=<id>` (default `core:warden`), `level=N`, `gold=N`, `companion=<id>` (the hero is sworn to that `companions` entry, ranks 0) and `lang=<locale>` |
 | `nomods` | (always) loads no installed mod and imports no script (see [Failures](#trust-limits-and-failures)) |
 | `backend=webgpu` / `backend=webgl2` | (always) the renderer to use instead of the Display setting |

@@ -196,6 +196,7 @@
   "fork.stairs_title": "Stairs down to depth {depth}",
   "fork.descend": "Descend",
   "fork.return": "Return to hub",
+  "fork.countdown": "Going on in {n}…",
   "fork.hint": "{k_left}/{k_right} choose   {k_confirm} go   {k_pause} pause",
   "pause.title": "Paused",
   "pause.resume": "Resume",
