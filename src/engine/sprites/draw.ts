@@ -6,6 +6,7 @@
  * Placement: the anchor cell of the current frame lands on `(round(x + dx) − camX, round(y + dy))`.
  * Clipping: `x0`/`y0` inclusive, `x1`/`y1` exclusive, further limited to the grid.
  * Order: attachments marked `behind`, then the base, then the other attachments.
+ * Given a `taken` mask (one byte per cell of the clip, row by row), it also sets the byte of every cell it writes.
  */
 import { DEFAULT_FG, type GridBuffer } from '../grid';
 import { effectProgress } from './effects';
@@ -18,6 +19,11 @@ export interface ClipRect {
   y0: number;
   x1: number;
   y1: number;
+}
+
+/** Sets the byte of grid cell (`col`, `row`), which is inside `clip`, in `taken` (one byte per cell of the clip, row by row). */
+export function markTaken(taken: Uint8Array, clip: ClipRect, col: number, row: number): void {
+  taken[(row - clip.y0) * (clip.x1 - clip.x0) + col - clip.x0] = 1;
 }
 
 const IDLE = 'idle';
@@ -55,6 +61,7 @@ function drawCells(
   mirrored: boolean,
   clip: ClipRect,
   parent: SpriteInstance | null,
+  taken: Uint8Array | null,
 ): void {
   const w = m.w;
   const r0 = Math.max(0, clip.y0 - top, -top);
@@ -80,11 +87,12 @@ function drawCells(
         if (fg < 0) continue;
       }
       g.put(left + c, top + r, cellGlyph, fg);
+      if (taken !== null) markTaken(taken, clip, left + c, top + r);
     }
   }
 }
 
-function drawAttachment(g: GridBuffer, base: SpriteInstance, bm: SpriteModel, bf: SpriteFrame, left: number, top: number, at: Attachment, clip: ClipRect): void {
+function drawAttachment(g: GridBuffer, base: SpriteInstance, bm: SpriteModel, bf: SpriteFrame, left: number, top: number, at: Attachment, clip: ClipRect, taken: Uint8Array | null): void {
   const child = at.inst;
   if (child === null || !child.visible) return;
   const p = bf.attach.get(at.point) ?? bm.attach.get(at.point);
@@ -95,10 +103,10 @@ function drawAttachment(g: GridBuffer, base: SpriteInstance, bm: SpriteModel, bf
   if (cf === undefined) return;
   const cx = left + p.col + Math.round(child.dx) - cm.anchor.col;
   const cy = top + p.row + Math.round(child.dy) - cm.anchor.row;
-  drawCells(g, child, cm, cf, cx, cy, mirrored, clip, base);
+  drawCells(g, child, cm, cf, cx, cy, mirrored, clip, base, taken);
 }
 
-export function drawInstance(g: GridBuffer, i: SpriteInstance, camX: number, clip: ClipRect): void {
+export function drawInstance(g: GridBuffer, i: SpriteInstance, camX: number, clip: ClipRect, taken: Uint8Array | null = null): void {
   if (!i.visible) return;
   const mirrored = i.facing < 0;
   const m = mirrored ? i.left : i.model;
@@ -109,11 +117,11 @@ export function drawInstance(g: GridBuffer, i: SpriteInstance, camX: number, cli
   const n = i.attachmentCount;
   for (let k = 0; k < n; k++) {
     const at = i.attachments[k]!;
-    if (at.behind) drawAttachment(g, i, m, frame, left, top, at, clip);
+    if (at.behind) drawAttachment(g, i, m, frame, left, top, at, clip, taken);
   }
-  drawCells(g, i, m, frame, left, top, mirrored, clip, null);
+  drawCells(g, i, m, frame, left, top, mirrored, clip, null, taken);
   for (let k = 0; k < n; k++) {
     const at = i.attachments[k]!;
-    if (!at.behind) drawAttachment(g, i, m, frame, left, top, at, clip);
+    if (!at.behind) drawAttachment(g, i, m, frame, left, top, at, clip, taken);
   }
 }

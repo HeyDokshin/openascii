@@ -1,6 +1,6 @@
-/** What core's screens share for one simulation: the mod's api. Created once by core's entry. */
+/** What core's screens share for one simulation: the mod's api. Created once by core's entry. And the display setting they all read. */
 
-import type { ModApi } from '@openascii/sdk';
+import { DISPLAY_SETTINGS, DisplaySettingsSchema, type ModApi } from '@openascii/sdk';
 import { CoreConfigSchema } from './config';
 import { defineDelveComponents } from './delve/components';
 import { createDelveContext } from './delve/context';
@@ -19,6 +19,12 @@ import { TonicDefSchema, VendorDefSchema } from './game/vendors';
 
 export interface Core {
   readonly api: ModApi;
+}
+
+/** Whether the player asked for reduced motion (`$display`); screens read it when they open and when they are back on top. */
+export function reducedMotion(c: Core): boolean {
+  const display = DisplaySettingsSchema.safeParse(c.api.settings.get(DISPLAY_SETTINGS));
+  return display.success && display.data.reducedMotion;
 }
 
 /**

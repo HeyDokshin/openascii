@@ -9,16 +9,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coreMod } from '../../src/mods/core/index';
 import { depthScale } from '../../src/mods/core/game/damage';
-import { BEHAVIOUR_AI, type BackdropDef, type DungeonDef, type EnemyDef, type RoomDef } from '../../src/mods/core/game/defs';
+import { BEHAVIOUR_AI, type BackdropDef, type DungeonDef, type EnemyDef, type Layer, type RoomDef } from '../../src/mods/core/game/defs';
 import { generateFloor } from '../../src/mods/core/game/generate';
 import type { BossDef } from '../../src/mods/core/game/bosses';
 import { newHero } from '../../src/mods/core/game/hero';
 import { createRng, type Id, type SpriteModel } from '../../src/sdk/index';
+import { NEON_LIMIT, chroma } from '../../src/mods/core/look';
 import { bootCore } from './boot';
 import { CLASSES, playDelve } from './bot';
 
 afterEach(() => vi.restoreAllMocks());
 
+const CRYPT = 'core:crypt' as Id;
 const THORNWOOD = 'core:thornwood_barrow' as Id;
 const MINE = 'core:sunken_mine' as Id;
 const CINDER = 'core:cinder_vault' as Id;
@@ -398,4 +400,28 @@ describe('each dungeon has two new enemies on new behaviours', () => {
       }
     });
   }
+});
+
+describe("every dungeon's far and near layers", () => {
+  const regs = bootCore(1).world.registries;
+  const backs = [CRYPT, MINE, THORNWOOD, CINDER].map((id) => [id, regs.get<BackdropDef>('backdrops', regs.get<DungeonDef>('dungeons', id)!.backdrop)!] as const);
+
+  it('all four have both, and all eight differ, in their motifs and in their colours', () => {
+    const layers = backs.flatMap(([, b]) => [b.far, b.near]).filter((l): l is Layer => l !== undefined);
+    expect(layers).toHaveLength(8);
+    expect(new Set(layers.map((l) => l.color)).size).toBe(8);
+    const motifs = layers.flatMap((l) => l.glyphs);
+    expect(new Set(motifs).size).toBe(motifs.length);
+  });
+
+  it('far is dimmer than the wall and slower than the camera; near is darker than the ground, faster and sparse; none is neon', () => {
+    for (const [id, { far, near, colors }] of backs) {
+      expect(brightness(far!.color), `${id} far`).toBeLessThan(brightness(colors.wall));
+      expect(brightness(near!.color), `${id} near`).toBeLessThan(brightness(colors.ground));
+      expect(near!.density, id).toBeLessThanOrEqual(0.35);
+      expect(far!.scroll, id).toBeLessThan(1);
+      expect(near!.scroll, id).toBeGreaterThan(1);
+      for (const l of [far!, near!]) expect(chroma(l.color), id).toBeLessThan(NEON_LIMIT);
+    }
+  });
 });

@@ -13,7 +13,8 @@ import { STASH_SIZE, StoredItemDef } from '../../src/mods/core/game/parking';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { SUMMARY_GUARD } from '../../src/mods/core/hub/summary';
-import { TOWN_ROWS } from '../../src/mods/core/hub/town';
+import { TOWN_CLIP, TOWN_ROWS, TownBackdrop } from '../../src/mods/core/hub/town';
+import type { LayerPainter } from '../../src/mods/core/delve/layers';
 import { DungeonDefSchema } from '../../src/mods/core/game/defs';
 import { portalDungeons, startDepths } from '../../src/mods/core/game/portal';
 import type { Id, LoadedMod } from '../../src/sdk/index';
@@ -207,6 +208,78 @@ describe('the town', () => {
         for (const look of near) expect(away.has(look), `${names[k]} (${lang ?? 'en'}):\n${look}`).toBe(true);
       }
     }
+  });
+
+  it('the skyline and the fence cover nothing: every post, name, prompt and the hero look the same with and without them', () => {
+    for (const lang of [undefined, 'ru'] as const) {
+      const layout = vi.spyOn(TownBackdrop.prototype, 'layout');
+      const t = town({ gold: 75 }, lang === undefined ? {} : { lang });
+      const layers = layout.mock.contexts[0] as unknown as { far: LayerPainter; near: LayerPainter };
+      const g = t.sim.grid;
+      const cells = (): string[] => {
+        t.screen();
+        return Array.from(g.glyph, (ch, i) => `${String.fromCodePoint(ch)} ${g.fg[i]} ${g.bg[i]}`);
+      };
+      const looks: string[][] = [];
+      for (let k = 0; k < POSTS_EN.length; k++) {
+        t.go('right');
+        t.frame(20 + k * 25); // at a post or on the way to it
+        looks.push(cells());
+      }
+      layout.mockClear();
+      const bare = town({ gold: 75 }, lang === undefined ? {} : { lang });
+      const bareLayers = layout.mock.contexts[0] as unknown as typeof layers;
+      bareLayers.far.use(undefined, 0);
+      bareLayers.near.use(undefined, 0);
+      const rows = { sky: 0, front: 0 };
+      for (let k = 0; k < POSTS_EN.length; k++) {
+        bare.go('right');
+        bare.frame(20 + k * 25);
+        bare.screen();
+        const b = bare.sim.grid;
+        looks[k]!.forEach((cell, i) => {
+          const plain = `${String.fromCodePoint(b.glyph[i]!)} ${b.fg[i]} ${b.bg[i]}`;
+          if (cell === plain) return;
+          const y = Math.floor(i / 80);
+          // A layer shows only where there was nothing, or a star it hides.
+          expect(plain.slice(0, 1), `cell ${i % 80},${y}`).toMatch(y < TOWN_ROWS.roof ? /[ ·*]/ : / /);
+          if (y < TOWN_ROWS.roof + 3) rows.sky++;
+          else {
+            expect(y).toBeGreaterThanOrEqual(TOWN_ROWS.bottom);
+            expect(y).toBeLessThan(TOWN_CLIP.bottom);
+            rows.front++;
+          }
+        });
+      }
+      // Both are there to be seen.
+      expect(rows.sky).toBeGreaterThan(100);
+      expect(rows.front).toBeGreaterThan(50);
+      layout.mockRestore();
+    }
+  });
+
+  it('with reduced motion set, the town and the delve are told to keep their layers still, also when the setting changes under them', () => {
+    const layout = vi.spyOn(TownBackdrop.prototype, 'layout');
+    const t = town();
+    const backdrop = layout.mock.contexts[0] as TownBackdrop;
+    expect(backdrop.still).toBe(false);
+    openPost(t, 'Stash');
+    t.core.api.settings.set('$display', { reducedMotion: true });
+    t.go('back');
+    expect(t.stack.top()).toBe('core:hub');
+    expect(backdrop.still).toBe(true);
+    const delve = delveContext(t.core).backdrop;
+    expect(delve.still).toBe(false);
+    openPost(t, 'Portal');
+    t.go('confirm');
+    for (let i = 0; i < 4 && t.stack.top() !== 'core:delve'; i++) t.go('confirm');
+    expect(t.stack.top()).toBe('core:delve');
+    expect(delve.still).toBe(true);
+    t.go('pause');
+    t.core.api.settings.set('$display', { reducedMotion: false });
+    t.go('back');
+    expect(t.stack.top()).toBe('core:delve');
+    expect(delve.still).toBe(false);
   });
 
   it('left and right walk the hero along the posts (wrapping), and Enter opens the post chosen; Esc leaves the town', () => {

@@ -23,7 +23,7 @@
  */
 
 import { MOD_FAILED_EVENT, play, type Id, type ModFailedEvent, type Screen, type ScreenCtx, type SpriteInstance, type SpriteScene } from '@openascii/sdk';
-import type { Core } from '../core';
+import { reducedMotion, type Core } from '../core';
 import { delveContext } from '../delve/context';
 import { dressHero, followBody } from '../delve/gear';
 import type { ClassDef } from '../game/defs';
@@ -38,7 +38,7 @@ import { ACCENT_FG, CURSOR_BG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from '../
 import { ellipsize, put } from '../screens/text';
 import { contentText, t, textRevision } from '../strings';
 import { loadSlotHero } from './heroSlot';
-import { TOWN_LAYOUT, TOWN_ROWS, TownBackdrop, layoutPosts, torchSpots, type PostSpot } from './town';
+import { TOWN_CLIP, TOWN_LAYOUT, TOWN_ROWS, TownBackdrop, layoutPosts, torchSpots, type PostSpot } from './town';
 
 const TITLE_W = 76;
 const INFO_X = 3;
@@ -122,7 +122,11 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
     });
     tonics = ready.length > 0 ? ellipsize(t(c, 'hub.tonics', { list: ready.join(', ') }), TITLE_W) : [];
     hint = ellipsize(t(c, 'hub.hint'), TITLE_W);
-    for (const p of posts) p.label = ellipsize(contentText(c, 'vendors', p.id, 'name', p.def.name), TOWN_LAYOUT.spacing - 1);
+    backdrop.clearNames();
+    for (const p of posts) {
+      p.label = ellipsize(contentText(c, 'vendors', p.id, 'name', p.def.name), TOWN_LAYOUT.spacing - 1);
+      backdrop.name(p.x - (p.label.length >> 1), p.label.length);
+    }
     descs = posts.map((p) => ellipsize(contentText(c, 'vendors', p.id, 'desc', p.def.desc), DESC_W));
   };
 
@@ -139,7 +143,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
     );
     posts = spots.map((s, i) => ({ ...s, def: shown[i]!.def, label: [] }));
     scene = api.sprites.scene({ instances: SCENE_SIZE.instances, particles: 1, maxInstances: SCENE_SIZE.max });
-    scene.clip = { x0: 1, y0: TOWN_ROWS.top, x1: api.world.grid.cols - 1, y1: TOWN_ROWS.bottom };
+    scene.clip = { x0: 1, y0: TOWN_CLIP.top, x1: api.world.grid.cols - 1, y1: TOWN_CLIP.bottom };
     scene.worldMin = 0;
     scene.worldMax = width;
     backdrop.layout(spots, width);
@@ -185,8 +189,9 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
     ctx.stack.pop();
   };
 
-  /** Reads the active character's hero, writing back (and saving) what changed; leaves when the hub cannot open. */
+  /** Reads the active character's hero (and how the layers move now), writing back (and saving) what changed; leaves when the hub cannot open. */
   const load = (ctx: ScreenCtx): boolean => {
+    backdrop.still = reducedMotion(c);
     hero = null;
     const slot = api.account.activeSlot();
     if (slot === null) {

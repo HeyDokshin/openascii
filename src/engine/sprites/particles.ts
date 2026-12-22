@@ -28,7 +28,7 @@
 import { z } from 'zod';
 import type { GridBuffer } from '../grid';
 import type { Rng } from '../rng';
-import type { ClipRect } from './draw';
+import { markTaken, type ClipRect } from './draw';
 import { isBadGlyph, isOddSpace } from './model';
 
 /** Defaults of an emitter definition. */
@@ -257,7 +257,7 @@ export class ParticleSystem {
   }
 
   /** Draws into `g`: glyph and foreground only. `camX` is subtracted from x; cells outside `clip` are skipped. */
-  draw(g: GridBuffer, camX: number, clip: ClipRect): void {
+  draw(g: GridBuffer, camX: number, clip: ClipRect, taken: Uint8Array | null = null): void {
     if (this.particles > 0) {
       for (let layer = 0; layer < PARTICLE_LAYERS; layer++) {
         for (let i = 0, n = this.capacity; i < n; i++) {
@@ -270,6 +270,7 @@ export class ParticleSystem {
           const gi = Math.min(t.glyphs.length - 1, Math.floor(p * t.glyphs.length));
           const ci = Math.min(t.colors.length - 1, Math.floor(p * t.colors.length));
           g.put(cx, cy, t.glyphs[gi]!, t.colors[ci]!);
+          if (taken !== null) markTaken(taken, clip, cx, cy);
         }
       }
     }
@@ -287,6 +288,7 @@ export class ParticleSystem {
         const cx = left + k;
         if (cx < clip.x0 || cx >= clip.x1) continue;
         g.put(cx, cy, this.tCodes[base + k]!, fg);
+        if (taken !== null) markTaken(taken, clip, cx, cy);
       }
     }
   }

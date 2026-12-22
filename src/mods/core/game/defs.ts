@@ -223,6 +223,56 @@ const SCENE_MAX_BRICK = 30;
 /** Glyphs, at least one; each code point is one choice. */
 const GlyphsSchema = z.string().min(1);
 
+/** Bounds of a backdrop's far and near layers (`rows` are screen rows of the scene, first and last of a band). */
+export const LAYER_LIMITS = Object.freeze({
+  motifs: 8,
+  lines: 6,
+  width: 12,
+  bands: 4,
+  /** Rows the far layer may use: the wall, under the ceiling's two rows and above the floor line. */
+  far: Object.freeze([Object.freeze([3, 17] as const)]),
+  /** Rows the near layer may use: under the ceiling and well below the feet (hazard marks lie on row 19). */
+  near: Object.freeze([Object.freeze([1, 2] as const), Object.freeze([20, 23] as const)]),
+  /** The most a near layer may move for each column the camera does. */
+  scroll: 3,
+});
+
+/** A motif: 1..6 lines of at most 12 cells (`\n` between them), of visible characters; a space is see-through. */
+const MotifSchema = z
+  .string()
+  .regex(/\S/, 'a motif needs a visible character')
+  .refine((m) => !/(?![ \n])[\s\p{C}]/u.test(m), 'a motif holds visible characters, spaces and line breaks only')
+  .refine((m) => m.split('\n').length <= LAYER_LIMITS.lines, `a motif has at most ${LAYER_LIMITS.lines} lines`)
+  .refine((m) => m.split('\n').every((line) => [...line].length <= LAYER_LIMITS.width), `a motif's line has at most ${LAYER_LIMITS.width} cells`);
+
+/**
+ * A layer of whole motifs scattered along the corridor, behind the wall (`far`) or in front of the fight (`near`).
+ * `density` is the share (0..1) of its places that hold a motif. `rows` are the bands of rows it may use: a motif
+ * stands on the last row of the first band tall enough for it (blank lines in a motif count, so they lift it or keep
+ * it out of a lower band). `scroll` is how far it moves for each column the camera does.
+ */
+export const LayerSchema = z
+  .object({
+    glyphs: z.array(MotifSchema).min(1).max(LAYER_LIMITS.motifs),
+    density: z.number().min(0).max(1),
+    color: ColorSchema,
+    rows: z
+      .array(z.tuple([z.number().int(), z.number().int()]).refine(([from, to]) => from <= to, 'a band of rows is [first, last]'))
+      .min(1)
+      .max(LAYER_LIMITS.bands),
+    scroll: z.number().min(0).max(LAYER_LIMITS.scroll),
+  })
+  .refine((l) => l.glyphs.every((m) => l.rows.some(([from, to]) => to - from + 1 >= m.split('\n').length)), 'every motif must fit in one of the bands of `rows`');
+export type Layer = z.infer<typeof LayerSchema>;
+
+/** Whether every band of `l` lies in one of `allowed`. */
+const inRows = (l: Layer, allowed: readonly (readonly [number, number])[]): boolean => l.rows.every(([from, to]) => allowed.some(([a, b]) => from >= a && to <= b));
+
+/** A layer behind the wall: rows 3..17, slower than the camera. */
+export const FarLayerSchema = LayerSchema.refine((l) => inRows(l, LAYER_LIMITS.far), 'a far layer uses rows 3..17 only').refine((l) => l.scroll <= 1, 'a far layer scrolls 0..1');
+/** A layer in front of the fight: rows 1..2 and 20..23, faster than the camera. */
+export const NearLayerSchema = LayerSchema.refine((l) => inRows(l, LAYER_LIMITS.near), 'a near layer uses rows 1..2 and 20..23 only').refine((l) => l.scroll >= 1, `a near layer scrolls 1..${LAYER_LIMITS.scroll}`);
+
 /**
  * What a dungeon's rooms are drawn against: a ceiling, sparse wall marks, the floor line the creatures stand on, the
  * ground below it, and torches along the wall. Every cell is picked from the world column and row, so the walls
@@ -274,6 +324,10 @@ export const BackdropDefSchema = z.object({
   torchEvery: z.number().int().min(0).max(ROOM_WIDTH_LIMITS.max).default(36),
   /** The torches' palette (a palette name of the torch model, or a `palettes` entry); its first when absent. */
   torchPalette: z.string().min(1).optional(),
+  /** Motifs farther off than the wall, drawn over its masonry and under everything else; none when absent. */
+  far: FarLayerSchema.optional(),
+  /** Motifs nearer than the fight, drawn last but never over a creature, a number or the HUD; none when absent. */
+  near: NearLayerSchema.optional(),
 });
 export type BackdropDef = z.infer<typeof BackdropDefSchema>;
 

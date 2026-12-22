@@ -14,7 +14,7 @@
  */
 
 import type { Screen, TouchButton } from '@openascii/sdk';
-import type { Core } from '../core';
+import { reducedMotion, type Core } from '../core';
 import { SCENE_ROWS } from '../delve/backdrop';
 import { activeDelve, choosing, delveContext } from '../delve/context';
 import { delveBroken, endDelve } from '../delve/flow';
@@ -61,6 +61,11 @@ export function delveScreen(c: Core): Omit<Screen, 'id'> {
     hud.setTouchButtons(buttons);
     c.api.ui.touchStrip(buttons);
   };
+  /** The delve is on top (again): its strip, and the layers of its backdrop still or moving as Settings says now. */
+  const onTop = (): void => {
+    ctx.backdrop.still = reducedMotion(c);
+    showStrip();
+  };
   /** Another screen over the delve: the strip goes until the delve is on top again (`resume`). */
   const cover = (): void => c.api.ui.touchStrip(null);
 
@@ -71,8 +76,8 @@ export function delveScreen(c: Core): Omit<Screen, 'id'> {
     c.api.ui.push(PAUSE_SCREEN);
   });
   return {
-    enter: showStrip,
-    resume: showStrip,
+    enter: onTop,
+    resume: onTop,
     update(sc) {
       const s = activeDelve(ctx);
       // Also when another mod destroyed the hero's entity (the delve then ends as closed).

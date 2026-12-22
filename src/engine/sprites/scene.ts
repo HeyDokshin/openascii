@@ -46,6 +46,9 @@
  *    `POOL_MAX_CAPACITY`); past that `add` drops the spawn, warning once, and returns a stand-in
  *    instance that is inert: invisible, not a member, never stepped or drawn, ignored by `remove`, and
  *    refused by `attach` as base or child (every dropped spawn gets that same object, reset).
+ *  - Front: a backdrop with `drawFront` is called once more after the particles, told which cells an instance or a
+ *    particle wrote this frame (one byte per cell of the viewport, made when the viewport grows, filled only for
+ *    such a backdrop). Without the hook nothing is tracked and the picture is the same.
  *  - `draw` only writes cells; clearing the grid (or a backdrop that paints every cell) is the
  *    caller's business.
  */
@@ -60,6 +63,11 @@ import { ParticleSystem } from './particles';
 export interface Backdrop {
   /** Draws behind every sprite; `camX` already includes the screen shake. */
   draw(g: GridBuffer, camX: number, clip: ClipRect): void;
+  /**
+   * Draws in front of everything, after the instances and particles, with the same `camX`. `taken` says whether an
+   * instance or a particle (a floating number is one) wrote that grid cell this frame; it holds only during the call.
+   */
+  drawFront?(g: GridBuffer, camX: number, clip: ClipRect, taken: (col: number, row: number) => boolean): void;
 }
 
 export interface SpriteSceneOptions {
@@ -141,6 +149,14 @@ export class SpriteScene {
   private shakeTicks = 0;
   private shakeLeft = 0;
   private shakeOffset = 0;
+
+  /** Cells instances and particles wrote this frame, a byte each, row by row of the clip; filled only for a `drawFront`. */
+  private mask = new Uint8Array(0);
+  /** Handed to `drawFront`, created once: whether the cell is in the clip and marked in `mask`. */
+  private readonly isTaken = (col: number, row: number): boolean => {
+    const c = this.clip;
+    return col >= c.x0 && col < c.x1 && row >= c.y0 && row < c.y1 && this.mask[(row - c.y0) * (c.x1 - c.x0) + col - c.x0] === 1;
+  };
 
   constructor(opts: SpriteSceneOptions) {
     this.tickHz = opts.tickHz;
@@ -265,11 +281,13 @@ export class SpriteScene {
     this.particles.step();
   }
 
-  /** Draws the backdrop, then the instances in depth order, then the particles. */
+  /** Draws the backdrop, then the instances in depth order, then the particles, then the backdrop's front (if it has one). */
   draw(g: GridBuffer): void {
     const cam = this.camX + this.shakeOffset;
     const clip = this.clip;
-    if (this.backdrop !== null) this.backdrop.draw(g, cam, clip);
+    const backdrop = this.backdrop;
+    const taken = backdrop?.drawFront === undefined ? null : this.clearedMask();
+    if (backdrop !== null) backdrop.draw(g, cam, clip);
     this.sortIfNeeded();
     const lo = clip.x0 - CULL_MARGIN;
     const hi = clip.x1 + CULL_MARGIN;
@@ -278,9 +296,10 @@ export class SpriteScene {
       if (i.parent !== null) continue;
       const sx = Math.round(i.x + i.dx) - cam;
       if (sx < lo || sx >= hi) continue;
-      drawInstance(g, i, cam, clip);
+      drawInstance(g, i, cam, clip, taken);
     }
-    this.particles.draw(g, cam, clip);
+    this.particles.draw(g, cam, clip, taken);
+    if (taken !== null) backdrop!.drawFront!(g, cam, clip, this.isTaken);
   }
 
   /** Removes every instance and particle and stops the shake; camera, clip and backdrop stay. */
@@ -293,6 +312,15 @@ export class SpriteScene {
     this.particles.clear();
     this.shakeLeft = 0;
     this.shakeOffset = 0;
+  }
+
+  /** The mask for this frame's cells, cleared; made anew only when the viewport has outgrown it. */
+  private clearedMask(): Uint8Array {
+    const c = this.clip;
+    const cells = Math.max(0, c.x1 - c.x0) * Math.max(0, c.y1 - c.y0);
+    if (this.mask.length < cells) this.mask = new Uint8Array(cells);
+    else this.mask.fill(0);
+    return this.mask;
   }
 
   private isPending(i: SpriteInstance): boolean {

@@ -837,7 +837,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `effects.register(name, handler)` | an effect handler `(world, target, params, stacks) => void`, usable from any mod's data as `{ "effect": "<modId>:<name>", "params": … }` |
 | `effects.apply(target, specs, stacks?)` | runs `[{ effect, params }]` on an entity |
 | `sprites.model(id)`, `sprites.palette(model, id?)` | a model (unknown: a `?` block, warned once); its colours by role: the first palette, a palette of the model by name, or a `palettes` entry by id (shared array: do not change it) |
-| `sprites.scene(opts?)` | a new scene (`{ instances?, particles?, maxInstances? }`): `add(model, palette)` gives an instance (a hidden stand-in when the pool is full), `step(rng, onEvent)` each tick, `draw(grid)` |
+| `sprites.scene(opts?)` | a new scene (`{ instances?, particles?, maxInstances? }`): `add(model, palette)` gives an instance (a hidden stand-in when the pool is full), `step(rng, onEvent)` each tick, `draw(grid)`; its `backdrop` is `{ draw(grid, camX, clip), drawFront?(grid, camX, clip, taken) }`: `draw` behind every sprite, `drawFront` after the sprites and particles, where `taken(col, row)` says whether one of them wrote that cell this frame (leave those alone; it holds only during the call) |
 | `sprites.problems()`, `sprites.problemsOf(id)` | problems of the loaded sprite files, `{ file, line, message }`; those of the file a model is drawn from |
 | `sprites.preview(text, file)` | parses a `.sprite` text without registering it: `{ model, problems }` (`model` null when unreadable) |
 | `sprites.update(path, text)`, `sprites.revision()` | re-reads one of the mod's own sprite files (live editing); a number that changes whenever models change |
@@ -1061,6 +1061,14 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   colours, and a torch every `torchEvery` columns (`torchPalette` recolours them). Every cell is picked from its
   world column and row, so the walls scroll with the corridor. Core ships `core:crypt_walls`,
   `core:mine_walls`, `core:thornwood_trees` and `core:cinder_halls`; a dungeon whose backdrop is not loaded is drawn plain, warned once.
+  Two optional layers give it depth: `far` (behind the wall's marks, torches and creatures) and `near` (in front of
+  the fight). Each has `glyphs` (1..8 motifs, each 1..6 lines of at most 12 cells joined with `\n`; a space is
+  see-through), `density` (the share, 0..1, of its places that hold a motif), a `color` (keep `far` dimmer than the
+  wall, `near` darker than the ground marks and sparse), `rows` (bands of screen rows `[first, last]`: a motif stands on the
+  last row of the first band tall enough for it, blank lines counted) and `scroll` (columns it moves for each the camera does).
+  `far` uses rows 3..17 and scrolls 0..1; `near` uses rows 1..2 and 20..23 and scrolls 1..3 (a delve shows rows up to 22; the panel begins
+  below). `near` never covers a creature, a particle, a number, the blessings or a boss's bar. With reduced
+  motion both move with the corridor. Without them a backdrop is drawn as it always was.
 - **`damage_types`**: `name` and `color`. Core's are `core:physical`, `core:fire`, `core:cold`, `core:poison`
   and `core:shadow`. Damage type `ns:name` has the stats `ns:damage_name` and `ns:resist_name`: a mod that adds
   a type adds those two stats too.
@@ -2516,6 +2524,20 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   }
   torchEvery?: integer (>= 0, <= 240) = 36
   torchPalette?: string (min length 1)
+  far?: {
+    glyphs: (string (matching /\S/))[] (at least 1)
+    density: number (>= 0, <= 1)
+    color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    rows: ([integer, integer])[] (at least 1)
+    scroll: number (>= 0, <= 3)
+  }
+  near?: {
+    glyphs: (string (matching /\S/))[] (at least 1)
+    density: number (>= 0, <= 1)
+    color: integer (>= 0, <= 16777215) | string (matching /^#[0-9a-fA-F]{6}$/)
+    rows: ([integer, integer])[] (at least 1)
+    scroll: number (>= 0, <= 3)
+  }
 }
 ```
 

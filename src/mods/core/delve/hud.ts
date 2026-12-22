@@ -230,6 +230,20 @@ export function createHud(c: Core): Hud {
     bossBanner = ellipsize(t(c, 'boss.slain', { name }), TOP_W);
   };
 
+  /** The boss whose fall is told now, or ''. */
+  const fallenBoss = (): Id | '' => (ctx.bossFell.won && api.world.tickCount - ctx.bossFell.at < BOSS_BAR.bannerTicks ? ctx.bossFell.def : '');
+  // The rows written over the scene below: the backdrop's near layer leaves them alone while something is on them.
+  ctx.backdrop.hudRow = (row) => {
+    if (row === SCENE_ROWS.top) {
+      for (let i = 0; i < ctx.blessings.length; i++) if (ctx.blessings[i]!.active) return true;
+      return false;
+    }
+    if (row !== BOSS_BAR.row) return false;
+    const ids = ctx.bossQuery.ids;
+    for (let k = 0; k < ids.length; k++) if (ctx.bosses.get(ids[k]!)!.awake) return true;
+    return fallenBoss() !== '';
+  };
+
   /** The life bar of the boss that has entered (if any), or the line of the one that just fell. */
   const drawBoss = (g: GridBuffer): void => {
     const ids = ctx.bossQuery.ids;
@@ -252,9 +266,9 @@ export function createHud(c: Core): Hud {
       for (let i = 0; i < phases; i++) g.set(bx + BOSS_BAR.bar + 1 + i, y, i <= b.phase ? PIP_ON : PIP_OFF, i <= b.phase ? LOOK.torch : LOOK.stone);
       return;
     }
-    const fell = ctx.bossFell;
-    if (fell.def === '' || !fell.won || api.world.tickCount - fell.at >= BOSS_BAR.bannerTicks) return;
-    bossTexts(fell.def);
+    const fell = fallenBoss();
+    if (fell === '') return;
+    bossTexts(fell);
     caption(g, (g.cols - bossBanner.length) >> 1, BOSS_BAR.row, bossBanner, LOOK.torch);
   };
   /** Each blessing slot's text, made for its feature, seconds left and language. */
