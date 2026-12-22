@@ -257,5 +257,73 @@
     ],
     "kind": "boss",
     "width": 230
+  },
+  {
+    "id": "thornwood_burr_drift",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "core:burr_knot",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.7
+        ]
+      },
+      {
+        "enemies": "#core:thicket_vermin",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.5,
+          1
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "thornwood_sap_still",
+    "tags": [
+      "#core:thornwood_rooms"
+    ],
+    "kind": "fight",
+    "width": 170,
+    "packs": [
+      {
+        "enemies": "#core:brambles",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.6
+        ]
+      },
+      {
+        "enemies": "core:sap_tender",
+        "count": [
+          1,
+          1
+        ],
+        "at": [
+          0.65,
+          0.9
+        ]
+      }
+    ],
+    "weight": 2,
+    "minDepth": 2
   }
 ]

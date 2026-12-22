@@ -1,0 +1,246 @@
+# A grave clutcher: a long-armed dead man still waist-deep in his own grave, one claw raised, who drags mound and all
+# along the floor. Its cast is its rising: a claw out of the soil, then the head, then all of it. The blow is both claws
+# thrown up and brought down in front (hit on frame 3 of 4). Dying, it sinks back.
+sprite grave_clutcher
+size 6 4
+anchor 3 3
+attach head 2 0
+attach feet 3 3
+
+palette default
+  b body   #a8a48a
+  s shade  #5c5648
+  w weapon #c8c0a4
+  e eye    #d8903c
+  a accent #7a6248
+
+palette drowned
+  b body   #8ea49c
+  s shade  #46544e
+  w weapon #b8c8bc
+  e eye    #b8d870
+  a accent #5e6450
+
+action idle fps 2
+--- art
+ .-. w
+ (o) |
+/|#|_/
+.%##%.
+--- colour
+ bbb w
+ beb b
+bbsbbb
+aaaaaa
+--- art
+ .-. v
+ (o) |
+||#|_/
+.%#%%.
+--- colour
+ bbb w
+ beb b
+bbsbbb
+aaaaaa
+
+action walk fps 5
+--- art
+ .-. w
+ (o) |
+/|#|_/
+.%##%.
+--- colour
+ bbb w
+ beb b
+bbsbbb
+aaaaaa
+event step
+--- art
+ .-.
+ (o)_.
+/|#| |
+.%##%w
+--- colour
+ bbb
+ bebbb
+bbsb b
+aaaaaw
+--- art
+  .-.
+  (o).
+_/|#||
+.%##%w
+--- colour
+  bbb
+  bebb
+bbbsbb
+aaaaaw
+attach head 3 0
+event step
+--- art
+  .-.
+  (o)w
+_/|#|/
+.%%#%.
+--- colour
+  bbb
+  bebw
+bbbsbb
+aaaaaa
+attach head 3 0
+
+action attack fps 7 hit 3
+--- art
+w.-. w
+\(o)/
+ |#|
+.%##%.
+--- colour
+wbbb w
+bbebb
+ bsb
+aaaaaa
+--- art
+w.-.w
+\(O)/
+ |#|
+.%##%.
+--- colour
+wbbbw
+bbebb
+ bsb
+aaaaaa
+--- art
+
+ .-._
+_(O)\\
+.%##ww
+--- colour
+
+ bbbb
+bbebbb
+aaaaww
+attach head 2 1
+--- art
+ .-.
+ (o)_
+/|#| \
+.%##%w
+--- colour
+ bbb
+ bebb
+bbsb b
+aaaaaw
+
+action cast fps 10 hit 3
+--- art
+
+
+     w
+.%##%/
+--- colour
+
+
+     w
+aaaaab
+attach head 3 2
+--- art
+
+ .-. w
+ (o) |
+.%##%/
+--- colour
+
+ bbb w
+ beb b
+aaaaab
+attach head 2 1
+--- art
+w.-. w
+\(O) |
+ |#|_/
+.%##%.
+--- colour
+wbbb w
+bbeb b
+ bsbbb
+aaaaaa
+--- art
+ .-. w
+ (o) |
+/|#|_/
+.%##%.
+--- colour
+ bbb w
+ beb b
+bbsbbb
+aaaaaa
+
+action hurt fps 8
+--- art
+.-.  v
+(x)  |
+|#|__/
+.%##%.
+--- colour
+bbb  w
+beb  b
+bsbbbb
+aaaaaa
+attach head 1 0
+--- art
+ .-. w
+ (o) |
+/|#|_/
+.%##%.
+--- colour
+ bbb w
+ beb b
+bbsbbb
+aaaaaa
+
+action die fps 5
+--- art
+.-.  v
+(x)  |
+|#|__/
+.%##%.
+--- colour
+bbb  w
+beb  b
+bsbbbb
+aaaaaa
+attach head 1 0
+--- art
+
+.-.  v
+(x)  |
+.%##%.
+--- colour
+
+bbb  w
+beb  b
+aaaaaa
+attach head 1 1
+--- art
+
+
+ _   v
+.%##%|
+--- colour
+
+
+ b   w
+aaaaab
+attach head 2 2
+--- art
+
+
+
+.%#%v.
+--- colour
+
+
+
+aaaawa
+attach head 3 3

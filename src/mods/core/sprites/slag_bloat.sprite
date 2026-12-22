@@ -1,0 +1,217 @@
+# A slag bloat: a skin of cooled slag blown up like a bladder around what is still molten, light showing through its cracks,
+# waddling on two stubs. Its attack is the swelling before it goes: wider, brighter, then the crust splits (hit on frame 4 of
+# 5). Falling, it slumps and the cracks run white-hot until it bursts.
+sprite slag_bloat
+size 6 4
+anchor 3 3
+attach head 3 1
+attach feet 3 3
+
+palette default
+  b body  #94867c
+  s shade #5e524c
+  e eye   #f8d880
+  g glow  #f08030
+
+palette glassy
+  b body  #7e8c8a
+  s shade #46524f
+  e eye   #e0f0c0
+  g glow  #a0c850
+
+action idle fps 3
+--- art
+ .--.
+(%+%%)
+(%%o*)
+ d  b
+--- colour
+ bbbb
+bsgssb
+bssegb
+ s  s
+--- art
+ .--.
+(%*%%)
+(+%o%)
+ d  b
+--- colour
+ bbbb
+bsgssb
+bgsesb
+ s  s
+
+action walk fps 5
+--- art
+ .--.
+(%+%%)
+(%%o*)
+ d  b
+--- colour
+ bbbb
+bsgssb
+bssegb
+ s  s
+event step
+--- art
+ .--.
+(%*%%)
+(+%o%)
+  db
+--- colour
+ bbbb
+bsgssb
+bgsesb
+  ss
+--- art
+ .--.
+(%+%%)
+(%%o*)
+ b  d
+--- colour
+ bbbb
+bsgssb
+bssegb
+ s  s
+event step
+--- art
+ .--.
+(%%*%)
+(+%o%)
+ |  b
+--- colour
+ bbbb
+bssgsb
+bgsesb
+ s  s
+
+action attack fps 6 hit 4
+--- art
+.-__-.
+(%*%%)
+(+%o*)
+ d  b
+--- colour
+bbbbbb
+bsgssb
+bgsegb
+ s  s
+--- art
+.-^^-.
+{*%+%}
+{+%O*}
+\_--_/
+--- colour
+bbggbb
+bgsgsb
+bgsegb
+bbbbbb
+--- art
+.*^^*.
+{*+*%}
+{+*O*}
+\*--*/
+--- colour
+bggggb
+bgggsb
+bggegb
+bgbbgb
+--- art
+*\**/*
+-****-
+-*OO*-
+*/**\*
+--- colour
+gggggg
+gggggg
+ggeegg
+gggggg
+--- art
+
+ ,++,
+(+ *+)
+\_--_/
+--- colour
+
+ bggb
+bg ggb
+bbbbbb
+
+action hurt fps 8
+--- art
+ .--.
+(%*%%)
+(*%x*)
+ d b
+--- colour
+ bbbb
+bsgssb
+bgsegb
+ s s
+--- art
+ .--.
+(%+%%)
+(%%o*)
+ d  b
+--- colour
+ bbbb
+bsgssb
+bssegb
+ s  s
+
+action die fps 6
+--- art
+
+ .--.
+(%*%%)
+(*%x*)
+--- colour
+
+ bbbb
+bsgssb
+bgsegb
+attach head 3 2
+--- art
+
+
+ .--._
+(*%x*)
+--- colour
+
+
+ bbbbb
+bgsegb
+attach head 3 3
+--- art
+
+
+ .+-+_
+(**x*)
+--- colour
+
+
+ bgbgb
+bggegb
+attach head 3 3
+--- art
+
+
+ .***,
+(****)
+--- colour
+
+
+ bgggb
+bggggb
+attach head 3 3
+--- art
+
+
+
+,%_+%.
+--- colour
+
+
+
+bssgsb
+attach head 3 3

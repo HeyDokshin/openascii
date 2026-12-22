@@ -1,0 +1,185 @@
+# A small burr: half of a burr knot that came apart, knee-high, one eye among its hooks. It rolls after the hero and
+# springs (hit on frame 3 of 4). Its upper half stays empty: it is drawn small in the size of every creature.
+sprite burr_knot_small
+size 6 4
+anchor 3 3
+attach head 3 2
+attach feet 3 3
+
+palette default
+  b body   #9a9060
+  s shade  #66623e
+  w weapon #b8a878
+  e eye    #e0843c
+
+palette frosted
+  b body   #98a8a0
+  s shade  #5c6c68
+  w weapon #c0d0cc
+  e eye    #c8e8f0
+
+action idle fps 4
+--- art
+
+
+ ,\/,
+ <%o>
+--- colour
+
+
+ wwww
+ wsew
+--- art
+
+
+ ,/\,
+ <%o>
+--- colour
+
+
+ wwww
+ wsew
+
+action walk fps 10
+--- art
+
+
+ ,\/,
+ <%o>
+--- colour
+
+
+ wwww
+ wsew
+event step
+--- art
+
+
+ \/\/
+ {o%}
+--- colour
+
+
+ wwww
+ besb
+--- art
+
+
+ ,/\,
+ <o%>
+--- colour
+
+
+ wwww
+ wesw
+event step
+--- art
+
+
+ \/\/
+ {%o}
+--- colour
+
+
+ wwww
+ bseb
+
+action attack fps 9 hit 3
+--- art
+
+
+
+ {%o}
+--- colour
+
+
+
+ bseb
+attach head 3 3
+--- art
+
+
+  __
+ {%o}
+--- colour
+
+
+  bb
+ bseb
+attach head 3 3
+--- art
+
+
+\,\/,/
+-{%o}-
+--- colour
+
+
+wwwwww
+wbsebw
+--- art
+
+
+ ,\/,
+ <%o>
+--- colour
+
+
+ wwww
+ wsew
+
+action hurt fps 8
+--- art
+
+
+ ,\/,
+ <%x>
+--- colour
+
+
+ wwww
+ wsew
+--- art
+
+
+ ,\/,
+ <%o>
+--- colour
+
+
+ wwww
+ wsew
+
+action die fps 7
+--- art
+
+
+ ,\/,
+ <%x>
+--- colour
+
+
+ wwww
+ wsew
+--- art
+
+
+ ,  ,
+\%'x/
+--- colour
+
+
+ w  w
+wsbew
+attach head 3 3
+--- art
+
+
+
+ ,~',
+--- colour
+
+
+
+ wsbw
+attach head 3 3

@@ -287,6 +287,45 @@ describe('core:bomber', () => {
     expect(f.ofType('core:delve_end')).toEqual([expect.objectContaining({ reason: 'died', kills: 2 })]);
   });
 
+  it.each(['core:powder_wretch', 'core:slag_bloat'])("%s's burst reaches well into a hero it came up to, and one that fells it a few columns off", (id) => {
+    const f = fight(arena([grunt()], [one(0.3, 1, id)]));
+    f.step();
+    f.hold();
+    const e = f.enemies()[0]!;
+    noCrits(f);
+    f.until(() => f.killed().length > 0);
+    const [k] = f.killed();
+    expect(k).toMatchObject({ e, def: id, by: e });
+    const hero = f.pos(f.hero());
+    const front = hero.x - (hero.w >> 1) + hero.w;
+    const [h] = f.hazards();
+    // Two columns of the hero, so half a column of rounding or a push does not save it.
+    expect(front - (h!.x - h!.width / 2)).toBeGreaterThanOrEqual(2);
+    f.until(() => f.hazards().length === 0);
+    expect(f.hitsOn(f.hero()).filter((hit) => hit.src === e)).toHaveLength(1);
+
+    // Nor does walking on over it once the way is free.
+    const w = fight(arena([grunt()], [one(0.3, 1, id)]));
+    w.step();
+    w.hold();
+    const first = w.enemies()[0]!;
+    w.until(() => w.killed().length > 0);
+    w.heroFighter().stunTicks = 0;
+    const from = w.pos(w.hero()).x;
+    w.until(() => w.hazards().length === 0);
+    expect(w.pos(w.hero()).x).toBeGreaterThan(from);
+    expect(w.hitsOn(w.hero()).filter((hit) => hit.src === first)).toHaveLength(1);
+
+    const g = fight(arena([grunt()], [one(0.3, 1, id)]));
+    g.step();
+    g.hold();
+    const far = g.enemies()[0]!;
+    g.put(far, 3);
+    g.fighter(far).life = 0;
+    g.until(() => g.killed().length > 0 && g.hazards().length === 0);
+    expect(g.hitsOn(g.hero()).filter((hit) => hit.src === far)).toHaveLength(1);
+  });
+
   it('nine at once: a full hazard pool drops the ninth burst, every one dies once', () => {
     const f = fight(arena([bomber()], [one(0.5, 9)]), { settings: { maxEnemiesOnScreen: 16 } });
     f.step();
@@ -514,6 +553,17 @@ describe('core:lurker', () => {
     expect(f.fighter(e).hidden).toBe(false);
     expect(f.sprite(e).visible).toBe(true);
     expect(f.ctx.arena.order[0]).toBe(e);
+  });
+
+  it('its rising is its `cast`, where its model has one', () => {
+    for (const [sprite, action] of [['core:grave_clutcher', 'cast'], ['core:skeleton', 'idle']] as const) {
+      const f = fight(arena([lurker({ sprite, speed: 1 })], [one(0.4)]));
+      const e = f.enemies()[0]!;
+      f.until(() => f.gap(e) <= 7.5);
+      f.until(() => !f.fighter(e).hidden);
+      if (action === 'cast') expect(f.sprite(e).anim.action, sprite).toBe('cast');
+      else expect(f.sprite(e).anim.action, sprite).not.toBe('cast');
+    }
   });
 
   it.each([2, 1])('its first blow (damage × %d) takes its own wind-up; the next are its attack', (damage) => {

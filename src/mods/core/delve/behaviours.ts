@@ -6,8 +6,9 @@
  * - `observe`, after the ais and before the line moves. A **bomber** (`core:bomber`) that has noticed the hero and has it
  *   within its attack's range winds up its attack and, when a blow would land, has no life left; a stun stops the wind-up.
  *   A **lurker** (`core:lurker`) comes `hidden`; it rises when the hero is within `lurk.reach`, when no other enemy is in
- *   the fight and the hero stands still, or when the stall guard trips. Then it is in the line, at its column or the first
- *   free one to its right, and its first blow has `lurk.windup` and `lurk.damage`. A **charger** (`core:charger`) within
+ *   the fight and the hero stands still, or when the stall guard trips. Then its model plays its `cast`, if it has one;
+ *   it is in the line, at its column or the first free one to its right, and its first blow has `lurk.windup` and
+ *   `lurk.damage`. A **charger** (`core:charger`) within
  *   `charge.from` of the hero, nobody of its side between, winds up (`charge.windup`), then rushes at `charge.speed`,
  *   then recovers (`charge.recover`); a stun, or someone between, ends the rush in recovery with no blow. A **warder**
  *   (`core:warder`) closed up behind another of its side changes places with it: neither overlaps anyone, and it stands
@@ -119,6 +120,7 @@ export function createBehaviours(c: Core, combat: Combat): Behaviours {
     if (sprite === null || sprite === undefined) return;
     sprite.x = p.x;
     sprite.visible = true;
+    if (sprite.model.actions.has('cast')) play(sprite.anim, sprite.model, 'cast', FORCE);
     combat.fx.burst(RISE_EMITTER, p.x, SCENE_ROWS.floor);
   };
 

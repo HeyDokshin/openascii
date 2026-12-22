@@ -31,7 +31,9 @@ import {
 import { bootCore } from './boot';
 
 const HEROES = ['warden', 'hexwright'];
-const ENEMIES = ['corpse', 'skeleton', 'skeleton_archer', 'bat_swarm', 'cultist', 'rat_pack', 'slime', 'ghost', 'brute', 'mimic', 'briar_hound', 'bramble_crawler', 'thorn_witch', 'mossback', 'cinder_golem', 'slag_hurler', 'ember_adept', 'forge_mite'];
+const ENEMIES = ['corpse', 'skeleton', 'skeleton_archer', 'bat_swarm', 'cultist', 'rat_pack', 'slime', 'ghost', 'brute', 'mimic', 'briar_hound', 'bramble_crawler', 'thorn_witch', 'mossback', 'cinder_golem', 'slag_hurler', 'ember_adept', 'forge_mite', 'grave_clutcher', 'lidbearer', 'shaft_tusker', 'powder_wretch', 'burr_knot', 'burr_knot_small', 'sap_tender', 'kiln_ram', 'slag_bloat'];
+/** Creatures whose `cast` is played too: a charger's and a mender's wind-up, a lurker's rising. */
+const CASTING = ['grave_clutcher', 'shaft_tusker', 'sap_tender', 'kiln_ram'];
 const BOSSES: Record<string, [number, number]> = { gravelord: [12, 8], deep_maw: [14, 8], thorn_regent: [12, 8], crucible_tyrant: [14, 8] };
 /** Allies the heroes' skills call (`core:summon`): creatures like the rest, never hurt for long but drawn to be. */
 const SUMMONS = ['shade', 'wisp'];
@@ -122,7 +124,7 @@ describe('the actions each kind of model needs', () => {
       for (const a of CREATURE_ACTIONS) expect(m.actions.has(a), `${name} ${a}`).toBe(true);
       expect(m.actions.has('attack') || m.actions.has('cast'), `${name} attack or cast`).toBe(true);
     }
-    for (const name of COMPANIONS) for (const a of STRIKES) expect(model(name).actions.has(a), `${name} ${a}`).toBe(true);
+    for (const name of [...COMPANIONS, ...CASTING]) for (const a of STRIKES) expect(model(name).actions.has(a), `${name} ${a}`).toBe(true);
   });
 
   it('hub inhabitants and props have their own actions', () => {

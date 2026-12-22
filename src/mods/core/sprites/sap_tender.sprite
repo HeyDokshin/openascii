@@ -1,0 +1,266 @@
+# A sap tender: a stooped old woman of the barrow in a leaf-stitched hood, holding out a wooden bowl that never stops
+# dripping resin. Its cast is the mending: the bowl is lifted, kindles, and is flung over whoever she tends (hit on frame 4 of
+# 5). Left alone, she strikes with the bowl (hit on frame 3 of 4).
+sprite sap_tender
+size 6 4
+anchor 3 3
+attach head 3 0
+attach feet 3 3
+
+palette default
+  c cloth  #7e7a54
+  b body   #a8967c
+  d wood   #a07850
+  e eye    #d8b050
+  a accent #c8903c
+  g glow   #e8b850
+
+palette withered
+  c cloth  #84725a
+  b body   #a49c90
+  d wood   #80705c
+  e eye    #b8c878
+  a accent #90a048
+  g glow   #b8d060
+
+action idle fps 3
+--- art
+  ,-.
+ /#(o
+/##\_U
+/_#_\'
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+--- art
+  ,-.
+ /#(o
+/##\_U
+/_#_\.
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+--- art
+  ,-.
+ /#(-
+/##\_U
+/_#_\,
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+
+action walk fps 5
+--- art
+  ,-.
+ /#(o
+/##\_U
+/_#_\'
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+event step
+--- art
+  ,-.
+ /#(o
+/##\_U
+|_#_|.
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+--- art
+  ,-.
+ /#(o
+/##\_U
+/_#_\,
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+event step
+--- art
+  ,-.
+ /#(o
+/##\_U
+\_#_|
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccc
+
+action attack fps 8 hit 3
+--- art
+  ,-.
+ /#(oU
+/##\/
+/_#_\
+--- colour
+  ccc
+ ccbed
+cccbb
+ccccc
+--- art
+U ,-.
+\/#(o
+/###\
+/_#_\
+--- colour
+d ccc
+bccbe
+ccccc
+ccccc
+--- art
+  ,-.
+ /#(o_
+/###\\
+/_#_\U
+--- colour
+  ccc
+ ccbeb
+ccccbb
+cccccd
+--- art
+  ,-.
+ /#(o
+/##\_U
+/_#_\'
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+
+action cast fps 7 hit 4
+--- art
+  ,-.
+ /#(oU
+/##\/
+/_#_\
+--- colour
+  ccc
+ ccbed
+cccbb
+ccccc
+--- art
+ ,-. U
+/#(o)|
+/##\_/
+/_#_\
+--- colour
+ ccc g
+ccbebb
+cccbbb
+ccccc
+attach head 2 0
+--- art
+ ,-.*U
+/#(o)|
+/##\_/
+/_#_\
+--- colour
+ cccgg
+ccbebb
+cccbbb
+ccccc
+attach head 2 0
+--- art
+*,-.*'
+/#(O)*
+/##\_U
+/_#_\
+--- colour
+gcccgg
+ccbebg
+cccbbg
+ccccc
+attach head 2 0
+--- art
+  ,-.
+ /#(o
+/##\_U
+/_#_\'
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+
+action hurt fps 8
+--- art
+ ,-.
+/#(x
+##\_U
+_#_\,
+--- colour
+ ccc
+ccbe
+ccbbd
+cccca
+attach head 2 0
+--- art
+  ,-.
+ /#(o
+/##\_U
+/_#_\'
+--- colour
+  ccc
+ ccbe
+cccbbd
+ccccca
+
+action die fps 5
+--- art
+ ,-.
+/#(x
+##\_U
+_#_\,
+--- colour
+ ccc
+ccbe
+ccbbd
+cccca
+attach head 2 0
+--- art
+
+  ,-.
+ /#(x
+/_##\U
+--- colour
+
+  ccc
+ ccbe
+cccccd
+attach head 3 1
+--- art
+
+
+  ,-._
+/##(x)
+--- colour
+
+
+  cccc
+cccbeb
+attach head 4 2
+--- art
+
+
+
+_##x~u
+--- colour
+
+
+
+cccead
+attach head 3 3

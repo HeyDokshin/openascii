@@ -1,0 +1,259 @@
+# A kiln ram: a furnace head cast in iron, a curled horn riveted to its cheek and a flat ram for a brow, on two short legs;
+# the fire that drives it burns out behind. Its cast is the wind-up of its charge: it squats and the fire behind flares
+# (released on frame 4 of 5). Close up it butts (hit on frame 3 of 4).
+sprite kiln_ram
+size 6 4
+anchor 3 3
+attach head 4 0
+attach feet 3 3
+
+palette default
+  b body   #94908a
+  m metal  #a89c90
+  a accent #b8814c
+  s shade  #54504c
+  e eye    #f0a848
+  g glow   #e87c30
+
+palette blued
+  b body   #8490a0
+  m metal  #98a4b0
+  a accent #90a0a8
+  s shade  #464e5a
+  e eye    #d0e8f0
+  g glow   #88b8e0
+
+action idle fps 4
+--- art
+  .--.
+*(@#|]
+~[_o|]
+ d  b
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+--- art
+  .--.
++(@#|]
+*[_o|]
+ d  b
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+
+action walk fps 9
+--- art
+  .--.
+*(@#|]
+~[_o|]
+ d  b
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+event step
+--- art
+  .--.
++(@#|]
+*[_o|]
+  db
+--- colour
+  bbbb
+gbasmm
+gbsemm
+  ss
+--- art
+  .--.
+~(@#|]
+*[_o|]
+ b  d
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+event step
+--- art
+  .--.
+*(@#|]
++[_o|]
+ |  |
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+
+action attack fps 8 hit 3
+--- art
+
+* .--.
+~(@#|]
+ [_o|]
+--- colour
+
+g bbbb
+gbasmm
+ bsemm
+attach head 4 1
+--- art
+ .--.
+*@#|]
+*_o|]
+d  b
+--- colour
+ bbbb
+gasmm
+gsemm
+s  s
+attach head 3 0
+--- art
+  .--.
++(@#|]
+*[_o|]
+ /  /
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+event shake
+--- art
+  .--.
+*(@#|]
+~[_o|]
+ d  b
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+
+action cast fps 7 hit 4
+--- art
+
++ .--.
+*(@#|]
+~[_o|]
+--- colour
+
+g bbbb
+gbasmm
+gbsemm
+attach head 4 1
+--- art
+*
+~*.--.
+*(@#|]
++[_o|]
+--- colour
+g
+ggbbbb
+gbasmm
+gbsemm
+attach head 4 1
+--- art
++ *
+**.--.
+*(@#|]
+*[_o|]
+--- colour
+g g
+ggbbbb
+gbasmm
+gbsemm
+attach head 4 1
+--- art
+* .--.
+*(@#|]
+*[_o|]
+ /  /
+--- colour
+g bbbb
+gbasmm
+gbsemm
+ s  s
+--- art
+  .--.
+*(@#|]
+~[_o|]
+ d  b
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+
+action hurt fps 8
+--- art
+ .--.
+~@#|]
+ [x|]
+ d b
+--- colour
+ bbbb
+gasmm
+ bemm
+ s s
+attach head 3 0
+--- art
+  .--.
+*(@#|]
+~[_o|]
+ d  b
+--- colour
+  bbbb
+gbasmm
+gbsemm
+ s  s
+
+action die fps 5
+--- art
+ .--.
+~@#|]
+ [x|]
+ d b
+--- colour
+ bbbb
+gasmm
+ bemm
+ s s
+attach head 3 0
+--- art
+
+  .--.
+.(@#|]
+~[_x|]
+--- colour
+
+  bbbb
+gbasmm
+gbsemm
+attach head 4 1
+--- art
+
+
+ .-.__
+.(@_x]
+--- colour
+
+
+ bbbmm
+gbasem
+attach head 4 3
+--- art
+
+
+
+.(@_=]
+--- colour
+
+
+
+sbasmm
+attach head 4 3

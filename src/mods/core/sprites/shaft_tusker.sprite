@@ -1,0 +1,251 @@
+# A shaft tusker: a low, blind-pale mine boar, bristles along the hump, head carried under the shoulders and two tusks
+# forward. Its cast is the wind-up of its charge: the rump rises, the head goes down, a hoof throws grit. The blow tosses
+# both tusks up (hit on frame 3 of 4).
+sprite shaft_tusker
+size 6 4
+anchor 3 3
+attach head 4 2
+attach feet 3 3
+
+palette default
+  b body   #a08c7c
+  a accent #7a5e48
+  s shade  #5a4c44
+  w weapon #d8d0b8
+  e eye    #d8683c
+  d cloth  #8a8478
+
+palette sooty
+  b body   #84807c
+  a accent #54504e
+  s shade  #46423e
+  w weapon #c4bca8
+  e eye    #e0a048
+  d cloth  #74706a
+
+action idle fps 3
+--- art
+
+ ^^^^.
+(%%(o/
+ d b_/
+--- colour
+
+ aaaab
+bbbbew
+ s sbw
+--- art
+
+ ^^^^.
+(%%(o/
+ d b_/
+--- colour
+
+ aaaab
+bbbbew
+ s sbw
+--- art
+
+ .^^^.
+(%%(o/
+ d b_/
+--- colour
+
+ aaaab
+bbbbew
+ s sbw
+
+action walk fps 10
+--- art
+
+ ^^^^.
+(%%(o/
+ d b_/
+--- colour
+
+ aaaab
+bbbbew
+ s sbw
+event step
+--- art
+
+ ^^^^.
+(%%(o/
+  db_/
+--- colour
+
+ aaaab
+bbbbew
+  ssbw
+--- art
+
+ ^^^^.
+(%%(o/
+ /| \/
+--- colour
+
+ aaaab
+bbbbew
+ ss bw
+event step
+--- art
+
+ .^^^.
+~%%(o/
+/  \_/
+--- colour
+
+ aaaab
+bbbbew
+s  sbw
+
+action attack fps 9 hit 3
+--- art
+^^^.
+(%%%\
+ d\(o/
+~  b_/
+--- colour
+aaab
+bbbbb
+ sbbew
+d  sbw
+--- art
+
+^^^^.
+(%%(o/
+ d b_/
+--- colour
+
+aaaab
+bbbbew
+ s sbw
+--- art
+    //
+ ^^(o
+(%%%/
+ d b
+--- colour
+    ww
+ aabe
+bbbbb
+ s s
+attach head 4 1
+--- art
+
+ ^^^^.
+(%%(o/
+ d b_/
+--- colour
+
+ aaaab
+bbbbew
+ s sbw
+
+action cast fps 8 hit 4
+--- art
+^^^.
+(%%%\
+ d\(o/
+~  b_/
+--- colour
+aaab
+bbbbb
+ sbbew
+d  sbw
+--- art
+^^^.
+(%%%\
+/ \(o/
+~, b_/
+--- colour
+aaab
+bbbbb
+s bbew
+dd sbw
+--- art
+^^^.
+(%%%\
+ d\(o/
+~' b_/
+--- colour
+aaab
+bbbbb
+ sbbew
+dd sbw
+--- art
+
+ ^^^^.
+~%%(o/
+/  \_/
+--- colour
+
+ aaaab
+bbbbew
+s  sbw
+--- art
+
+ ^^^^.
+(%%(o/
+ d b_/
+--- colour
+
+ aaaab
+bbbbew
+ s sbw
+
+action hurt fps 8
+--- art
+
+^^^^.
+(%%(x/
+/ /b_/
+--- colour
+
+aaaab
+bbbbew
+s ssbw
+--- art
+
+ ^^^^.
+(%%(o/
+ d b_/
+--- colour
+
+ aaaab
+bbbbew
+ s sbw
+
+action die fps 5
+--- art
+
+^^^^.
+(%%(x/
+/ /b_/
+--- colour
+
+aaaab
+bbbbew
+s ssbw
+--- art
+
+
+^^^^.
+(%%(x/
+--- colour
+
+
+aaaab
+bbbbew
+attach head 4 3
+--- art
+
+
+ d d
+(%%%x/
+--- colour
+
+
+ s s
+bbbbew
+attach head 4 3

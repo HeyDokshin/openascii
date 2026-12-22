@@ -626,7 +626,8 @@ that mirror, emoticon-free faces) are a good checklist; the example pack's tests
 **Core's models and their conventions.** Core ships the starter art in `src/mods/core/sprites/`: the heroes
 `warden` and `hexwright`; the enemies `corpse`, `skeleton`, `skeleton_archer`, `bat_swarm`, `cultist`, `rat_pack`,
 `slime`, `ghost`, `brute`, `mimic`, `briar_hound`, `bramble_crawler`, `thorn_witch`, `mossback`, `cinder_golem`, `slag_hurler`,
-`ember_adept` and `forge_mite`; the summoned allies `shade` and `wisp`; the companions `shieldbearer` and
+`ember_adept`, `forge_mite`, `grave_clutcher`, `lidbearer`, `shaft_tusker`, `powder_wretch`, `burr_knot` (what it splits into is
+`burr_knot_small`), `sap_tender`, `kiln_ram` and `slag_bloat`; the summoned allies `shade` and `wisp`; the companions `shieldbearer` and
 `lantern_archer` (creatures with both `attack` and `cast`: the cast is their ability); the bosses `gravelord` (12 × 8), `deep_maw` (14 × 8), `thorn_regent` (12 × 8) and `crucible_tyrant` (14 × 8); the hub's `smith`,
 `alchemist`, `mentor`, `stash_chest` and `portal`; the attachments `sword`, `staff`, `shield`, `bow`, `helm` and
 `aura_elite`; and `arrow`, `bolt`, `hazard_mark` (one column of a hazard's mark on the ground, laid across its
@@ -1071,7 +1072,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `armour`, `resist` (damage type id → resistance as a share, e.g. `{ "core:poison": 0.5 }` halves poison; it is set
   on that type's `ns:resist_name` stat, capped like the hero's) and `hitEmitter`. Room packs name enemies by id or tag:
   core's tags are `#core:enemies`, `#core:undead`, `#core:undead_archers`, `#core:vermin`, `#core:oozes`,
-  `#core:bats`, `#core:miners` and `#core:cultists`. Life, damage and xp grow with depth by the dungeon's `scaling`.
+  `#core:bats`, `#core:miners` and `#core:cultists`, and, for the two of each dungeon that come from depth 2 on, `#core:crypt_schemers`,
+  `#core:mine_schemers`, `#core:thornwood_schemers` and `#core:cinder_schemers`. Life, damage and xp grow with depth by the dungeon's `scaling`.
 - **`ai`**: a function `(world, entity) => void` run each tick for every enemy whose `ai` names it, added by a script
   with `api.registries.add`. Before it runs, combat has written the enemy's `core:fighter` view of the line (`aggro`,
   `gapAhead`, `heroGap`, `queue`, `standOff`, `inLine`); it sets `advance` (step towards the hero) and `strike` (start
@@ -1080,7 +1082,7 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   however it falls leaves a hazard (`burst`: `width`, `warn`, `damage` times its blow); `core:splitter` fights like
   melee and leaves smaller ones of itself (`split`: `count`, their `life` and `damage` as shares of its own, their
   `sprite`) that do not split and give no xp and no drops; `core:lurker` lies unseen and untouchable, in nobody's way,
-  until the hero is within `lurk.reach` (or nobody else is left and the hero stands still), then fights like melee, its
+  until the hero is within `lurk.reach` (or nobody else is left and the hero stands still), then rises (its model's `cast`, if it has one) and fights like melee, its
   first blow with `lurk.windup` and `lurk.damage` times its attack's; `core:charger` stands `charge.from` columns off
   and, with nobody of its side between, plays its `cast` for `charge.windup`, rushes at `charge.speed` and strikes as it
   arrives, then recovers for `charge.recover` (a stun, or someone stepping between, ends the rush with no blow);

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { Id, Rng } from '@openascii/sdk';
 import { createRng } from '../../src/sdk/index';
@@ -281,18 +282,57 @@ describe("core's dungeons and room templates", () => {
   const DUNGEONS = ['core:crypt', 'core:sunken_mine', 'core:thornwood_barrow', 'core:cinder_vault'] as Id[];
   const templatesOf = (d: DungeonDef): Pool => reg.resolve('rooms', d.rooms).map((id) => [id, reg.get<RoomDef>('rooms', id)!] as [Id, RoomDef]);
 
-  it('ships four dungeons, each with 12 room templates covering every kind and bosses for depths 5 and 10', () => {
+  it('ships four dungeons, each with 14 room templates covering every kind and bosses for depths 5 and 10', () => {
     expect([...reg.ids('dungeons')].sort()).toEqual([...DUNGEONS].sort());
     for (const id of DUNGEONS) {
       const d = reg.get<DungeonDef>('dungeons', id)!;
       const pool = templatesOf(d);
-      expect(pool.length, id).toBe(12);
+      expect(pool.length, id).toBe(14);
       expect(new Set(pool.map(([, def]) => def.kind)), id).toEqual(new Set(ROOM_KINDS));
       expect(d.bossEvery).toBe(5);
       expect(d.bosses.length).toBeGreaterThanOrEqual(2);
       expect(d.name.length).toBeGreaterThan(0);
       expect(pool.every(([, def]) => def.weight > 0)).toBe(true);
       expect(pool.some(([, def]) => (def.minDepth ?? 1) > 1)).toBe(true);
+    }
+  });
+
+  /** Seeds 1..20 of a dungeon's first floor: its plan, and whom each room's packs and guardians may bring; recorded before the schemers came. */
+  const FIRST_FLOORS: Record<string, string> = {
+    'core:crypt': '327c7523ddf4c14b',
+    'core:sunken_mine': '437c983eae5bf2de',
+    'core:thornwood_barrow': '2c5597e8d95b383d',
+    'core:cinder_vault': 'fc213cf2e08bde36',
+  };
+
+  it('depth 1 is unchanged: what comes deeper changes neither its rooms nor who is in them (seeds 1–20)', () => {
+    for (const id of DUNGEONS) {
+      const d = reg.get<DungeonDef>('dungeons', id)!;
+      const pool = templatesOf(d);
+      const hash = createHash('sha256');
+      for (let seed = 1; seed <= 20; seed++) {
+        const plan = generateFloor(d, 1, pool, rng(seed));
+        const packs = plan.rooms.map((r) => {
+          const def = reg.get<RoomDef>('rooms', r.def);
+          return [...(def?.packs ?? []), ...(def?.guardians ?? [])].map((p) => reg.resolve('enemies', p.enemies));
+        });
+        hash.update(JSON.stringify([plan, packs]));
+      }
+      expect(hash.digest('hex').slice(0, 16), id).toBe(FIRST_FLOORS[id]);
+    }
+  });
+
+  it('deeper floors meet them: at depth 3 every schemer of a dungeon is on some floor of it (seeds 1–40)', () => {
+    for (const [id, tag] of [['core:crypt', '#core:crypt_schemers'], ['core:sunken_mine', '#core:mine_schemers'], ['core:thornwood_barrow', '#core:thornwood_schemers'], ['core:cinder_vault', '#core:cinder_schemers']] as const) {
+      const d = reg.get<DungeonDef>('dungeons', id as Id)!;
+      const pool = templatesOf(d);
+      const met = new Set<Id>();
+      for (let seed = 1; seed <= 40; seed++) {
+        for (const r of generateFloor(d, 3, pool, rng(seed)).rooms) for (const p of reg.get<RoomDef>('rooms', r.def)?.packs ?? []) for (const e of reg.resolve('enemies', p.enemies)) met.add(e);
+      }
+      const schemers = reg.resolve('enemies', tag as Id);
+      expect(schemers.length, id).toBe(2);
+      for (const e of schemers) expect(met.has(e), `${id} ${e}`).toBe(true);
     }
   });
 

@@ -242,5 +242,73 @@
     ],
     "kind": "boss",
     "width": 230
+  },
+  {
+    "id": "mine_tusker_run",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "fight",
+    "width": 190,
+    "packs": [
+      {
+        "enemies": "core:shaft_tusker",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.6
+        ]
+      },
+      {
+        "enemies": "#core:oozes",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.6,
+          1
+        ]
+      }
+    ],
+    "weight": 3,
+    "minDepth": 2
+  },
+  {
+    "id": "mine_powder_store",
+    "tags": [
+      "#core:mine_rooms"
+    ],
+    "kind": "fight",
+    "width": 160,
+    "packs": [
+      {
+        "enemies": "core:powder_wretch",
+        "count": [
+          1,
+          2
+        ],
+        "at": [
+          0.3,
+          0.7
+        ]
+      },
+      {
+        "enemies": "#core:vermin",
+        "count": [
+          2,
+          3
+        ],
+        "at": [
+          0.4,
+          1
+        ]
+      }
+    ],
+    "weight": 2,
+    "minDepth": 2
   }
 ]

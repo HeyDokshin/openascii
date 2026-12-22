@@ -234,5 +234,68 @@
     "armour": 20,
     "hitEmitter": "core:hit_spark",
     "loot": "core:strong_foe"
+  },
+  {
+    "id": "grave_clutcher",
+    "tags": [
+      "#core:crypt_schemers",
+      "#core:enemies"
+    ],
+    "name": "Grave Clutcher",
+    "sprite": "core:grave_clutcher",
+    "life": 24,
+    "ai": "core:lurker",
+    "behaviour": {
+      "lurk": {
+        "reach": 7,
+        "damage": 2,
+        "windup": 0.8
+      }
+    },
+    "attack": {
+      "damage": 4,
+      "type": "core:physical",
+      "interval": 2.1,
+      "range": 1,
+      "windup": 0.5
+    },
+    "speed": 5.4,
+    "xp": 8,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
+  },
+  {
+    "id": "lidbearer",
+    "tags": [
+      "#core:crypt_schemers",
+      "#core:enemies"
+    ],
+    "name": "Lidbearer",
+    "sprite": "core:lidbearer",
+    "life": 36,
+    "ai": "core:warder",
+    "behaviour": {
+      "guard": {
+        "share": 0.5
+      }
+    },
+    "attack": {
+      "damage": 4.5,
+      "type": "core:physical",
+      "interval": 2.6,
+      "range": 1,
+      "windup": 0.7
+    },
+    "speed": 6.8,
+    "xp": 9,
+    "armour": 15,
+    "resist": {
+      "core:poison": 0.5
+    },
+    "hitEmitter": "core:dust",
+    "loot": "core:foe"
   }
 ]
