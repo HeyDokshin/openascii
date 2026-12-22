@@ -17,14 +17,14 @@ screens and presses the real keys. Only the hub routine calls the game's rules d
 
 Options:
 - `--seeds N` (default 40) and `--seed-from S` (default 1);
-- `--policy casual|sharp|hands_off` (default `casual`);
+- `--policy casual|sharp|hands_off|auto_doors|first_door` (default `casual`);
 - `--classes`, `--delves`, `--boss-depth`, `--max-depth`, `--cursed-depth`;
 - `--dungeon ID` plays another dungeon than the crypt (fresh heroes from its depth 1, replayed heroes from level 1);
 - `--chain` plays heroes through every dungeon in turn instead (see "The dungeon chain"); with it, `--deep-depth N`
   and `--deep-delves N` send each hero that killed a dungeon's first boss on to the boss of depth N there;
 - `--trace N` prints each delve of the first N replayed heroes; `--json` prints the numbers as JSON.
 
-**The players** (`POLICIES` in the bot). All three choose the same way at forks, at the stairs and at features.
+**The players** (`POLICIES` in the bot). All choose the same way at the stairs and at features, and the first three at forks too.
 
 - **`casual`** is the reference. Every balance target is measured with it. It waits 0.5–1 s (`CASUAL_REACTION`) from
   the moment a key becomes useful to pressing it.
@@ -32,6 +32,8 @@ Options:
 - **`hands_off`** presses no skill and no potion, ever. Since auto-use, its hero has every auto flag on: the game
   casts its skills and drinks its potion by its own rules (`game/autoUse.ts`). `casual` and `sharp` play with every
   auto flag off, as they were measured before auto-use existed.
+- **`auto_doors`** and **`first_door`** are `casual` but for the forks: the game's best door (`game/doors.ts`), and always
+  the first.
 
 **What a player presses.**
 

@@ -27,13 +27,14 @@ import { createModApi, createModHost, createRng, type Id, type RegistryView } fr
 import { ScreenStack } from '../../src/ui/screens';
 import type { Core } from '../../src/mods/core/core';
 import { coreMod } from '../../src/mods/core/index';
-import { SKILLS, type DelveState, type HeroSkills } from '../../src/mods/core/delve/components';
+import { SKILLS, type HeroSkills } from '../../src/mods/core/delve/components';
 import { activeDelve, delveContext, type DelveContext, type DelveEnd } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { POTION_ACTION, SKILL_ACTIONS } from '../../src/mods/core/delve/skills';
 import { EQUIP_SLOTS, HeroSaveDef, newHero, type HeroSave, type ItemInstance, type Rarity } from '../../src/mods/core/game/hero';
 import { equip, type ItemBase } from '../../src/mods/core/game/items';
 import { allAuto } from '../../src/mods/core/game/autoUse';
+import { bestDoor } from '../../src/mods/core/game/doors';
 import { COMPANION_LINES, OATH_MARK, buyRank, canBuyRank, rankCost, recruitFromTree, type CompanionDef, type CompanionLine } from '../../src/mods/core/game/companion';
 import { canRank, classTree, rankUp } from '../../src/mods/core/game/progression';
 import { improvePotion, potionCost, rollStock, sell, sellPrice, stockPrice, buyStock, type VendorDef } from '../../src/mods/core/game/vendors';
@@ -70,7 +71,9 @@ export interface BotPolicy {
   pushOn: boolean;
   /** A monster this many columns from the hero or closer: fire the skills (null: the hero's attack range, at least the engage range). */
   skillRange: number | null;
-  /** Door kinds, most wanted first (a kind not listed comes last). */
+  /** How it takes a fork: by its own list `doors`, as the game's best door (`game/doors.ts`), or always the first. */
+  forks: 'list' | 'best' | 'first';
+  /** Door kinds, most wanted first (a kind not listed comes last), for `forks: 'list'`. */
   doors: readonly RoomKind[];
   /** Return to the hub at the stairs of this depth (Infinity: never by depth). */
   stopAfter: number;
@@ -90,6 +93,7 @@ const SHARP: Readonly<BotPolicy> = Object.freeze({
   leaveBelow: 0.5,
   pushOn: false,
   skillRange: null,
+  forks: 'list',
   doors: Object.freeze(['treasure', 'fight', 'shrine', 'rest', 'elite', 'cursed'] as RoomKind[]),
   stopAfter: Infinity,
   auto: false,
@@ -99,12 +103,15 @@ const SHARP: Readonly<BotPolicy> = Object.freeze({
  * The bot's players. `sharp` presses on the tick something becomes useful; `casual` (the reference for the balance
  * targets) reacts after `CASUAL_REACTION`; both play with auto-use off, as measured before it existed. `hands_off`
  * presses no skill and no potion and leaves them to auto-use (every flag on), and only chooses (doors, stairs,
- * features) as the others do.
+ * features) as the others do. `auto_doors` and `first_door` are `casual` but for the doors: the best one, and always
+ * the first (the comparison for it).
  */
 export const POLICIES = Object.freeze({
   sharp: SHARP,
   casual: Object.freeze({ ...SHARP, reaction: CASUAL_REACTION }),
   hands_off: Object.freeze({ ...SHARP, skills: false, potion: false, auto: true }),
+  auto_doors: Object.freeze({ ...SHARP, reaction: CASUAL_REACTION, forks: 'best' }),
+  first_door: Object.freeze({ ...SHARP, reaction: CASUAL_REACTION, forks: 'first' }),
 }) satisfies Readonly<Record<string, Readonly<BotPolicy>>>;
 export type PolicyName = keyof typeof POLICIES;
 /** The policy the balance targets are measured with. */
@@ -122,6 +129,14 @@ export interface FloorReport {
   gearIlvl: number;
   /** The hero's share of life left at the stairs. */
   life: number;
+}
+
+export interface ForkReport {
+  doors: RoomKind[];
+  lifeShare: number;
+  charges: number;
+  choice: number;
+  entered: RoomKind | '';
 }
 
 export interface DelveReport {
@@ -156,6 +171,8 @@ export interface DelveReport {
   openedCursed: boolean;
   /** Simulated ticks of the whole delve. */
   ticks: number;
+  /** Every fork: its doors, the hero's state there, the door taken and the kind of room entered through it. */
+  forks: ForkReport[];
   /** The hero after the delve (as written to its slot). */
   hero: HeroSave;
 }
@@ -220,9 +237,10 @@ export function gearIlvl(h: HeroSave): number {
   return n === 0 ? 0 : sum / n;
 }
 
-/** The index of the option to take at a fork: the door of the most wanted kind. */
-function pickDoor(s: DelveState, policy: BotPolicy): number {
-  const doors = s.floor.rooms[s.room]!.doors;
+/** The index of the door to take at a fork, by the policy (`lifeShare` and `charges` are the hero's there). */
+function pickDoor(ctx: DelveContext, doors: readonly { label: RoomKind }[], policy: BotPolicy, lifeShare: number, charges: number): number {
+  if (policy.forks === 'first') return 0;
+  if (policy.forks === 'best') return bestDoor(doors.map((d) => ({ kind: d.label })), { lifeShare, charges }, ctx.config());
   let best = 0;
   let bestRank = Infinity;
   for (let i = 0; i < doors.length; i++) {
@@ -312,9 +330,12 @@ export function playDelve(opts: DelveOptions): DelveReport {
     roomMax = 0;
     idle = 0;
   };
+  const forks: ForkReport[] = [];
   api.events.on('core:room_entered', (p) => {
     closeRoom();
     roomKind = (p as { kind: RoomKind }).kind;
+    const fork = forks[forks.length - 1];
+    if (fork !== undefined && fork.entered === '') fork.entered = roomKind;
     rooms.push(roomKind);
   });
   api.events.on('core:floor_done', (p) => {
@@ -362,8 +383,14 @@ export function playDelve(opts: DelveOptions): DelveReport {
     deepest = Math.max(deepest, s.depth);
     if (s.phase === 'fork' || s.phase === 'stairs' || s.phase === 'offer') {
       let choice = 0;
-      if (s.phase === 'fork') choice = pickDoor(s, policy);
-      else if (s.phase === 'stairs') {
+      if (s.phase === 'fork') {
+        const hf = ctx.fighters.get(ctx.hero)!;
+        const k = api.world.entities.component<HeroSkills>(SKILLS).get(ctx.hero)!;
+        const doors = s.floor.rooms[s.room]!.doors;
+        const lifeShare = hf.life / hf.maxLife;
+        choice = pickDoor(ctx, doors, policy, lifeShare, k.potions);
+        forks.push({ doors: doors.map((d) => d.label), lifeShare, charges: k.potions, choice, entered: '' });
+      } else if (s.phase === 'stairs') {
         const hf = ctx.fighters.get(ctx.hero)!;
         const k = api.world.entities.component<HeroSkills>(SKILLS).get(ctx.hero)!;
         const spent = k.potions === 0 && hf.life / hf.maxLife < policy.leaveBelow;
@@ -403,7 +430,7 @@ export function playDelve(opts: DelveOptions): DelveReport {
   const finished = end as DelveEnd | null;
   if (finished === null) throw new Error(`delve seed ${opts.seed} did not end within ${MAX_DELVE_TICKS} ticks`);
   const hero = decode(HeroSaveDef, b.account.slots[0]!.hero);
-  return { end: finished, startDepth, deepest, floors, killer, diedIn, roomIdle, rooms, bosses: finished.bosses, bossKills, bossFights, presses, casts, reactions, bossLevelUps, openedCursed, taken, ticks: finished.ticks, hero };
+  return { end: finished, startDepth, deepest, floors, killer, diedIn, roomIdle, rooms, bosses: finished.bosses, bossKills, bossFights, presses, casts, reactions, bossLevelUps, openedCursed, taken, ticks: finished.ticks, forks, hero };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

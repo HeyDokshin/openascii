@@ -7,6 +7,7 @@ import { SPEED_LIMITS, z } from '@openascii/sdk';
 import { PROGRESSION_DEFAULTS as PD, XP_LIMITS } from './game/xp';
 import { ECONOMY_DEFAULTS as ED } from './game/vendors';
 import { AUTO_USE_DEFAULTS as AD } from './game/autoUse';
+import { DOOR_DEFAULTS as DD } from './game/doors';
 
 /** A rarity's relative chance among drops (before `core:find_items`). */
 const rarityWeight = (dflt: number) => z.number().min(0).max(1000).default(dflt);
@@ -18,6 +19,7 @@ const LOOT_DEFAULTS = Object.freeze({ goldPerDepth: 0.15 });
 const ELITE_DEFAULTS = Object.freeze({ life: 2.5, damage: 1.3, xp: 3 });
 const BOSS_DEFAULTS = Object.freeze({ entrance: 26, intro: 1.2, at: 0.5 });
 const COMPANION_DEFAULTS = Object.freeze({ gap: 1, downRooms: 1, returnLife: 1 });
+const FORK_DEFAULTS = Object.freeze({ seconds: 3 });
 
 /** Most enemies a room may have in play at once, whatever the settings say (the rest wait and enter). */
 export const MAX_ENEMIES_ON_SCREEN = 16;
@@ -49,6 +51,19 @@ export const CoreConfigSchema = z.object({
   doorSpacing: z.number().int().min(11).max(30).default(12),
   /** Columns between where the hero stops at a fork or the stairs and the first door. */
   doorLead: z.number().int().min(4).max(40).default(12),
+  /** Seconds a choice at a fork, the stairs or a room's feature waits before its best option is taken (0: it waits for a key). */
+  fork: z
+    .object({ seconds: z.number().min(0).max(60).default(FORK_DEFAULTS.seconds) })
+    .default({ ...FORK_DEFAULTS }),
+  /** Door kinds, most wanted first: the best door of a fork (`game/doors.ts`). */
+  doorOrder: z.array(z.string()).default([...DD.doorOrder]),
+  /** A rest spot is worth its door only below this share of life, or with fewer potion charges than this. */
+  rest: z
+    .object({
+      lifeBelow: z.number().min(0).max(1).default(DD.rest.lifeBelow),
+      chargesBelow: z.number().int().min(0).max(20).default(DD.rest.chargesBelow),
+    })
+    .default({ ...DD.rest }),
   /** Columns between the hero and a room's feature (a shrine, a chest) where it stops to use it. */
   featureLead: z.number().int().min(0).max(12).default(1),
   /** An elite's life, damage and xp, as multiples of its base enemy's at the same depth (before its modifiers). */

@@ -2,7 +2,7 @@
 /**
  * Plays the built-in `core` mod headless with the balance bot (`tests/core/bot.ts`) and prints what it measured.
  *
- *   node scripts/playtest.mjs [--seeds N] [--seed-from S] [--policy casual|sharp|hands_off] [--classes core:warden,core:hexwright] [--delves N] [--boss-depth N] [--max-depth N] [--cursed-depth N] [--dungeon ID] [--trace N] [--json] [--verbose]
+ *   node scripts/playtest.mjs [--seeds N] [--seed-from S] [--policy casual|sharp|hands_off|auto_doors|first_door] [--classes core:warden,core:hexwright] [--delves N] [--boss-depth N] [--max-depth N] [--cursed-depth N] [--dungeon ID] [--trace N] [--json] [--verbose]
  *   node scripts/playtest.mjs --chain [--seeds N] [--seed-from S] [--policy P] [--classes ...] [--delves N] [--boss-depth N] [--deep-depth N] [--deep-delves N] [--json]
  *
  * For each class it plays N fresh level-1 heroes from depth 1 of `--dungeon` (default the crypt) until they fall (or

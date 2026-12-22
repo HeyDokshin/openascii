@@ -9,6 +9,7 @@ import { CASUAL_REACTION, CLASSES, CRYPT, DUNGEON_CHAIN, POLICIES, bootHero, cam
 import type { BossDef } from '../../src/mods/core/game/bosses';
 import { OATH_MARK } from '../../src/mods/core/game/companion';
 import type { EnemyDef } from '../../src/mods/core/game/defs';
+import { DOOR_DEFAULTS, bestDoor } from '../../src/mods/core/game/doors';
 import { newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
 import type { Id } from '../../src/sdk/index';
 
@@ -41,6 +42,21 @@ describe('the balance bot', () => {
     const strip = (d: DelveReport) => ({ ...d, hero: undefined });
     expect(strip(a)).toEqual(strip(b));
     expect(a.hero).toEqual(b.hero);
+  });
+
+  it('auto_doors takes the best door at every fork of a delve; first_door always takes the first', () => {
+    const delve = (policy: typeof POLICIES.casual) => playDelve({ cls: 'core:warden' as Id, hero: { ...newHero(), level: 12 }, seed: 2, policy: { ...policy, stopAfter: 2 } });
+    const auto = delve(POLICIES.auto_doors);
+    expect(auto.forks.length).toBeGreaterThan(0);
+    for (const f of auto.forks) {
+      expect(f.choice).toBe(bestDoor(f.doors.map((kind) => ({ kind })), f, DOOR_DEFAULTS));
+      // The door chosen is the one walked through.
+      expect(f.entered).toBe(f.doors[f.choice]);
+    }
+    expect(auto.forks.some((f) => f.choice !== 0)).toBe(true);
+    const first = delve(POLICIES.first_door);
+    expect(first.forks.length).toBeGreaterThan(0);
+    expect(first.forks.every((f) => f.choice === 0 && f.entered === f.doors[0])).toBe(true);
   });
 
   it('leaves at the stairs when it says to', () => {

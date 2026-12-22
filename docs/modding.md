@@ -986,6 +986,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   it; then it is used at once (`use`: a `feature_handlers` entry and its `params`), or the player is asked first
   (`ask`: its `verb`, "Use" in the player's language when it has none, or Pass by; the cursor starts on Pass by, so a reflexive Enter does not use it), or chooses one of up to three other features it `offer`s (the chosen one's `use`
   runs here). One with neither `use` nor `offer` is scenery (a stairs room's stairs are drawn with its feature).
+  `auto: true` marks the best option (`bestOffer` in `game/doors.ts`): the first marked option is it; with none marked
+  it is Pass by where the player is asked, and the first option otherwise.
   Core's handlers and their params (bounded by `FEATURE_LIMITS` in `src/mods/core/game/features.ts`, checked when
   the data loads): `core:bless` `{ mods?, seconds?, potions?, effects? }` (stat changes `{ stat, op, value }` on the
   hero for `seconds`, or for the rest of the delve without it; potion charges back, never above what the hero
@@ -2441,6 +2443,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
 {
   name: string (min length 1)
   desc?: string = ""
+  auto?: boolean
   verb?: string (min length 1)
   sprite: id
   palette?: string (min length 1)
