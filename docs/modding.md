@@ -985,7 +985,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   entrance and in front of the doors), `actions` (`use`: the prop's action when used; `after`: the one it holds then),
   an `emitter` that bursts when it is used, and `seconds` the hero stands there (0..10). The hero stops in front of
   it; then it is used at once (`use`: a `feature_handlers` entry and its `params`), or the player is asked first
-  (`ask`: its `verb`, "Use" in the player's language when it has none, or Pass by; the cursor starts on Pass by, so a reflexive Enter does not use it), or chooses one of up to three other features it `offer`s (the chosen one's `use`
+  (`ask`: its `verb`, "Use" in the player's language when it has none, or Pass by; the cursor starts on the best
+  option: Pass by, so a reflexive Enter does not use it, unless the feature marks an option `auto: true`), or chooses one of up to three other features it `offer`s (the chosen one's `use`
   runs here). One with neither `use` nor `offer` is scenery (a stairs room's stairs are drawn with its feature).
   `auto: true` marks the best option (`bestOffer` in `game/doors.ts`): the first marked option is it; with none marked
   it is Pass by where the player is asked, and the first option otherwise.
@@ -1098,8 +1099,8 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   hero's side on an enemy behind it loses `guard.share` (the largest of several, the blow still doing at least 1; never on
   a warder or a boss, nor of poison); `core:mender` stands `mend.keep` columns off and every `mend.every` seconds gives the ally worst off (below
   `mend.below` of its life, within `mend.range`, never a boss or another mender) `mend.share` of its maximum life after its attack's
-  wind-up, and once only menders are left in sight they all fight like melee and mend nobody. A boss whose phase names one of these three fights like
-  melee. An enemy whose `ai` is not
+  wind-up, and once only menders are left in sight they all fight like melee and mend nobody. A boss whose phase names `core:bomber`, `core:charger`,
+  `core:warder` or `core:mender` fights like melee. An enemy whose `ai` is not
   loaded uses core's one for its role, warned once. An `ai` that throws unloads its mod (`host:mod_failed`) and its
   enemies fall back to core's. No `ai` can hold a room forever: an enemy standing beyond where the hero can reach
   from its last spot in the room is walked in whatever its `ai` says and whether or not it has noticed the hero, and a

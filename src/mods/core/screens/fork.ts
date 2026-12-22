@@ -4,8 +4,8 @@
  * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by, both with the
  * feature's description), with the description of the option under the cursor below them. The cursor starts on the best
  * option (`game/doors.ts`; Descend at the stairs), which is taken by itself when the countdown (`fork.seconds`) ends.
- * ←/→ (or ↑/↓) move the cursor (the delve marks the door under it) and stop the countdown for this choice, confirm (or
- * a tap on an option) takes it, `pause` opens the pause screen over it and `bag` the bag. The countdown stands still
+ * ←/→ (or ↑/↓) move the cursor (the delve marks the door under it) and stop the countdown for this choice (so does a
+ * tap in the box off the options; the hint says so while it counts), confirm (or a tap on an option) takes it, `pause` opens the pause screen over it and `bag` the bag. The countdown stands still
  * under those, and while the window is portrait. While open it
  * holds the simulation (`core:pause`, then `core:resume` on exit). Text too long for the box is cut with a visible "…".
  */
@@ -23,7 +23,7 @@ import { contentText, t } from '../strings';
 import { createCountdown } from './countdown';
 import { MARKER } from './frame';
 import { BAG_SCREEN, PAUSE_SCREEN } from './ids';
-import { tappedSpan } from './taps';
+import { tappedIn, tappedSpan } from './taps';
 import { blank, codes, ellipsize, highlight, put, putCentered, wrap } from './text';
 
 /**
@@ -135,7 +135,7 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       ctx.choiceCursor = best;
       countdown.start(ctx.config().fork.seconds);
       countShown = 0;
-      hint = ellipsize(t(c, 'fork.hint'), inner);
+      hint = ellipsize(t(c, countdown.left() > 0 ? 'fork.hint_count' : 'fork.hint'), inner);
       pausing = true;
       c.api.events.emit('core:pause');
     },
@@ -160,7 +160,10 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
       if (on) ctx.choiceCursor = (ctx.choiceCursor + 1) % n;
       if (back || on) countdown.stop();
       const tapped = tappedSpan(input, FORK_BOXES[mode].y + 2, 1, starts, widths);
-      // A tap off the options does nothing (it must not become a confirm that takes the option under the cursor).
+      // A tap in the box off the options stops the count, as a cursor move does.
+      const box = FORK_BOXES[mode];
+      if (tapped < 0 && tappedIn(input, (c.api.world.grid.cols - box.w) >> 1, box.y, box.w, box.h)) countdown.stop();
+      // A tap off the options takes nothing (it must not become a confirm that takes the option under the cursor).
       input.consumeTap();
       if (tapped >= 0) ctx.choiceCursor = tapped;
       else if (!input.pressed('confirm') && (portrait || !countdown.step(dt))) return;

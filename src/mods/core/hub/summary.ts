@@ -4,7 +4,8 @@
  * counted again): where it was, how it ended (left by the stairs, fallen, abandoned), the depths started from and
  * reached, the time it took (simulation ticks as minutes and seconds), the foes and bosses slain, the levels gained,
  * and per kind what was found — gold, each material, items, experience — as kept and lost. An abandoned delve also says
- * the rule that took what was lost, and so does a fall when the settings let one take anything.
+ * the rule that took what was lost, and so does a fall when the settings let one take anything. After a fall, a hero who
+ * can pay for a speed or auto-use it does not own is told that the Mentor sells them.
  *
  * `confirm` or `back` returns to the town, but not in the first `SUMMARY_GUARD` seconds: a key pressed for the delve
  * as it ended does not skip the summary unread.
@@ -23,8 +24,9 @@ import type { Core } from '../core';
 import { delveContext, type DelveEnd } from '../delve/context';
 import { startDelve } from '../delve/start';
 import type { BossDef } from '../game/bosses';
+import { CONVENIENCES, whyNotBuy } from '../game/conveniences';
 import type { DungeonDef } from '../game/defs';
-import { readHero } from '../game/hero';
+import { readHero, type HeroSave } from '../game/hero';
 import type { MaterialDef } from '../game/items';
 import { retryDungeon } from '../game/portal';
 import { LOOK } from '../look';
@@ -77,11 +79,23 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
 
   const dungeonName = (id: Id): string => named('dungeons', id, regs.get<DungeonDef>('dungeons', id)?.name);
 
+  /** The active character's hero as saved, or null. */
+  const savedHero = (): HeroSave | null => {
+    const slot = api.account.activeSlot();
+    return slot === null ? null : readHero(slot.hero);
+  };
+
+  /** Whether the hero has the gold for something the Mentor sells that it does not own. */
+  const canTrain = (): boolean => {
+    const hero = savedHero();
+    const prices = delveContext(c).config().conveniences;
+    return hero !== null && CONVENIENCES.some((what) => whyNotBuy(hero, what, prices) === null);
+  };
+
   /** Where the hero of the active character, as saved, goes back in after `e`; null when it does not. */
   const retryTarget = (e: DelveEnd): Id | null => {
     if (e.reason !== 'died' || delveContext(c).config().death.retrySeconds <= 0) return null;
-    const slot = api.account.activeSlot();
-    const hero = slot === null ? null : readHero(slot.hero);
+    const hero = savedHero();
     return hero === null ? null : retryDungeon(regs, hero, e.dungeon);
   };
 
@@ -120,6 +134,10 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
     for (const id of materials) tally(named('materials', id, regs.get<MaterialDef>('materials', id)?.name), e.kept.materials[id] ?? 0, e.lost.materials[id] ?? 0);
     tally(t(c, 'summary.items'), e.kept.items, e.lost.items);
     tally(t(c, 'summary.xp'), Math.floor(e.kept.xp), Math.floor(e.lost.xp));
+    if (e.reason === 'died' && canTrain()) {
+      gap();
+      add(t(c, 'summary.training'), ACCENT_FG);
+    }
     const share = Math.round(delveContext(c).config().death.lossShare * PERCENT);
     if (e.reason === 'closed' || (e.reason === 'died' && share > 0)) {
       gap();

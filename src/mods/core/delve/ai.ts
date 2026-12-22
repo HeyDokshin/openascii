@@ -65,9 +65,10 @@ export function coreAis(ctx: DelveContext): Record<string, AiHandler> {
     ranged: standOff,
     /** Casts from its range. */
     caster: standOff,
-    /** Closes up like `melee` and never strikes: it bursts (`behaviours.ts`). */
+    /** Closes up like `melee` and never strikes: it bursts (`behaviours.ts`). A boss does not burst: it fights like `melee`. */
     bomber: (w, e) => {
       melee(w, e);
+      if (isBoss(e)) return;
       const f = of(w, e);
       if (f !== undefined) f.strike = false;
     },

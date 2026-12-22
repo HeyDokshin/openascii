@@ -11,6 +11,7 @@ import { DELVE, type DelveState } from '../../src/mods/core/delve/components';
 import { delveContext } from '../../src/mods/core/delve/context';
 import { endDelve } from '../../src/mods/core/delve/flow';
 import { HeroSaveDef, PURSE_MAX, newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
+import { ownsAll, ownsNone, type Owned } from '../../src/mods/core/game/conveniences';
 import { retryDungeon } from '../../src/mods/core/game/portal';
 import { SUMMARY_GUARD } from '../../src/mods/core/hub/summary';
 import { hintRow } from '../../src/mods/core/screens/frame';
@@ -53,8 +54,10 @@ describe('retryDungeon (pure)', () => {
 });
 
 interface Options {
+  /** What the hero has bought at the Mentor (all of it, by default). */
+  owned?: Owned;
   hero?: Partial<HeroSave>;
-  lang?: 'ru';
+  lang?: 'en' | 'ru';
   mods?: LoadedMod[];
   /** Core's `death` settings (default: the game's). */
   death?: { retrySeconds?: number; lossShare?: number };
@@ -74,7 +77,8 @@ interface Run extends CoreBoot {
 function delve(opts: Options = {}): Run {
   const acc = newAccount();
   createSlot(acc, 0, 'Ada', 'core:warden' as Id);
-  acc.slots[0]!.hero = encode(HeroSaveDef, keysOnly({ ...newHero(), ...opts.hero }));
+  const hero = keysOnly({ ...newHero(), ...opts.hero });
+  acc.slots[0]!.hero = encode(HeroSaveDef, opts.owned === undefined ? hero : { ...hero, conveniences: opts.owned });
   const settings: Record<string, unknown> = { core: { fork: { seconds: 0 }, death: opts.death ?? {} } };
   if (opts.lang !== undefined) settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language: opts.lang } };
   const b = bootCore(1, opts.mods ?? [], 'core:title' as Id, settings, {}, acc);
@@ -309,6 +313,25 @@ describe('after a death', () => {
       expect(r.stack.top()).toBe('core:hub');
       expect(r.starts).toBe(1);
     }
+  });
+
+  const trainLine = (r: Run): boolean => r.screen().includes(r.core.api.t('summary.training'));
+
+  it.each(['en', 'ru'] as const)('says what the gold can buy at the Mentor, in one line (%s)', (lang) => {
+    const r = delve({ lang, hero: { gold: 40 }, owned: ownsNone() });
+    r.die();
+    expect(r.core.api.t('summary.training')).not.toBe('summary.training');
+    expect([...r.core.api.t('summary.training')].length).toBeLessThanOrEqual(72);
+    expect(trainLine(r)).toBe(true);
+  });
+
+  it.each([
+    ['nothing is affordable', 39, ownsNone()],
+    ['all of them are owned', 1000, ownsAll()],
+  ])('says nothing of training when %s', (_name, gold, owned) => {
+    const r = delve({ hero: { gold }, owned });
+    r.die();
+    expect(trainLine(r)).toBe(false);
   });
 
   it('retrySeconds 0 waits', () => {

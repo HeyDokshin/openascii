@@ -66,6 +66,10 @@ const HINT_GAP = '   ';
 /** Door labels stand this many rows above the floor line (above the door's top); every other door's one row higher, so neighbours' labels never overlap. */
 const LABEL_RISE = 6;
 const LABEL_W = 20;
+/** Columns kept between two door labels of one row (the chosen one's marker and a blank on each side of it). */
+const LABEL_GAP = 3;
+/** The leftmost column of a door label: its marker stands two cells before it. */
+const LABEL_MIN_X = 2;
 /** The row of door `i`'s label (and of a feature's name or the stairs'); every other door's stands one row higher. */
 export const doorLabelRow = (i: number): number => SCENE_ROWS.floor - LABEL_RISE - (i & 1);
 const FULL = '█'.codePointAt(0)!;
@@ -204,6 +208,8 @@ export function createHud(c: Core): Hud {
   let companionRevision = NaN;
   /** "1 Fight", … per door of the room shown, rebuilt when the room changes. */
   let doorLabels: number[][] = [];
+  /** Per door label, the column it is drawn from this frame. */
+  const labelXs: number[] = [];
   let labelsFor = -1;
   let labelsRevision = NaN;
   /** The feature's name over its prop, made for `featureFor` in language `featureRevision`. */
@@ -228,6 +234,23 @@ export function createHud(c: Core): Hud {
     const name = def === undefined ? id : contentText(c, 'bosses', id, 'name', def.name);
     bossName = fitName(name, BOSS_BAR.name);
     bossBanner = ellipsize(t(c, 'boss.slain', { name }), TOP_W);
+  };
+
+  /**
+   * Where each door's label stands: centred on its door, inside the screen and clear of the other labels of its row
+   * (every second door's), however close together or far outside the screen the doors are. Returns how many there are.
+   */
+  const placeLabels = (cols: number, cam: number): number => {
+    const n = Math.min(doorLabels.length, ctx.doorXs.length);
+    // From the right: each inside the screen and before the next of its row.
+    for (let i = n - 1; i >= 0; i--) {
+      const w = doorLabels[i]!.length;
+      const x = Math.min(Math.round(ctx.doorXs[i]!) - cam - (w >> 1), cols - w - 1);
+      labelXs[i] = i + 2 < n ? Math.min(x, labelXs[i + 2]! - w - LABEL_GAP) : x;
+    }
+    // From the left: none pushed off the screen or onto the one before.
+    for (let i = 0; i < n; i++) labelXs[i] = Math.max(labelXs[i]!, i >= 2 ? labelXs[i - 2]! + doorLabels[i - 2]!.length + LABEL_GAP : LABEL_MIN_X);
+    return n;
   };
 
   /** The boss whose fall is told now, or ''. */
@@ -465,14 +488,14 @@ export function createHud(c: Core): Hud {
       }
       const y = doorLabelRow(0);
       const cam = ctx.scene.camX;
-      for (let i = 0; i < doorLabels.length && i < ctx.doorXs.length; i++) {
+      const placed = placeLabels(g.cols, cam);
+      for (let i = 0; i < placed; i++) {
         // Once a door is taken, only its label stays.
         if (s.next >= 0 && ctx.doorXs[i] !== s.doorX) continue;
         const label = doorLabels[i]!;
         const ly = doorLabelRow(i);
-        const x = Math.round(ctx.doorXs[i]!) - cam - (label.length >> 1);
         const chosen = ctx.choiceOpen && s.phase === 'fork' && ctx.choiceCursor === i;
-        const at = caption(g, x, ly, label, chosen ? LOOK.torch : LOOK.bone);
+        const at = caption(g, labelXs[i]!, ly, label, chosen ? LOOK.torch : LOOK.bone);
         if (chosen) {
           g.set(at - 2, ly, MARKER, LOOK.torch);
           highlight(g, at - 2, ly, label.length + 3, CURSOR_BG);

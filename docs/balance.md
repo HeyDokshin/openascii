@@ -413,15 +413,19 @@ Reproduce: `node scripts/playtest.mjs`, the same with `--policy hands_off` or `-
 Quick step (2×) costs 40 gold, Trained hands (auto-use) 60, Quicker step (3×) 120: 220 together. `casual`, warden /
 hexwright:
 
-| Owned after delve | target | tuned | held out | latest run |
-|---|---|---|---|---|
-| the first of them (median) | 1 | 1 / 1 | 1 / 1 | 1 / 2 |
-| auto-use (median) | – | 1 / 1 | 1 / 1 | 2 / 2 |
-| all three (median) | ≤ 3 | 2.5 / 2 | 2 / 2 | 5 / 5 |
+| Owned after delve | target | tuned | held out |
+|---|---|---|---|
+| the first of them (median) | 1 | 1 / 1 | 1 / 1 |
+| auto-use (median) | – | 1 / 1 | 1 / 1 |
+| all three (median) | ≤ 3 | 2.5 / 2 | 2 / 2 |
 
 The first delve brings 126 / 140 gold in the median, found and sold, and 39 at the least. The prices were first
 guesses; they meet the target, so they stay. The columns are for a player who takes the bot's fixed list of doors; with
 the game's own doors (`auto_doors`) all three are owned after delve 2 / 2.
+
+Reproduce: the "owned after delve" line of `node scripts/playtest.mjs`, the same with `--seed-from 41` (held out) and
+with `--policy auto_doors`. The first delve's gold: `node scripts/playtest.mjs --trace 40 --delves 1`, adding for each
+`delve 1` line its `gold` (found) and the hub's `+…g` (sold).
 
 ### A hero nobody plays
 
@@ -443,6 +447,8 @@ start at depth 1. Warden / hexwright:
 
 - The best door helps the warden clearly and the hexwright hardly: 13 of 40 fresh hexwrights fall on depth 2 with
   either (none of `casual`'s does): both rules lead a hexwright of level 2 to elite packs that `casual` leaves.
+- Reproduce: `node scripts/playtest.mjs --policy auto_doors` and `--policy first_door`, and both with `--seed-from 41`
+  (held out): the "reached the stairs of depth 5" and "boss kill at delve" lines, and depth 1 of the table by depth.
 - `auto_doors` is quick: treasure rooms and shrines have no fight, so its first floor takes just under a minute and
   depth 1 to the boss 7.7 minutes. The pace targets (60 s, 8 minutes) are `casual`'s, not its.
 
@@ -501,6 +507,10 @@ With the new foes as they first came, the Cinder Vault's Tyrant took the warden 
 and the hexwright 6 (3 and 2 runs never), against 3 and 4 before. The chance that a delve which reaches depth 5 kills
 the Tyrant, over 80 seeds per class: 13% / 13%, and 17% / 17% with the two new rooms taken out. All of the fix is in
 the data of the new foes and their rooms; it brings the chance to 16% / 20%.
+
+Reproduce the share: `node scripts/playtest.mjs --chain --seeds 80`. In the Vault's row and deaths line, the kills are
+`reached` less `none`, and the share is kills / (kills + the `depth 5:` deaths). The figures "before" and "with the two
+new rooms taken out" need that data as it was.
 
 | Value | Old | New | File |
 |---|---|---|---|

@@ -1116,7 +1116,7 @@ describe('core:mender', () => {
 });
 
 describe('a boss with one of these ais', () => {
-  it.each(['core:charger', 'core:warder', 'core:mender'])('%s: it fights like melee', (ai) => {
+  it.each(['core:bomber', 'core:charger', 'core:warder', 'core:mender'])('%s: it fights like melee', (ai) => {
     const mod = arena([grunt()], []);
     (mod.data['data/bosses/keeper.json'] as Data[])[0]!.phases = [{ below: 1, ai }];
     const f = fight(mod, { dungeon: 'arena:lair' });

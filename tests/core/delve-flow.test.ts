@@ -269,6 +269,36 @@ describe('a delve', () => {
     }
   });
 
+  it.each([
+    ['en', 'Treasure room', 'Fight', 'Rest spot'],
+    ['ru', 'Сокровищница', 'Схватка', 'Привал'],
+  ])('doors bunched at either edge of the screen keep every label and its marker whole (%s)', (language, ...names) => {
+    const acc = account();
+    acc.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language } };
+    const d = boot({ account: acc, seed: 5 });
+    d.untilChoice();
+    const ctx = delveContext(d.core);
+    const cols = d.world.grid.cols;
+    for (const at of [
+      [cols - 12, cols - 6, cols - 1],
+      [cols + 30, cols + 50, cols + 70],
+      [-40, -20, 0],
+    ]) {
+      for (let i = 0; i < names.length; i++) ctx.doorXs[i] = ctx.scene.camX + at[i]!;
+      for (let cursor = 0; cursor < names.length; cursor++) {
+        const lines = d.screen().split('\n');
+        for (let i = 0; i < names.length; i++) {
+          const text = `${i + 1} ${names[i]}`;
+          const line = lines[doorLabelRow(i)]!;
+          expect(line, `doors at ${at.join(', ')}, cursor ${cursor}`).toContain(` ${text} `);
+          if (i === ctx.choiceCursor) expect(line, `doors at ${at.join(', ')}: the marker of door ${i + 1}`).toContain(`> ${text} `);
+        }
+        d.press('right');
+        d.frame();
+      }
+    }
+  });
+
   it('the stairs offer Descend and Return to hub; returning ends the delve as left, keeping what was found, back in the hub', () => {
     const d = boot();
     d.state()!.found.gold = 25;

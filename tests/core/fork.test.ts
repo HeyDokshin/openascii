@@ -272,6 +272,27 @@ describe('a fork that goes on by itself', () => {
     expect(f.stack.top()).toBe('core:delve');
   });
 
+  it.each(['en', 'ru'])('a tap in the box off the options stops the count and takes nothing (%s)', (language) => {
+    const f = fork(3, language);
+    f.updates(60);
+    f.input.tap(((f.world.grid.cols - BOX.w) >> 1) + 2, BOX.y + 1);
+    f.updates(1);
+    expect(cursor(f)).toBe(1);
+    f.updates(1000);
+    expect(f.stack.top()).toBe('core:fork');
+    expect(f.screen()).not.toContain(f.core.api.t('fork.countdown', { n: 1 }));
+  });
+
+  it.each([
+    ['en', 'stops the count'],
+    ['ru', 'счёт встанет'],
+  ])('the hint says a move stops the count, only while there is one (%s)', (language, words) => {
+    const counting = fork(3, language).screen().split('\n')[BOX.y + BOX.h - 2]!;
+    expect(counting).toContain(words);
+    expect(counting).not.toContain('…');
+    expect(fork(0, language).screen()).not.toContain(words);
+  });
+
   it('seconds 0 waits, and no countdown line is drawn (the test fixture default)', () => {
     for (const f of [fork(0), fork(null)]) {
       f.updates(1000);
