@@ -11,7 +11,8 @@
  *
  * After a fall (unless `death.retrySeconds` is 0) the hero goes back in instead: the summary counts down, then closes
  * and starts a delve at depth 1 of `retryDungeon`; `confirm` does so at once, `back` closes to the town, and no other
- * key does anything. The count stands still while the window is portrait. A delve that cannot start leaves the hero
+ * key does anything (by touch, a tap on the hint row's "to the town", from its key's label on, is `back`; a tap
+ * anywhere else goes in). The count stands still while the window is portrait. A delve that cannot start leaves the hero
  * in the town with `startDelve`'s notice.
  *
  * Text is built when it opens and when the language changes; drawing builds none.
@@ -28,14 +29,18 @@ import type { MaterialDef } from '../game/items';
 import { retryDungeon } from '../game/portal';
 import { LOOK } from '../look';
 import { createCountdown } from '../screens/countdown';
-import { ACCENT_FG, BAD_FG, GOOD_FG, TEXT_FG, drawFrame } from '../screens/frame';
-import { codes, ellipsize, put, wrap } from '../screens/text';
+import { ACCENT_FG, BAD_FG, GOOD_FG, TEXT_FG, drawFrame, hintRow } from '../screens/frame';
+import { keyVars } from '../screens/keys';
+import { tappedSpan } from '../screens/taps';
+import { codes, cut, ellipsize, put, wrap } from '../screens/text';
 import { contentText, t, textRevision } from '../strings';
 
 /** Seconds after it opens during which no key closes it. */
 export const SUMMARY_GUARD = 0.75;
 
 const L = Object.freeze({ titleW: 76, x: 4, y: 3, w: 72, last: 25 });
+/** The column `drawFrame` writes the hint from. */
+const HINT_X = 2;
 const PERCENT = 100;
 const SECONDS_PER_MINUTE = 60;
 
@@ -52,6 +57,9 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
   let revision = NaN;
   let title: number[] = [];
   let hint: number[] = [];
+  /** The hint row's "to the town" while a retry is pending, as `tappedSpan` takes it: its first column and width. */
+  const townStart = [0];
+  const townWidth = [0];
   let lines: Line[] = [];
   /** The dungeon the hero goes back into, or null: this summary waits for a key to the town. */
   let retry: Id | null = null;
@@ -84,7 +92,13 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
     if (e === null) return;
     const dungeon = dungeonName(e.dungeon);
     title = ellipsize(` ${t(c, e.reason === 'left' ? 'summary.left' : e.reason === 'died' ? 'summary.died' : 'summary.closed', { dungeon })} `, L.titleW);
-    hint = ellipsize(t(c, retry === null ? 'summary.hint' : 'summary.hint_retry'), L.titleW);
+    const hintText = cut(t(c, retry === null ? 'summary.hint' : 'summary.hint_retry'), L.titleW);
+    hint = codes(hintText, L.titleW);
+    // The last button of the line: its key's label and the words after it.
+    const at = retry === null ? -1 : hintText.lastIndexOf(keyVars(c).k_back!);
+    const before = at < 0 ? hint.length : [...hintText.slice(0, at)].length;
+    townStart[0] = HINT_X + before;
+    townWidth[0] = hint.length - before;
     lines = [];
     const add = (text: string, fg: number): void => {
       for (const line of wrap(text, L.w)) if (lines.length < L.last - L.y) lines.push({ text: codes(line, L.w), fg });
@@ -130,7 +144,9 @@ export function summaryScreen(c: Core): Omit<Screen, 'id'> {
       input.consumeText();
       shown += dt;
       const guarded = shown < SUMMARY_GUARD;
-      if (!guarded && input.pressed('back')) {
+      // Read within the guard too: a tap on it must not become the `confirm` that goes in.
+      const town = retry !== null && tappedSpan(input, hintRow(api.world.grid.rows), 1, townStart, townWidth) === 0;
+      if (!guarded && (town || input.pressed('back'))) {
         ctx.stack.pop();
         return;
       }

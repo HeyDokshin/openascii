@@ -1317,7 +1317,8 @@ After a fall the hero goes back in by itself: the summary counts `death.retrySec
 above) and then starts a new delve at depth 1. Its dungeon is the last one in the Portal's order that is open to the
 hero and names an `unlock`, or the one it fell in (`retryDungeon`, `src/mods/core/game/portal.ts`), so a dungeon that
 is open from the start, a mod's own included, is retried only by a hero who fell in it. Confirm goes in at once, Esc
-returns to the town instead, other keys do nothing, and the count stands still while the window is portrait. A death
+returns to the town instead (by touch: a tap on the hint row's "to the town", or a long press; a tap elsewhere goes
+in), other keys do nothing, and the count stands still while the window is portrait. A death
 takes nothing unless `death.lossShare` is above 0; only then does the summary say what a fall takes.
 
 `core:bag` (the `bag` key, B by default, from the hub or the delve; listed in Settings → Controls) shows the worn

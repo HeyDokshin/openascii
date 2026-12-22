@@ -13,6 +13,7 @@ import { endDelve } from '../../src/mods/core/delve/flow';
 import { HeroSaveDef, PURSE_MAX, newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
 import { retryDungeon } from '../../src/mods/core/game/portal';
 import { SUMMARY_GUARD } from '../../src/mods/core/hub/summary';
+import { hintRow } from '../../src/mods/core/screens/frame';
 import type { Id, LoadedMod } from '../../src/sdk/index';
 import { bootCore, keysOnly, type CoreBoot } from './boot';
 
@@ -167,6 +168,59 @@ describe('after a death', () => {
     r.frame(2);
     expect(r.stack.top()).toBe('core:delve');
     expect(r.starts).toBe(2);
+  });
+
+  const townTap = [
+    [undefined, 'to the town', 'go in now', 'Into the Ashen Crypt, depth 1, in 5…'],
+    ['ru', 'в город', 'войти сразу', 'Пепельный склеп, глубина 1 — спуск через 5…'],
+  ] as const;
+  /** The summary of a fresh death, and the cell of the first letter of `words` on its hint row. */
+  const hintCell = (lang: 'ru' | undefined, words: string): [Run, number, number] => {
+    const r = delve(lang === undefined ? {} : { lang });
+    r.die();
+    const rows = r.screen().split('\n');
+    const row = rows.findIndex((l) => l.includes(words));
+    expect(row).toBe(hintRow(rows.length));
+    return [r, rows[row]!.indexOf(words), row];
+  };
+
+  it.each(townTap)('a tap on "to the town" goes to the town (%s)', (lang, town, _in, line) => {
+    const [r, col, row] = hintCell(lang, town);
+    expect(r.screen()).toContain(line);
+    // Its key's label and its last letter are the same button.
+    const from = r.screen().split('\n')[row]!.indexOf('Esc');
+    for (const x of [from, col, col + town.length - 1]) {
+      const [s] = hintCell(lang, town);
+      s.frame(pastGuard);
+      s.input.tap(x, row);
+      s.frame(2);
+      expect(s.stack.top(), `column ${x}`).toBe('core:hub');
+      s.frame(RETRY_UPDATES);
+      expect(s.starts).toBe(1);
+    }
+  });
+
+  it.each(townTap)('a tap elsewhere on the hint row or the screen still goes in (%s)', (lang, town, go) => {
+    for (const where of ['go', 'beside', 'screen'] as const) {
+      const [r, col, row] = hintCell(lang, go);
+      const end = r.screen().split('\n')[row]!.indexOf(town) + town.length;
+      r.frame(pastGuard);
+      if (where === 'go') r.input.tap(col, row);
+      else if (where === 'beside') r.input.tap(end, row);
+      else r.input.tap(10, 10);
+      r.frame(2);
+      expect(r.stack.top(), where).toBe('core:delve');
+      expect(r.starts).toBe(2);
+    }
+  });
+
+  it('a tap on "to the town" within the guard does nothing, and does not go in later', () => {
+    const [r, col, row] = hintCell(undefined, 'to the town');
+    r.frame(pastGuard - 2);
+    r.input.tap(col, row);
+    r.frame(3);
+    expect(r.stack.top()).toBe('core:summary');
+    expect(r.starts).toBe(1);
   });
 
   it('Esc goes to the town', () => {
