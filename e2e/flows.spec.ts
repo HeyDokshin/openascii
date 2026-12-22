@@ -81,6 +81,8 @@ test('a character exported to a file imports into another slot', async ({ page }
 });
 
 test('Russian is kept over a reload and the menus fit it', async ({ page }) => {
+  // Many screens, each pressed and read through frames: over 20 s on GitHub's Chromium, which draws in software.
+  test.setTimeout(90_000);
   await boot(page);
   await press(page, 'Enter');
   await waitForScreen(page, 'core:main_menu');

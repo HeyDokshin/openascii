@@ -48,6 +48,8 @@ jobs:
 
   macos:
     name: macOS app (universal)
+    # On main the release workflow builds the same app; a second build would only compete with it for a macOS runner.
+    if: github.event_name != 'push'
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
