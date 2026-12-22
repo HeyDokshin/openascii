@@ -4,7 +4,7 @@
  * reached open as starting depths, and the hero's levels are kept over a reload. Run on GitHub (`npm run e2e:ci`).
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { boot, createCharacter, frames, grid, leaveSummary, openFromMenu, press, screen, waitForScreen } from '../game';
 
 /**
@@ -18,10 +18,28 @@ const FLOORS = 2;
 /** Most forks the two floors have between them. */
 const MAX_FORKS = 40;
 
-/** The HUD's life line ("Life ███░░ 17/60") reads below 40%. */
-function isHurt(text: string): boolean {
-  const m = /Life .*?(\d+)\/(\d+)/.exec(text);
-  return m !== null && Number(m[1]) < 0.4 * Number(m[2]);
+/**
+ * The player's part, inside the page: on every frame of the delve the skills are pressed (on cooldown or short of mana
+ * they are refused, never queued), and the potion below 40% life, as the balance bot's is (a charge drunk at 90% is
+ * gone when it is needed). Not from outside: at `turbo` a slow runner's round trips are many game seconds apart, and
+ * the same hero lives or falls by how fast the machine is.
+ */
+async function playEachFrame(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const tap = (code: string): void => {
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+    };
+    const play = (): void => {
+      requestAnimationFrame(play);
+      const game = window.__openascii!;
+      if (game.screen() !== 'core:delve') return;
+      for (const code of ['Digit1', 'Digit2', 'Digit3']) tap(code);
+      // The HUD's life line: "Life ███░░ 17/60".
+      const life = /Life .*?(\d+)\/(\d+)/.exec(game.text());
+      if (life !== null && Number(life[1]) < 0.4 * Number(life[2])) tap('KeyQ');
+    };
+    requestAnimationFrame(play);
+  });
 }
 
 test('two floors with skills pressed, then home: deeper starting depths open and the levels are kept', async ({ page }) => {
@@ -33,24 +51,13 @@ test('two floors with skills pressed, then home: deeper starting depths open and
   await waitForScreen(page, 'core:portal');
   await press(page, 'Enter');
   await waitForScreen(page, 'core:delve');
+  await playEachFrame(page);
   let floor = 1;
   for (let forks = 0; ; forks++) {
     expect(forks, 'the second stairs were never reached').toBeLessThan(MAX_FORKS);
-    await expect
-      .poll(
-        async () => {
-          const s = await screen(page);
-          // The player's part: skills on cooldown or short of mana are refused, never queued; the potion goes down
-          // below 40% life, as the balance bot's does (a charge drunk at 90% is gone when it is needed).
-          if (s === 'core:delve') {
-            for (const key of ['Digit1', 'Digit2', 'Digit3']) await page.keyboard.press(key);
-            if (isHurt(await grid(page))) await page.keyboard.press('KeyQ');
-          }
-          return s;
-        },
-        { timeout: 60_000, intervals: [50] },
-      )
-      .toBe('core:fork');
+    // A fallen hero ends on the summary: said at once, not after the wait.
+    await expect.poll(() => screen(page), { timeout: 60_000, intervals: [50] }).toMatch(/^core:(fork|summary)$/);
+    expect(await screen(page), `the hero fell on floor ${floor}`).toBe('core:fork');
     await frames(page);
     const choice = await grid(page);
     if (choice.includes('Descend')) {
