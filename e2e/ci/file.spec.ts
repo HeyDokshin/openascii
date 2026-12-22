@@ -31,8 +31,8 @@ test('the build runs when opened from file://, with nothing requested from disk'
   await waitForScreen(page, 'core:characters');
   await createCharacter(page, 'Rook');
   expect(failed).toEqual([]);
-  // Only the page itself is read from disk: everything else is inside it.
-  expect(new Set(files)).toEqual(new Set([`${file}?debug`]));
+  // Only the page itself is read from disk (whatever `boot` puts in its query): everything else is inside it.
+  expect(new Set(files.map((f) => f.split('?')[0]))).toEqual(new Set([file]));
 });
 
 test('from file://, a dropped script mod is stored and its script imported after the reload', async ({ page, browserName }) => {
