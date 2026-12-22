@@ -177,7 +177,7 @@
     ],
     "name": "Kiln Ram",
     "sprite": "core:kiln_ram",
-    "life": 116,
+    "life": 96,
     "ai": "core:charger",
     "behaviour": {
       "charge": {
@@ -188,7 +188,7 @@
       }
     },
     "attack": {
-      "damage": 26,
+      "damage": 20,
       "type": "core:physical",
       "interval": 3.0,
       "range": 1,
@@ -196,7 +196,7 @@
     },
     "speed": 6.4,
     "xp": 20,
-    "armour": 30,
+    "armour": 15,
     "resist": {
       "core:fire": 0.6
     },
@@ -217,7 +217,7 @@
       "burst": {
         "width": 13,
         "warn": 0.7,
-        "damage": 1.5
+        "damage": 1.0
       }
     },
     "attack": {

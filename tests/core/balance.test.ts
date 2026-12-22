@@ -5,10 +5,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { CASUAL_REACTION, CLASSES, CRYPT, DUNGEON_CHAIN, POLICIES, bootHero, campaign, chainCampaign, freshRun, gearIlvl, hubVisit, median, playDelve, summarize, type DelveReport } from './bot';
+import { CASUAL_REACTION, CLASSES, CRYPT, DUNGEON_CHAIN, POLICIES, bootHero, campaign, chainCampaign, firstDelve, freshRun, gearIlvl, hubVisit, median, ownedAfter, playDelve, summarize, survival, unattendedRun, type CampaignReport, type DelveReport } from './bot';
 import type { BossDef } from '../../src/mods/core/game/bosses';
 import { OATH_MARK } from '../../src/mods/core/game/companion';
 import type { EnemyDef } from '../../src/mods/core/game/defs';
+import { CONVENIENCE_DEFAULTS, ownsAll, ownsNone } from '../../src/mods/core/game/conveniences';
 import { DOOR_DEFAULTS, bestDoor } from '../../src/mods/core/game/doors';
 import { newHero, type HeroSave, type ItemInstance } from '../../src/mods/core/game/hero';
 import type { Id } from '../../src/sdk/index';
@@ -108,6 +109,64 @@ describe('the balance bot', () => {
     expect(hero.companion).toEqual({ id: 'core:lantern_archer', vigour: 1, arms: 1, ability: 0 });
     expect(hero.materials[OATH_MARK]).toBe(4);
     expect(r.companionRanks).toBe(2);
+  });
+
+  it("in the hub: buys the Mentor's conveniences first, 2× before auto-use before 3×, each when the gold is there", () => {
+    const { speed2, speed3, autoUse } = CONVENIENCE_DEFAULTS;
+    const visit = (gold: number) => {
+      const hero: HeroSave = { ...newHero(), gold };
+      return { hero, r: hubVisit('core:warden' as Id, hero) };
+    };
+    const poor = visit(speed2 - 1);
+    expect(poor.r.learned).toEqual([]);
+    expect(poor.hero.conveniences).toEqual(ownsNone());
+    const some = visit(speed2 + autoUse);
+    expect(some.r.learned).toEqual(['speed2', 'autoUse']);
+    // The conveniences take the gold before the smith's wares and the potion see any of it.
+    expect(some.r).toMatchObject({ spent: speed2 + autoUse, bought: 0, potions: 0 });
+    expect(some.hero.gold).toBe(0);
+    const all = visit(speed2 + autoUse + speed3);
+    expect(all.r.learned).toEqual(['speed2', 'autoUse', 'speed3']);
+    expect(all.hero.conveniences).toEqual(ownsAll());
+    // Nothing is bought twice.
+    all.hero.gold = 1000;
+    expect(hubVisit('core:warden' as Id, all.hero).learned).toEqual([]);
+  });
+
+  it('ownedAfter: the delve whose hub visit bought the first, auto-use and the last of them; none when the run never did', () => {
+    const own = (conveniences: HeroSave['conveniences']): HeroSave => ({ ...newHero(), conveniences });
+    const run = { heroes: [own(ownsNone()), own({ ...ownsNone(), speed2: true }), own({ ...ownsAll(), speed3: false })], afterBoss: null } as unknown as CampaignReport;
+    expect(ownedAfter(run)).toEqual({ first: 2, autoUse: 3, all: null });
+    // The hub visit after the boss counts as well.
+    expect(ownedAfter({ ...run, afterBoss: own(ownsAll()) }).all).toBe(4);
+  });
+
+  it("survival: the share of delves that reached a depth's stairs, and the mean deepest depth", () => {
+    const d = (deepest: number, cleared: number): DelveReport => ({ deepest, floors: Array.from({ length: cleared }, (_, i) => ({ depth: i + 1 })) }) as unknown as DelveReport;
+    expect(survival([d(5, 5), d(5, 4), d(2, 1), d(4, 3)], 5)).toEqual({ share: 0.25, meanDeepest: 4 });
+  });
+
+  it('unattended and first_delve: nothing is pressed but choices, the best door and the best offer (a cursed chest is passed by); the first delve has no auto-use', () => {
+    // The first seed whose third floor offers a cursed chest to one who asks for it at every fork.
+    const strong = (): HeroSave => ({ ...newHero(), level: 25 });
+    const seeking = { ...POLICIES.casual, pushOn: true, stopAfter: 3, doors: ['cursed'] as const };
+    const seed = Array.from({ length: 40 }, (_, i) => i + 1).find((s) => playDelve({ cls: 'core:warden' as Id, hero: strong(), depth: 3, seed: s, policy: seeking }).openedCursed)!;
+    expect(seed).toBeDefined();
+    const shy = playDelve({ cls: 'core:warden' as Id, hero: strong(), depth: 3, seed, policy: { ...seeking, offers: 'best' } });
+    expect(shy.rooms).toContain('cursed');
+    expect(shy.openedCursed).toBe(false);
+    expect([POLICIES.unattended.offers, POLICIES.unattended.forks, POLICIES.unattended.pushOn, POLICIES.unattended.auto]).toEqual(['best', 'best', true, true]);
+    const first = firstDelve('core:warden' as Id, 1);
+    expect([first.presses, first.casts]).toEqual([0, 0]);
+    expect(first.deepest).toBe(1);
+  });
+
+  it('unattendedRun: every delve starts at depth 1, in the dungeon the game sends the fallen hero to', () => {
+    const near: HeroSave = { ...newHero(), level: 3, unlocked: { [CRYPT]: 4, 'core:sunken_mine': 1 } };
+    const run = unattendedRun('core:warden' as Id, 1, 2, false, near);
+    expect(run.map((d) => d.dungeon)).toEqual([CRYPT, 'core:sunken_mine']);
+    expect(run.every((d) => d.reason === 'died')).toBe(true);
+    expect(run[1]!.level).toBeGreaterThanOrEqual(run[0]!.level);
   });
 
   it('in the hub: a hero who has taken the sworn node is sworn before ranks are bought', () => {

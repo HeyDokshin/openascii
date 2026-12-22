@@ -292,7 +292,7 @@
         "enemies": "#core:slag_hurlers",
         "count": [
           1,
-          2
+          1
         ],
         "at": [
           0.6,
@@ -315,7 +315,7 @@
         "enemies": "core:slag_bloat",
         "count": [
           1,
-          2
+          1
         ],
         "at": [
           0.3,
