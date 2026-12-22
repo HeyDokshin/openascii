@@ -2,7 +2,8 @@ name: Release
 
 # Every merge to main (that is, every merged pull request) is released: the game as one HTML file, the macOS app,
 # the example mods, and the same build on GitHub Pages. The version is `major.minor` of package.json with the next
-# free patch number, so bumping package.json starts a new line of releases.
+# free patch number, so bumping package.json starts a new line of releases. The release does not wait for macOS: when no
+# macOS runner is free the game is still released, and the app is added once its job has run (re-run the failed jobs).
 
 on:
   push:
@@ -73,13 +74,13 @@ jobs:
         run: ditto -c -k --keepParent src-tauri/target/universal-apple-darwin/release/bundle/macos/OpenASCII.app OpenASCII-macos-universal.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: release-macos
+          name: macos-app
           path: OpenASCII-macos-universal.zip
           retention-days: 7
 
   release:
     name: GitHub release
-    needs: [web, macos]
+    needs: web
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -87,14 +88,31 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
+          name: release-web
           path: release
-          merge-multiple: true
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.web.outputs.tag }}
         run: gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OpenASCII $TAG" --generate-notes
+
+  macos-asset:
+    name: Add the macOS app to the release
+    needs: [web, macos, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-app
+          path: release
+      - name: Upload the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.web.outputs.tag }}
+        run: gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
 
   pages:
     name: GitHub Pages

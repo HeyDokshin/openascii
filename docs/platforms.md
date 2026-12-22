@@ -78,15 +78,14 @@ by the tests): see [What has NOT been verified](#what-has-not-been-verified).
 
 ## Continuous integration
 
-`.github/workflows/ci.yml`, on pushes to `main`, on pull requests and by hand (configured; it has not run on this
-work yet):
+`.github/workflows/ci.yml`, on pushes to `main`, on pull requests and by hand:
 
 - **ubuntu-latest**: `tsc --noEmit`, `vitest run`, `npm run build`, then `npm run test:ci` (the slow checks of the
   build, `tests/ci/`), the Playwright suite (`npm run e2e`) and the slow end-to-end checks (`npm run e2e:ci`,
   `e2e/ci/`), both on Chromium and WebKit. A failing run uploads the Playwright report and traces.
 - **macos-latest**: `npm run tauri:build` and uploads the unsigned `OpenASCII.app` (zipped with `ditto`)
   as the `OpenASCII-macos-universal` artifact. This job only builds the app; launching the app is out of
-  scope for this job.
+  scope for this job. It is skipped on pushes to `main`, where the release workflow builds the same app.
 
 ## Releases and the public build
 
@@ -95,7 +94,8 @@ work yet):
 - it type-checks, runs the unit tests and builds the game, then builds the macOS app (unsigned, universal);
 - it creates a GitHub release tagged `vX.Y.Z`, with notes listing the merged pull requests, holding
   `OpenASCII-vX.Y.Z.html` (the whole game in one file), `OpenASCII-macos-universal.zip` and the example mods as zips
-  ready to drop on the game;
+  ready to drop on the game. The release does not wait for the macOS build: the app's zip is added when that job is done.
+  If GitHub had no macOS runner (the job is cancelled with no steps run), "Re-run failed jobs" builds and adds it;
 - it publishes the same build to GitHub Pages.
 
 `X.Y` comes from `package.json`; `Z` is one above the highest patch already tagged for that `X.Y`
