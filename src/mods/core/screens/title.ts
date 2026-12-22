@@ -1,5 +1,5 @@
 /**
- * `core:title`: the game's name in block letters, a subtitle, a blinking "Press Enter" (steady with
+ * `core:title`: the game's logo, a subtitle, a blinking "Press Enter" (steady with
  * reduced motion) and the version line. Confirm opens the main menu; the title stays beneath it.
  */
 
@@ -10,31 +10,26 @@ import { localized, t } from '../strings';
 import { codes, put, putCentered } from './text';
 import { MAIN_MENU_SCREEN } from './ids';
 
-const ROWS = 5;
-/** Original 5×5 block lettering for the letters of the name. */
-const LETTERS: Readonly<Record<string, readonly string[]>> = {
-  O: [' ███ ', '█   █', '█   █', '█   █', ' ███ '],
-  P: ['████ ', '█   █', '████ ', '█    ', '█    '],
-  E: ['█████', '█    ', '████ ', '█    ', '█████'],
-  N: ['█   █', '██  █', '█ █ █', '█  ██', '█   █'],
-  A: [' ███ ', '█   █', '█████', '█   █', '█   █'],
-  S: [' ████', '█    ', ' ███ ', '    █', '████ '],
-  C: [' ████', '█    ', '█    ', '█    ', ' ████'],
-  I: ['█████', '  █  ', '  █  ', '  █  ', '█████'],
-};
-const NAME = 'OPENASCII';
-/** Row colours of the lettering, top to bottom. */
-const ROW_FG = [0xffe08a, 0xf2c94c, 0xe8a83a, 0xd9822f, 0xc45c2a] as const;
+/** The game's logo: its name in slanted line lettering. Every row is as wide as the widest, so the rows centre as one block. */
+const LOGO: readonly string[] = [
+  String.raw`   ____                   ___   _____ ______________`,
+  String.raw`  / __ \____  ___  ____  /   | / ___// ____/  _/  _/`,
+  String.raw` / / / / __ \/ _ \/ __ \/ /| | \__ \/ /    / / / /  `,
+  String.raw`/ /_/ / /_/ /  __/ / / / ___ |___/ / /____/ /_/ /   `,
+  String.raw`\____/ .___/\___/_/ /_/_/  |_/____/\____/___/___/   `,
+  String.raw`    /_/                                             `,
+];
+const ROWS = LOGO.length;
+/** Row colours of the logo, top to bottom. */
+const ROW_FG = [0xffe08a, 0xf2c94c, 0xe8a83a, 0xd9822f, 0xc45c2a, 0xa94a24] as const;
 const ART_TOP = 6;
 /** Seconds the prompt is shown, then hidden, while blinking. */
 const BLINK_ON = 0.8;
 const BLINK_OFF = 0.4;
 
-/** The name as rows of block letters (one space between letters). */
-export function titleArt(name = NAME): string[] {
-  const rows: string[] = [];
-  for (let r = 0; r < ROWS; r++) rows.push([...name].map((ch) => LETTERS[ch]?.[r] ?? '     ').join(' '));
-  return rows;
+/** The logo's rows, top to bottom. */
+export function titleArt(): readonly string[] {
+  return LOGO;
 }
 
 export function titleScreen(c: Core): Omit<Screen, 'id'> {
