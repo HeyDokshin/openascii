@@ -108,8 +108,8 @@ function game(hero: Partial<HeroSave>, lang?: string): Game {
   };
 }
 
-function delve(hero: Partial<HeroSave>, speedIndex = 0): Game {
-  const g = game(hero);
+function delve(hero: Partial<HeroSave>, speedIndex = 0, lang?: string): Game {
+  const g = game(hero, lang);
   delveContext(g.core).speedIndex = speedIndex;
   g.sim.events.emit('core:start_delve', { dungeon: 'core:crypt', depth: 1, seed: 1 });
   expect(g.stack.top()).toBe('core:delve');
@@ -135,6 +135,19 @@ describe('the speed key in a delve', () => {
     }
     expect(speedHintFg(g)).toBe(LOOK.stone);
     expect(g.notices).toEqual([]);
+  });
+
+  it.each([['en', 'Tab speed'], ['ru', 'Tab скорость']])('in %s exactly the speed part of the hint is dim ("%s"): the parts stand three spaces apart in every language', (lang, part) => {
+    const g = delve({}, 0, lang);
+    const rows = g.screen().split('\n');
+    const y = rows.findIndex((r) => r.includes(part));
+    expect(y, rows.join('\n')).toBeGreaterThanOrEqual(0);
+    const at = rows[y]!.indexOf(part);
+    const cols = g.sim.grid.cols;
+    const dim = [...rows[y]!].flatMap((ch, x) => (ch !== ' ' && g.sim.grid.fg[y * cols + x] === LOOK.stone ? [x] : []));
+    // The panel's frame may share the colour: only what lies between its sides counts.
+    const inside = dim.filter((x) => x > 1 && x < cols - 1);
+    expect(inside).toEqual([...part].flatMap((ch, i) => (ch === ' ' ? [] : [at + i])));
   });
 
   it('with Quick step it goes 1× and 2×, and the hint is lit', () => {

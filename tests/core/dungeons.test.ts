@@ -429,6 +429,16 @@ describe("every dungeon's far and near layers", () => {
     }
   });
 
+  it("no wall shows through the crypt's arches: every cell between an arch's outer edges is drawn (the bricks move at another pace)", () => {
+    const arches = backs[0]![1].far!.glyphs.filter((m) => m.includes('╧'));
+    expect(arches).toHaveLength(2);
+    for (const arch of arches) {
+      // Below the round tops an arch is as wide as its motif.
+      const rows = arch.split('\n').slice(2);
+      for (const row of rows) expect(row.trim(), arch).not.toContain(' ');
+    }
+  });
+
   it('a view that does not move (a boss fight, its bar and blessings up) still has a foreground, in at least 19 of 20', () => {
     const clip = { x0: 0, y0: SCENE_ROWS.top, x1: 80, y1: SCENE_ROWS.bottom };
     const SPACE = 0x20;

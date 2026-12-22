@@ -1,18 +1,19 @@
 # OpenASCII
 
 An automatic dungeon crawler drawn in characters. Each character is a hero (a class, a level, gold, materials,
-equipment and a skill tree) kept across sessions. From a small town the hero goes down into a dungeon and walks
-and fights by themself, room after room; the player steers: which door to take at a fork, whether to kneel at a
-shrine or open a cursed chest, at each floor's stairs whether to go deeper or carry the loot home, and, if they
-like, when to cast the hero's three skills and drink the potion — and, once bought at the Mentor for gold, each
-skill and the potion also use themselves when it is worth it (auto-use; T turns it off and on), as the game can
-be played at 2× and 3×. Every few floors a boss waits. From
-level 4 a hero can swear a companion at the Mentor (the Warden a lantern-archer who looses volleys, the Hexwright a
-shieldbearer who taunts foes onto itself): it walks a column behind the hero, fights on its own, falls and comes
-back a room later, and grows with Oath Marks, a rare drop of foes, elites and bosses. Back in town the loot is
-worn, sold, stashed or spent: the Smith and the Alchemist sell gear and one-delve tonics, the Mentor teaches the
-skill tree and ranks up the companion, the Stash is shared by all characters, and the Portal opens every dungeon at
-any depth reached; each dungeon after the first opens at depth 5 of the one before.
+equipment and a skill tree) kept across sessions. From a small town the hero goes down into a dungeon and walks and
+fights by themself, room after room; the player steers: which door to take at a fork, whether to kneel at a shrine or
+open a cursed chest, at each floor's stairs whether to go deeper or carry the loot home, and, if they like, when to
+cast the hero's three skills and drink the potion — and, once bought at the Mentor for gold, each skill and the potion
+also use themselves when it is worth it (auto-use; T turns it off and on), as the game can be played at 2× and 3×. A
+delve also goes on by itself: a choice nobody makes is made after three seconds, the best door first, and a hero who
+falls loses nothing and goes back in at depth 1 five seconds later. Every few floors a boss waits. From level 4 a hero
+can swear a companion at the Mentor (the Warden a lantern-archer who looses volleys, the Hexwright a shieldbearer who
+taunts foes onto itself): it walks a column behind the hero, fights on its own, falls and comes back a room later, and
+grows with Oath Marks, a rare drop of foes, elites and bosses. Back in town the loot is worn, sold, stashed or spent:
+the Smith and the Alchemist sell gear and one-delve tonics, the Mentor teaches the skill tree, ranks up the companion
+and sells the faster speeds (2×, then 3×) and auto-use, the Stash is shared by all characters, and the Portal opens
+every dungeon at any depth reached; each dungeon after the first opens at depth 5 of the one before.
 
 The game fits any window (the 80×30 grid is scaled, never reflowed) and plays by touch as well as by keys: tap a row,
 swipe to move, press and hold to go back, and in a delve a strip of buttons beside the grid; a phone held upright is
@@ -23,9 +24,9 @@ more mods by dropping a `.zip` on the game window: new dungeons, monsters, bosse
 posts, with creatures drawn as plain-text `.sprite` files.
 
 **Content** (core): 2 classes (the Warden and the Hexwright) with 12 skills and 42 skill-tree nodes; 4 dungeons
-(the Ashen Crypt, the Sunken Mine, Thornwood Barrow and the Cinder Vault) of 48 room templates and 8 room features;
-24 monsters, 6 elite modifiers and 8 bosses; 2 companions; 18 item bases, 30 affixes, 8 uniques, 4 materials (Oath
-Marks among them) and 3 tonics; 6 town posts; 49 hand-typed sprite models (plus a test model and the fallback
+(the Ashen Crypt, the Sunken Mine, Thornwood Barrow and the Cinder Vault) of 56 room templates and 8 room features;
+32 monsters, 6 elite modifiers and 8 bosses; 2 companions; 18 item bases, 30 affixes, 8 uniques, 4 materials (Oath
+Marks among them) and 3 tonics; 6 town posts; 58 hand-typed sprite models (plus a test model and the fallback
 block); English and Russian. Up to six characters, settings with key
 rebinding, and a Bestiary that plays every model.
 
@@ -136,4 +137,6 @@ tests/, e2e/         unit and end-to-end tests; tests/ci/ and e2e/ci/ are the sl
 
 Design: [docs/superpowers/specs/2026-12-20-auto-dungeon-crawler-design.md](docs/superpowers/specs/2026-12-20-auto-dungeon-crawler-design.md),
 and for auto-use, the fit to the window and touch, the later dungeons and the companion,
-[docs/superpowers/specs/2026-12-21-autoplay-companion-design.md](docs/superpowers/specs/2026-12-21-autoplay-companion-design.md).
+[docs/superpowers/specs/2026-12-21-autoplay-companion-design.md](docs/superpowers/specs/2026-12-21-autoplay-companion-design.md);
+for delves that go on by themselves, what the Mentor sells, the six enemy behaviours and the scene's layers,
+[docs/superpowers/specs/2026-12-22-autoplay-depth-design.md](docs/superpowers/specs/2026-12-22-autoplay-depth-design.md).
