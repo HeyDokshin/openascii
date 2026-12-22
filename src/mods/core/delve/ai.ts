@@ -16,7 +16,7 @@
 
 import { MOD_FAILED_EVENT, TICK_HZ, z, type ModFailedEvent, type World } from '@openascii/sdk';
 import type { Core } from '../core';
-import { BEHAVIOUR_DEFAULTS, COMBAT_LIMITS, DEFAULT_AI, type EnemyDef } from '../game/defs';
+import { BEHAVIOUR_AI, BEHAVIOUR_DEFAULTS, COMBAT_LIMITS, DEFAULT_AI, type EnemyDef } from '../game/defs';
 import { t } from '../strings';
 import { FIGHTER, type Fighter, type Pos } from './components';
 import type { DelveContext } from './context';
@@ -39,6 +39,12 @@ export function coreAis(ctx: DelveContext): Record<string, AiHandler> {
   const of = (w: World, e: number): Fighter | undefined => w.entities.component<Fighter>(FIGHTER).get(e);
   const numbers = (w: World, f: Fighter): EnemyDef['behaviour'] => w.registries.get<EnemyDef>('enemies', f.def)?.behaviour;
   const isBoss = (e: number): boolean => ctx.bosses.get(e) !== undefined;
+  /** Whether nobody but menders is left in the line (a boss is none, whatever its ai). */
+  const onlyMenders = (): boolean => {
+    const order = ctx.arena.order;
+    for (let k = 0; k < order.length; k++) if (ctx.fighters.get(order[k]!)?.ai !== BEHAVIOUR_AI.mender || isBoss(order[k]!)) return false;
+    return true;
+  };
   /** Comes until the hero is within its range, then stands and attacks from there. */
   const standOff: AiHandler = (w, e) => {
     const f = of(w, e);
@@ -86,9 +92,9 @@ export function coreAis(ctx: DelveContext): Record<string, AiHandler> {
       const f = of(w, e);
       if (f !== undefined && f.mode !== 0) f.advance = false;
     },
-    /** Comes within `mend.keep` and never strikes; the last enemy in sight, or a boss, fights like `melee`. */
+    /** Comes within `mend.keep` and never strikes; with none but menders left in sight they, and a boss always, fight like `melee`. */
     mender: (w, e) => {
-      if (ctx.arena.order.length === 1 || isBoss(e)) return melee(w, e);
+      if (isBoss(e) || onlyMenders()) return melee(w, e);
       const f = of(w, e);
       if (f === undefined) return;
       f.advance = f.heroGap > (numbers(w, f)?.mend ?? BEHAVIOUR_DEFAULTS.mend).keep && f.gapAhead > f.standOff + CLOSE_EPSILON;

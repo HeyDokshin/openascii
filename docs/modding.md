@@ -1085,10 +1085,10 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   and, with nobody of its side between, plays its `cast` for `charge.windup`, rushes at `charge.speed` and strikes as it
   arrives, then recovers for `charge.recover` (a stun, or someone stepping between, ends the rush with no blow);
   `core:warder` fights like melee but takes the front from those it comes up behind, and while it lives a blow from the
-  hero's side on an enemy behind it loses `guard.share` (the largest of several; never on a warder or a boss, nor of
-  poison); `core:mender` stands `mend.keep` columns off and every `mend.every` seconds gives the ally worst off (below
-  `mend.below` of its life, within `mend.range`, never a boss) `mend.share` of its maximum life after its attack's
-  wind-up, and fights like melee once it is the last in sight. A boss whose phase names one of these three fights like
+  hero's side on an enemy behind it loses `guard.share` (the largest of several, the blow still doing at least 1; never on
+  a warder or a boss, nor of poison); `core:mender` stands `mend.keep` columns off and every `mend.every` seconds gives the ally worst off (below
+  `mend.below` of its life, within `mend.range`, never a boss or another mender) `mend.share` of its maximum life after its attack's
+  wind-up, and once only menders are left in sight they all fight like melee and mend nobody. A boss whose phase names one of these three fights like
   melee. An enemy whose `ai` is not
   loaded uses core's one for its role, warned once. An `ai` that throws unloads its mod (`host:mod_failed`) and its
   enemies fall back to core's. No `ai` can hold a room forever: an enemy standing beyond where the hero can reach

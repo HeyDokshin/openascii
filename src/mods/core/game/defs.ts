@@ -339,7 +339,7 @@ const BehaviourSchema = z.object({
       damage: z.number().min(0).max(B.maxDamage).default(1.5),
     })
     .optional(),
-  /** `core:warder`: the share of damage it takes off those behind it. */
+  /** `core:warder`: the share of damage it takes off those behind it (a blow still does 1, also at a share of 1). */
   guard: z.object({ share: shareOf(0.5) }).optional(),
   /** `core:mender`: every so often a share of life to an ally below a share of its own, within range; how far it keeps from the hero. */
   mend: z.object({ every: z.number().min(L.minInterval).max(L.maxInterval).default(5), share: shareOf(0.2), below: shareOf(0.8), range: columns(30), keep: columns(16) }).optional(),

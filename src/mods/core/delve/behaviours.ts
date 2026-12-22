@@ -12,21 +12,21 @@
  *   then recovers (`charge.recover`); a stun, or someone between, ends the rush in recovery with no blow. A **warder**
  *   (`core:warder`) closed up behind another of its side changes places with it: neither overlaps anyone, and it stands
  *   for as long as walking there would have taken. A **mender** (`core:mender`) looks every `mend.every` for the ally
- *   worst off, casts for its attack's wind-up and heals it (`core:heal`); a stun loses that heal.
+ *   worst off (never another mender: two would keep each other alive for ever), casts for its attack's wind-up and heals it (`core:heal`); a stun loses that heal.
  * - `moved`, once the line has moved: a charger that has the hero within its attack's range lands its blow on this tick.
  * - `landed`, as a blow of its attack is loosed: a lurker's next ones take their own wind-up.
  * - `damage`, inside a blow: what it takes after resistances and before the shield. A blow from the hero's side on an
- *   enemy behind a warder loses the warder's `guard.share` (of several, the largest); a warder and a boss take all of it.
+ *   enemy behind a warder loses the warder's `guard.share` (of several, the largest) but still does 1; a warder and a boss take all of it.
  * - `dying`, once for each enemy that dies, before it is destroyed and `core:killed` is sent. A bomber, whatever it died
  *   of, leaves one hazard at its column that strikes the hero's side with `burst.damage` times its blow. A **splitter**
  *   (`core:splitter`) leaves `split.count` smaller ones in the fight (those past `maxEnemiesOnScreen` wait to enter),
  *   unless it falls with the boss that summoned it.
  *
  * A boss does none of this, whatever ai its phase names (nor is it guarded, healed or passed). Only the cosmetic
- * random stream is drawn from, and nothing is allocated but what a split brings into play.
+ * random stream is drawn from, and nothing is allocated but what a split brings into play and a slide not drawn before.
  */
 
-import { TICK_HZ, TWEEN_SLOT, play, tween, type EffectSpec, type Id, type TweenPreset, type World } from '@openascii/sdk';
+import { TICK_HZ, TWEEN_LIMITS, TWEEN_SLOT, play, tween, type EffectSpec, type Id, type TweenPreset, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import { BEHAVIOUR_AI, BEHAVIOUR_DEFAULTS, type EnemyDef } from '../game/defs';
 import { CLOSE_EPSILON, gapBetween, leftOf, sortLine } from './ai';
@@ -65,8 +65,16 @@ const CAST = 1;
 /** The burst on one a warder guards. */
 const WARD_EMITTER = 'core:ward' as Id;
 const FORCE = Object.freeze({ force: true });
-/** How two that change places are drawn: each slides over from where it stood (6-wide models, a column apart). */
-const SLIDE: TweenPreset = Object.freeze({ dx: 7, dy: 0, ticks: 1, ease: 'inout', returnTicks: 24 });
+/** How one that changed places is drawn: it slides over from where it stood, for this many ticks. */
+const SLIDE_TICKS = 24;
+/** The slides by whole columns moved, each made once. */
+const slides = new Map<number, TweenPreset>();
+function slideOf(columns: number): TweenPreset {
+  const dx = Math.min(TWEEN_LIMITS.maxDx, Math.round(columns));
+  let slide = slides.get(dx);
+  if (slide === undefined) slides.set(dx, (slide = Object.freeze({ dx, dy: 0, ticks: 1, ease: 'inout', returnTicks: SLIDE_TICKS })));
+  return slide;
+}
 /** The burst where a lurker rises. */
 const RISE_EMITTER = 'core:dust' as Id;
 const ticks = (seconds: number): number => Math.max(1, Math.round(seconds * TICK_HZ));
@@ -170,6 +178,7 @@ export function createBehaviours(c: Core, combat: Combat): Behaviours {
     // The two and the gap between them fill the same columns the other way round.
     const left = leftOf(ap);
     const from = p.x;
+    const otherFrom = ap.x;
     p.x = left + (p.w >> 1);
     ap.x = left + p.w + gap + (ap.w >> 1);
     order[k - 1] = e;
@@ -178,13 +187,13 @@ export function createBehaviours(c: Core, combat: Combat): Behaviours {
     f.modeTicks = Math.max(1, Math.ceil((from - p.x) / (f.speed * (1 - f.chill))));
     f.advance = false;
     const sprite = ctx.units.get(e)?.sprite;
-    if (sprite !== null && sprite !== undefined) tween(sprite, TWEEN_SLOT.motion, SLIDE, 1);
+    if (sprite !== null && sprite !== undefined) tween(sprite, TWEEN_SLOT.motion, slideOf(from - p.x), 1);
     const other = ctx.units.get(a)?.sprite;
-    if (other !== null && other !== undefined) tween(other, TWEEN_SLOT.motion, SLIDE, -1);
+    if (other !== null && other !== undefined) tween(other, TWEEN_SLOT.motion, slideOf(ap.x - otherFrom), -1);
   };
 
-  /** The ally of mender `e` (at `p`) with the lowest share of life under `below` within `range` columns, the nearest the hero of equals; 0: none. */
-  const worstOff = (e: number, p: Pos, below: number, range: number): number => {
+  /** The ally of a mender at `p`, no mender itself, with the lowest share of life under `below` within `range` columns, the nearest the hero of equals; 0: none. */
+  const worstOff = (p: Pos, below: number, range: number): number => {
     let found = 0;
     let least = below;
     const order = arena.order;
@@ -192,7 +201,7 @@ export function createBehaviours(c: Core, combat: Combat): Behaviours {
       const a = order[k]!;
       const f = ctx.fighters.get(a)!;
       const share = f.life / f.maxLife;
-      if (a === e || f.life <= 0 || share >= least || ctx.bosses.get(a) !== undefined) continue;
+      if (f.ai === BEHAVIOUR_AI.mender || f.life <= 0 || share >= least || ctx.bosses.get(a) !== undefined) continue;
       const ap = ctx.pos.get(a)!;
       if (Math.max(gapBetween(ap, p), gapBetween(p, ap)) > range) continue;
       found = a;
@@ -206,7 +215,7 @@ export function createBehaviours(c: Core, combat: Combat): Behaviours {
     if (f.mode !== CAST) {
       if (f.modeTicks > 0) f.modeTicks--;
       if (f.modeTicks > 0 || f.windup >= 0 || f.stunTicks > 0) return;
-      const ally = worstOff(e, p, n.below, n.range);
+      const ally = worstOff(p, n.below, n.range);
       if (ally === 0) return;
       f.mode = CAST;
       f.target = ally;
@@ -307,7 +316,8 @@ export function createBehaviours(c: Core, combat: Combat): Behaviours {
       if (share === 0) return amount;
       const sprite = ctx.units.get(dst)?.sprite;
       if (sprite !== null && sprite !== undefined) combat.fx.burst(WARD_EMITTER, sprite.x, sprite.y - (sprite.model.h >> 1));
-      return Math.round(amount * (1 - share));
+      // At least 1, like any blow that lands (`resolveHit`), also at a share of 1.
+      return Math.max(1, Math.round(amount * (1 - share)));
     },
     dying(s, e) {
       const f = ctx.fighters.get(e);

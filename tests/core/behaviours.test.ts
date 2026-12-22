@@ -5,11 +5,11 @@ import { DEFAULT_BINDINGS, InputMap } from '../../src/engine/input';
 import { createGame } from '../../src/app/game';
 import type { Core } from '../../src/mods/core/core';
 import { gapBetween } from '../../src/mods/core/delve/ai';
-import { ARENA_LIMITS } from '../../src/mods/core/delve/arena';
+import { ARENA_LIMITS, addPart, newSnapshot } from '../../src/mods/core/delve/arena';
 import { DELVE, FIGHTER, POS, UNIT, type DelveState, type Fighter, type Pos, type Unit } from '../../src/mods/core/delve/components';
 import { applySpeed, delveContext, type DelveContext } from '../../src/mods/core/delve/context';
 import { createBehaviours } from '../../src/mods/core/delve/behaviours';
-import type { Combat } from '../../src/mods/core/delve/attack';
+import { createCombat } from '../../src/mods/core/delve/attack';
 import { queueChild } from '../../src/mods/core/delve/spawn';
 import { BEHAVIOUR_DEFAULTS, EnemyDefSchema } from '../../src/mods/core/game/defs';
 import { HeroSaveDef, newHero, type HeroSave } from '../../src/mods/core/game/hero';
@@ -853,13 +853,44 @@ describe('core:warder', () => {
 
   it('a blow from behind it lands whole; so does poison', () => {
     const { f, g } = guarded(1);
-    const b = createBehaviours(f.core, { fx: { burst: () => {} } } as unknown as Combat);
+    const combat = createCombat(f.core);
+    combat.behaviours = createBehaviours(f.core, combat);
+    const hit = newSnapshot();
+    addPart(hit, 'core:physical' as Id, 100);
     f.step();
-    expect(b.damage(f.hero(), g, 100, 1)).toBe(50);
-    expect(b.damage(f.hero(), g, 100, -1)).toBe(100);
+    combat.deal(f.hero(), g, hit, 1);
+    expect(f.fighter(g).life).toBe(950);
+    combat.deal(f.hero(), g, hit, -1);
+    expect(f.fighter(g).life).toBe(850);
+    expect(f.hitsOn(g).map((h) => h.amount)).toEqual([50, 100]);
     f.core.api.effects.apply(g, [{ effect: 'core:poison' as Id, params: { dps: 60, seconds: 1 } }]);
-    f.until(() => f.hitsOn(g).length === 1, 60);
+    f.until(() => f.hitsOn(g).length === 3, 60);
     expect(lastHit(f, g)).toBe(30);
+  });
+
+  it.each([[100, 1], [1, 0.9]])('a guarded blow of %d (share %d) still does 1', (amount, share) => {
+    const { f, g } = guarded(1, { behaviour: { guard: { share } } });
+    strikeAll(f, amount);
+    expect(lastHit(f, g)).toBe(1);
+    expect(f.fighter(g).life).toBe(999);
+  });
+
+  it('two that change places are drawn sliding over from where each stood', () => {
+    // The warder's model is narrower than the grunt's, so the two move by different distances.
+    const f = fight(arena([warder({ sprite: 'core:hazard_mark' }), grunt()], [one(0.2, 1, '#arena:grunts'), one(0.3, 1, '#arena:warders')]));
+    f.step();
+    f.hold();
+    const [g, w] = f.enemies() as [number, number];
+    expect(f.pos(w).w).not.toBe(f.pos(g).w);
+    const at = { g: 0, w: 0 };
+    f.until(() => {
+      if (f.enemies()[0] === w) return true;
+      at.g = f.pos(g).x;
+      at.w = f.pos(w).x;
+      return false;
+    });
+    expect(Math.abs(f.pos(w).x + f.sprite(w).dx - at.w)).toBeLessThanOrEqual(0.51);
+    expect(Math.abs(f.pos(g).x + f.sprite(g).dx - at.g)).toBeLessThanOrEqual(0.51);
   });
 
   it('a boss behind it is not guarded', () => {
@@ -977,6 +1008,28 @@ describe('core:mender', () => {
     f.until(() => f.hitsOn(f.hero()).some((h) => h.src === m), 60 * 10);
     f.fighter(m).life = 0;
     f.until(() => f.ofType('core:room_cleared').length === 1, 60);
+  });
+
+  it('does not mend another mender', () => {
+    const f = fight(arena([mender(), grunt()], [one(0.2, 1, '#arena:grunts'), one(0.3, 2, '#arena:menders')]));
+    f.step();
+    f.hold();
+    const [g, a, b] = f.enemies() as [number, number, number];
+    f.fighter(g).stunTicks = 1e9;
+    f.fighter(a).life = f.fighter(b).life = 100;
+    f.step(60 * 12);
+    expect([a, b].map((e) => f.fighter(e).life)).toEqual([100, 100]);
+    expect(f.hitsOn(f.hero())).toEqual([]);
+  });
+
+  it('only menders left, of much life: they fight, mend nobody, and the room ends', () => {
+    const f = fight(arena([mender({ life: 400 })], [one(0.3, 2)]));
+    f.step();
+    const mends = burstsOf(f, 'core:mend');
+    f.until(() => f.ofType('core:room_cleared').length === 1, 60 * 240);
+    expect(f.killed()).toHaveLength(2);
+    expect(new Set(f.hitsOn(f.hero()).map((h) => h.src)).size).toBe(2);
+    expect(mends()).toBe(0);
   });
 
   it('stunned in the cast: that heal is lost, and its timer starts again', () => {
