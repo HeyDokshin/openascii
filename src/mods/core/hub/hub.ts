@@ -34,10 +34,11 @@ import type { TonicDef, VendorDef } from '../game/vendors';
 import { xpForLevel } from '../game/xp';
 import { LOOK } from '../look';
 import { BAG_SCREEN, PORTAL_SCREEN, SUMMARY_SCREEN } from '../screens/ids';
-import { ACCENT_FG, CURSOR_BG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame } from '../screens/frame';
+import { ACCENT_FG, CURSOR_BG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame, hintRow } from '../screens/frame';
 import { ellipsize, put } from '../screens/text';
 import { contentText, t, textRevision } from '../strings';
 import { loadSlotHero } from './heroSlot';
+import { menuStrip, type TouchAction } from '../screens/touchMenu';
 import { TOWN_CLIP, TOWN_LAYOUT, TOWN_ROWS, TownBackdrop, layoutPosts, torchSpots, type PostSpot } from './town';
 
 const TITLE_W = 76;
@@ -65,6 +66,9 @@ const FORCE = Object.freeze({ force: true });
 const LAYER = Object.freeze({ torch: 0, post: 1, hero: 2 });
 
 /** A post of the town: its vendor, where it stands, its name as drawn. */
+/** The town's bag, as a touch button beside the menu's. */
+const TOUCH_ACTIONS: readonly TouchAction[] = [{ action: 'bag', label: 'touch.bag' }];
+
 interface Post extends PostSpot {
   def: VendorDef;
   label: number[];
@@ -264,7 +268,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       // A summary left from a delve that ended with no town below belongs to no one here.
       delveContext(c).lastEnd = null;
       setUpTown();
-      load(ctx);
+      if (load(ctx)) menuStrip(c, TOUCH_ACTIONS);
     },
     resume(ctx) {
       // Taken at once, whatever follows: a summary is shown once, and only over the character that delved.
@@ -273,6 +277,7 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       d.lastEnd = null;
       const theirs = end !== null && shownSlot !== null && api.account.activeSlotIndex() === shownSlot;
       if (!load(ctx)) return;
+      menuStrip(c, TOUCH_ACTIONS);
       if (end !== null && theirs) ctx.stack.push(SUMMARY_SCREEN, end);
     },
     update(ctx, dt) {
@@ -286,6 +291,17 @@ export function hubScreen(c: Core): Omit<Screen, 'id'> {
       if (n > 0) {
         if (input.pressed('left') || input.pressed('up')) selected = (selected + n - 1) % n;
         if (input.pressed('right') || input.pressed('down')) selected = (selected + 1) % n;
+      }
+      // A tap on a post walks the hero there; a tap on the post it stands at (or anywhere else) opens it, as confirm.
+      const tap = input.peekTap();
+      if (tap !== null && tap.row > 0 && tap.row < hintRow(api.world.grid.rows)) {
+        const at = tap.col + (scene?.camX ?? 0);
+        for (let i = 0; i < n; i++) {
+          if (i === selected || Math.abs(posts[i]!.x - at) > TOWN_LAYOUT.spacing >> 1) continue;
+          selected = i;
+          input.consumeTap();
+          break;
+        }
       }
       walk(dt);
       followBody(gear, body);

@@ -986,3 +986,60 @@ describe('key labels follow the bindings', () => {
     expect(text).toMatch(/│ Life .* Z•\S+ Gate Sweep/);
   });
 });
+
+describe('the town by touch', () => {
+  const col = (t: Town, label: string): { col: number; row: number } => {
+    const row = t.rows().findIndex((r) => r.includes(label));
+    return { col: t.rows()[row]!.indexOf(label) + 1, row };
+  };
+
+  it('a tap on a post walks the hero there without opening it; a tap on the post chosen opens it', () => {
+    const t = town();
+    const smith = col(t, 'Smith');
+    t.input.tap(smith.col, smith.row);
+    t.frame();
+    t.frame();
+    expect(t.stack.top()).toBe('core:hub');
+    // The house above the name counts as the post too.
+    t.input.tap(smith.col, smith.row - 6);
+    t.frame();
+    t.frame();
+    expect(t.stack.top()).toBe('core:shop');
+  });
+
+  it('in a shop a tap on a row puts the cursor there and buys nothing; a second tap on it buys', () => {
+    const t = town({ gold: 5000 });
+    openPost(t, 'Smith');
+    const at = t.rows().findIndex((r) => r.includes('>'));
+    t.input.tap(8, at + 1);
+    t.frame();
+    t.frame();
+    expect(t.saved().gold).toBe(5000);
+    expect(t.rows()[at + 1]).toContain('>');
+    t.input.tap(8, at + 1);
+    t.frame();
+    expect(t.saved().gold).toBeLessThan(5000);
+    expect(t.saved().bag.filter((x) => x !== null)).toHaveLength(1);
+  });
+
+  it('in the stash a tap on a cell puts the cursor there and moves nothing; a second tap on it moves the item', () => {
+    const t = town({ bag: bagOf(helm(), blade()) });
+    openPost(t, 'Stash');
+    // Cell 1 of the bag's grid (4 cells wide from column 4, on row 3).
+    t.input.tap(9, 3);
+    t.frame();
+    t.frame();
+    expect(t.saved().bag[1]).toEqual(blade());
+    expect(t.account.stash).toHaveLength(0);
+    t.input.tap(9, 3);
+    t.frame();
+    expect(t.saved().bag[1]).toBeNull();
+    expect(t.account.stash.map((e) => decode(StoredItemDef, e))).toEqual([blade()]);
+    // And back out of the stash's grid (its first row is row 8).
+    t.input.tap(5, 8);
+    t.frame();
+    t.input.tap(5, 8);
+    t.frame();
+    expect(t.account.stash).toHaveLength(0);
+  });
+});

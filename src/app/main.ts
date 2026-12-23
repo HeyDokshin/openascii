@@ -23,7 +23,7 @@ import { Registry } from '../engine/registry';
 import { SaveError } from '../engine/save/codec';
 import { loadAccount, openKV, type KV } from '../engine/save/idb';
 import { createSlot, newAccount, type AccountSave } from '../engine/save/schema';
-import { DISPLAY_SETTINGS, DisplaySettingsDef, DisplaySettingsSchema, encode, storedDisplaySettings, type Id } from '../sdk/index';
+import { DISPLAY_SETTINGS, DisplaySettingsDef, DisplaySettingsSchema, encode, storedDisplaySettings, type Id, type TouchButton } from '../sdk/index';
 import { devHero } from '../mods/core/index';
 import { pickBackend, type BackendPref } from '../render/backend';
 import { isPortrait, stripPlace } from '../render/fit';
@@ -217,6 +217,24 @@ function showNotice(text: string): void {
   setTimeout(() => div.remove(), 6000);
 }
 
+/** The room the touch strip takes from the canvas's bottom edge when no letterbox has any: a share of the window's height, at least `minPx` CSS px. */
+const STRIP_RESERVE = Object.freeze({ share: 0.14, minPx: 48 });
+
+/**
+ * The touch strip's buttons on every screen that sets none of its own: back first, confirm last (under the thumb in
+ * a column), the arrows between them.
+ */
+function menuButtons(back: string, ok: string): TouchButton[] {
+  return [
+    { action: 'back', label: back },
+    { action: 'up', label: '▲' },
+    { action: 'left', label: '◀' },
+    { action: 'right', label: '▶' },
+    { action: 'down', label: '▼' },
+    { action: 'confirm', label: ok },
+  ];
+}
+
 /** The notice over the canvas while the window is portrait (`#portrait-notice`, styled in `index.html`); hidden at first. */
 function createPortraitNotice(): HTMLDivElement {
   const div = document.createElement('div');
@@ -366,12 +384,25 @@ async function boot(): Promise<void> {
   // changes; a portrait window shows the notice over the canvas (the game keeps running; core pauses a delve).
   const portraitNotice = game === null ? null : createPortraitNotice();
   const refit = (): void => {
+    const el = (document.getElementById('game') as HTMLElement | null) ?? canvas;
+    el.style.height = '';
     renderer.resize();
     if (game === null || portraitNotice === null) return;
     if (strip !== null) {
-      const l = renderer.layout();
-      const rect = (document.getElementById('game') ?? canvas).getBoundingClientRect();
-      strip.place(stripPlace(l.fit, l.viewW, l.viewH, grid.cols, grid.rows, l.cellW, l.cellH), {
+      let l = renderer.layout();
+      let place = stripPlace(l.fit, l.viewW, l.viewH, grid.cols, grid.rows, l.cellW, l.cellH);
+      // No letterbox has room for the strip (a window of the grid's shape): once the player plays by touch, the
+      // canvas gives up its bottom edge to it, so the buttons are there on every screen.
+      if (place.where === 'grid' && strip.active() && !isPortrait(window.innerWidth, window.innerHeight)) {
+        const reserve = Math.max(STRIP_RESERVE.minPx, Math.round(window.innerHeight * STRIP_RESERVE.share));
+        el.style.height = `${Math.max(1, window.innerHeight - reserve)}px`;
+        renderer.resize();
+        l = renderer.layout();
+        const cssH = Math.max(1, el.getBoundingClientRect().height);
+        place = { where: 'bottom', x: 0, y: l.viewH, w: l.viewW, h: (reserve * l.viewH) / cssH };
+      }
+      const rect = el.getBoundingClientRect();
+      strip.place(place, {
         left: rect.left,
         top: rect.top,
         width: rect.width,
@@ -396,13 +427,20 @@ async function boot(): Promise<void> {
         const py = ((y - rect.top) * l.viewH) / Math.max(1, rect.height);
         return letterboxSide(l.fit, grid.cols, grid.rows, l.cellW, l.cellH, px, py);
       },
-      onTouch: () => strip.touched(),
+      onTouch() {
+        const first = !strip.active();
+        strip.touched();
+        // The strip may need room made for it.
+        if (first) refit();
+      },
     });
   window.addEventListener('resize', refit);
   window.visualViewport?.addEventListener('resize', refit);
   watchPixelRatio(refit);
   refit();
   let last: number | null = null;
+  let menuBack = '';
+  let menuOk = '';
   let lastNotice = renderer.notice;
   /** The last frame error logged, so a failure repeated every frame is logged once. */
   let lastError = '';
@@ -414,7 +452,17 @@ async function boot(): Promise<void> {
     try {
       if (game) {
         game.frame(dt);
-        strip?.sync(game.host.stack?.top());
+        if (strip !== null) {
+          // The menu's buttons follow the language.
+          const back = game.text('touch.back');
+          const ok = game.text('touch.ok');
+          if (back !== menuBack || ok !== menuOk) {
+            menuBack = back;
+            menuOk = ok;
+            strip.setMenu(menuButtons(back, ok));
+          }
+          strip.sync(game.host.stack?.top());
+        }
       } else {
         stack.update(dt);
         input.endFrame();

@@ -19,7 +19,7 @@ import { BAG_SIZE, type HeroSave, type ItemInstance } from '../game/hero';
 import type { ItemBase } from '../game/items';
 import { STASH_SIZE, fromStash, stashItems, toStash } from '../game/stash';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, drawFrame, hintRow } from '../screens/frame';
-import { swallowTap } from '../screens/taps';
+import { swallowTap, tappedCell } from '../screens/taps';
 import { itemDetail, type PaneLine } from '../screens/itemDetail';
 import { itemName, rarityFg } from '../screens/itemText';
 import { codes, ellipsize, highlight, put } from '../screens/text';
@@ -154,8 +154,20 @@ export function stashScreen(c: Core): Omit<Screen, 'id'> {
     update(ctx) {
       const input = ctx.input;
       input.consumeText();
-      // A tap moves an item only on the hint row; anywhere else it does nothing (never the item under the cursor).
-      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
+      // A tap on a cell puts the cursor there, a tap on the cell under the cursor (or on the hint row) moves its item;
+      // anywhere else it does nothing.
+      let cellTap = tappedCell(input, L.gridX, L.bagY, L.cellW, L.cols, BAG_SIZE);
+      if (cellTap < 0) {
+        cellTap = tappedCell(input, L.gridX, L.stashY, L.cellW, L.cols, STASH_SIZE);
+        if (cellTap >= 0) cellTap += BAG_SIZE;
+      }
+      const again = cellTap >= 0 && cellTap === selected;
+      if (cellTap >= 0 && !again) {
+        selected = cellTap;
+        message = '';
+        dirty = true;
+      }
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows)) || again;
       if (input.pressed('back')) {
         ctx.stack.pop();
         return;

@@ -238,4 +238,34 @@ describe('the bag in a delve', () => {
     // Nothing is written mid-delve: the slot changes at the next checkpoint or at the end.
     expect(decode(HeroSaveDef, d.account.slots[0]!.hero).equipped.weapon).toBeUndefined();
   });
+
+describe('the bag by touch', () => {
+  it('a tap on a bag cell puts the cursor there and wears nothing; a second tap on it wears the item; a tap elsewhere does nothing', () => {
+    const hero = newHero();
+    hero.bag[1] = helm();
+    const b = inHub(hero);
+    // Cell 1 of the bag's grid (4 cells wide from column 4, its first row 12).
+    b.input.tap(9, 12);
+    b.frame();
+    b.frame();
+    expect(saved(b).bag[1]).toEqual(helm());
+    expect(b.screen()).toContain('Pot Helm');
+    b.input.tap(60, 20);
+    b.frame();
+    b.frame();
+    expect(saved(b).bag[1]).toEqual(helm());
+    b.input.tap(9, 12);
+    b.frame();
+    expect(saved(b).equipped.helm).toEqual(helm());
+    expect(saved(b).bag[1]).toBeNull();
+    // A worn row takes taps the same way: the helm comes off on the second.
+    const row = rows(b).findIndex((r) => r.includes('Pot Helm'));
+    b.input.tap(20, row);
+    b.frame();
+    expect(saved(b).equipped.helm).toEqual(helm());
+    b.input.tap(20, row);
+    b.frame();
+    expect(saved(b).equipped.helm).toBeUndefined();
+  });
+});
 });

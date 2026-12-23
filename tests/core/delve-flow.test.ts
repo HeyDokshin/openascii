@@ -574,7 +574,10 @@ describe('touch in a delve', () => {
     endDelve(d.core, 'closed');
     d.frame();
     expect(d.stack.top()).not.toBe('core:delve');
-    expect(touch.strips.at(-1)).toBeNull();
+    // The delve's strip went (null) before the screen now on top set its own.
+    const removed = touch.strips.lastIndexOf(null);
+    expect(removed).toBeGreaterThan(touch.strips.lastIndexOf(strip));
+    expect(touch.strips.at(-1)?.map((b) => b.action)).toEqual(['back', 'bag', 'up', 'left', 'right', 'down', 'confirm']);
   });
 
   it('with no strip placed, a tap on the potion on the hint row drinks the potion on the next tick, once', () => {

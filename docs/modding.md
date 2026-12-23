@@ -846,7 +846,7 @@ refused. Everything a mod registers is owned by it, so it can be removed when th
 | `ui.menuEntries()` | every mod's menu entries, sorted |
 | `ui.notice(text)` | a short message on the game's notice line (one row: keep it under 78 characters; notices sent together are shown in turn) |
 | `ui.push(id, params?)`, `ui.pop()`, `ui.replace(id, params?)`, `ui.top()` | act on the screen stack; the id of the screen on top |
-| `ui.touchStrip(buttons \| null)` | on-screen buttons `{ action, label }` the app shows beside the grid while the player plays by touch and the screen on top now stays on top (each presses its action, as its key would); null removes them. Core's delve sets them |
+| `ui.touchStrip(buttons \| null)` | on-screen buttons `{ action, label }` the app shows beside the grid while the player plays by touch and the screen on top now is on top (each presses its action, as its key would); kept per screen, so a screen sets them once it is on top and gets them back when it is on top again; null removes them. A screen that sets none gets the app's menu strip (Back, the arrows, OK). Core's delve, town, bag, Mentor and Characters set their own |
 | `ui.touch()` | `{ active, stripPlaced }`: the player has touched the game this session; the app has room for the strip beside the grid (when not, a screen may draw the buttons itself). Both false without touch |
 | `config.define(schema)` | the mod's settings (once); returns a getter of the current values |
 | `save.define(def, initial)` | the mod's saved section (once); returns `{ get(), set(v) }` |

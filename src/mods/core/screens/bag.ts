@@ -53,7 +53,8 @@ import { loadSlotHero } from '../hub/heroSlot';
 import { LOOK } from '../look';
 import { contentText, t, textRevision, type CoreKey } from '../strings';
 import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, LABEL_FG, MARKER, TEXT_FG, drawFrame, hintRow } from './frame';
-import { swallowTap } from './taps';
+import { swallowTap, tappedCell, tappedRow } from './taps';
+import { menuStrip, type TouchAction } from './touchMenu';
 import { itemDetail, pushWrapped, type PaneLine } from './itemDetail';
 import { itemName, modText, rarityFg } from './itemText';
 import { codes, ellipsize, highlight, put } from './text';
@@ -407,13 +408,31 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
       if (!open()) {
         api.log.warn('core:bag: no hero to show');
         sc.stack.pop();
+        return;
       }
+      menuStrip(c, TOUCH_ACTIONS);
     },
     update(sc) {
       const input = sc.input;
       input.consumeText();
-      // A tap acts only on the hint row; anywhere else it does nothing (never on the item under the cursor).
-      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
+      // A tap on a worn row or a bag cell puts the cursor there, a tap on the one under the cursor (or on the hint
+      // row) acts; anywhere else it does nothing.
+      let cellTap = -1;
+      if (choosing < 0) {
+        cellTap = tappedRow(input, L.slotX - 1, L.wornY + 1, L.nameX + L.nameW - L.slotX + 1, WORN);
+        if (cellTap < 0) {
+          cellTap = tappedCell(input, L.slotX, L.gridY, L.cellW, L.cols, BAG_SIZE, L.gridRowGap);
+          if (cellTap >= 0) cellTap += WORN;
+        }
+      }
+      const again = cellTap >= 0 && cellTap === selected;
+      if (cellTap >= 0 && !again) {
+        selected = cellTap;
+        dropping = -1;
+        message = '';
+        dirty = true;
+      }
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows)) || again;
       if (choosing >= 0) {
         if (input.pressed('back')) {
           choosing = -1;
@@ -484,6 +503,12 @@ export function bagScreen(c: Core): Omit<Screen, 'id'> {
     },
   };
 }
+
+/** The bag's keys besides the menu's, as touch buttons. */
+const TOUCH_ACTIONS: readonly TouchAction[] = [
+  { action: 'junk', label: 'touch.junk' },
+  { action: 'delete', label: 'touch.drop' },
+];
 
 /** The cursor on row `y`: the marker left of `x` and the highlight over `w` cells. */
 function mark(g: GridBuffer, y: number, x: number, w: number): void {

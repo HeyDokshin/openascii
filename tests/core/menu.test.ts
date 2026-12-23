@@ -418,6 +418,42 @@ describe('settings', () => {
     expect(b.saves.length).toBe(2);
   });
 
+  it('by touch: a tap on a section opens it, a tap on a row changes that row (not the one under the cursor), and a tap ends the wait for a key', () => {
+    const t = tuner();
+    const b = boot([t.mod]);
+    toMenu(b);
+    open(b, 'Settings');
+    const at = (label: string): { col: number; row: number } => {
+      const lines = b.screen().split('\n');
+      const row = lines.findIndex((l) => l.includes(label));
+      return { col: lines[row]!.indexOf(label) + 1, row };
+    };
+    const tap = (label: string): void => {
+      const p = at(label);
+      b.input.tap(p.col, p.row);
+      b.frame();
+      b.frame();
+    };
+    tap('Tuner');
+    expect(b.screen()).toMatch(/Speed\s+3/);
+    const before = structuredClone(t.get());
+    // A tap on no row changes nothing.
+    b.input.tap(60, 24);
+    b.frame();
+    b.frame();
+    expect(t.get()).toEqual(before);
+    tap('Speed');
+    expect(b.screen()).toMatch(/> Speed/);
+    // With no keyboard, the wait for a new key ends on a tap.
+    tap('Controls');
+    tap('Up');
+    expect(b.screen()).toMatch(/press a key/i);
+    b.input.tap(60, 24);
+    b.frame();
+    expect(b.screen()).not.toMatch(/press a key/i);
+    expect(b.stack.top()).toBe('core:settings');
+  });
+
   /** Opens Controls and starts capturing a key for the row of `action`. */
   function capture(b: CoreBoot, action: string): void {
     section(b, 'Controls');

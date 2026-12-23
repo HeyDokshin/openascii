@@ -15,7 +15,7 @@
  * Text is built when it opens, after every change and when the language changes; drawing builds no strings.
  */
 
-import type { Id, Screen } from '@openascii/sdk';
+import type { Id, InputMap, Screen } from '@openascii/sdk';
 import type { Core } from '../core';
 import { delveContext } from '../delve/context';
 import { writeHero } from '../delve/flow';
@@ -297,6 +297,18 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     dirty = true;
   };
 
+  /** The row of the list tapped this frame (the tap consumed), or -1. */
+  const tappedWare = (input: InputMap): number => {
+    const tap = input.peekTap();
+    if (tap === null || tap.col < L.left || tap.col > L.priceEnd || tap.row < L.listY || tap.row >= L.listY + L.view) return -1;
+    for (let i = 0; i < drawn.length; i++) {
+      if (drawn[i]!.row < 0 || L.listY + lineOf[i]! - top !== tap.row) continue;
+      input.consumeTap();
+      return drawn[i]!.row;
+    }
+    return -1;
+  };
+
   /** Sells or salvages every marked item: the first `confirm` asks (saying how many, and for how much), the second does it. */
   const marked = (h: HeroSave, svc: Extract<ServiceDef, { type: 'sell' | 'salvage' }>): void => {
     const n = markedCells(h).length;
@@ -357,8 +369,17 @@ export function shopScreen(c: Core): Omit<Screen, 'id'> {
     update(sc) {
       const input = sc.input;
       input.consumeText();
-      // A tap buys only on the hint row; anywhere else it does nothing (never the ware under the cursor).
-      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
+      // A tap on a row puts the cursor there, a tap on the row under the cursor (or on the hint row) buys; anywhere
+      // else it does nothing.
+      const rowTap = tappedWare(input);
+      const again = rowTap >= 0 && rowTap === selected;
+      if (rowTap >= 0 && !again) {
+        selected = rowTap;
+        message = '';
+        pending = -1;
+        dirty = true;
+      }
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows)) || again;
       if (input.pressed('back')) {
         sc.stack.pop();
         return;

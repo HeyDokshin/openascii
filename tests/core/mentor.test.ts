@@ -379,4 +379,27 @@ describe('the Mentor', () => {
     expect(m.stack.top()).toBe('core:hub');
     expect(m.screen()).not.toContain('unspent skill point');
   });
+
+  it('a tap on a node puts the cursor there and spends nothing; a second tap on it takes the rank', () => {
+    const m = mentor({ level: 2, gold: 0 });
+    const row = rows(m).findIndex((r) => r.includes('[~>]'));
+    const col = rows(m)[row]!.indexOf('[+ ]') + 1;
+    m.input.tap(col, row);
+    m.frame(2);
+    expect(m.screen()).toContain('Whetstone Rite');
+    expect(m.saved().tree).toEqual({});
+    m.input.tap(col, row);
+    m.frame(2);
+    expect(m.saved().tree).toEqual({ 'core:warden_whetstone': 1 });
+  });
+
+  it('on top it sets the menu strip with its refund', () => {
+    const strips: (readonly { action: string }[] | null)[] = [];
+    const m = mentor({ level: 2 }, { open: false });
+    m.host.touch = { setStrip: (b) => void strips.push(b), active: () => true, stripPlaced: () => true };
+    m.stack.push('core:hub' as Id);
+    m.stack.push('core:mentor' as Id);
+    m.frame();
+    expect(strips.at(-1)?.map((b) => b.action)).toEqual(['back', 'delete', 'up', 'left', 'right', 'down', 'confirm']);
+  });
 });

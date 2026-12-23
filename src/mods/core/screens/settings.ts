@@ -13,6 +13,7 @@ import { ACCENT_FG, CURSOR_BG, DIM_FG, FRAME_FG, HINT_FG, LABEL_FG, MARKER, TEXT
 import { localized, t, type CoreKey } from '../strings';
 import { formFields, formatValue, getAt, humanize, setAt, stepNumber, type Field, type Path } from './schemaForm';
 import { bindingsChanged, keyName } from './keys';
+import { tappedRow } from './taps';
 import { codes, highlight, put } from './text';
 
 const SIDE_X = 1;
@@ -228,12 +229,38 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
       input.consumeText();
       if (focus === 'capture') {
         const key = input.consumeKey();
-        if (key === null) return;
+        // No keyboard (a phone): back, or a tap anywhere, stops waiting for a key.
+        const tapped = input.consumeTap() !== null;
+        if (key === null) {
+          if (tapped || input.pressed('back')) {
+            focus = 'rows';
+            buildRows();
+          }
+          return;
+        }
         const r = rows[row]!;
         if (key !== 'Escape' && r.kind === 'action') rebind(r.action, key);
         focus = 'rows';
         buildRows();
         return;
+      }
+      // A tap on a section opens it; a tap on a row of the pane puts the cursor there and acts, as confirm on it would;
+      // a tap anywhere else does nothing (never the row under the cursor).
+      const sectionTap = tappedRow(input, SIDE_X + 1, TOP + 1, SIDE_W - 2, Math.min(sections.length, BOX_H - 2));
+      const paneY = TOP + 1 + (current().note.length > 0 ? 2 : 0);
+      const paneTap = sectionTap >= 0 ? -1 : tappedRow(input, PANE_X + 1, paneY, PANE_W - 2, Math.min(visible(), rows.length - scroll));
+      input.consumeTap();
+      if (sectionTap >= 0) {
+        focus = 'sidebar';
+        if (sectionTap !== section) openSection(sectionTap);
+        return;
+      }
+      let tapOk = false;
+      if (paneTap >= 0) {
+        if (!selectable(scroll + paneTap)) return;
+        focus = 'rows';
+        row = scroll + paneTap;
+        tapOk = true;
       }
       if (focus === 'sidebar') {
         if (input.pressed('back')) ctx.stack.pop();
@@ -250,7 +277,7 @@ export function settingsScreen(c: Core): Omit<Screen, 'id'> {
       else if (input.pressed('down')) moveRow(1);
       const r = rows[row]!;
       const dir = input.pressed('left') ? -1 : input.pressed('right') ? 1 : 0;
-      const ok = input.pressed('confirm');
+      const ok = tapOk || input.pressed('confirm');
       if (r.kind === 'reset') {
         if (ok) reset();
       } else if (r.kind === 'action') {

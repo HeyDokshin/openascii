@@ -9,7 +9,8 @@ describe('classifyGesture', () => {
     [-40, 10, 120, 'left'],
     [-10, -60, 120, 'up'],
     [10, 60, 120, 'down'],
-    [20, 0, 120, 'none'],
+    [20, 0, 120, 'tap'],
+    [20, 0, 900, 'tap'],
     [40, 40, 120, 'right'],
   ] as const)('(%d, %d, %d ms) is %s', (dx, dy, ms, g) => {
     expect(classifyGesture(dx, dy, ms)).toBe(g);
@@ -19,7 +20,8 @@ describe('classifyGesture', () => {
     expect(classifyGesture(0, 0, GESTURE.longMs)).toBe('long');
     expect(classifyGesture(0, 0, GESTURE.longMs - 1)).toBe('tap');
     expect(classifyGesture(GESTURE.swipePx, 0, GESTURE.longMs * 2)).toBe('right');
-    expect(classifyGesture(GESTURE.tapPx + 1, 0, GESTURE.longMs * 2)).toBe('none');
+    expect(classifyGesture(GESTURE.tapPx + 1, 0, GESTURE.longMs * 2)).toBe('tap');
+    expect(classifyGesture(GESTURE.swipePx - 1, 0, 100)).toBe('tap');
   });
 
   it('takes other thresholds', () => {
