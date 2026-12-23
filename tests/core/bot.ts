@@ -38,6 +38,7 @@ import { allAuto } from '../../src/mods/core/game/autoUse';
 import { CONVENIENCES, buyConvenience, ownsAll, ownsNone, type Convenience, type Owned } from '../../src/mods/core/game/conveniences';
 import { bestDoor, bestOffer } from '../../src/mods/core/game/doors';
 import type { RoomFeatureDef } from '../../src/mods/core/game/features';
+import { blessingLeft, doorHero } from '../../src/mods/core/delve/features';
 import { retryDungeon } from '../../src/mods/core/game/portal';
 import { COMPANION_LINES, OATH_MARK, buyRank, canBuyRank, rankCost, recruitFromTree, type CompanionDef, type CompanionLine } from '../../src/mods/core/game/companion';
 import { canRank, classTree, rankUp } from '../../src/mods/core/game/progression';
@@ -145,7 +146,7 @@ export interface FloorReport {
 export interface ForkReport {
   doors: RoomKind[];
   lifeShare: number;
-  charges: number;
+  manaShare: number;
   choice: number;
   entered: RoomKind | '';
 }
@@ -249,10 +250,10 @@ export function gearIlvl(h: HeroSave): number {
   return n === 0 ? 0 : sum / n;
 }
 
-/** The index of the door to take at a fork, by the policy (`lifeShare` and `charges` are the hero's there). */
-function pickDoor(ctx: DelveContext, doors: readonly { label: RoomKind }[], policy: BotPolicy, lifeShare: number, charges: number): number {
+/** The index of the door to take at a fork, by the policy (`lifeShare` and `manaShare` are the hero's there). */
+function pickDoor(ctx: DelveContext, doors: readonly { label: RoomKind }[], policy: BotPolicy, lifeShare: number, manaShare: number): number {
   if (policy.forks === 'first') return 0;
-  if (policy.forks === 'best') return bestDoor(doors.map((d) => ({ kind: d.label })), { lifeShare, charges }, ctx.config());
+  if (policy.forks === 'best') return bestDoor(doors.map((d) => ({ kind: d.label })), { lifeShare, manaShare }, ctx.config());
   let best = 0;
   let bestRank = Infinity;
   for (let i = 0; i < doors.length; i++) {
@@ -398,12 +399,10 @@ export function playDelve(opts: DelveOptions): DelveReport {
     if (s.phase === 'fork' || s.phase === 'stairs' || s.phase === 'offer') {
       let choice = 0;
       if (s.phase === 'fork') {
-        const hf = ctx.fighters.get(ctx.hero)!;
-        const k = api.world.entities.component<HeroSkills>(SKILLS).get(ctx.hero)!;
         const doors = s.floor.rooms[s.room]!.doors;
-        const lifeShare = hf.life / hf.maxLife;
-        choice = pickDoor(ctx, doors, policy, lifeShare, k.potions);
-        forks.push({ doors: doors.map((d) => d.label), lifeShare, charges: k.potions, choice, entered: '' });
+        const { lifeShare, manaShare } = doorHero(b.core, ctx, { lifeShare: 1, manaShare: 1 });
+        choice = pickDoor(ctx, doors, policy, lifeShare, manaShare);
+        forks.push({ doors: doors.map((d) => d.label), lifeShare, manaShare, choice, entered: '' });
       } else if (s.phase === 'stairs') {
         const hf = ctx.fighters.get(ctx.hero)!;
         const k = api.world.entities.component<HeroSkills>(SKILLS).get(ctx.hero)!;
@@ -413,7 +412,7 @@ export function playDelve(opts: DelveOptions): DelveReport {
         if (!leave) floorStart = b.sim.tickCount;
       }
       if (s.phase === 'offer' && policy.offers === 'best')
-        choice = bestOffer(ctx.offer.options.map((id) => api.world.registries.get<RoomFeatureDef>('room_features', id) ?? {}), ctx.offer.pass);
+        choice = bestOffer(ctx.offer.options.map((id) => ({ auto: api.world.registries.get<RoomFeatureDef>('room_features', id)?.auto === true, left: blessingLeft(ctx, id) })), ctx.offer.pass);
       if (s.phase === 'offer' && s.feature === CURSED_CHEST && choice === 0) openedCursed = true;
       ctx.choiceCursor = choice;
       press(b.input, 'confirm');

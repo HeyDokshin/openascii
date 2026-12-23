@@ -3,7 +3,7 @@
  * what lies behind them (`door.<kind>`); at the stairs it offers Descend and Return to hub; at a room's feature
  * (`offer`) it is titled with the feature's name and lists what it offers (or its verb and Pass by, both with the
  * feature's description), with the description of the option under the cursor below them. The cursor starts on the best
- * option (`game/doors.ts`; Descend at the stairs), which is taken by itself when the countdown (`fork.seconds`) ends.
+ * option (`game/doors.ts`: a blessing the hero does not hold yet before one it does; Descend at the stairs), which is taken by itself when the countdown (`fork.seconds`) ends.
  * ←/→ (or ↑/↓) move the cursor (the delve marks the door under it) and stop the countdown for this choice (so does a
  * tap in the box off the options; the hint says so while it counts), confirm (or a tap on an option) takes it, `pause` opens the pause screen over it and `bag` the bag. The countdown stands still
  * under those, and while the window is portrait. While open it
@@ -12,11 +12,10 @@
 
 import { box, type Id, type Screen } from '@openascii/sdk';
 import type { Core } from '../core';
-import { FIGHTER, SKILLS, type Fighter, type HeroSkills } from '../delve/components';
 import { activeDelve, delveContext } from '../delve/context';
-import { chooseOffer } from '../delve/features';
+import { blessingLeft, chooseOffer, doorHero } from '../delve/features';
 import { chooseDoor, descend, endDelve } from '../delve/flow';
-import { bestDoor, bestOffer } from '../game/doors';
+import { bestDoor, bestOffer, type OfferOption } from '../game/doors';
 import type { RoomFeatureDef } from '../game/features';
 import { LOOK } from '../look';
 import { contentText, t } from '../strings';
@@ -62,15 +61,9 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
   c.api.events.on('host:orientation', (p) => {
     portrait = (p as { portrait?: unknown } | undefined)?.portrait === true;
   });
-  /** The hero as `bestDoor` sees it: what it has left of its life and its potion. */
-  const doorHero = { lifeShare: 1, charges: 0 };
-  const bestForkDoor = (doors: readonly { label: string }[]): number => {
-    const entities = c.api.world.entities;
-    const body = entities.component<Fighter>(FIGHTER).get(ctx.hero);
-    doorHero.lifeShare = body === undefined || body.maxLife <= 0 ? 1 : body.life / body.maxLife;
-    doorHero.charges = entities.component<HeroSkills>(SKILLS).get(ctx.hero)?.potions ?? 0;
-    return bestDoor(doors.map((d) => ({ kind: d.label })), doorHero, ctx.config());
-  };
+  /** The hero as `bestDoor` sees it. */
+  const hero = { lifeShare: 1, manaShare: 1 };
+  const bestForkDoor = (doors: readonly { label: string }[]): number => bestDoor(doors.map((d) => ({ kind: d.label })), doorHero(c, ctx, hero), ctx.config());
   const feature = (id: Id): RoomFeatureDef | undefined => c.api.registries.get<RoomFeatureDef>('room_features', id);
 
   return {
@@ -91,10 +84,11 @@ export function forkScreen(c: Core): Omit<Screen, 'id'> {
         title = ellipsize(` ${own === undefined ? s.feature : contentText(c, 'room_features', s.feature as Id, 'name', own.name)} `, inner);
         const labels: string[] = [];
         const texts: string[] = [];
-        const defs: { auto?: boolean }[] = [];
+        const defs: OfferOption[] = [];
         for (const id of ctx.offer.options) {
           const def = feature(id);
-          defs.push(def ?? {});
+          // What the hero already holds is not the best to take again.
+          defs.push({ auto: def?.auto === true, left: blessingLeft(ctx, id) });
           const asked = id === s.feature && own?.ask === true && own.offer === undefined;
           const verb = def?.verb === undefined ? t(c, 'feature.use') : contentText(c, 'room_features', id, 'verb', def.verb);
           labels.push(def === undefined ? id : asked ? verb : contentText(c, 'room_features', id, 'name', def.name));

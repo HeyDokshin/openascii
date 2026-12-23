@@ -39,6 +39,7 @@
 import { MOD_FAILED_EVENT, TICK_HZ, createRng, play, z, type Id, type ModFailedEvent, type Rng, type SpriteInstance, type Tag, type World } from '@openascii/sdk';
 import type { Core } from '../core';
 import type { RoomPack } from '../game/defs';
+import type { DoorHero } from '../game/doors';
 import { FEATURE_HANDLER_PARAMS, type BlessParams, type FeatureHandlerId, type RoomFeatureDef } from '../game/features';
 import { STATS } from '../game/stats';
 import { LOOK } from '../look';
@@ -399,3 +400,23 @@ export function chooseOffer(c: Core, option: number): void {
 
 /** Per simulation: what taking an option does (set by `createFeatures`). */
 const offerTaker = new WeakMap<DelveContext, (s: DelveState, id: Id | null) => void>();
+
+/** Ticks the hero still holds the blessing of feature `id`: 0 when it holds none, `Infinity` for the rest of the delve. */
+export function blessingLeft(ctx: DelveContext, id: Id): number {
+  for (let i = 0; i < ctx.blessings.length; i++) {
+    const b = ctx.blessings[i]!;
+    if (b.active && b.feature === id) return b.ticks < 0 ? Infinity : b.ticks;
+  }
+  return 0;
+}
+
+/** The hero as a fork's doors are judged by (`game/doors.ts`), written into `out`: what it has left of its life and its mana. */
+export function doorHero(c: Core, ctx: DelveContext, out: DoorHero): DoorHero {
+  const world = c.api.world;
+  const body = ctx.fighters.get(ctx.hero);
+  out.lifeShare = body === undefined || body.maxLife <= 0 ? 1 : body.life / body.maxLife;
+  const k = world.entities.component<HeroSkills>(SKILLS).get(ctx.hero);
+  const most = k === undefined ? 0 : world.stats(ctx.hero).get(STATS.mana);
+  out.manaShare = k === undefined || most <= 0 ? 1 : k.mana / most;
+  return out;
+}

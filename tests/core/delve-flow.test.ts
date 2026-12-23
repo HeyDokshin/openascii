@@ -242,21 +242,25 @@ describe('a delve', () => {
   });
 
   it.each([
-    ['en', 'Treasure room', 'Fight', 'Rest spot'],
-    ['ru', 'Сокровищница', 'Схватка', 'Привал'],
+    ['en', 'Fight', 'Rest spot', 'Treasure room'],
+    ['ru', 'Схватка', 'Привал', 'Сокровищница'],
   ])('at a three-door fork no door label, marker or highlight is under the box, the cursor on each door (%s)', (language, ...names) => {
     const acc = account();
     acc.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language } };
     const d = boot({ account: acc, seed: 5 });
     const s = d.untilChoice();
     expect(s.phase).toBe('fork');
-    expect(s.floor.rooms[s.room]!.doors.map((x) => x.label)).toEqual(['treasure', 'fight', 'rest']);
+    expect(s.floor.rooms[s.room]!.doors.map((x) => x.label)).toEqual(['fight', 'rest', 'treasure']);
     const box = FORK_BOXES.fork;
     for (let i = 0; i < names.length; i++) {
       const row = doorLabelRow(i);
       expect(row < box.y || row >= box.y + box.h, `door ${i + 1}'s label row ${row} is outside the box rows ${box.y}..${box.y + box.h - 1}`).toBe(true);
     }
-    for (let cursor = 0; cursor < names.length; cursor++) {
+    // The cursor starts on the best door (the treasure room, the third) and goes round.
+    const first = delveContext(d.core).choiceCursor;
+    expect(first).toBe(2);
+    for (let k = 0; k < names.length; k++) {
+      const cursor = (first + k) % names.length;
       const lines = d.screen().split('\n');
       for (let i = 0; i < names.length; i++) {
         const line = lines[doorLabelRow(i)]!;
@@ -270,8 +274,8 @@ describe('a delve', () => {
   });
 
   it.each([
-    ['en', 'Treasure room', 'Fight', 'Rest spot'],
-    ['ru', 'Сокровищница', 'Схватка', 'Привал'],
+    ['en', 'Fight', 'Rest spot', 'Treasure room'],
+    ['ru', 'Схватка', 'Привал', 'Сокровищница'],
   ])('doors bunched at either edge of the screen keep every label and its marker whole (%s)', (language, ...names) => {
     const acc = account();
     acc.settings.$display = { v: 2, data: { backend: 'auto', reducedMotion: false, language } };

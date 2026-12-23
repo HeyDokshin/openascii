@@ -455,6 +455,20 @@ describe('chests', () => {
     expect(d.ofType('core:feature_used').map((p) => p.feature)).toEqual(['core:shrine_might']);
   });
 
+  it('left alone by a hero who holds Might already, a shrine gives Ward; holding both, Fortune', () => {
+    for (const [held, taken] of [[['core:shrine_might'], 'core:shrine_ward'], [['core:shrine_might', 'core:shrine_ward'], 'core:shrine_fortune']] as const) {
+      const d = delve(vaultMod(SHRINE), { life: 1e9, countdown: 3 });
+      const ctx = delveContext(d.core);
+      held.forEach((id, i) => Object.assign(ctx.blessings[i]!, { active: true, feature: id, curse: false, ticks: 6000, count: 0 }));
+      d.toFeature();
+      d.frame();
+      expect(ctx.choiceCursor).toBe(held.length);
+      for (let i = 0; i < 180; i++) d.frame();
+      d.until(() => d.ofType('core:feature_used').length > 0);
+      expect(d.ofType('core:feature_used').map((p) => p.feature)).toEqual([taken]);
+    }
+  });
+
   it('left alone, a cursed chest is passed by: it stays shut and no guardian wakes', () => {
     const d = delve(vaultMod({ feature: 'core:cursed_chest', guardians: [{ enemies: '#vault:foes', count: [2, 2], at: [0, 0.1] }] }), { life: 1e9, countdown: 3 });
     d.toFeature();

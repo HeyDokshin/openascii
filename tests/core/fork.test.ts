@@ -127,19 +127,29 @@ describe('a fork that goes on by itself', () => {
     expect(f.state().floor.rooms[f.state().room]!.kind).toBe('treasure');
   });
 
-  it('prefers a rest spot to a fight only when the hero needs one', () => {
+  it('prefers a rest spot only when the hero needs one: with half its life or half its mana left, before anything else', () => {
     const f = fork();
     relabel(f, ['fight', 'rest']);
     expect(cursor(f)).toBe(0);
     const hero = delveContext(f.core).hero;
     const body = f.world.entities.component<Fighter>(FIGHTER).get(hero)!;
-    body.life = body.maxLife * 0.1;
-    relabel(f, ['fight', 'rest']);
-    expect(cursor(f)).toBe(1);
+    const skills = f.world.entities.component<HeroSkills>(SKILLS).get(hero)!;
+    const mana = f.world.stats(hero).get('core:mana' as Id);
+    skills.mana = mana;
+    body.life = body.maxLife * 0.5;
+    relabel(f, ['treasure', 'shrine', 'rest']);
+    expect(cursor(f)).toBe(2);
     body.life = body.maxLife;
-    f.world.entities.component<HeroSkills>(SKILLS).get(hero)!.potions = 0;
+    relabel(f, ['treasure', 'shrine', 'rest']);
+    expect(cursor(f)).toBe(0);
+    skills.mana = mana * 0.5;
+    relabel(f, ['treasure', 'shrine', 'rest']);
+    expect(cursor(f)).toBe(2);
+    // An empty potion alone sends no one to rest: a rest gives none back.
+    skills.mana = mana;
+    skills.potions = 0;
     relabel(f, ['fight', 'rest']);
-    expect(cursor(f)).toBe(1);
+    expect(cursor(f)).toBe(0);
   });
 
   it.each([1, 3])('lasts as long at 144 Hz, at %d× speed', (speed) => {

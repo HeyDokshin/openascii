@@ -208,6 +208,7 @@
       "#core:cinder_rooms"
     ],
     "kind": "shrine",
+    "chance": 0.33,
     "width": 90,
     "feature": "core:blessing_shrine"
   },

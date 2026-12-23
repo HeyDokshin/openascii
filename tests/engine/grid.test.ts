@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BG, DEFAULT_FG, GridBuffer } from '../../src/engine/grid';
+import { DEFAULT_BG, DEFAULT_FG, GridBuffer, inkOf } from '../../src/engine/grid';
 
 const drained = (g: GridBuffer): number[] => {
   const out = new Uint32Array(g.cols * g.rows);
@@ -133,5 +133,49 @@ describe('GridBuffer', () => {
     const g = new GridBuffer(4, 3);
     expect(() => g.consumeDirty(new Uint32Array(11))).toThrow(RangeError);
     expect(drained(g)).toHaveLength(12);
+  });
+});
+
+describe('a glyph written over what a cell shows', () => {
+  const at = (g: GridBuffer, x: number): [number, number, number] => [g.glyph[x]!, g.fg[x]!, g.bg[x]!];
+  const A = 65;
+
+  it('blocks and shades have ink, letters and lines have none', () => {
+    expect(['█', '▓', '▒', '░', '▀', '▌', '▁', '▛', '▖'].map((ch) => inkOf(ch.codePointAt(0)!))).toEqual([1, 0.75, 0.5, 0.25, 0.5, 0.5, 0.125, 0.75, 0.25]);
+    expect(['A', ' ', '│', '─', '□', '·'].map((ch) => inkOf(ch.codePointAt(0)!))).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it('a letter keeps the block under it as its background, as much of its colour as it filled', () => {
+    const g = fresh(4, 1);
+    g.set(0, 0, '█', 0x204060);
+    g.set(1, 0, '▒', 0x204060);
+    g.set(2, 0, '░', 0x808080, 0x400000);
+    for (let x = 0; x < 4; x++) g.over(x, 0, A, 0xffffff);
+    expect(at(g, 0)).toEqual([A, 0xffffff, 0x204060]);
+    expect(at(g, 1)).toEqual([A, 0xffffff, 0x102030]);
+    // A shade over a background: a quarter of the way from the background to its colour.
+    expect(at(g, 2)).toEqual([A, 0xffffff, 0x502020]);
+    expect(at(g, 3)).toEqual([A, 0xffffff, DEFAULT_BG]);
+  });
+
+  it('a second letter over the first keeps that background; a block covers the cell', () => {
+    const g = fresh(2, 1);
+    g.set(0, 0, '█', 0x204060);
+    g.over(0, 0, A, 0xffffff);
+    g.over(0, 0, 66, 0xff0000);
+    expect(at(g, 0)).toEqual([66, 0xff0000, 0x204060]);
+    g.over(0, 0, 0x2592, 0x00ff00);
+    expect(at(g, 0)).toEqual([0x2592, 0x00ff00, DEFAULT_BG]);
+  });
+
+  it('ignores cells off the grid and marks only what changed', () => {
+    const g = fresh(2, 1);
+    g.over(-1, 0, A, 1);
+    g.over(2, 0, A, 1);
+    g.over(0, 1, A, 1);
+    expect(drained(g)).toEqual([]);
+    g.over(1, 0, A, 1);
+    g.over(1, 0, A, 1);
+    expect(drained(g)).toEqual([1]);
   });
 });

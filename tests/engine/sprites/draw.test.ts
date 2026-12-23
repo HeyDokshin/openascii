@@ -110,6 +110,20 @@ describe('drawInstance — placement', () => {
     expect(g.bg.every((c) => c === BG)).toBe(true);
   });
 
+  it('a block of the backdrop under a glyph stays behind it as the cell\'s background; blank cells leave the block', () => {
+    const g = new GridBuffer(30, 16);
+    const WALL = 0x204060;
+    for (let x = 9; x < 13; x++) for (let y = 8; y < 11; y++) g.set(x, y, '█', WALL);
+    g.set(10, 8, '▒', WALL);
+    drawInstance(g, hero(), 0, ALL);
+    const bgAt = (x: number, y: number): number => g.bg[y * g.cols + x]!;
+    expect(rows(g, 9, 8, 13, 11)).toEqual(['█o██', '/|>█', '/█\\█']);
+    expect([bgAt(9, 9), bgAt(10, 9), bgAt(11, 9), bgAt(9, 10)]).toEqual([WALL, WALL, WALL, WALL]);
+    // Over a half shade: half its colour.
+    expect(bgAt(10, 8)).toBe(0x102030);
+    expect([fgAt(g, 9, 8), bgAt(9, 8)]).toEqual([WALL, 0]);
+  });
+
   it('rounds the position, subtracts the camera and adds the tween offset', () => {
     const g = grid();
     const i = hero(12.4, 9.6);

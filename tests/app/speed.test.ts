@@ -472,7 +472,7 @@ describe('a delve with room features and elites at game speed', () => {
   it('opens chests, takes a shrine and fights elites the same at 1× and 3×, drawn or not', () => {
     const END = 60 * 60;
     const runs = RUNS.map(({ speed, draw }) => {
-      const r = featureGame(4, 3);
+      const r = featureGame(40, 3);
       if (!draw) r.game.host.stack!.draw = () => {};
       createModApi(r.game.sim, r.game.host, 'speedy').time.setSpeed(speed);
       r.play(END);

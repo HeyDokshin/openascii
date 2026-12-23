@@ -269,7 +269,7 @@ export class ParticleSystem {
           const p = this.age[i]! / this.life[i]!;
           const gi = Math.min(t.glyphs.length - 1, Math.floor(p * t.glyphs.length));
           const ci = Math.min(t.colors.length - 1, Math.floor(p * t.colors.length));
-          g.put(cx, cy, t.glyphs[gi]!, t.colors[ci]!);
+          g.over(cx, cy, t.glyphs[gi]!, t.colors[ci]!);
           if (taken !== null) markTaken(taken, clip, cx, cy);
         }
       }
@@ -287,7 +287,7 @@ export class ParticleSystem {
       for (let k = 0, len = this.tLen[i]!; k < len; k++) {
         const cx = left + k;
         if (cx < clip.x0 || cx >= clip.x1) continue;
-        g.put(cx, cy, this.tCodes[base + k]!, fg);
+        g.over(cx, cy, this.tCodes[base + k]!, fg);
         if (taken !== null) markTaken(taken, clip, cx, cy);
       }
     }
