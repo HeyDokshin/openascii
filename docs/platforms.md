@@ -32,21 +32,28 @@ Touch plays the same game as the keys: it is mapped to the same actions (`src/ap
 `classifyGesture` in `src/engine/gesture.ts`). Only touch and pen pointers count; a mouse is left to the keys.
 
 - A **tap** inside the grid is a tap on that cell: menus that list rows (main menu, Characters, class select, pause,
-  the fork, stairs and feature choices, the Portal, the mod install dialog) move their cursor there and act. A tap no
-  screen reads is one Enter (`confirm`) on the next frame, except where an Enter would commit something the player
-  did not point at: a tap off the options of a fork, the stairs, a feature or the pause screen, or anywhere in a delve,
-  does nothing; on the Mentor, the bag, the shops and the stash only a tap on the hint row (the frame's last line) is
-  Enter, and any other tap does nothing (their rows take no taps yet: swipe to choose, then tap the hint row). On the
+  the fork, stairs and feature choices, the Portal, Settings, the mod install dialog) move their cursor there and act.
+  A tap no screen reads is one Enter (`confirm`) on the next frame, except where an Enter would commit something the
+  player did not point at: a tap off the options of a fork, the stairs, a feature or the pause screen, off the rows of
+  Settings, or anywhere in a delve, does nothing. Where acting spends something (the Mentor's nodes, the bag's rows
+  and cells, a shop's rows, the stash's cells) the first tap only puts the cursor there and a second tap on it acts,
+  as a tap on the hint row (the frame's last line) does; any other tap does nothing. In the town a tap on a post
+  walks the hero to it and a tap on the post chosen opens it. In Settings a tap (or Back) also ends the wait for a
+  new key, which a phone cannot press. On the
   companion's sheet a tap on a rank line chooses it and buys a rank, a tap on the hint row buys the chosen line, and
   any other tap does nothing. A tap in a letterbox presses the arrow toward that side. A slot created by touch (no
   keyboard to type a name) is named "Wanderer" ("Странник" in Russian).
-- A **swipe** (30 CSS px or more) presses the arrow of its direction; a **long press** (450 ms, barely moving) is Esc
-  (`back`), never also a tap.
-- In a delve, the **touch strip** (`#touch-strip`) shows the three skills by their icons, potion, speed, bag, pause and
-  auto in the letterbox beside the grid: a row across the bottom when the letterbox under the grid is two cell rows
-  tall, else a column on the right when the one there is eight cell columns wide (`stripPlace` in `src/render/fit.ts`).
-  A window too close to the grid's shape for either (most tablets) shows the same buttons on the HUD's hint row
-  instead. The strip appears after the first touch, only while the delve is on top.
+- A **swipe** (30 CSS px or more) presses the arrow of its direction; a **long press** (450 ms, moving 12 px at most)
+  is Esc (`back`), never also a tap. A press that slid further but less than a swipe is a tap on where it began,
+  however long it lasted: a finger on glass slides a little.
+- The **touch strip** (`#touch-strip`) appears after the first touch and stays on every screen, so nothing is left
+  to gestures alone. On a menu it shows Back, the four arrows and OK; the town adds Bag, the bag Junk and Drop, the
+  Mentor Refund, Characters Delete (`menuStrip` in `src/mods/core/screens/touchMenu.ts`); in a delve it shows the
+  three skills by their icons, potion, speed, bag, pause and auto. It stands in the letterbox beside the grid: a row
+  across the bottom when the letterbox under the grid is two cell rows tall, else a column on the right when the one
+  there is eight cell columns wide (`stripPlace` in `src/render/fit.ts`). In a window too close to the grid's shape
+  for either (most tablets) the canvas gives up a strip of its bottom edge (14% of the window's height, 48 CSS px at
+  least) once the player has touched the game, and the buttons stand there.
 - A **portrait** window (taller than wide) shows "Turn your device to play" over the canvas (`#portrait-notice`) and
   pauses a delve; turning back hides it, and the delve stays paused until the player resumes. Only the turn pauses:
   a delve started while the window is already portrait is not paused, and runs on behind the notice.
@@ -136,7 +143,7 @@ every frame inside the page (`watchFrames`).
 | `smoke.spec.ts` | boot → title → main menu (the backend is `webgpu` or `webgl2`); a new character lands in its hub, and Play from the main menu returns to it; from the hub's Portal the hero walks a crypt floor (hurt, foes slain, doors taken at forks) to the stairs, goes home, and the gold kept survives a reload; a data mod dropped on the page installs and is listed enabled after the reload; a script mod asks for trust (focus on Cancel) and its script runs after the reload |
 | `flows.spec.ts` | a character exported to a file (download) imports into another slot (file chooser); Russian chosen in Settings is kept over a reload, and on the main menu, Characters and Settings → Display every checked Russian string is shown whole and no box frame is overwritten; a `.sprite` file dropped on the game opens in the Bestiary as a preview and installs nothing |
 | `layout.spec.ts` | the grid fills the window at the fit scale, centred, and follows a resize; a portrait window shows the notice and pauses a delve |
-| `touch.spec.ts` | with touch: a tap opens the title and a menu row, a swipe moves the cursor, a long press goes back; in a delve on a landscape phone the strip stands in the right letterbox and its buttons press pause and bag; in a window of the grid's shape the hint row's buttons take taps; no content security policy violation while tapping |
+| `touch.spec.ts` | with touch: a tap opens the title and a menu row, a swipe moves the cursor, a long press goes back; in a delve on a landscape phone the strip stands in the right letterbox, its buttons press pause and bag, and over the delve it turns into the menu's (Back resumes) and the bag's; in a window of the grid's shape the canvas makes room under it for the strip; the menu strip walks the main menu, opens a screen and comes back, a press that slid 20 px still taps a row, and Settings takes taps; no content security policy violation while tapping |
 | `play.spec.ts` | a new Hexwright's skills cast themselves with no key pressed; T turns auto off (twenty blows go by and no skill lands) and on again (they cast again); with touch on a landscape phone a tap on the main menu's Play row opens Play, and in a delve a tap shows the strip, whose pause button pauses; a portrait phone shows the notice and the delve is paused; no content security policy violation at all; with the countdowns running and no key pressed, a fork goes on by itself and a fallen hero goes back in at depth 1; Quick step is bought at the Mentor and stays bought over a reload |
 | `mods.spec.ts` | the example pack (`examples/mods/example-pack`, zipped by `scripts/pack-mod.mjs`): trust warning, install, reload; a dev delve of Moth Hollow (`?delve=`) meets a moth; the Lamplighter stands in the town; Moth Hollow is in the Portal; a floor of it is walked, its moths met and items kept; the Hooded Lamp is worn and stays worn over a reload; the pack is removed on the Mods screen: the lamp is set aside (one notice), Moth Hollow leaves the Portal; the pack is reinstalled: the lamp comes back worn (a notice). The data-only first mod (`examples/mods/first-mod`) gets the "no code" verdict and is listed loaded as data |
 

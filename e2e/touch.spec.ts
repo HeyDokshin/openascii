@@ -1,7 +1,8 @@
 /**
- * Playing by touch: a tap on a menu row opens it, a swipe moves the cursor, a long press goes back; in a delve the strip
- * of buttons stands in the letterbox beside the grid (or, with no room, on the HUD's hint row) and a button presses its
- * action. Nothing the game does while tapped breaks its content security policy.
+ * Playing by touch: a tap on a menu row opens it, a swipe moves the cursor, a long press goes back; a strip of buttons
+ * stands beside the grid on every screen (the menu's back, arrows and OK; in a delve its skills and the rest), in the
+ * letterbox or, with none, under a canvas that makes room for it, and a button presses its action. Nothing the game does
+ * while tapped breaks its content security policy.
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -109,28 +110,71 @@ test('a delve on a landscape phone: the strip stands in the right letterbox; its
   expect((await grid(page)).split('\n')[27]).toContain('potion');
   await strip.locator('button[data-action="pause"]').tap();
   await waitForScreen(page, 'core:pause');
-  await expect.poll(() => stripShown(page)).toBe(false);
-  await gesture(page, mid, mid, 600);
+  // Over the delve the strip is the menu's: its Back resumes.
+  await expect(strip.locator('button[data-action="back"]')).toBeVisible();
+  await expect(strip.locator('button[data-action="skill1"]')).toHaveCount(0);
+  await strip.locator('button[data-action="back"]').tap();
   await waitForScreen(page, 'core:delve');
-  await expect.poll(() => stripShown(page)).toBe(true);
+  await expect(strip.locator('button')).toHaveCount(8);
   await strip.locator('button[data-action="bag"]').tap();
   await waitForScreen(page, 'core:bag');
+  // The bag has its own: junk and drop beside the menu's.
+  await expect(strip.locator('button[data-action="junk"]')).toBeVisible();
+  await strip.locator('button[data-action="back"]').tap();
+  await waitForScreen(page, 'core:delve');
   expect(await violations(page)).toEqual([]);
 });
 
-test('a window of the grid\'s shape: no strip beside it; the hint row shows the buttons and a tap there presses one', async ({ page }) => {
+test('a window of the grid\'s shape: the canvas makes room under it for the strip, on the menus and in a delve', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 900 });
   await boot(page, '&delve=core:crypt&depth=1');
   await waitForScreen(page, 'core:delve');
+  expect(await stripShown(page)).toBe(false);
   const mid = await cellPoint(page, 40, 10);
   await page.touchscreen.tap(mid.x, mid.y);
-  await expect.poll(async () => (await grid(page)).split('\n')[27]).toContain('Pause');
-  expect(await stripShown(page)).toBe(false);
-  await tapLabel(page, 'Pause', 27);
+  await expect.poll(() => stripShown(page)).toBe(true);
+  const strip = page.locator('#touch-strip');
+  // Under the grid, never over it, and inside the window.
+  const box = (await strip.boundingBox())!;
+  const last = await cellPoint(page, 0, 29);
+  expect(box.y).toBeGreaterThan(last.y);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  expect((await grid(page)).split('\n')[27]).toContain('potion');
+  await strip.locator('button[data-action="pause"]').tap();
   await waitForScreen(page, 'core:pause');
   // The pause screen's own rows take taps: Resume.
   await tapLabel(page, 'Resume');
   await waitForScreen(page, 'core:delve');
   expect(await screen(page)).toBe('core:delve');
+  expect(await violations(page)).toEqual([]);
+});
+
+test('every menu has the strip: its buttons walk the main menu, open a screen and come back; a finger that slid a little still taps', async ({ page }) => {
+  await boot(page);
+  await waitForScreen(page, 'core:title');
+  const mid = await cellPoint(page, 40, 15);
+  await page.touchscreen.tap(mid.x, mid.y);
+  await waitForScreen(page, 'core:main_menu');
+  const strip = page.locator('#touch-strip');
+  await expect.poll(() => stripShown(page)).toBe(true);
+  expect(await strip.locator('button').evaluateAll((bs) => bs.map((b) => (b as HTMLElement).dataset.action))).toEqual(['back', 'up', 'left', 'right', 'down', 'confirm']);
+  const cursorOn = async (label: string) => (await grid(page)).split('\n').some((l) => l.includes(`> ${label}`));
+  await strip.locator('button[data-action="up"]').tap();
+  await expect.poll(() => cursorOn('Credits')).toBe(true);
+  await strip.locator('button[data-action="confirm"]').tap();
+  await waitForScreen(page, 'core:credits');
+  await strip.locator('button[data-action="back"]').tap();
+  await waitForScreen(page, 'core:main_menu');
+  // A press that slid 20 px (more than a still tap, less than a swipe) and lasted long is a tap on where it began.
+  const lines = (await grid(page)).split('\n');
+  const row = lines.findIndex((l) => l.includes('Settings'));
+  const at = await cellPoint(page, lines[row]!.indexOf('Settings') + 2, row);
+  await gesture(page, at, { x: at.x + 20, y: at.y }, 700);
+  await waitForScreen(page, 'core:settings');
+  // Settings by taps: a section, then out with Back.
+  await tapLabel(page, 'Display');
+  await expect.poll(async () => (await grid(page)).includes('> Display')).toBe(true);
+  await strip.locator('button[data-action="back"]').tap();
+  await waitForScreen(page, 'core:main_menu');
   expect(await violations(page)).toEqual([]);
 });

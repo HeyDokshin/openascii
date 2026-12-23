@@ -1,9 +1,10 @@
 /**
- * The delve's touch strip: a `div#touch-strip` of `button[data-action]` in the letterbox beside the grid (a row across
- * the bottom or a column on the right, `stripPlace`), each pressing its action on the input map as its key would. It is
- * shown only while a strip is set (`api.ui.touchStrip`), the player has touched the game, the letterbox has room for it,
- * and the screen that set it is on top. Built with `createElement` and `addEventListener` (the build's content security
- * policy refuses inline handlers); its page changes only when one of those changes.
+ * The touch strip: a `div#touch-strip` of `button[data-action]` in the letterbox beside the grid (a row across
+ * the bottom or a column on the right, `stripPlace`), each pressing its action on the input map as its key would. It
+ * shows the buttons the screen on top set for itself (`api.ui.touchStrip`: the delve's, the bag's), and on every other screen the menu's
+ * (`setMenu`: back, the arrows, confirm), so no screen is left to gestures alone. It is shown only once the player has
+ * touched the game and while the letterbox has room for it. Built with `createElement` and `addEventListener` (the
+ * build's content security policy refuses inline handlers); its page changes only when one of those changes.
  */
 
 import type { InputMap } from '../engine/input';
@@ -32,10 +33,12 @@ export interface TouchStrip extends HostTouch {
   readonly element: HTMLDivElement;
   /** Where the strip goes now (after each re-fit). */
   place(p: StripPlace, canvas: CanvasBox): void;
+  /** The buttons of every screen that sets none of its own (null: none). */
+  setMenu(buttons: readonly TouchButton[] | null): void;
   /** The player touched the game: from now on the strip may show. */
   touched(): void;
   /** Shows or hides the strip for the screen on top now (each frame; touches the page only when that changes). */
-  sync(top: string | undefined): void;
+  sync(top: Id | undefined): void;
 }
 
 export function createTouchStrip(doc: Document, input: InputMap, fontFamily: string): TouchStrip {
@@ -52,8 +55,10 @@ export function createTouchStrip(doc: Document, input: InputMap, fontFamily: str
   st.userSelect = 'none';
   doc.body.append(element);
 
+  /** What each screen set for itself, the menu's buttons, and the ones built on the page now. */
+  const own = new Map<Id, readonly TouchButton[]>();
+  let menu: readonly TouchButton[] | null = null;
   let buttons: readonly TouchButton[] | null = null;
-  let owner: Id | undefined;
   let active = false;
   let where: StripPlace['where'] = 'grid';
   let shown = false;
@@ -124,10 +129,12 @@ export function createTouchStrip(doc: Document, input: InputMap, fontFamily: str
   return {
     element,
     setStrip(next, top) {
-      if (next === buttons && top === owner) return;
-      buttons = next;
-      owner = top;
-      build();
+      if (top === undefined) return;
+      if (next === null || next.length === 0) own.delete(top);
+      else own.set(top, next);
+    },
+    setMenu(next) {
+      menu = next;
     },
     active: () => active,
     stripPlaced: () => where !== 'grid',
@@ -146,7 +153,12 @@ export function createTouchStrip(doc: Document, input: InputMap, fontFamily: str
       layout();
     },
     sync(top) {
-      const show = buttons !== null && buttons.length > 0 && active && where !== 'grid' && top === owner;
+      const want = top === undefined ? null : (own.get(top) ?? menu);
+      if (want !== buttons) {
+        buttons = want;
+        build();
+      }
+      const show = buttons !== null && buttons.length > 0 && active && where !== 'grid';
       if (show === shown) return;
       shown = show;
       st.display = show ? 'flex' : 'none';

@@ -17,6 +17,7 @@ import { localized, t } from '../strings';
 import { CLASS_SELECT_SCREEN } from './ids';
 import { className, heroLine } from './slot';
 import { tappedIn, tappedSpan } from './taps';
+import { menuStrip, type TouchAction } from './touchMenu';
 import { blank, codes, highlight, put, putCentered } from './text';
 
 const COLS = 2;
@@ -53,6 +54,9 @@ interface Card {
   lines: number[][];
   fg: number[];
 }
+
+/** Deleting a character, as a touch button beside the menu's. */
+const TOUCH_ACTIONS: readonly TouchAction[] = [{ action: 'delete', label: 'touch.delete' }];
 
 export function charactersScreen(c: Core): Omit<Screen, 'id'> {
   const strings = localized(c, () => ({
@@ -180,8 +184,14 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
   };
 
   return {
-    enter: reset,
-    resume: reset,
+    enter() {
+      reset();
+      menuStrip(c, TOUCH_ACTIONS);
+    },
+    resume() {
+      reset();
+      menuStrip(c, TOUCH_ACTIONS);
+    },
     update(ctx) {
       const input = ctx.input;
       const text = input.consumeText();
@@ -191,8 +201,9 @@ export function charactersScreen(c: Core): Omit<Screen, 'id'> {
           mode = 'browse';
           return;
         }
-        // A tap on the dialog takes the name typed, or a default one when none was (a touch screen has no keys).
-        const tapped = tappedIn(input, modalX(), modalY(), MODAL_W, MODAL_H);
+        // A tap, or confirm pressed by no key (the touch strip's OK), takes the name typed, or a default one when none
+        // was (a touch screen has no keys); Enter and Space stay with the typing.
+        const tapped = tappedIn(input, modalX(), modalY(), MODAL_W, MODAL_H) || (input.pressed('confirm') && input.consumeKey() === null);
         const done = typeName(text) ?? (tapped ? name.trim() || t(c, 'chars.default_name') : null);
         if (done !== null) {
           mode = 'browse';

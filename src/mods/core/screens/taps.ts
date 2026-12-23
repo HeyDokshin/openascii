@@ -1,7 +1,8 @@
 /**
  * Taps on core's screens: a tap (`InputMap.tap`, a grid cell) on a list's row, a button or a box is read here and
  * consumed; a tap elsewhere is left alone, so the input turns it into one `confirm` on the next frame. A tap on a row
- * moves the screen's cursor there and acts, as the arrows and confirm would.
+ * moves the screen's cursor there and acts, as the arrows and confirm would; where acting spends something (a shop, the
+ * bag, the stash, the Mentor) the first tap only moves the cursor and a tap on the row under the cursor acts.
  */
 
 import type { InputMap } from '@openascii/sdk';
@@ -36,7 +37,21 @@ export function tappedSpan(input: InputMap, y: number, h: number, starts: readon
 }
 
 /**
- * For screens whose rows take no tap: this frame's tap is swallowed (it never becomes a `confirm`, which would act on
+ * The cell of a grid tapped this frame: `count` cells `cellW` wide, `cols` to a row, from (`x`, `y`), a row every
+ * `rowStep` rows (a tap on the gap under a row counts as that row). Returns the cell's index (the tap consumed) or -1
+ * (the tap left alone).
+ */
+export function tappedCell(input: InputMap, x: number, y: number, cellW: number, cols: number, count: number, rowStep = 1): number {
+  const tap = input.peekTap();
+  if (tap === null || tap.col < x || tap.col >= x + cols * cellW || tap.row < y) return -1;
+  const i = Math.floor((tap.row - y) / rowStep) * cols + Math.floor((tap.col - x) / cellW);
+  if (i >= count) return -1;
+  input.consumeTap();
+  return i;
+}
+
+/**
+ * For screens where a stray tap must not act: this frame's tap is swallowed (it never becomes a `confirm`, which would act on
  * whatever the cursor is on); returns whether it fell on row `hintY` (the frame's hint row), which a screen takes as its
  * confirm, an explicit place to tap.
  */

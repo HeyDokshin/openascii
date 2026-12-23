@@ -23,7 +23,7 @@
  * Names too long for their place end in a visible "…".
  */
 
-import { box, type EffectSpec, type GridBuffer, type Id, type Screen, type ScreenCtx, type SpriteScene } from '@openascii/sdk';
+import { box, type EffectSpec, type GridBuffer, type Id, type InputMap, type Screen, type ScreenCtx, type SpriteScene } from '@openascii/sdk';
 import type { Core } from '../core';
 import { delveContext } from '../delve/context';
 import { AUTO_ACTION, POTION_ACTION, SKILL_ACTIONS } from '../delve/skills';
@@ -54,6 +54,7 @@ import { xpForLevel } from '../game/xp';
 import { ACCENT_FG, BAD_FG, CURSOR_BG, DIM_FG, FRAME_FG, GOOD_FG, LABEL_FG, TEXT_FG, drawFrame, hintRow } from '../screens/frame';
 import { COMPANION_SCREEN } from '../screens/ids';
 import { swallowTap, tappedRow } from '../screens/taps';
+import { menuStrip, type TouchAction } from '../screens/touchMenu';
 import { modText } from '../screens/itemText';
 import { codes, ellipsize, highlight, put, wrap, wrapRows } from '../screens/text';
 import { contentText, t, textRevision, type CoreKey } from '../strings';
@@ -132,6 +133,9 @@ interface Line {
 }
 
 /** A node as drawn: its token and the nodes the arrows lead to from it (-1: none). */
+/** The Mentor's refund, as a touch button beside the menu's. */
+const TOUCH_ACTIONS: readonly TouchAction[] = [{ action: 'delete', label: 'touch.refund' }];
+
 interface Drawn {
   node: TreeNode;
   x: number;
@@ -473,6 +477,19 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
     changed(why === null);
   };
 
+  /** The node tapped this frame (the tap consumed), or -1. */
+  const tappedNode = (input: InputMap): number => {
+    const tap = input.peekTap();
+    if (tap === null) return -1;
+    for (let i = 0; i < drawn.length; i++) {
+      const d = drawn[i]!;
+      if (tap.row !== d.y || tap.col < d.x || tap.col >= d.x + L.tokenW) continue;
+      input.consumeTap();
+      return i;
+    }
+    return -1;
+  };
+
   const refund = (): void => {
     const d = drawn[selected];
     if (d === undefined || hero === null) return;
@@ -573,6 +590,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       mentor.y = L.mentorY;
       mentor.facing = -1;
       build();
+      menuStrip(c, TOUCH_ACTIONS);
     },
     resume(ctx) {
       // A sheet spent marks and ranks, or gold: the hero is read again, so what is written next keeps them.
@@ -580,6 +598,7 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       hero = slotSave === null ? null : loadSlotHero(c, slotSave);
       if (hero === null) return leave(ctx, 'the hero cannot be read again');
       build();
+      menuStrip(c, TOUCH_ACTIONS);
     },
     update(ctx) {
       const input = ctx.input;
@@ -592,7 +611,14 @@ export function mentorScreen(c: Core): Omit<Screen, 'id'> {
       // and anywhere else does nothing (never a rank of the node under the cursor).
       const sheetTap = hero !== null && tappedRow(input, L.keysX, L.keysY + keys.length - 1, L.keyW, 1) === 0;
       const trainTap = hero !== null && tappedRow(input, L.msgX, L.trainY, L.trainW, 1) === 0;
-      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows));
+      // A tap on a node puts the cursor there; a tap on the node under the cursor takes a rank, as the hint row does.
+      const nodeTap = hero === null ? -1 : tappedNode(input);
+      const again = nodeTap >= 0 && nodeTap === selected;
+      if (nodeTap >= 0 && !again) {
+        selected = nodeTap;
+        buildPane();
+      }
+      const hintTap = swallowTap(input, hintRow(c.api.world.grid.rows)) || again;
       if (hero === null) return;
       if (sheetTap || input.pressed(COMPANION_ACTION)) {
         ctx.stack.push(COMPANION_SCREEN);

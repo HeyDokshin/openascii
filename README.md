@@ -25,7 +25,7 @@ and sells the faster speeds (2×, then 3×) and auto-use, the Stash is shared by
 every dungeon at any depth reached; each dungeon after the first opens at depth 5 of the one before.
 
 The game fits any window (the 80×30 grid is scaled, never reflowed) and plays by touch as well as by keys: tap a row,
-swipe to move, press and hold to go back, and in a delve a strip of buttons beside the grid; a phone held upright is
+swipe to move, press and hold to go back, and on every screen a strip of buttons beside the grid; a phone held upright is
 asked to turn.
 
 The whole base game is a built-in mod (`core`) written only against the public mod SDK, and players can install
@@ -77,10 +77,11 @@ and `delve=<dungeon>` starts a delve at once for a throwaway character that is n
 Keys can be rebound in Settings → Controls. The HUD marks a skill or potion that uses itself with "•" after its key.
 
 **Touch** (tested only in desktop Chromium's touch emulation, never on a real phone or tablet): tap a menu row to
-choose it, tap elsewhere for Enter on a screen of one choice, swipe for the arrows, press and hold for Esc. In a
-delve, the first touch shows a strip of buttons (the skills, potion, speed, bag, pause, auto) beside the grid, or on
-the HUD's hint row when the window has no room beside it. On the Mentor, the bag, the shops and the stash, swipe to
-choose and tap the hint row to act. A portrait window pauses the delve and asks to be turned.
+choose it, tap elsewhere for Enter on a screen of one choice, swipe for the arrows, press and hold for Esc. The
+first touch shows a strip of buttons beside the grid (under it when the window has no room beside it) that stays on
+every screen: Back, the arrows and OK on a menu, with the screen's own actions (Bag, Junk, Drop, Refund, Delete); the
+skills, potion, speed, bag, pause and auto in a delve. On the Mentor, the bag, the shops and the stash, tap an item
+to choose it and tap it again (or OK) to act. A portrait window pauses the delve and asks to be turned.
 
 ## Mods
 
