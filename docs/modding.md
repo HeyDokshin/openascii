@@ -973,11 +973,13 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   `width` in columns (60..240), `packs` (enemies by id or tag, a count, where in the room, and `elite`: `[min, max]`
   modifiers every enemy of the pack shares; every pack of an `elite` room is elite, `[1, 2]` unless it says), `guardians`
   (packs the room's feature lets loose, placed from the feature on: a cursed chest's), an optional `feature` (a
-  `room_features` id or tag), `weight` (default 1; 0 = never) and `minDepth`. A door is labelled by its room's kind,
+  `room_features` id or tag), `weight` (default 1; 0 = never), `minDepth` and `chance` (0..1: the share of forks the
+  template may be offered at; every fork when absent; core's shrine rooms have 0.33). A door is labelled by its room's kind,
   so give a room what its kind promises: a `shrine`, `treasure`, `cursed` or `rest` room its feature, an `elite` room
   its packs (core's plain stand-in rooms do). Put a template in a dungeon's pool by giving it that dungeon's room
   tag in `"tags"`. The generator builds each floor from the pool: forks of two or three doors labelled by kind
-  (`door.<kind>` in the language files), at most one rest and one treasure room, a stairs room last (a boss room and then
+  (`door.<kind>` in the language files; a step where `chance` left a single kind is one room, walked into without a
+  choice), at most one rest and one treasure room, a stairs room last (a boss room and then
   stairs on boss floors). A pool with nothing usable gives plain rooms, never an error; the plan lists what it had to
   replace.
 - **`room_features`**: what stands in a room besides its monsters: `name` (shown over it and as its choice's title),
@@ -1065,7 +1067,9 @@ What core offers mods (each kind has a worked example under [Worked examples](#w
   Optional layers give it depth, farthest first: `sky`, `deep` and `far` lie beyond the wall, `props` stand on it (arches,
   windows, timber, trunks) and `near` is in front of the fight. With `solid` true the wall hides what is beyond it:
   those layers show only through the holes of the `props`, the cells drawn `□`. Without it (a wood, a cavern) they show
-  everywhere. Each layer has `glyphs` (1..8 motifs, each 1..15 lines of at most 24 cells joined with `\n`; a space is
+  everywhere. A letter or a line of a sprite, a particle or a nearer layer stands in front of a block or a shade (`█ ▓ ▒ ░`
+  and the half and quarter blocks): the block stays behind it as the cell's background, as much of its colour as it
+  filled of the cell. Each layer has `glyphs` (1..8 motifs, each 1..15 lines of at most 24 cells joined with `\n`; a space is
   see-through), `density` (the share, 0..1, of its places that hold a motif), `gap` (blank columns a place has besides
   its widest motif, 2 by default; 0 with motifs of one width and density 1 makes an unbroken picture), a `color` (the
   farther off, the dimmer; `near` darker than the ground marks and sparse), `tints` (a colour of its own for a
@@ -1409,9 +1413,12 @@ potion's (Q); the HUD marks auto slots with "•" after the key. Core's settings
 `walkSpeed` (columns per second), `engageRange`, `doorSpacing`, `doorLead`, `fork.seconds` (3: how long a choice at a
 fork, the stairs or a room's feature waits before its best option is taken by itself; moving the cursor stops the
 count for that choice, 0 turns it off), `doorOrder` (the kinds of door, most wanted first: `stairs`, `treasure`,
-`shrine`, `rest`, `elite`, `fight`; a kind not listed, `cursed` or a mod's own, comes last), `rest` (`lifeBelow` 0.6,
-`chargesBelow` 1: a rest is needed below this share of life or with fewer potion charges; one not needed comes after
-`fight`, and when it is needed `fight` comes before `elite`; `bestDoor` in `src/mods/core/game/doors.ts`),
+`shrine`, `rest`, `elite`, `fight`; a kind not listed, `cursed` or a mod's own, comes last), `rest` (`lifeAtMost` 0.5,
+`manaAtMost` 0.5: a rest is needed with this share of life or of mana left, or less; a rest that is needed is the
+best door whatever else the fork offers, and `fight` then comes before `elite`; one not needed comes after `fight`;
+`bestDoor` in `src/mods/core/game/doors.ts`). Of what a feature offers to choose from, the best is the one the hero
+holds the least of: a blessing it does not have before one that is running, of equals the one marked `auto`
+(`bestOffer`),
 `death` (`retrySeconds` 5, `lossShare` 0: the share of the gold and materials found that a fall takes; it was
 `deathLossShare`, 0.5, before core `0.2.2`, and a value stored under the old name is ignored), `conveniences` (the
 Mentor's prices in gold: `speed2` 40, `speed3` 120, `autoUse` 60), and for fights
@@ -2343,14 +2350,16 @@ Declare the range you have tested, e.g. `"sdk": "^0.1.0"`; a mod that needs an a
 version that brought it (`"sdk": "^0.1.1"`).
 
 Core has its own version (`src/mods/core/mod.json`), separate from the SDK's; a change to its public
-components or events bumps it, an addition the patch number while it is `0.x`. It is `0.2.3`; depend on it with
+components or events bumps it, an addition the patch number while it is `0.x`. It is `0.2.4`; depend on it with
 `"dependencies": { "core": "^0.2.0" }`, or `^0.2.1` for what `0.2.1` added: the `companions` kind, the `core:taunt`
 effect, a room feature's `chancePerDepth`, a skill node's `grants.companion` and the events `core:companion_joined`,
 `core:companion_fell`, `core:companion_returned` and `core:auto_toggled`; or `^0.2.2` for what `0.2.2` added: the
 ais `core:charger`, `core:bomber`, `core:warder`, `core:mender`, `core:splitter` and `core:lurker` with an enemy's
 `behaviour`, a backdrop's `far` and `near`, `auto` on a room feature, `Fighter.hidden` and `Fighter.summoned`, the
 hero's `conveniences` (hero version 10) and the settings `fork`, `doorOrder`, `rest`, `death` and `conveniences`; or
-`^0.2.3` for what `0.2.3` added: a backdrop's `solid`, `sky`, `deep` and `props`, and a layer's `gap`, `tints` and taller motifs.
+`^0.2.3` for what `0.2.3` added: a backdrop's `solid`, `sky`, `deep` and `props`, and a layer's `gap`, `tints` and taller motifs; or
+`^0.2.4` for what `0.2.4` added: a room template's `chance`, and the `rest` setting's `lifeAtMost` and `manaAtMost`
+(they replace `lifeBelow` and `chargesBelow`; values stored under the old names are ignored).
 
 ## Registry kinds
 
@@ -2512,6 +2521,7 @@ An object `{ apply(code, fg, cell, t, param, role) => number, glyph?(code, cell,
   })[]
   feature?: id or tag
   weight?: number (>= 0) = 1
+  chance?: number (>= 0, <= 1)
   minDepth?: integer (>= 1)
 }
 ```

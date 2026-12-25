@@ -145,6 +145,8 @@ export const RoomDefSchema = z.object({
   feature: RefSchema.optional(),
   /** Relative chance among the templates of the same kind; 0 never. */
   weight: z.number().min(0).default(1),
+  /** The share of forks the template may be offered at (0..1); every fork when absent. */
+  chance: z.number().min(0).max(1).optional(),
   /** The shallowest depth the template may appear on. */
   minDepth: z.number().int().min(1).optional(),
 });

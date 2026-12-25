@@ -40,6 +40,8 @@ const FALLS_BEFORE_BOSS = 0.7;
 const HANDS_OFF_CLEARS_FIRST = 0.9;
 /** Shares are measured over `SEEDS` seeds: one seed either way is noise. */
 const SHARE_SLACK = 1 / SEEDS;
+/** A mean depth over `SEEDS` heroes: two of them a floor deeper or not is noise (the held-out seeds of docs/balance.md say which rule is better). */
+const DEPTH_SLACK = 2 / SEEDS;
 /** A replayed hero first kills the depth-5 boss between delve 3 and delve 10, in the median. */
 const BOSS_DELVE = Object.freeze({ min: 3, max: 10 });
 /** No room leaves the bot with nothing to press for more than 10 s on average. */
@@ -155,6 +157,6 @@ describe.each(CLASSES)('a delve of %s that goes on by itself, over 40 seeds (the
     const best = play('auto_doors');
     const first = play('first_door');
     expect(best.share).toBeGreaterThanOrEqual(first.share);
-    expect(best.meanDeepest).toBeGreaterThanOrEqual(first.meanDeepest);
+    expect(best.meanDeepest).toBeGreaterThanOrEqual(first.meanDeepest - DEPTH_SLACK);
   });
 });

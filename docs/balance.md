@@ -440,17 +440,21 @@ start at depth 1. Warden / hexwright:
 
 | | `auto_doors`, tuned | `first_door`, tuned | `auto_doors`, held out | `first_door`, held out |
 |---|---|---|---|---|
-| Replayed delves that reach the stairs of depth 5 | 24% / 19% | 18% / 18% | 28% / 20% | 19% / 17% |
-| Mean depth a fresh hero reaches | 3.65 / 2.83 | 2.73 / 2.77 | 3.67 / 2.98 | 2.92 / 2.92 |
-| First depth-5 boss kill at delve (median) | 4 / 5 | 5 / 5 | 4 / 4.5 | 5 / 6 |
-| Depth 1's floor, s | 58 / 59 | 89 / 89 | 56 / 57 | 89 / 89 |
+| Replayed delves that reach the stairs of depth 5 | 25% / 19% | 17% / 18% | 24% / 20% | 17% / 17% |
+| Mean depth a fresh hero reaches | 3.13 / 2.65 | 2.67 / 2.68 | 3.33 / 2.98 | 2.67 / 2.65 |
+| First depth-5 boss kill at delve (median) | 3 / 5 | 5.5 / 5 | 4 / 5 | 6 / 5.5 |
+| Depth 1's floor, s | 76 / 75 | 97 / 99 | 78 / 79 | 96 / 96 |
 
-- The best door helps the warden clearly and the hexwright hardly: 13 of 40 fresh hexwrights fall on depth 2 with
-  either (none of `casual`'s does): both rules lead a hexwright of level 2 to elite packs that `casual` leaves.
+- Measured with shrines at a third of the forks they stood at before (a shrine room's `chance` 0.33) and a rest taken
+  before any other door with half the hero's life or half its mana left, or less.
+- The best door helps the warden clearly. The hexwright's fresh heroes get as deep with either rule on the tuned
+  seeds (one hero of forty a floor less) and deeper with the best door on the held-out ones; the test allows two
+  heroes of forty either way. Resting on low mana is what keeps a hexwright level: without it the best door's fresh
+  hexwrights reach depth 2.28 on the tuned seeds.
 - Reproduce: `node scripts/playtest.mjs --policy auto_doors` and `--policy first_door`, and both with `--seed-from 41`
   (held out): the "reached the stairs of depth 5" and "boss kill at delve" lines, and depth 1 of the table by depth.
-- `auto_doors` is quick: treasure rooms and shrines have no fight, so its first floor takes just under a minute and
-  depth 1 to the boss 7.7 minutes. The pace targets (60 s, 8 minutes) are `casual`'s, not its.
+- `auto_doors` is quick: treasure rooms and shrines have no fight, so its first floor takes about 75 s (a
+  first-door floor 97 s) and depth 1 to the boss 8.3 minutes. The pace targets (60 s, 8 minutes) are `casual`'s, not its.
 
 ### Falling and going back in
 

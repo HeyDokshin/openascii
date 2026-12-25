@@ -4,6 +4,27 @@ export const DEFAULT_FG = 0xc0c0c0;
 export const DEFAULT_BG = 0x000000;
 const SPACE = 32;
 
+/** Unicode's block elements (U+2580..U+259F): the share of its cell each fills with its foreground. */
+const BLOCKS = 0x2580;
+const BLOCK_INK = new Float32Array([
+  0.5, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125,
+  0.5, 0.25, 0.5, 0.75, 0.125, 0.125, 0.25, 0.25, 0.25, 0.75, 0.5, 0.75, 0.75, 0.25, 0.5, 0.75,
+]);
+
+/** How much of its cell a glyph fills with its foreground, 0..1: a block or a shade; 0 for a letter, a line or a blank. */
+export function inkOf(code: number): number {
+  const i = code - BLOCKS;
+  return i >= 0 && i < BLOCK_INK.length ? BLOCK_INK[i]! : 0;
+}
+
+/** Colour `a` moved toward `b` by `t` (0..1), per channel. */
+function mix(a: number, b: number, t: number): number {
+  const r = (a >>> 16) & 255;
+  const g = (a >>> 8) & 255;
+  const bl = a & 255;
+  return (Math.round(r + (((b >>> 16) & 255) - r) * t) << 16) | (Math.round(g + (((b >>> 8) & 255) - g) * t) << 8) | Math.round(bl + ((b & 255) - bl) * t);
+}
+
 export class GridBuffer {
   readonly cols: number;
   readonly rows: number;
@@ -43,6 +64,20 @@ export class GridBuffer {
     if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
     const i = Math.floor(y) * this.cols + Math.floor(x);
     this.write(i, code, fg, this.bg[i]!);
+  }
+
+  /**
+   * Writes a code point and foreground over what the cell shows. A glyph with no ink of its own (a letter, a line)
+   * stands in front of it: a block or a shade under it stays as the cell's background, as much of its colour as it
+   * filled of the cell, and a background already there is kept. A block or a shade covers the cell: its background
+   * is the default. Out-of-bounds writes are ignored.
+   */
+  over(x: number, y: number, code: number, fg: number): void {
+    if (x < 0 || y < 0 || x >= this.cols || y >= this.rows) return;
+    const i = Math.floor(y) * this.cols + Math.floor(x);
+    if (inkOf(code) !== 0) return this.write(i, code, fg, DEFAULT_BG);
+    const under = inkOf(this.glyph[i]!);
+    this.write(i, code, fg, under === 0 ? this.bg[i]! : mix(this.bg[i]!, this.fg[i]!, under));
   }
 
   /** One cell per code point; cells outside the grid are skipped. */

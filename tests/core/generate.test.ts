@@ -40,6 +40,8 @@ const rng = (seed: number): Rng => createRng(seed);
 /** Every structural rule of a floor; returns what is wrong (empty = fine). */
 function violations(plan: FloorPlan, d: DungeonDef, depth: number, pool: Pool, distinct = true): string[] {
   const bad: string[] = [];
+  /** Some template is offered at a share of the forks only (`chance`). */
+  const rare = pool.some(([, def]) => (def.chance ?? 1) < 1);
   const bossFloor = d.bossEvery > 0 && depth % d.bossEvery === 0;
   const { rooms } = plan;
   if (plan.depth !== depth) bad.push('depth');
@@ -67,6 +69,8 @@ function violations(plan: FloorPlan, d: DungeonDef, depth: number, pool: Pool, d
     if (r.doors.length > 0) {
       if (intoTerminal) {
         if (r.doors.length !== 1) bad.push(`room ${i}: ${r.doors.length} doors into the end`);
+      } else if (r.doors.length === 1 && rare) {
+        // A step whose rare kinds were not offered: one room, no choice.
       } else if (r.doors.length < FORK_DOORS.min || r.doors.length > FORK_DOORS.max || (distinct && new Set(r.doors.map((x) => x.label)).size !== r.doors.length)) {
         bad.push(`room ${i}: doors ${r.doors.map((x) => x.label).join(',')}`);
       }
@@ -100,6 +104,9 @@ describe('RoomDefSchema / DungeonDefSchema', () => {
     expect(RoomDefSchema.safeParse({ kind: 'fight', width: 59 }).success).toBe(false);
     expect(RoomDefSchema.safeParse({ kind: 'fight', width: 241 }).success).toBe(false);
     expect(RoomDefSchema.safeParse({ kind: 'fight', width: 100, weight: -1 }).success).toBe(false);
+    expect(RoomDefSchema.safeParse({ kind: 'shrine', width: 100, chance: 0.33 }).success).toBe(true);
+    expect(RoomDefSchema.safeParse({ kind: 'shrine', width: 100, chance: 1.01 }).success).toBe(false);
+    expect(RoomDefSchema.safeParse({ kind: 'shrine', width: 100, chance: -0.1 }).success).toBe(false);
     expect(RoomDefSchema.safeParse({ kind: 'fight', width: 100, packs: [{ enemies: 'x', count: [1, 2], at: [0, 1] }] }).success).toBe(false);
     expect(RoomDefSchema.safeParse({ kind: 'fight', width: 100, packs: [{ enemies: '#t:a', count: [3, 2], at: [0, 1] }] }).success).toBe(false);
     expect(RoomDefSchema.safeParse({ kind: 'fight', width: 100, packs: [{ enemies: '#t:a', count: [1, 2], at: [0.8, 0.2] }] }).success).toBe(false);
@@ -221,6 +228,38 @@ describe('generateFloor: untrusted data', () => {
     }
   });
 
+  it('a template with a chance is offered at that share of the forks; a step left with one kind is one room, and nothing is reported', () => {
+    const p = (chance?: number): Pool => [['t:f' as Id, room('fight')], ['t:s' as Id, room('shrine', chance === undefined ? {} : { chance })], ['t:end' as Id, room('stairs')]];
+    const d = dungeon({ floorRooms: [6, 6], bossEvery: 0 });
+    const tally = (pool: Pool) => {
+      let shrines = 0;
+      let single = 0;
+      for (let seed = 1; seed <= 600; seed++) {
+        const plan = generateFloor(d, 1, pool, rng(seed));
+        expect(violations(plan, d, 1, pool)).toEqual([]);
+        expect(plan.problems).toEqual([]);
+        shrines += count(plan, 'shrine');
+        // Steps 1..4 are forks or single rooms: a floor with no fork at a step has one room there.
+        single += plan.rooms.filter((r, i) => i > 0 && r.kind === 'fight' && !plan.rooms.some((o) => o.doors.length > 1 && o.doors.some((x) => x.room === i))).length;
+      }
+      return { shrines: shrines / 600, single: single / 600 };
+    };
+    // Fight and shrine at each of the four forks.
+    expect(tally(p())).toEqual({ shrines: 4, single: 0 });
+    expect(tally(p(1))).toEqual({ shrines: 4, single: 0 });
+    expect(tally(p(0))).toEqual({ shrines: 0, single: 4 });
+    const third = tally(p(0.33));
+    expect(third.shrines).toBeGreaterThan(4 * 0.28);
+    expect(third.shrines).toBeLessThan(4 * 0.38);
+    expect(third.shrines + third.single).toBe(4);
+  });
+
+  it('a pool with no chance in it gives the floors it gave before there was one', () => {
+    const plain = fullPool();
+    const full: Pool = plain.map(([id, def]) => [id, { ...def, chance: 1 }]);
+    for (let seed = 1; seed <= 50; seed++) expect(generateFloor(dungeon(), 3, full, rng(seed))).toEqual(generateFloor(dungeon(), 3, plain, rng(seed)));
+  });
+
   it('a pool of fight rooms only still gives forks (repeating the kind, reported) and a stairs room', () => {
     const p: Pool = [['t:a' as Id, room('fight')], ['t:b' as Id, room('fight')]];
     const plan = generateFloor(dungeon({ floorRooms: [4, 4] }), 1, p, rng(3));
@@ -297,12 +336,12 @@ describe("core's dungeons and room templates", () => {
     }
   });
 
-  /** Seeds 1..20 of a dungeon's first floor: its plan, and whom each room's packs and guardians may bring; recorded before the schemers came. */
+  /** Seeds 1..20 of a dungeon's first floor: its plan, and whom each room's packs and guardians may bring; recorded when shrines became a third as common. */
   const FIRST_FLOORS: Record<string, string> = {
-    'core:crypt': '327c7523ddf4c14b',
-    'core:sunken_mine': '437c983eae5bf2de',
-    'core:thornwood_barrow': '2c5597e8d95b383d',
-    'core:cinder_vault': 'fc213cf2e08bde36',
+    'core:crypt': '14cc57afd04ce5ee',
+    'core:sunken_mine': '7577d11522f62f68',
+    'core:thornwood_barrow': 'fdf395b2ed1705f6',
+    'core:cinder_vault': '05716415d20b06ba',
   };
 
   it('depth 1 is unchanged: what comes deeper changes neither its rooms nor who is in them (seeds 1–20)', () => {
@@ -319,6 +358,24 @@ describe("core's dungeons and room templates", () => {
         hash.update(JSON.stringify([plan, packs]));
       }
       expect(hash.digest('hex').slice(0, 16), id).toBe(FIRST_FLOORS[id]);
+    }
+  });
+
+  it("shrines stand at about a third of the forks they would without their chance", () => {
+    for (const id of DUNGEONS) {
+      const d = reg.get<DungeonDef>('dungeons', id)!;
+      const pool = templatesOf(d);
+      const always: Pool = pool.map(([rid, def]) => [rid, { ...def, chance: undefined }]);
+      for (const depth of [1, 3]) {
+        const shrines = (p: Pool) => {
+          let n = 0;
+          for (let seed = 1; seed <= 400; seed++) n += count(generateFloor(d, depth, p, rng(seed)), 'shrine');
+          return n;
+        };
+        const share = shrines(pool) / shrines(always);
+        expect(share, `${id} depth ${depth}`).toBeGreaterThan(0.27);
+        expect(share, `${id} depth ${depth}`).toBeLessThan(0.42);
+      }
     }
   });
 

@@ -1,6 +1,7 @@
 /**
  * Draws a sprite instance, with its attachments and effects, into the character grid. Only the
- * glyph and foreground of non-blank cells are written; the cell's background is left as it is.
+ * glyph and foreground of non-blank cells are written, over what the cell shows (`GridBuffer.over`): a block of the
+ * backdrop stays behind a letter as its background.
  * Allocation-free.
  *
  * Placement: the anchor cell of the current frame lands on `(round(x + dx) − camX, round(y + dy))`.
@@ -86,7 +87,7 @@ function drawCells(
         fg = applyEffects(parent, fg, cell, role);
         if (fg < 0) continue;
       }
-      g.put(left + c, top + r, cellGlyph, fg);
+      g.over(left + c, top + r, cellGlyph, fg);
       if (taken !== null) markTaken(taken, clip, left + c, top + r);
     }
   }

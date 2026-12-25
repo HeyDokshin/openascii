@@ -102,7 +102,8 @@ export function createLayer(): LayerPainter {
           for (let c = Math.max(0, clip.x0 - left); c < c1; c++) {
             const glyph = m.cells[r * m.w + c]!;
             if (glyph === SPACE || (taken !== undefined && taken(left + c, m.top + r))) continue;
-            if (glyph !== HOLE_CP) g.set(left + c, m.top + r, glyph, m.fg[r * m.w + c]!);
+            // A letter or a line stands in front of the planes behind it; a block covers them (`GridBuffer.over`).
+            if (glyph !== HOLE_CP) g.over(left + c, m.top + r, glyph, m.fg[r * m.w + c]!);
             else {
               g.set(left + c, m.top + r, SPACE);
               hole?.(left + c, m.top + r);

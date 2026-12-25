@@ -72,11 +72,11 @@ export const CoreConfigSchema = z.object({
     .default({ ...FORK_DEFAULTS }),
   /** Door kinds, most wanted first: the best door of a fork (`game/doors.ts`). */
   doorOrder: z.array(z.string()).default([...DD.doorOrder]),
-  /** A rest spot is worth its door only below this share of life, or with fewer potion charges than this. */
+  /** A rest spot is the best door with this share of life or less, or this share of mana or less; otherwise it comes after a fight. */
   rest: z
     .object({
-      lifeBelow: z.number().min(0).max(1).default(DD.rest.lifeBelow),
-      chargesBelow: z.number().int().min(0).max(20).default(DD.rest.chargesBelow),
+      lifeAtMost: z.number().min(0).max(1).default(DD.rest.lifeAtMost),
+      manaAtMost: z.number().min(0).max(1).default(DD.rest.manaAtMost),
     })
     .default({ ...DD.rest }),
   /** Columns between the hero and a room's feature (a shrine, a chest) where it stops to use it. */
